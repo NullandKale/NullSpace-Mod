@@ -24,10 +24,9 @@ public final class GuideClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             world.getServer().runOnServer(server ->

@@ -77,6 +77,49 @@
               "type": "minecraft:drowned",
               "count": 1,
               "weight": 5
+            },
+            {
+              "type": "nullspace:suited_zombie",
+              "count": {
+                "type": "minecraft:uniform",
+                "min_inclusive": 1,
+                "max_inclusive": 2
+              },
+              "weight": 12
+            },
+            {
+              "type": "nullspace:suited_skeleton",
+              "count": 1,
+              "weight": 12
+            },
+            {
+              "type": "nullspace:ghost_creeper",
+              "count": 1,
+              "weight": 10
+            },
+            {
+              "type": "nullspace:pale_spider",
+              "count": 1,
+              "weight": 10
+            },
+            {
+              "type": "nullspace:pale_silverfish",
+              "count": {
+                "type": "minecraft:uniform",
+                "min_inclusive": 1,
+                "max_inclusive": 2
+              },
+              "weight": 4
+            },
+            {
+              "type": "nullspace:violet_slime",
+              "count": 1,
+              "weight": 4
+            },
+            {
+              "type": "nullspace:repair_bot",
+              "count": 1,
+              "weight": 6
             }
           ],
           "underground_water_creature": [
@@ -130,7 +173,8 @@
       },
       "modifier": "overlay"
     },
-    "minecraft:visual/sky_color": "#7ba4ff"
+    "minecraft:visual/sky_color": "#101420",
+    "minecraft:visual/fog_color": "#2a2f3a"
   },
   "carvers": [
     "minecraft:cave",
@@ -181,7 +225,7 @@
       "nullspace:ore_diamond_buried",
       "nullspace:ore_lapis",
       "nullspace:ore_lapis_buried",
-      "nullspace:ore_copper",
+      "nullspace:signature/ore_copper",
       "minecraft:underwater_magma",
       "minecraft:disk_sand",
       "minecraft:disk_clay",

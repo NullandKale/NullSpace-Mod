@@ -42,7 +42,7 @@ public final class LooseBlocksGameTest
         f.space.setBlock(loose, Blocks.IRON_BLOCK.defaultBlockState(), 18);
         int[] ticks = {0};
         boolean[] started = {false};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++ticks[0] < 20)
                 return;
@@ -108,7 +108,7 @@ public final class LooseBlocksGameTest
         ((ChestBlockEntity) f.surface.getBlockEntity(loose)).setItem(0, new ItemStack(Items.EMERALD, 9));
         int[] ticks = {0};
         boolean[] acknowledged = {false};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++ticks[0] < 20)
                 return;
@@ -181,7 +181,8 @@ public final class LooseBlocksGameTest
         var controller = WorldStore.pos(f.ship(), "controller");
         for (int x = 7; x <= 28; x++)
             f.space.setBlock(f.base.offset(x, 0, 5), Blocks.IRON_BLOCK.defaultBlockState(), 18);
-        var chest = f.base.offset(24, 2, 5);
+        // Beside the hull, so it is loose debris: a block enclosed by the hull travels with the ship instead.
+        var chest = f.base.offset(30, 2, 30);
         var outside = f.base.offset(30, 20, 30);
         var offline = UUID.randomUUID();
         var member = new net.minecraft.nbt.CompoundTag();
@@ -198,14 +199,14 @@ public final class LooseBlocksGameTest
         UUID[] handshake = {null};
         boolean[] ready = {false};
         int[] ticks = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++ticks[0] < 20)
                 return;
             if (handshake[0] == null)
             {
                 var review = LooseBlocks.review(f.space, controller);
-                ctx.assertTrue(review.loose().size() == 2 && review.containers() == 1, "Review counts the disconnected container inside the hull bounds and the high" + " exterior piece");
+                ctx.assertTrue(review.loose().size() == 2 && review.containers() == 1, "Review counts the disconnected container beside the hull and the high exterior piece: " + review.loose());
                 ctx.assertTrue(LooseBlocks.approved(f.space, controller).isEmpty(), "Review alone cannot authorize travel");
 
                 LooseBlocks.confirm(f.player, review);
@@ -335,6 +336,36 @@ public final class LooseBlocksGameTest
             }
             ctx.assertTrue(refused && !TransferLocks.busy(f.player), "Acknowledgement cannot bypass a real cabin leak");
             client.close();
+            ctx.succeed();
+        });
+    }
+
+    @GameTest(environment = "nullspace:ship_control", maxTicks = 100)
+    public void aLooseBlockInsideTheCabinTravelsWithTheShip(GameTestHelper ctx) throws Exception
+    {
+        var client = ConcurrentShipActionsGameTest.client(ctx, 95);
+        var f = client.fixture();
+        client.board();
+        TestWaits.afterLoaded(ctx, 20, () ->
+        {
+            var controller = WorldStore.pos(f.ship(), "controller");
+            var front = controller.relative(f.space.getBlockState(controller).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));
+            var scan = ShipService.inspect(f.space, controller, true).scan();
+            // Under the cabin ceiling, with two clear blocks below it so nobody's way is blocked, away from the helm.
+            BlockPos cell = null;
+            for (var at : BlockPos.betweenClosed(WorldStore.bounds(f.ship()).min(), WorldStore.bounds(f.ship()).max()))
+                if (f.space.getBlockState(at).isAir() && scan.blocks().contains(at.above()) && f.space.getBlockState(at.below()).isAir() && f.space.getBlockState(at.below(2)).isAir() && scan.pressure().breathable(at) && at.distManhattan(front) > 3)
+                {
+                    cell = at.immutable();
+                    break;
+                }
+            ctx.assertTrue(cell != null, "The cabin has a cell under its ceiling");
+            f.space.setBlock(cell, Blocks.IRON_BLOCK.defaultBlockState(), 18);
+            var after = ShipService.inspect(f.space, controller, true).scan();
+            ctx.assertTrue(after.blocks().contains(cell), "A block touching nothing inside the cabin is aboard: it travels with the ship");
+            var finalCell = cell;
+            ctx.assertTrue(LooseBlocks.review(f.space, controller).loose().keySet().stream().noneMatch(p -> p.equals(finalCell)), "It is not loose debris to leave behind");
+            f.space.setBlock(cell, Blocks.AIR.defaultBlockState(), 18);
             ctx.succeed();
         });
     }

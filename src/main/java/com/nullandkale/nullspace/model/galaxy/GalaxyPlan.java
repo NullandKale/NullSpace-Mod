@@ -64,7 +64,7 @@ public final class GalaxyPlan
      * Legacy surface templates retained for existing terrain and builds. New planets have their own
      * dimensions; these counts no longer limit landability.
      */
-    public static final Map<BodyType, Integer> SURFACE_POOL = Collections.unmodifiableMap(new EnumMap<>(Map.of(BodyType.DESERT, 4, BodyType.ICE, 4, BodyType.LAVA, 3, BodyType.OCEAN, 3, BodyType.JUNGLE, 2, BodyType.BARREN, 6)));
+    public static final Map<BodyType, Integer> SURFACE_POOL = Collections.unmodifiableMap(new EnumMap<>(Map.of(BodyType.DESERT, 4, BodyType.ICE, 4, BodyType.LAVA, 3, BodyType.OCEAN, 3, BodyType.JUNGLE, 2, BodyType.BARREN, 6, BodyType.TOXIC, 1)));
 
     /** The surface dimension id of a pool slot, for example {@code surface_ice_b}. */
     public static String surfaceSlot(BodyType type, int index)
@@ -210,24 +210,63 @@ public final class GalaxyPlan
     }
 
     /**
-     * How dangerous a zone is, 0-3 (procedural generation design): Sol is safe; elsewhere danger
-     * grows with chart distance from Sol; nebulae are at least 2; black holes and pulsars are 3.
+     * How dangerous a zone is, 0-3: its {@link #score}, capped at 3. It sets derelict defenders, distress calls, site condition, loot and
+     * planet ore richness (docs/design/planet-resources.md, the difficulty score).
      */
     public static int danger(Galaxy galaxy, String zone)
     {
+        return Math.min(3, score(galaxy, zone));
+    }
+
+    /**
+     * A zone's difficulty score: around a body, its {@link #typePoints} plus the {@link #hops} to its system; elsewhere the hops alone. Terra
+     * scores 0. One number for the start menu, ore richness and region danger.
+     */
+    public static int score(Galaxy galaxy, String zone)
+    {
         var place = galaxy.placeOfZone(zone);
-        if (place.id().equals(HOME))
-            return 0;
-        double ly = distance(galaxy.place(HOME), place);
-        int base = ly <= 35 ? 1 : ly <= 65 ? 2 : 3;
-        if (place instanceof Feature f)
-            return switch (f.type())
-            {
-                case BLACK_HOLE, PULSAR -> 3;
-                case NEBULA -> Math.max(2, base);
-                default -> base;
-            };
-        return base;
+        int hops = hops(galaxy, place);
+        if (place instanceof StarSystem system)
+            for (var body : system.bodies())
+                if (body.id().equals(zone))
+                    return typePoints(body) + hops;
+        return hops;
+    }
+
+    /** Difficulty points for a body: Terra 0, otherwise by its type. */
+    public static int typePoints(Body body)
+    {
+        return body.id().equals(LocalSpaces.HOME) ? 0 : typePoints(body.type());
+    }
+
+    /**
+     * Difficulty points for a type (placeholders, tuned in playtests): the breathable types and gas giants 1, the airless types 2, lava 3.
+     */
+    public static int typePoints(BodyType type)
+    {
+        return switch (type)
+        {
+            case OCEAN, JUNGLE, GAS_GIANT -> 1;
+            case DESERT, ICE, BARREN, TOXIC -> 2;
+            case LAVA -> 3;
+        };
+    }
+
+    /**
+     * Jumps from Sol to a place at the starting engine range, 0 for Sol itself; a nebula, pulsar or black hole counts as one more. A place
+     * the starting range cannot reach counts its distance in starting ranges.
+     */
+    public static int hops(Galaxy galaxy, Place place)
+    {
+        int hops = 0;
+        if (!place.id().equals(HOME))
+        {
+            var route = route(galaxy, HOME, place.id(), STARTING_RANGE);
+            hops = route == null || route.isEmpty() ? (int) Math.ceil(distance(galaxy.place(HOME), place) / STARTING_RANGE) : route.size() - 1;
+        }
+        if (place instanceof Feature f && (f.type() == FeatureType.NEBULA || f.type() == FeatureType.PULSAR || f.type() == FeatureType.BLACK_HOLE))
+            hops++;
+        return hops;
     }
 
     public static double distance(Place a, Place b)
@@ -354,7 +393,42 @@ public final class GalaxyPlan
             systems.add(system(id, name, points.get(i), planets, seed, rng, i == 0));
         }
         var features = features(random, names.subList(points.size(), names.size()), systems);
-        return new Galaxy(worldSeed, systems, features);
+        return withDistantNest(new Galaxy(worldSeed, systems, features));
+    }
+
+    /** The fewest jumps from Sol to the chart's pulsar or black hole, where the space wither nests (the owner, after the playtest of November 26). */
+    public static final int NEST_JUMPS = 3;
+
+    /** Jumps from Sol along the cheapest route at the starting engine range, without the extra hop a nebula, pulsar or black hole counts for. */
+    public static int jumps(Galaxy galaxy, Place place)
+    {
+        if (place.id().equals(HOME))
+            return 0;
+        var route = route(galaxy, HOME, place.id(), STARTING_RANGE);
+        return route == null || route.isEmpty() ? (int) Math.ceil(distance(galaxy.place(HOME), place) / STARTING_RANGE) : route.size() - 1;
+    }
+
+    /**
+     * The space wither's nest (the chart's pulsar or black hole) at least {@link #NEST_JUMPS} jumps from Sol: when it lands closer, it trades places with the
+     * farthest other feature. Only the positions trade, so every route and stepping stone stays where it was.
+     */
+    static Galaxy withDistantNest(Galaxy galaxy)
+    {
+        var nest = galaxy.features().stream().filter(f -> f.type() == FeatureType.PULSAR || f.type() == FeatureType.BLACK_HOLE).findFirst().orElse(null);
+        if (nest == null || jumps(galaxy, nest) >= NEST_JUMPS)
+            return galaxy;
+        var far = galaxy.features().stream().filter(f -> f != nest).max(Comparator.comparingInt((Feature f) -> jumps(galaxy, f)).thenComparing(Feature::id)).orElse(null);
+        if (far == null || jumps(galaxy, far) <= jumps(galaxy, nest))
+            return galaxy;
+        var features = new ArrayList<Feature>();
+        for (var f : galaxy.features())
+            if (f == nest)
+                features.add(new Feature(f.id(), f.name(), f.type(), far.x(), far.y(), far.steppingStone(), f.seed()));
+            else if (f == far)
+                features.add(new Feature(f.id(), f.name(), f.type(), nest.x(), nest.y(), nest.steppingStone(), f.seed()));
+            else
+                features.add(f);
+        return new Galaxy(galaxy.seed(), galaxy.systems(), List.copyOf(features));
     }
 
     /**

@@ -39,6 +39,38 @@ public final class MachineBlockEntity extends BaseContainerBlockEntity implement
         return getBlockState().is(ModBlocks.GENERATOR);
     }
 
+    /** The slot an Air Supply keeps a canister in while it fills: the first upgrade slot, which an Air Supply has no other use for. */
+    public static final int CANISTER = 0;
+
+    /** Canister air an Air Supply puts back per tick: a canister fills in 30 seconds. */
+    public static final int CANISTER_FILL_PER_TICK = com.nullandkale.nullspace.gameplay.crew.LifeSupport.CANISTER_TICKS / (30 * 20);
+
+    public boolean airSupply()
+    {
+        return getBlockState().is(ModBlocks.AIR_SUPPLY);
+    }
+
+    /** True while an Air Supply holds a canister that is not yet full: the supply is then in use. */
+    public boolean canisterFilling()
+    {
+        if (!airSupply())
+            return false;
+        var stack = items.get(CANISTER);
+        return stack.is(ModBlocks.AIR_CANISTER) && stack.getDamageValue() > 0;
+    }
+
+    /** Fills the canister in this Air Supply for {@code ticks} ticks of its power. */
+    /** Fills the canister for {@code ticks} ticks at an Air Supply output of {@code output} (SpatialAir.FULL_OUTPUT is normal: full in 30 seconds). */
+    public void fillCanister(int ticks, int output)
+    {
+        if (!canisterFilling() || output <= 0)
+            return;
+        var stack = items.get(CANISTER);
+        int amount = Math.max(1, ticks * CANISTER_FILL_PER_TICK * output / com.nullandkale.nullspace.model.air.SpatialAir.FULL_OUTPUT);
+        stack.setDamageValue(Math.max(0, stack.getDamageValue() - amount));
+        setChanged();
+    }
+
     public boolean upgrades()
     {
         return generator() || getBlockState().is(ModBlocks.ENGINE) || getBlockState().is(ModBlocks.BATTERY) || getBlockState().is(ModBlocks.LOCAL_SCANNER);
@@ -203,6 +235,8 @@ public final class MachineBlockEntity extends BaseContainerBlockEntity implement
     @Override
     public boolean canPlaceItem(int slot, ItemStack stack)
     {
+        if (slot == CANISTER && airSupply())
+            return stack.is(ModBlocks.AIR_CANISTER) && items.get(CANISTER).isEmpty();
         return slot < 3 ? upgrades() && ModBlocks.upgradeRank(stack) > 0 && (ModBlocks.upgradeRank(stack) < 4 || getBlockState().is(ModBlocks.LOCAL_SCANNER)) : generator() && slot < RETURN && duration(stack) > 0;
     }
 

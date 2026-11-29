@@ -116,7 +116,9 @@ public final class ControllerScreen
         String summary;
         if (ShipSystems.enabled(ship))
         {
-            String fuel = FuelSystem.available(p.level(), ship) > 0 ? "loaded" : "empty";
+            // The countdown: how long the fuel aboard lasts at the draw right now.
+            long left = FuelSystem.secondsLeft(p.level(), ship);
+            String fuel = FuelSystem.available(p.level(), ship) <= 0 ? "empty" : left < 0 ? "loaded" : FuelSystem.duration(left) + " left";
             String controls = ShipSystems.power(p.level(), ship, PowerBus.System.CONTROLS) > 0 ? "online" : "no controls power";
             String engines = NavigationService.propulsion(p.level(), ship) > 0 ? "ready" : "unavailable";
             String air = ShipAir.breathable(p.level(), ship, BlockPos.containing(p.getEyePosition())) ? "safe here" : "unsafe here";
@@ -140,7 +142,9 @@ public final class ControllerScreen
         String flight = s.message;
         String course = CourseService.active(ship) ? CourseService.summary(ship) : connection(p, ship);
         String minimumFuel = "\nMinimum fuel: " + FuelSystem.display(CourseService.minimumFuel(p, ship, target)) + " + docking reserve";
-        String fuelAboard = "\nFuel aboard: " + FuelSystem.display(FuelSystem.available(p.level(), ship));
+        // The countdown: how long the fuel aboard lasts at the draw right now.
+        long left = FuelSystem.secondsLeft(p.level(), ship);
+        String fuelAboard = "\nFuel aboard: " + FuelSystem.display(FuelSystem.available(p.level(), ship)) + (left < 0 ? " (nothing draws power)" : " (about " + FuelSystem.duration(left) + " at this draw)");
         String plan = CourseService.preview(p, ship, target) + minimumFuel + fuelAboard + "\n" + costs + "\n" + resources;
         String name = limit(ship.getStringOr("home", "Ship"), 160);
         String destinationId = target == null ? "" : target.id();
@@ -216,7 +220,7 @@ public final class ControllerScreen
                 var f = (GalaxyPlan.Feature) place;
                 kind = f.type().label;
                 zone = f.id();
-                summary = f.type().label + (f.steppingStone() ? " | stepping stone" : "");
+                summary = f.type().label + (f.steppingStone() ? " | stepping stone" : "") + (f.id().equals(com.nullandkale.nullspace.gameplay.boss.SpaceNests.zone(server)) ? " | a space wither nests here" : "");
             }
             boolean inRange = ly <= range + 1e-9;
             double fuel = place == here ? 0 : GalaxyPlan.jumpFuel(ly);

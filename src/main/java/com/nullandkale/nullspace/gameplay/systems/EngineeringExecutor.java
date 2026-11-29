@@ -97,7 +97,7 @@ final class EngineeringExecutor
             requests[system.ordinal()] = value;
             s.putIntArray("requests", requests);
             s.putString("profile", "custom");
-            return system + " requested " + value;
+            return system + " limit " + value + " per machine";
         }
         if (command.kind() == ShipCommand.Kind.ORDER)
         {

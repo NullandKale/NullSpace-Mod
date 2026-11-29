@@ -188,7 +188,7 @@ public final class GraphicsSettingsBenchmarkClientGameTest implements FabricClie
         }
         var results = new ArrayList<Result>();
         var machine = new String[2];
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var skyFrame = AtmosphereClientGameTest.scene(AtmosphereProfile.temperate(6360, 100. / 6360), .8, 1);

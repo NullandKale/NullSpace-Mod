@@ -77,8 +77,9 @@
       "id": "suit",
       "title": "Suits and EVA",
       "pages": [
-        "Wear all four suit pieces before leaving a safe cabin. Armor alone is not an air source. Carry an Air Canister and use it on an Air Supply to refill it.",
-        "In space, the suit permits EVA flight within the 72-block tether. On an airless planet, gravity remains normal. Watch suit air and return before supplies run out."
+        "Wear all four suit pieces before leaving a safe cabin. Armor alone is not an air source. Watch suit air and return before it runs out.",
+        "Canisters start empty. Use one on an Air Supply and leave it there: it fills in 30 seconds while the supply has power. Take it out from the supply's screen.",
+        "In space the suit permits EVA flight, and your ship's tether gives air within 72 blocks, but not while it is docked or inside another vessel. Planets have no tether: only canisters."
       ]
     },
     {
@@ -189,7 +190,8 @@
       "title": "Shell commands",
       "pages": [
         "Start with help, ls and ship status. Read a file with cat name.py. Run one with python name.py or bash name.sh. All paths remain inside the ship computer.",
-        "Use edit name.py, type lines, then a single . line or Ctrl-S to save. Ctrl-C cancels. Pipes and > / >> work for basic file processing."
+        "Use edit name.py, type lines, then a single . line or Ctrl-S to save. Ctrl-C cancels. Pipes and > / >> work for basic file processing.",
+        "Edit a file with nano name.py: type to change it, Ctrl-O saves, Ctrl-X exits, Ctrl-K and Ctrl-U cut and paste lines, and Ctrl-W finds text. edit name.py replaces a file line by line."
       ]
     },
     {

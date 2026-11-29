@@ -23,10 +23,9 @@ public final class ShipGalleryClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext context)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = context.worldBuilder().create())
+        try (var world = ClientWaits.world(context))
         {
             var gallery = world.getServer().computeOnServer(server ->
             {
@@ -50,7 +49,7 @@ public final class ShipGalleryClientGameTest implements FabricClientGameTest
                 var level = p.level();
                 ((DoorBlock) level.getBlockState(door).getBlock()).setOpen(null, level, level.getBlockState(door), door, true);
             });
-            ClientWaits.chunksRendered(world.getConnection());
+            ClientWaits.arrived(context, world);
             context.getInput().lookAt(0, 0);
             context.getInput().holdKey(InputConstants.KEY_W);
             try

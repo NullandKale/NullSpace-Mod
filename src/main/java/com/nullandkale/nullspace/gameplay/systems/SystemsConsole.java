@@ -85,7 +85,7 @@ public final class SystemsConsole
         String text = "SYSTEMS " + r.revision + " | Profile " + ShipSystems.state(ship).getStringOr("profile", "custom") + " | Priority " + priority + " | " + (p == null ? "Starting" : ("Generation " + p.generated() + " Draw " + p.consumed() + " Battery " + p.energy())) + " | ";
         int[] req = ShipSystems.state(ship).getIntArray("requests").orElse(new int[6]);
         for (var system : PowerBus.System.values())
-            text += system + " " + ShipSystems.grant(r, system) + "/" + req[system.ordinal()] + "; ";
+            text += system + " " + r.demand[system.ordinal()] + " drawn, limit " + req[system.ordinal()] + "; ";
         int room = 0;
         for (var a : r.rooms)
         {

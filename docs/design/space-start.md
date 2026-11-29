@@ -4,7 +4,7 @@ A NullSpace world can open the ordinary Minecraft way, on the ground, or aboard 
 
 ## What the player gets
 
-A new player begins inside the chosen ship, in its sealed cabin, in orbit above a planet. The ship already works: the cabin has air, the generators hold coal, and the ship's systems are enabled and set to sensible defaults. In the inventory are 16 bread, 16 coal, an iron pickaxe and axe, 32 cobblestone, a full spacesuit and the field guide. The helm is next to them, and everything else (fuel, travel, landing) is learned by playing.
+A new player begins inside the chosen ship, in its sealed cabin, in orbit above a planet. The ship already works: the cabin has air, the generators hold coal, and the ship's systems are enabled and set to sensible defaults. The inventory is empty: the spacesuit stands on an armor stand by the helm, 16 bread and the field guide are in the bridge's chest (the guide on a lectern by the helm if there is one), and an iron pickaxe and axe and 32 cobblestone are in engineering's chest; coal is only in the generators ([the first hour](first-hour.md#placing-things-in-the-ship)). The helm is next to the player, and everything else (fuel, travel, landing) is learned by playing.
 
 The aim is that a first minute needs no setup: the player can breathe, see where they are, and has an obvious thing to do, which is to use the Ship Controller.
 
@@ -48,7 +48,7 @@ New arrivals are queued at login and commissioned on a later server tick, never 
 3. **Find space.** The first free, completely empty 32×32×32 region in the space dimension is used. Regions are 4096 blocks apart and the search checks both blocks and entities.
 4. **Reserve identity before blocks.** The ship record is added to the saved metadata and saved *before* any block is placed. If the server stops partway, the next attempt finds the same ship and carries on.
 5. **Place the blueprint.** Air is filled in; an existing block that already matches is accepted; a block that differs is an error, so a retry never overwrites something that a player or another system put there.
-6. **Provision.** Generators get coal, systems are upgraded to the current version, and default requests are written for air, power and doors.
+6. **Provision.** Each generator gets 8 coal ([`FuelSystem.STARTING_COAL`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/FuelSystem.java); a bought ship comes with 64 a generator), systems are upgraded to the current version, and default requests are written for air, power and doors.
 7. **Verify the cabin.** The cell in front of the helm and the one above it must be breathable. If not, the start fails instead of placing a player in vacuum.
 8. **Place the player.** They are added to the crew, teleported to the helm, given supplies once (a tag stops a second grant), their air is filled, and the start is marked `completed`.
 

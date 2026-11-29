@@ -321,7 +321,11 @@ public final class SpacePopulation
             {
                 // Planning a big station takes seconds, so it runs in the background and this checks back next cycle.
                 var spec = OrbitalStations.spec(server.overworld().getSeed(), address);
-                var planning = ServerContext.get(server).service(PLANNED, HashMap::new).computeIfAbsent(plan.id(), id -> java.util.concurrent.CompletableFuture.supplyAsync(() -> StationStructure.build(StationPlanner.generate(spec))));
+                // Every orbital station is a wreck (the owner, after the playtest of November 26), Sol's included: damaged by its zone's danger, with
+                // its crews and loot as an abandoned station's, to be repaired.
+                int danger = StarSystems.danger(server, address);
+                var history = com.nullandkale.nullspace.worldgen.condition.DerelictHistory.of(plan.seed(), danger);
+                var planning = ServerContext.get(server).service(PLANNED, HashMap::new).computeIfAbsent(plan.id(), id -> java.util.concurrent.CompletableFuture.supplyAsync(() -> com.nullandkale.nullspace.worldgen.stations.EncounterStations.build(spec, danger, history)));
                 if (!planning.isDone())
                     continue;
                 try
@@ -363,6 +367,14 @@ public final class SpacePopulation
                 blocks = orbital;
                 metadata.putBoolean("generatedRooms", true);
                 metadata.put("stationSpec", OrbitalStations.spec(server.overworld().getSeed(), address).save());
+                // A wreck like an abandoned station: crews (SiteThreats), loot, defences and broken machines (EncounterSites.stock). Its role stays
+                // "orbital", so it is never reset: what a player repairs stays repaired.
+                int danger = StarSystems.danger(server, address);
+                metadata.putBoolean("salvage", true);
+                metadata.putInt("encounterKind", com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id);
+                metadata.putLong("encounterSeed", plan.seed());
+                metadata.putInt("encounterDanger", danger);
+                metadata.putInt("encounterHistory", com.nullandkale.nullspace.worldgen.condition.DerelictHistory.of(plan.seed(), danger).ordinal());
             }
             else if (plan.role().startsWith("salvage-") || plan.role().equals("creative"))
             {

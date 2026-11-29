@@ -21,7 +21,10 @@
     "PlanetDimensionsMixin",
     "PlanetSeedMixin",
     "VanillaSoundMixin",
-    "ExplosionSoundMixin"
+    "ExplosionSoundMixin",
+    "VioletBlazeSmokeMixin",
+    "PlantAirMixin",
+    "BoneMealAirMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -38,6 +41,7 @@
     "client.SpaceOptionsMixin",
     "client.PauseRecoveryMixin",
     "client.PlanetSkyMixin",
+    "client.SpriteImageAccessor",
     "client.PlanetCloudMixin",
     "client.PlanetFogMixin",
     "client.PlanetChunkFogMixin",

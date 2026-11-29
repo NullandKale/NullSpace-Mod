@@ -6,6 +6,7 @@ import com.nullandkale.nullspace.dev.SphereLab;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 
 import java.util.*;
@@ -40,7 +41,7 @@ public final class CombatGameTest
         ctx.assertTrue(!level.getBlockState(hull).isAir(), "TNT target must start with a real hull");
         var bomb = new net.minecraft.world.entity.item.PrimedTnt[1];
         int[] ticks = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++ticks[0] < 20)
                 return;

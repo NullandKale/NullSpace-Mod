@@ -67,11 +67,10 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext context)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         String design = System.getProperty("nullspace.test.shipyardDesign", "bastion_pioneer");
-        try (var world = context.worldBuilder().create())
+        try (var world = ClientWaits.world(context))
         {
             var base = new BlockPos(0, -60, 0);
             var beacon = base.offset(-1, 1, 1);

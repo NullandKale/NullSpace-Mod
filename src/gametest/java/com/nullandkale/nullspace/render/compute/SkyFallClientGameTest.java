@@ -39,7 +39,7 @@ public final class SkyFallClientGameTest implements FabricClientGameTest
         }
         long seed = Long.getLong("nullspace.video.seed", 20261115L);
         System.out.println("SKYFALL seed " + seed);
-        try (var world = c.worldBuilder().setUseConsistentSettings(false).adjustSettings(settings -> settings.setSeed(Long.toString(seed))).create())
+        try (var world = ClientWaits.generatedWorld(c, Long.toString(seed)))
         {
             ClientWaits.chunksRendered(world.getConnection());
             double[] site = new double[3];

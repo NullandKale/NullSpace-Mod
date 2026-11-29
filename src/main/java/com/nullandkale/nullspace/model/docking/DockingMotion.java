@@ -101,6 +101,37 @@ public final class DockingMotion
         return List.copyOf(out);
     }
 
+    /** A route without its stair steps: from each point, straight on to the farthest later point in clear line of sight. */
+    public static List<Vec3> straightened(List<Vec3> points, List<Obstacle> obstacles, double radius)
+    {
+        var out = new ArrayList<Vec3>();
+        out.add(points.getFirst());
+        int at = 0;
+        while (at < points.size() - 1)
+        {
+            int far = points.size() - 1;
+            while (far > at + 1 && !clear(points.get(at), points.get(far), obstacles, radius))
+                far--;
+            out.add(points.get(far));
+            at = far;
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * The route an automatic approach glides along: straightened, then its corners rounded, unless a rounded piece would pass too close to something, when
+     * it keeps the straight corners.
+     */
+    public static List<Vec3> smoothed(List<Vec3> points, List<Obstacle> obstacles, double radius)
+    {
+        var straight = straightened(points, obstacles, radius);
+        var round = com.nullandkale.nullspace.model.flight.Glide.rounded(straight, 3);
+        for (int i = 1; i < round.size(); i++)
+            if (!clear(round.get(i - 1), round.get(i), obstacles, radius))
+                return straight;
+        return round;
+    }
+
     public static ScenePose step(ScenePose old, ScenePose goal, double speed, double radians)
     {
         var delta = goal.position().subtract(old.position());

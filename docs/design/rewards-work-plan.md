@@ -74,7 +74,7 @@ Chunks are built whole and tested once together (see AGENTS.md). Dependencies ar
 - **Block:** `nullspace:salvage_turret`. It becomes part of its ship or station with the other devices.
 - **Targets:** only hostile mobs (`Enemy`) inside the same ship or station, in line of sight, within 16 blocks. Never players, pets or villagers.
 - **Fire:** one shot every 20 ticks for 4 damage. It draws power only while firing (5 power per second) and does nothing without power.
-- **Kills count as the owner's:** damage is attributed to the ship's owner, so the airless planets' salvage drops ([`AirlessCrews`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/AirlessCrews.java)) and experience come as if a player killed it.
+- **Kills count as the owner's:** damage is attributed to the ship's owner, so our mobs' raw drops (their loot tables, which need a player kill; [`generate_mob_loot.py`](../../scripts/art/generate_mob_loot.py)) and experience come as if a player killed it.
 - **Collection:** drops within 3 blocks go into the turret's own nine-slot inventory, which a hopper can empty. Experience is stored in the turret as points and given to the player who uses it.
 - **A station status screen:** the Station Core gains one, showing air, power and the turrets with a switch for each. A ship shows turrets in its existing systems screens.
 

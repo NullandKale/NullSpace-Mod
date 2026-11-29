@@ -77,10 +77,9 @@ public final class DerelictGalleryClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext context)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = context.worldBuilder().create())
+        try (var world = ClientWaits.world(context))
         {
             int[] oldDistance = new int[1];
             context.runOnClient(client ->

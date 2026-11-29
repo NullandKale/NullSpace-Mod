@@ -17,6 +17,16 @@ public final class ClientTestEvidence
     private static final JsonObject TIMINGS = new JsonObject();
     private static String running = "";
 
+    /**
+     * Starts a graphical test: records that it started, and returns false when it should not run here, in a local multiplayer run
+     * ({@code nullspace.local.role} set), where the graphical tests are left out. {@code if (!ClientTestEvidence.begin(getClass())) return;}
+     */
+    public static boolean begin(Class<?> test)
+    {
+        started(test);
+        return System.getProperty("nullspace.local.role") == null;
+    }
+
     public static void started(Class<?> test)
     {
         String name = test.getName();

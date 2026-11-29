@@ -19,10 +19,9 @@ public final class GalaxySurfacesClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var bodies = world.getServer().computeOnServer(server ->
@@ -49,7 +48,7 @@ public final class GalaxySurfacesClientGameTest implements FabricClientGameTest
                     p.setGameMode(GameType.SPECTATOR);
                     p.teleportTo(level, 72.5, y + 6, 72.5, Set.of(), 225, 20, true);
                 });
-                ClientWaits.chunksRendered(world.getConnection());
+                ClientWaits.arrived(c, world);
                 c.waitTicks(30);
                 c.takeScreenshot("nullspace-surface-" + body.type().name().toLowerCase(Locale.ROOT));
             }

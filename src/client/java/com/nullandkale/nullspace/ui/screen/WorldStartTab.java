@@ -6,8 +6,6 @@ import com.nullandkale.nullspace.gameplay.start.WorldStartSettings;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Random;
 
 import net.minecraft.client.Minecraft;
@@ -19,17 +17,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.levelgen.WorldOptions;
 
 /**
- * The Start tab of Create New World: where the adventure begins, in which ship and on which planet, with a warning and a
- * difficulty for what the choice costs (no air, no trees, far from Terra).
+ * The Start tab of Create New World: where the adventure begins, in which ship and on which planet, and how hard that choice is.
+ * The difficulty is the only text: no warnings or explanations.
  */
 public final class WorldStartTab extends GridLayoutTab
 {
-    private static final int LINES = 5;
-
     private final Screen parent;
     private final WorldStartAccess selection;
     private final StringWidget difficulty;
-    private final List<StringWidget> warnings = new ArrayList<>();
     private final Button ship;
     private final CycleButton<String> planet;
     private final CycleButton<Boolean> mode;
@@ -47,18 +42,18 @@ public final class WorldStartTab extends GridLayoutTab
             b.setMessage(shipLabel());
             refresh();
         }))).width(310).build();
-        int start = selection.nullspace$start().crash() ? 2 : selection.nullspace$start().space() ? 1 : 0;
-        rows.addChild(CycleButton.builder((Integer choice) -> Component.literal(choice == 2 ? "Crash-landed" : choice == 1 ? "Aboard a ship" : "On a planet"), start).withValues(0, 1, 2).create(0, 0, 310, 20, Component.literal("Start"), (button, choice) ->
+        int start = selection.nullspace$start().crash() ? 2 : selection.nullspace$start().derelict() ? 3 : selection.nullspace$start().space() ? 1 : 0;
+        rows.addChild(CycleButton.builder((Integer choice) -> Component.literal(choice == 3 ? "Aboard a derelict" : choice == 2 ? "Crash-landed" : choice == 1 ? "Aboard a ship" : "On a planet"), start).withValues(0, 1, 2, 3).create(0, 0, 310, 20, Component.literal("Start"), (button, choice) ->
         {
             var now = selection.nullspace$start();
-            selection.nullspace$start(new WorldStartSettings(choice >= 1, now.ship(), choice == 2, now.multi(), now.planet()));
+            selection.nullspace$start(new WorldStartSettings(choice >= 1, now.ship(), choice == 2, now.multi(), now.planet(), choice == 3));
             refresh();
         }));
         rows.addChild(ship);
         planet = CycleButton.builder((String choice) -> Component.literal(StartPlanets.label(choice)), selection.nullspace$start().planet()).withValues(StartPlanets.CHOICES).create(0, 0, 310, 20, Component.literal("Planet"), (button, choice) ->
         {
             var now = selection.nullspace$start();
-            selection.nullspace$start(new WorldStartSettings(now.space(), now.ship(), now.crash(), now.multi(), choice));
+            selection.nullspace$start(new WorldStartSettings(now.space(), now.ship(), now.crash(), now.multi(), choice, now.derelict()));
             ensureSeedHas(choice);
             refresh();
         });
@@ -66,20 +61,13 @@ public final class WorldStartTab extends GridLayoutTab
         mode = CycleButton.booleanBuilder(Component.literal("Multi-crash: everyone crashes separately"), Component.literal("Single crash: one wreck for everyone"), selection.nullspace$start().multi()).create(0, 0, 310, 20, Component.literal("Crash mode"), (button, multi) ->
         {
             var now = selection.nullspace$start();
-            selection.nullspace$start(new WorldStartSettings(now.space(), now.ship(), now.crash(), multi, now.planet()));
+            selection.nullspace$start(new WorldStartSettings(now.space(), now.ship(), now.crash(), multi, now.planet(), now.derelict()));
             refresh();
         });
         rows.addChild(mode);
         difficulty = new StringWidget(Component.empty(), font);
         difficulty.setWidth(310);
         rows.addChild(difficulty);
-        for (int i = 0; i < LINES; i++)
-        {
-            var line = new StringWidget(Component.empty(), font);
-            line.setWidth(310);
-            warnings.add(line);
-            rows.addChild(line);
-        }
         refresh();
     }
 
@@ -126,15 +114,12 @@ public final class WorldStartTab extends GridLayoutTab
         ship.active = now.space();
         planet.active = now.space();
         mode.active = now.crash();
-        var result = StartDifficulty.describe(now.planet(), now.crash(), chart(), StartDifficulty.shipClass(ShipBlueprints.get(now.ship()).decks()));
         if (!now.space())
         {
-            difficulty.setMessage(Component.literal("An ordinary Minecraft start."));
-            warnings.forEach(w -> w.setMessage(Component.empty()));
+            difficulty.setMessage(Component.empty());
             return;
         }
-        difficulty.setMessage(Component.literal("Difficulty: " + result.level().label).withStyle(style -> style.withColor(result.level().color)));
-        for (int i = 0; i < LINES; i++)
-            warnings.get(i).setMessage(i < result.warnings().size() ? Component.literal(result.warnings().get(i)).withStyle(style -> style.withColor(0xdddddd)) : Component.empty());
+        var level = StartDifficulty.describe(now.planet(), now.crash(), now.derelict(), chart(), StartDifficulty.shipClass(ShipBlueprints.get(now.ship()).decks()));
+        difficulty.setMessage(Component.literal("Difficulty: " + level.label).withStyle(style -> style.withColor(level.color)));
     }
 }

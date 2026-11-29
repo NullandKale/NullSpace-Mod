@@ -18,7 +18,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 
 /**
@@ -114,7 +113,7 @@ public final class HabDepth
                 mob = SiteThreats.special(level, SiteThreats.pest(spawn.danger(), random), difficulty);
             else
             {
-                EntityType<? extends Mob> type = spawn.kind() == 0 ? (spawn.hard() ? EntityTypes.ZOMBIE_VILLAGER : EntityTypes.ZOMBIE) : EntityTypes.SKELETON;
+                EntityType<? extends Mob> type = spawn.kind() == 0 ? (spawn.hard() ? com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER : com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE) : com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON;
                 mob = SiteThreats.crew(level, type, difficulty);
             }
             if (mob == null)

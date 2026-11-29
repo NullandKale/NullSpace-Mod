@@ -24,6 +24,8 @@ Zones you cannot land in are good places to put your own station. The chart pick
 | Orbital station | A planned, furnished station (see [tiny ships and stations](tiny-ships-and-stations.md)) |
 | Derelict ship | An uncrewed, salvageable ship from the ship catalog. One is an *abandoned freighter* (Rivet Hauler, Halcyon Courier or Bastion Tender, with its interior cargo door blocked by cobblestone that a pickaxe clears). The other is a *silent survey ship* (one of the six smaller designs) |
 
+**Every orbital station is a wreck** (the owner, November 26), Sol's home station included: built from its station spec and damaged by its zone's danger like an abandoned station, with its crews, loot, defences and broken machines; it keeps its "orbital" role, so it never resets and what a player repairs stays repaired. How a station is reclaimed is still to be designed (claiming is off in the game). Stations already built in a world stay as they were.
+
 Derelicts keep their controller as a station core until a player claims them (see [ship ownership](ship-recall.md)). They hold finite supplies, so salvaging them is a one-time gain.
 
 ## One saved plan per region

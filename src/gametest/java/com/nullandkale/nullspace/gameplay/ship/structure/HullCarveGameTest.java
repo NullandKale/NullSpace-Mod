@@ -63,7 +63,7 @@ public final class HullCarveGameTest
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(level, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
         boolean[] completed = {false};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (completed[0])
                 return;

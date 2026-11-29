@@ -38,7 +38,8 @@
       },
       "modifier": "overlay"
     },
-    "minecraft:visual/sky_color": "#77a8ff"
+    "minecraft:visual/sky_color": "#101420",
+    "minecraft:visual/fog_color": "#2a2f3a"
   },
   "carvers": [
     "minecraft:cave",
@@ -89,7 +90,7 @@
       "nullspace:ore_diamond_buried",
       "nullspace:ore_lapis",
       "nullspace:ore_lapis_buried",
-      "nullspace:ore_copper",
+      "nullspace:signature/ore_copper",
       "minecraft:underwater_magma",
       "minecraft:disk_sand",
       "minecraft:disk_clay",

@@ -377,7 +377,7 @@ public final class ShipYardService
         boolean initializeSystems = !ShipSystems.enabled(ship);
         SystemsUpgrade.upgrade(level, ship);
         if (initializeSystems)
-            ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
+            ship.getCompoundOrEmpty("systems").putIntArray("requests", com.nullandkale.nullspace.gameplay.systems.ShipSystems.defaultRequests());
         var store = WorldStore.get(server);
         boolean legacy = !order.contains("journal");
         if (legacy)

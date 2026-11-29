@@ -56,7 +56,7 @@ public final class JourneyGameTest
         site.putString("vessel", target.getStringOr("id", ""));
         site.putString("state", "placed");
         int[] cancelledAt = {-1}, stoppedAt = {-1};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             acknowledge(c);
             var ship = c.fixture().ship();
@@ -101,7 +101,7 @@ public final class JourneyGameTest
         var server = ctx.getLevel().getServer();
         var own = c.fixture().ship();
         boolean[] started = {false};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             acknowledge(c);
             if (!started[0])
@@ -156,7 +156,7 @@ public final class JourneyGameTest
         JourneyService.register(server, j);
         c.fixture().ship().put("journey", j);
         boolean[] done = {false};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (done[0] || server.getTickCount() % 20 != 0 || StationAccess.building(server))
                 return;
@@ -199,7 +199,7 @@ public final class JourneyGameTest
         var server = ctx.getLevel().getServer();
         boolean[] offline = {false}, done = {false};
         int[] started = {-1}, elapsed = {-1};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (done[0])
                 return;
@@ -341,7 +341,7 @@ public final class JourneyGameTest
             c.close();
             ctx.succeed();
         };
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (!done[0] && ctx.getTick() >= 20)
                 poll[0].run();
@@ -421,7 +421,7 @@ public final class JourneyGameTest
         BlockPos[] cargo = {null};
         int[] remaining = {0};
         int[] previous = {-2}, ticks = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             acknowledge(c);
             var ship = c.fixture().ship();

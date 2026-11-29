@@ -49,7 +49,7 @@ public final class DockingPresetGameTest
             // Collars and door boarding: an older dock, or one whose hulls could not be joined.
             dock.putBoolean("join", false);
             dock.putDouble("gap", 4.05);
-            pose(ship, DockingManeuver.matingPose(ship, source, station, target, 4.05));
+            com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, 4.05));
             dock.putString("state", "CLAMPED");
             var existing = source.outer().below().relative(source.facing());
             level.setBlock(existing, net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
@@ -161,17 +161,6 @@ public final class DockingPresetGameTest
         ctx.succeed();
     }
 
-    private static void pose(CompoundTag ship, ScenePose pose)
-    {
-        ship.putDouble("simX", pose.position().x);
-        ship.putDouble("simY", pose.position().y);
-        ship.putDouble("simZ", pose.position().z);
-        var angles = pose.orientation().getEulerAnglesYXZ(new Vector3d());
-        ship.putDouble("simYaw", Math.toDegrees(angles.y));
-        ship.putDouble("simPitch", Math.toDegrees(angles.x));
-        ship.putDouble("simRoll", Math.toDegrees(angles.z));
-    }
-
     private static CompoundTag find(net.minecraft.server.MinecraftServer server, String id)
     {
         return WorldStore.get(server).repository().find(id);
@@ -184,10 +173,13 @@ public final class DockingPresetGameTest
      * before it backs away.
      */
     /** The last docking sound the player was sent, the clamp or the release, or empty. */
+    /** Sounds logged before this ship's visit began are not its own: every mock player has the same name, so earlier tests' clamps would count. */
+    private static long visitMark;
+
     private static String lastDockSound(net.minecraft.server.MinecraftServer server, net.minecraft.server.level.ServerPlayer player)
     {
         String prefix = player.getPlainTextName() + " ";
-        var log = ShipSounds.recent(server);
+        var log = ShipSounds.recentSince(server, visitMark);
         for (int i = log.size() - 1; i >= 0; i--)
             if (log.get(i).startsWith(prefix + "dock."))
                 return log.get(i).substring(prefix.length()).split(" ")[0];
@@ -223,6 +215,7 @@ public final class DockingPresetGameTest
             return;
         }
         var preset = ShipBlueprints.PRESETS.get(i);
+        visitMark = ShipSounds.mark(server);
         var station = find(server, stationId);
         var base = new BlockPos(2201024 + i * 128, 96, 2200000);
         var ship = new CompoundTag();
@@ -261,13 +254,14 @@ public final class DockingPresetGameTest
         ctx.assertTrue(d.getBooleanOr("join", false) && gap >= 0 && gap == d.getDoubleOr("gap", -1), preset.name() + " plans a joined dock with a whole-block arm: " + d);
         var goal = DockingManeuver.matingPose(ship, source, station, target, gap);
         var normal = SceneService.pose(station).toUniverse(DockingMotion.normal(target.facing())).subtract(SceneService.pose(station).position());
-        pose(ship, new ScenePose(goal.position().add(normal.scale(2)), goal.orientation()));
+        com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, new ScenePose(goal.position().add(normal.scale(2)), goal.orientation()));
         d.putString("state", "CONNECTING");
         // The first step in: the engines burn (their plume and hum) and a maneuvering jet puffs, heard through the hull.
         DockingManeuver.tickMotion(server, ship);
         ctx.assertTrue(ship.getIntOr("thrustDemand", 0) > 0 && !EngineEffects.exhausts(level, ship).isEmpty() && EngineSounds.hum(level, ship) != null, preset.name() + " burns its engines as it closes in: demand " + ship.getIntOr("thrustDemand", 0) + ", " + ship.getStringOr("flightStatus", ""));
         ctx.assertTrue(ShipSounds.recent(server).getLast().contains("rcs.puff"), preset.name() + " fires a maneuvering jet: " + ShipSounds.recent(server));
-        for (int step = 0; step < 10 && !ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"); step++)
+        // The final approach glides in, easing up and down: a few more steps than at a constant speed.
+        for (int step = 0; step < 40 && !ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"); step++)
             DockingManeuver.tickMotion(server, ship);
         ctx.assertTrue(ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), preset.name() + " clamps: " + ship.getStringOr("flightStatus", ""));
         ctx.assertTrue(ship.getIntOr("thrustDemand", 0) == 0, preset.name() + " shuts its engines once clamped");

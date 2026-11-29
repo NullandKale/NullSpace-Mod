@@ -146,6 +146,7 @@ final class SceneUpload
         o.cloudOffset = Vec3.ZERO;
         o.cloudRotation.identity();
         o.atmosphereDistanceScale = 1;
+        o.hasGround = false;
         if (o.surfaceAtmosphere)
         {
             var profile = scene.getCompoundOrEmpty("atmosphereProfile");
@@ -167,6 +168,13 @@ final class SceneUpload
             var observer = scene.getListOrEmpty("subjects").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(scene.getStringOr("observer", ""))).findFirst().orElse(new CompoundTag());
             var view = PlanetSky.surfaceView(scene, observer, eye, o.surfaceAtmosphere ? o.atmosphere : null);
             o.celestialEye = view.celestialEye();
+            // The ground past the loaded terrain is a sphere under the eye in the same frame as the atmosphere.
+            o.hasGround = true;
+            o.groundCenter = view.center();
+            o.groundRadius = scene.getDoubleOr("surfaceRadius", 2200) + .05;
+            o.groundScale = view.distanceScale();
+            o.groundRotation.rotation(new Quaternionf(view.cloudRotation()));
+            o.groundEye = view.nativeEye();
             if (o.surfaceAtmosphere)
             {
                 o.atmosphereCenter = view.center();
@@ -208,6 +216,7 @@ final class SceneUpload
         p.scalar("StarFtl", o.starFtl);
         p.scalar("StarParallax", o.starParallax);
         p.scalar("StarTime", (float) (o.currentTime % 4096));
+        p.scalar("StarTravel", (float) o.starTravel);
         p.integer("BodyCount", o.bodyCount);
         int[] lights = java.util.stream.IntStream.range(0, o.current.bodies.size()).filter(i -> o.current.bodies.get(i).emission() > 0).limit(8).toArray();
         p.integer("LightCount", lights.length);
@@ -245,6 +254,7 @@ final class SceneUpload
             o.texture(7, o.skyTransmission.texture());
         }
         glUniform3f(p.uniform("SurfaceUp"), o.surfaceUp.x, o.surfaceUp.y, o.surfaceUp.z);
+        GroundTextures.bind(o, p);
         p.integer("SurfaceSamples", SpaceSettings.get().surfaceSamples);
         p.integer("VolumeSteps", SpaceSettings.get().volumeSteps);
         p.integer("BruteForce", Boolean.getBoolean("nullspace.compute.bruteForce") ? 1 : 0);

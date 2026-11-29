@@ -73,9 +73,9 @@ public final class NullSpace implements ModInitializer
         com.nullandkale.nullspace.gameplay.trees.GoldenTrees.initialize();
         com.nullandkale.nullspace.gameplay.habs.HabDoors.initialize();
         com.nullandkale.nullspace.worldgen.OreRichness.initialize();
+        com.nullandkale.nullspace.worldgen.SignatureOreFeature.initialize();
         ControllerBlockEntity.initialize();
         SiteThreats.initialize();
-        com.nullandkale.nullspace.worldgen.encounters.AirlessCrews.initialize();
         VillagePorts.initialize();
         MachineMenus.initialize();
         FieldGuide.initialize();
@@ -91,6 +91,8 @@ public final class NullSpace implements ModInitializer
         ShipTitles.initialize();
         TerraHarbor.initialize();
         AirEffects.initialize();
+        com.nullandkale.nullspace.gameplay.systems.AirView.initialize();
+        com.nullandkale.nullspace.gameplay.systems.Weightless.initialize();
         com.nullandkale.nullspace.gameplay.sound.ShipSounds.initialize();
         com.nullandkale.nullspace.content.synth.Synths.initialize();
         com.nullandkale.nullspace.gameplay.sound.SoundCommand.initialize();
@@ -110,6 +112,7 @@ public final class NullSpace implements ModInitializer
         DockingService.initialize();
         CourseService.initialize();
         com.nullandkale.nullspace.gameplay.navigation.PlanetApproach.initialize();
+        com.nullandkale.nullspace.gameplay.scene.GroundMaps.initialize();
         SpacePopulation.initialize();
         PlanetSurfaces.initialize();
         com.nullandkale.nullspace.gameplay.habs.NaturalHabs.initialize();

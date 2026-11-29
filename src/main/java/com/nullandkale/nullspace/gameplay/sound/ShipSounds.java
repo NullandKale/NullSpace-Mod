@@ -164,26 +164,46 @@ public final class ShipSounds
             ServerPlayNetworking.send(p, packet);
     }
 
+    /** One sound the server decided to send, numbered in the order it was sent. */
+    private record Logged(long number, String line)
+    {}
+
     /** The last sounds the server decided to send, newest last ({@code player cue muffle m}), for diagnosing what someone heard. */
-    private static final ServerContext.Key<java.util.ArrayDeque<String>> RECENT = new ServerContext.Key<>();
+    private static final ServerContext.Key<java.util.ArrayDeque<Logged>> RECENT = new ServerContext.Key<>();
+
+    /** How many sounds have been logged since the server started; the next one gets this number. */
+    private static final ServerContext.Key<java.util.concurrent.atomic.AtomicLong> LOGGED = new ServerContext.Key<>();
 
     private static void log(MinecraftServer server, String line)
     {
         var log = ServerContext.get(server).service(RECENT, java.util.ArrayDeque::new);
+        long number = ServerContext.get(server).service(LOGGED, java.util.concurrent.atomic.AtomicLong::new).getAndIncrement();
         synchronized (log)
         {
-            log.addLast(line);
-            while (log.size() > 64)
+            log.addLast(new Logged(number, line));
+            while (log.size() > 512)
                 log.removeFirst();
         }
     }
 
     public static List<String> recent(MinecraftServer server)
     {
+        return recentSince(server, 0);
+    }
+
+    /** A mark to read back only the sounds logged after it ({@link #recentSince}), so a test is not misled by what earlier tests heard. */
+    public static long mark(MinecraftServer server)
+    {
+        return ServerContext.get(server).service(LOGGED, java.util.concurrent.atomic.AtomicLong::new).get();
+    }
+
+    /** The sounds logged since {@code mark}, newest last, of those still kept. */
+    public static List<String> recentSince(MinecraftServer server, long mark)
+    {
         var log = ServerContext.get(server).service(RECENT, java.util.ArrayDeque::new);
         synchronized (log)
         {
-            return List.copyOf(log);
+            return log.stream().filter(l -> l.number() >= mark).map(Logged::line).toList();
         }
     }
 

@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:jungle_temple",
+  "biomes": "#nullspace:has_structure/planet_jungle_temple",
+  "spawn_overrides": {},
+  "step": "surface_structures"
+}

@@ -74,8 +74,11 @@ public final class PlanetSky
         return new Quaterniond().rotationTo(new Vector3d(0, 1, 0), new Vector3d(sunDirection.x, sunDirection.y, sunDirection.z).normalize()).rotateZ(-angle);
     }
 
-    /** Flat terrain does not climb out of the atmosphere when the player walks east or north. */
-    public record SurfaceView(Vec3 celestialEye, Vec3 center, Vec3 cloudOffset, Quaterniond cloudRotation, double distanceScale)
+    /**
+     * Flat terrain does not climb out of the atmosphere when the player walks east or north. {@code nativeEye} is the eye in world
+     * blocks, where the ground past the terrain is looked up ({@link GroundGrid}).
+     */
+    public record SurfaceView(Vec3 celestialEye, Vec3 center, Vec3 cloudOffset, Quaterniond cloudRotation, double distanceScale, Vec3 nativeEye)
     {}
 
     public static SurfaceView surfaceView(CompoundTag scene, CompoundTag observer, Vec3 eye, AtmosphereProfile atmosphere)
@@ -84,12 +87,14 @@ public final class PlanetSky
         var pose = new ScenePose(new Vec3(observer.getDoubleOr("x", 0), observer.getDoubleOr("y", 0), observer.getDoubleOr("z", 0)), q);
         var base = BlockPos.of(observer.getLongOr("base", 0));
         var nativeEye = pose.toLocal(eye).add(base.getX(), base.getY(), base.getZ());
-        double scale = atmosphere == null ? 1 : atmosphere.height() / 512.;
         double radius = scene.getDoubleOr("surfaceRadius", atmosphere == null ? 2200 : atmosphere.radius());
+        // One atmosphere height per 512 blocks; an airless world rises as if it had the usual 4% one, so its horizon and the ground
+        // past its terrain sit where they would on any other planet.
+        double scale = (atmosphere == null ? radius * .04 : atmosphere.height()) / 512.;
         var radial = q.transform(new Vector3d(0, radius + .05 + Math.max(0, nativeEye.y - 65) * scale, 0));
         var center = new Vec3(scene.getDoubleOr("surfaceCenterX", 0), scene.getDoubleOr("surfaceCenterY", 0), scene.getDoubleOr("surfaceCenterZ", 0));
         var offset = new Vec3(radial.x, radial.y, radial.z);
-        return new SurfaceView(center.add(offset), offset.scale(-1), new Vec3(nativeEye.x * scale, 0, nativeEye.z * scale), q.conjugate(), scale);
+        return new SurfaceView(center.add(offset), offset.scale(-1), new Vec3(nativeEye.x * scale, 0, nativeEye.z * scale), q.conjugate(), scale, nativeEye);
     }
 
     public static CompoundTag skyCatalog(CompoundTag catalog, String standingOn)

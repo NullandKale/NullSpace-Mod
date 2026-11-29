@@ -409,9 +409,9 @@ public final class ControllerTerminal implements ControllerApplication
             descriptions.add("Enable finite air/power");
             descriptions.add("Queue powered closure");
             descriptions.add("Queue powered opening");
-            descriptions.add("Cycle requested power");
-            descriptions.add("Cycle requested power");
-            descriptions.add("Cycle requested power");
+            descriptions.add("");
+            descriptions.add("");
+            descriptions.add("");
             descriptions.add("Toggle air/controls first");
             descriptions.add("");
             descriptions.add("Run engineering command");
@@ -575,7 +575,7 @@ public final class ControllerTerminal implements ControllerApplication
             String key = allocationKey(row);
             if (key == null)
                 continue;
-            display.put(22, menuRow() + row, "Request:        " + " ".repeat(40), TerminalTheme.TEXT, TerminalTheme.PANEL);
+            display.put(21, menuRow() + row, "Most per machine" + " ".repeat(40), TerminalTheme.TEXT, TerminalTheme.PANEL);
             for (int v = 0; v <= 8; v++)
                 display.put(38 + v * 4, menuRow() + row, "[" + v + "]", allocations.getOrDefault(key, -1) == v ? TerminalTheme.GREEN : TerminalTheme.CYAN, TerminalTheme.PANEL);
         }

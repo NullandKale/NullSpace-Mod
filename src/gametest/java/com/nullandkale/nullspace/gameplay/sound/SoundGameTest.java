@@ -12,6 +12,7 @@ import com.nullandkale.nullspace.gameplay.systems.RoomAcoustics;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.flight.TravelVisuals;
 import com.nullandkale.nullspace.model.sound.SynthVoice;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
@@ -232,6 +233,55 @@ public final class SoundGameTest
         });
     }
 
+    /**
+     * The warp bubble (the live session of November 27): the jolt and the flash come as it opens and as it closes, so the stars a crew is sent run at full speed
+     * right up to arrival and slow to a stop only after the bubble closes, in the sky the ship arrived in.
+     */
+    @GameTest(environment = "nullspace:ftl_jolt", maxTicks = 200)
+    public void theStarsRunUntilTheWarpBubbleClosesAndSlowAfterIt(GameTestHelper ctx)
+    {
+        var server = ctx.getLevel().getServer();
+        var space = server.getLevel(TravelService.SPACE);
+        var base = new BlockPos(-150000, 100, -520000);
+        for (int x = base.getX() >> 4; x <= (base.getX() + 7) >> 4; x++)
+            for (int z = (base.getZ() - 8) >> 4; z <= (base.getZ() + 7) >> 4; z++)
+                TestWaits.hold(ctx, space, x, z);
+        var helm = ShipTestFixture.build(space, base);
+        var ship = new CompoundTag();
+        ship.putString("id", UUID.randomUUID().toString());
+        ship.putString("dimension", TravelService.SPACE.identifier().toString());
+        ship.putLong("base", base.asLong());
+        ship.putLong("controller", helm.asLong());
+        ship.putInt("width", 8);
+        ship.putInt("depth", 8);
+        ship.putInt("height", 8);
+        WorldStore.get(server).ships().add(ship);
+        double now = server.overworld().getGameTime() / 20.0;
+        // Cruising, half a second from arrival: still at full speed.
+        var journey = new CompoundTag();
+        journey.putString("state", "CRUISE");
+        journey.putInt("duration", 200);
+        journey.putInt("elapsed", 190);
+        journey.putLong("countedAt", server.overworld().getGameTime());
+        journey.putDouble("visualStarted", now - 9.5);
+        ship.put("journey", journey);
+        var cruising = com.nullandkale.nullspace.gameplay.scene.SceneService.subject(space, ship);
+        double cruiseSpeed = TravelVisuals.streaks(cruising.getDoubleOr("ftlElapsed", 0), cruising.getDoubleOr("ftlDuration", 0));
+        // Arrived a second ago: the bubble has closed and the stars are slowing.
+        ship.remove("journey");
+        ship.putDouble(com.nullandkale.nullspace.gameplay.scene.SceneService.BUBBLE_CLOSED, now - 1);
+        var slowing = com.nullandkale.nullspace.gameplay.scene.SceneService.subject(space, ship);
+        double slowSpeed = TravelVisuals.streaks(slowing.getDoubleOr("ftlElapsed", 0), slowing.getDoubleOr("ftlDuration", 0));
+        // And once the slowing is over, out of FTL.
+        ship.putDouble(com.nullandkale.nullspace.gameplay.scene.SceneService.BUBBLE_CLOSED, now - TravelVisuals.FADE_OUT - 1);
+        var stopped = com.nullandkale.nullspace.gameplay.scene.SceneService.subject(space, ship);
+        WorldStore.get(server).ships().remove(ship);
+        ctx.assertTrue(cruising.getBooleanOr("ftl", false) && cruiseSpeed == 1, "Until the bubble closes the stars run at full speed: " + cruiseSpeed);
+        ctx.assertTrue(slowing.getBooleanOr("ftl", false) && slowSpeed > 0 && slowSpeed < 1, "After it closes they slow, in the new sky: " + slowSpeed);
+        ctx.assertTrue(!stopped.getBooleanOr("ftl", false), "Then they have stopped");
+        ctx.succeed();
+    }
+
     @GameTest(environment = "nullspace:sound", maxTicks = 600)
     public void aHullInSpaceHumsForEveryoneInsideItAndNotForSomeoneOnEva(GameTestHelper ctx)
     {
@@ -262,6 +312,14 @@ public final class SoundGameTest
         {
             ctx.assertTrue(ShipSounds.recent(server).contains("hum-aboard ship.hum muffle 0.0"), "The crew hear the hum clear, wherever they stand: " + ShipSounds.recent(server));
             ctx.assertTrue(!ShipSounds.playing(outside).contains(key), "Someone outside on EVA hears nothing: " + ShipSounds.playing(outside));
+            // The hum plays as the gallery plays it, its own low rumble: a brightness of 1 opened it into a hiss all over the ship (the live session of November 27).
+            var hums = new java.util.ArrayList<ShipSounds.Loop>();
+            ShipAmbience.loops(server, l ->
+            {
+                if (l.key().equals(key))
+                    hums.add(l);
+            });
+            ctx.assertTrue(hums.size() == 1 && hums.getFirst().brightness() == 0, "The hum keeps its own dark rumble, unbrightened: " + hums.stream().map(l -> "brightness " + l.brightness()).toList());
             server.getPlayerList().remove(aboard);
             server.getPlayerList().remove(outside);
             WorldStore.get(server).ships().remove(ship);

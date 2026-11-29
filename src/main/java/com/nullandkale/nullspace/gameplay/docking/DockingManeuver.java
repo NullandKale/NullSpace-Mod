@@ -43,7 +43,15 @@ import org.joml.Vector3d;
 public final class DockingManeuver
 {
 
-    static final ServerContext.Key<Map<String, List<Vec3>>> ROUTES = new ServerContext.Key<>();
+    /** An approach route being glided along: its points, from where the ship started to the stand-off, and how it covers them. */
+    record Planned(List<Vec3> points, com.nullandkale.nullspace.model.flight.Glide glide)
+    {}
+
+    static final ServerContext.Key<Map<String, Planned>> ROUTES = new ServerContext.Key<>();
+    /** Top speeds and how long each eases up and down, in ticks: the approach, the turn at the stand-off and the final approach. */
+    private static final double APPROACH_SPEED = .8, APPROACH_RAMP = 40, ALIGN_SPEED = Math.toRadians(2), ALIGN_RAMP = 20, CONNECT_SPEED = .35, CONNECT_RAMP = 40;
+    /** The top rate the bow turns to the route and follows it, in radians per tick. */
+    private static final double HEAD_SPEED = Math.toRadians(2.5);
 
     public record Readiness(boolean ready, String message)
     {}
@@ -259,15 +267,35 @@ public final class DockingManeuver
         return false;
     }
 
+    /** The orientation that points a ship's bow ({@code bowLocal} in its own frame) along {@code way}, turning it as little as it can. */
+    private static org.joml.Quaterniond facing(org.joml.Quaterniondc q, Vec3 bowLocal, Vec3 way)
+    {
+        var bow = FlightDynamics.rotate(new org.joml.Quaterniond(q), bowLocal);
+        if (way.lengthSqr() < 1e-8)
+            return new org.joml.Quaterniond(q);
+        var dir = way.normalize();
+        return new org.joml.Quaterniond().rotationTo(new Vector3d(bow.x, bow.y, bow.z), new Vector3d(dir.x, dir.y, dir.z)).mul(q);
+    }
+
+    private static void putTurn(CompoundTag d, String key, org.joml.Quaterniondc q)
+    {
+        var t = new CompoundTag();
+        t.putDouble("x", q.x());
+        t.putDouble("y", q.y());
+        t.putDouble("z", q.z());
+        t.putDouble("w", q.w());
+        d.put(key, t);
+    }
+
+    private static org.joml.Quaterniond turn(CompoundTag d, String key)
+    {
+        var t = d.getCompoundOrEmpty(key);
+        return new org.joml.Quaterniond(t.getDoubleOr("x", 0), t.getDoubleOr("y", 0), t.getDoubleOr("z", 0), t.getDoubleOr("w", 1));
+    }
+
     static void pose(CompoundTag s, ScenePose p)
     {
-        var angles = p.orientation().getEulerAnglesYXZ(new Vector3d());
-        s.putDouble("simX", p.position().x);
-        s.putDouble("simY", p.position().y);
-        s.putDouble("simZ", p.position().z);
-        s.putDouble("simYaw", Math.toDegrees(angles.y));
-        s.putDouble("simPitch", Math.toDegrees(angles.x));
-        s.putDouble("simRoll", Math.toDegrees(angles.z));
+        SceneService.setPose(s, p);
         Piloting.stop(s);
     }
 
@@ -550,37 +578,92 @@ public final class DockingManeuver
             ScenePose next;
             if (phase.equals("APPROACHING"))
             {
+                // Fly the route nose first, as a ship pushed by its engines does: turn the bow to the way out (easing into the turn and out of
+                // it), then glide along the route, easing up from rest, steering the bow round its rounded corners, and easing down to rest at
+                // the stand-off.
                 var routes = ServerContext.get(server).service(ROUTES, HashMap::new);
-                var path = routes.get(DockingService.id(own));
-                if (path == null)
-                {
-                    path = new ArrayList<>(DockingMotion.route(old.toUniverse(new Vec3(16, 16, 16)), standOff.toUniverse(new Vec3(16, 16, 16)), obstacles(server, own, true)));
-                    routes.put(DockingService.id(own), path);
-                }
-                if (path.isEmpty())
-                {
-                    d.putString("state", "ALIGNING");
-                    reportFlight(server, own, "ALIGNING", false);
-                    return;
-                }
                 var center = old.toUniverse(new Vec3(16, 16, 16));
-                var delta = path.getFirst().subtract(center);
-                var shift = delta.length() <= .8 ? delta : delta.normalize().scale(.8);
-                if (!DockingMotion.clear(center, center.add(shift), obstacles(server, own, true), 29))
-                    throw new IllegalArgumentException("Automatic approach became obstructed");
-                next = new ScenePose(old.position().add(shift), old.orientation());
-                if (delta.length() <= .8)
-                    path.removeFirst();
+                var plan = routes.get(DockingService.id(own));
+                if (plan == null)
+                {
+                    var points = new ArrayList<Vec3>();
+                    points.add(center);
+                    points.addAll(DockingMotion.route(center, standOff.toUniverse(new Vec3(16, 16, 16)), obstacles(server, own, true)));
+                    var path = DockingMotion.smoothed(points, obstacles(server, own, true), 29);
+                    plan = new Planned(path, new com.nullandkale.nullspace.model.flight.Glide(com.nullandkale.nullspace.model.flight.Glide.length(path), APPROACH_SPEED, APPROACH_RAMP));
+                    routes.put(DockingService.id(own), plan);
+                    d.putInt("glideTick", 0);
+                    for (var key : List.of("headed", "headFrom", "headTo", "headAngle"))
+                        d.remove(key);
+                }
+                var bowLocal = DockingMotion.normal(com.nullandkale.nullspace.model.flight.ShipHeading.forward(level, own));
+                double total = plan.glide().length();
+                int tick = d.getIntOr("glideTick", 0) + 1;
+                if (!d.getBooleanOr("headed", false) && total > 1)
+                {
+                    if (!d.contains("headFrom"))
+                    {
+                        var way = com.nullandkale.nullspace.model.flight.Glide.along(plan.points(), Math.min(total, 12)).subtract(center);
+                        var to = facing(old.orientation(), bowLocal, way);
+                        putTurn(d, "headFrom", old.orientation());
+                        putTurn(d, "headTo", to);
+                        d.putDouble("headAngle", 2 * Math.acos(Math.min(1, Math.abs(old.orientation().dot(to)))));
+                        tick = 1;
+                    }
+                    var turn = new com.nullandkale.nullspace.model.flight.Glide(d.getDoubleOr("headAngle", 0), HEAD_SPEED, ALIGN_RAMP);
+                    var q = turn(d, "headFrom").slerp(turn(d, "headTo"), turn.fraction(tick));
+                    next = new ScenePose(center.subtract(FlightDynamics.rotate(q, new Vec3(16, 16, 16))), q);
+                    d.putInt("glideTick", tick);
+                    if (turn.done(tick))
+                    {
+                        d.putBoolean("headed", true);
+                        d.putInt("glideTick", 0);
+                        for (var key : List.of("headFrom", "headTo", "headAngle"))
+                            d.remove(key);
+                    }
+                }
+                else
+                {
+                    double covered = plan.glide().covered(tick);
+                    var point = com.nullandkale.nullspace.model.flight.Glide.along(plan.points(), covered);
+                    var ahead = com.nullandkale.nullspace.model.flight.Glide.along(plan.points(), Math.min(total, covered + 12));
+                    var q = old.orientation();
+                    if (ahead.distanceToSqr(point) > 1e-4)
+                        q = DockingMotion.step(old, new ScenePose(old.position(), facing(q, bowLocal, ahead.subtract(point))), 0, HEAD_SPEED).orientation();
+                    if (!DockingMotion.clear(center, point, obstacles(server, own, true), 29))
+                        throw new IllegalArgumentException("Automatic approach became obstructed");
+                    next = new ScenePose(point.subtract(FlightDynamics.rotate(q, new Vec3(16, 16, 16))), q);
+                    d.putInt("glideTick", tick);
+                    if (plan.glide().done(tick))
+                    {
+                        routes.remove(DockingService.id(own));
+                        d.remove("glideTick");
+                        d.remove("headed");
+                        d.putString("state", "ALIGNING");
+                    }
+                }
             }
             else if (phase.equals("ALIGNING"))
             {
-                // Rotate around the center at a safe stand-off, then translate along the port normal.
+                // Rotate around the center at a safe stand-off, easing into the turn and out of it, then translate along the port normal.
                 var center = old.toUniverse(new Vec3(16, 16, 16));
-                var q = DockingMotion.step(old, new ScenePose(old.position(), goal.orientation()), 0, Math.toRadians(2)).orientation();
+                if (!d.contains("alignFrom"))
+                {
+                    putTurn(d, "alignFrom", old.orientation());
+                    d.putDouble("alignAngle", 2 * Math.acos(Math.min(1, Math.abs(old.orientation().dot(goal.orientation())))));
+                    d.putInt("glideTick", 0);
+                }
+                int tick = d.getIntOr("glideTick", 0) + 1;
+                var turn = new com.nullandkale.nullspace.model.flight.Glide(d.getDoubleOr("alignAngle", 0), ALIGN_SPEED, ALIGN_RAMP);
+                var q = turn(d, "alignFrom").slerp(goal.orientation(), turn.fraction(tick));
                 next = new ScenePose(center.subtract(FlightDynamics.rotate(q, new Vec3(16, 16, 16))), q);
-                if (Math.abs(q.dot(goal.orientation())) > .999999)
+                d.putInt("glideTick", tick);
+                if (turn.done(tick))
                 {
                     pose(own, standOff);
+                    d.remove("alignFrom");
+                    d.remove("alignAngle");
+                    d.remove("glideTick");
                     d.putString("state", "CONNECTING");
                     reportFlight(server, own, "CONNECTING", false);
                     return;
@@ -588,13 +671,29 @@ public final class DockingManeuver
             }
             else if (phase.equals("CONNECTING"))
             {
-                next = DockingMotion.step(old, goal, .35, Math.toRadians(1));
+                // Glide in from the stand-off to the clamp along the port normal, toward where the berth is now.
+                if (!d.contains("connectFrom"))
+                {
+                    d.putDouble("connectFromX", old.position().x);
+                    d.putDouble("connectFromY", old.position().y);
+                    d.putDouble("connectFromZ", old.position().z);
+                    d.putDouble("connectFrom", old.position().distanceTo(goal.position()));
+                    d.putInt("glideTick", 0);
+                }
+                int tick = d.getIntOr("glideTick", 0) + 1;
+                var glide = new com.nullandkale.nullspace.model.flight.Glide(d.getDoubleOr("connectFrom", 0), CONNECT_SPEED, CONNECT_RAMP);
+                var from = new Vec3(d.getDoubleOr("connectFromX", 0), d.getDoubleOr("connectFromY", 0), d.getDoubleOr("connectFromZ", 0));
+                var q = DockingMotion.step(old, goal, 0, Math.toRadians(1)).orientation();
+                next = glide.done(tick) ? goal : new ScenePose(from.add(goal.position().subtract(from).scale(glide.fraction(tick))), q);
+                d.putInt("glideTick", tick);
                 if (nearHull(level, own, next))
                     throw new IllegalArgumentException("A nearby hull obstructs final approach");
                 if (intersects(level, own, next, target))
                     throw new IllegalArgumentException("Hull or connector blocks obstruct final approach");
                 if (next.position().distanceTo(goal.position()) < .001)
                 {
+                    for (var key : List.of("connectFrom", "connectFromX", "connectFromY", "connectFromZ", "glideTick"))
+                        d.remove(key);
                     DockingPorts.close(level, source);
                     if (destination != null)
                         DockingPorts.close(level, destination);

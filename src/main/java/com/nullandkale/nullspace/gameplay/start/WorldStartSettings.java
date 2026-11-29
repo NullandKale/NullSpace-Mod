@@ -9,9 +9,10 @@ import java.util.Properties;
 /**
  * Shared, world-scoped creation choices; dedicated servers use the same property names. {@code space} starts the player aboard a
  * ship in orbit; {@code crash} starts them in the same ship after it has crash-landed on Terra, with its machines broken (a crash
- * start is always a ship start).
+ * start is always a ship start); {@code derelict} starts them aboard the same ship in orbit as a derelict that still flies (the middle
+ * difficulty, docs/history/playtest-2026-11-26.md).
  */
-public record WorldStartSettings(boolean space, String ship, boolean crash, boolean multi, String planet)
+public record WorldStartSettings(boolean space, String ship, boolean crash, boolean multi, String planet, boolean derelict)
 {
 
     public static final String FILE = "nullspace/world-start.properties";
@@ -24,9 +25,15 @@ public record WorldStartSettings(boolean space, String ship, boolean crash, bool
     {
         if (ShipBlueprints.PRESETS.stream().noneMatch(p -> p.id().equals(ship)))
             throw new IllegalArgumentException("Unknown starting ship: " + ship);
-        space = space || crash;
+        space = space || crash || derelict;
+        derelict = derelict && !crash;
         if (!StartPlanets.valid(planet))
             throw new IllegalArgumentException("Unknown starting planet: " + planet);
+    }
+
+    public WorldStartSettings(boolean space, String ship, boolean crash, boolean multi, String planet)
+    {
+        this(space, ship, crash, multi, planet, false);
     }
 
     public WorldStartSettings(boolean space, String ship, boolean crash)
@@ -53,7 +60,7 @@ public record WorldStartSettings(boolean space, String ship, boolean crash, bool
 
     public static WorldStartSettings from(Properties properties)
     {
-        return new WorldStartSettings(Boolean.parseBoolean(properties.getProperty("nullspace-space-start", "false").trim()), properties.getProperty("nullspace-starting-ship", ShipBlueprints.DEFAULT_STARTER).trim(), Boolean.parseBoolean(properties.getProperty("nullspace-crash-start", "false").trim()), properties.getProperty("nullspace-crash-mode", "single").trim().equalsIgnoreCase("multi"), properties.getProperty("nullspace-starting-planet", "random").trim().toLowerCase(java.util.Locale.ROOT));
+        return new WorldStartSettings(Boolean.parseBoolean(properties.getProperty("nullspace-space-start", "false").trim()), properties.getProperty("nullspace-starting-ship", ShipBlueprints.DEFAULT_STARTER).trim(), Boolean.parseBoolean(properties.getProperty("nullspace-crash-start", "false").trim()), properties.getProperty("nullspace-crash-mode", "single").trim().equalsIgnoreCase("multi"), properties.getProperty("nullspace-starting-planet", "random").trim().toLowerCase(java.util.Locale.ROOT), Boolean.parseBoolean(properties.getProperty("nullspace-derelict-start", "false").trim()));
     }
 
     public void write(Path worldRoot) throws IOException
@@ -66,6 +73,7 @@ public record WorldStartSettings(boolean space, String ship, boolean crash, bool
         properties.setProperty("nullspace-crash-start", Boolean.toString(crash));
         properties.setProperty("nullspace-crash-mode", multi ? "multi" : "single");
         properties.setProperty("nullspace-starting-planet", planet);
+        properties.setProperty("nullspace-derelict-start", Boolean.toString(derelict));
         try (var writer = Files.newBufferedWriter(file))
         {
             properties.store(writer, "NullSpace world start");

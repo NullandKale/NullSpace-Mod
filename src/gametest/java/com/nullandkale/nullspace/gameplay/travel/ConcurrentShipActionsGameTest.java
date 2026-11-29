@@ -192,7 +192,7 @@ public final class ConcurrentShipActionsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 160)
+    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 320)
     public void recoveryOfALaterTransferKeepsAnEarlierShipCommit(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 34);
@@ -231,7 +231,7 @@ public final class ConcurrentShipActionsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 200)
+    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 400)
     public void separateLandingsKeepTheirTokensLocksAndMetadataWhileSharingNoServerBarrier(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 20);
@@ -297,7 +297,7 @@ public final class ConcurrentShipActionsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 400)
+    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 700)
     public void independentJumpsCommitWithoutWaitingForAnyClientWhilePhysicalTravelWaitsForItsOwn(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 23);
@@ -316,9 +316,10 @@ public final class ConcurrentShipActionsGameTest
             ctx.assertTrue(!jumpA.equals(jumpB) && NavigationService.pending(server, a.fixture.id) && NavigationService.pending(server, b.fixture.id), "Two ships can start distinct jumps alongside physical travel");
             // A landing moves blocks and players, so it still waits for its client; the jumps move nobody and wait for none.
             c.ready(land, false);
-            TestWaits.afterLoaded(ctx, 40, () ->
+            // Each ship turns to its heading and gathers speed before it jumps (JumpSpool): wait for both jumps, not for a count of ticks.
+            TestWaits.afterLoaded(ctx, 40, () -> TestWaits.until(ctx, () -> JourneyService.cruising(a.fixture.ship()) && JourneyService.cruising(b.fixture.ship()), () ->
             {
-                ctx.assertTrue(JourneyService.cruising(a.fixture.ship()) && a.fixture.ship().getCompoundOrEmpty("journey").getStringOr("destination", "").equals("sol_luna") && JourneyService.cruising(b.fixture.ship()) && b.fixture.ship().getCompoundOrEmpty("journey").getStringOr("destination", "").equals("sol_ares"), "Both jumps commit, each to its own destination, with no client acknowledging them");
+                ctx.assertTrue(a.fixture.ship().getCompoundOrEmpty("journey").getStringOr("destination", "").equals("sol_luna") && b.fixture.ship().getCompoundOrEmpty("journey").getStringOr("destination", "").equals("sol_ares"), "Both jumps commit, each to its own destination, with no client acknowledging them");
                 ctx.assertTrue(!NavigationService.pending(server, a.fixture.id) && !NavigationService.pending(server, b.fixture.id), "No jump is left waiting for a client");
                 ctx.assertTrue(c.player().level() == c.fixture.surface, "An unrelated physical transfer proceeds beside both jumps");
                 c.ready(land, true);
@@ -329,11 +330,11 @@ public final class ConcurrentShipActionsGameTest
                     c.close();
                     ctx.succeed();
                 });
-            });
+            }));
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 200)
+    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 320)
     public void separateRecallsCanBeCancelledAndCompletedAlongsideAnotherShipsTravel(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 26);
@@ -344,7 +345,7 @@ public final class ConcurrentShipActionsGameTest
         UUID[] token = {null};
         // Register the poller before the test begins ticking: onEachTick installs
         // callbacks for the full remaining range and must not rehash the live tick queue.
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (phase[0] == 0 && !ShipStorage.active(a.player()) && !ShipStorage.active(b.player()))
             {

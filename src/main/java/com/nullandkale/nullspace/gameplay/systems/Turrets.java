@@ -28,7 +28,7 @@ import static com.nullandkale.nullspace.gameplay.systems.ShipSystems.*;
  * What the turrets of a ship or station do each tick (chunk A3 of {@code docs/design/rewards-work-plan.md}). A turret works while
  * its vessel's controls have power, and each shot costs {@link #SHOT_FUEL} of the generators' fuel. It shoots the nearest hostile
  * mob inside the vessel in line of sight, within {@link #RANGE} blocks, never a player, a pet or a villager, as a player would: the
- * damage comes from a fake player, so the salvage and experience of {@code AirlessCrews} are earned. It gathers the items and
+ * damage comes from a fake player, so the raw drops of our mobs (their loot tables, which need a player kill) and their experience are earned. It gathers the items and
  * experience that fall within {@link #REACH} blocks. A <b>hostile</b> turret (a security turret of a generated site) shoots
  * players instead, and nothing else.
  */

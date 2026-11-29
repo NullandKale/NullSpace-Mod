@@ -21,15 +21,23 @@ public final class PlanetDimensions
     private static final ServerContext.Key<Map<ResourceKey<Level>, Long>> SEEDS = new ServerContext.Key<>();
 
     /**
-     * The danger band (0 to 3) of each planet surface by dimension id, set when the level is created. World generation reads it from
-     * its own threads, so it is a plain concurrent map and never asks the galaxy ({@link com.nullandkale.nullspace.worldgen.OreRichness}).
+     * The difficulty score of each planet surface by dimension id ({@link GalaxyPlan#score}: type points plus hops from Sol), set at world
+     * load for every landable body, Sol's fixed surfaces included. World generation reads it from its own threads, so it is a plain
+     * concurrent map and never asks the galaxy ({@link com.nullandkale.nullspace.worldgen.OreRichness},
+     * {@link com.nullandkale.nullspace.worldgen.SignatureOreFeature}).
      */
-    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> BANDS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> SCORES = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** How far out a surface lies: 0 at Sol (and for anything not a created planet), 3 beyond 65 light-years. */
+    /** A surface's difficulty score; 0 for Terra and anything that is not a planet surface. */
+    public static int score(Level level)
+    {
+        return SCORES.getOrDefault(level.dimension().identifier().toString(), 0);
+    }
+
+    /** A surface's danger: its score capped at 3. */
     public static int band(Level level)
     {
-        return BANDS.getOrDefault(level.dimension().identifier().toString(), 0);
+        return Math.min(3, score(level));
     }
 
     public static Long seed(ServerLevel level)
@@ -48,17 +56,16 @@ public final class PlanetDimensions
                 if (!body.landable())
                     continue;
                 var key = ResourceKey.create(Registries.DIMENSION, Identifier.parse(body.surface()));
+                SCORES.put(key.identifier().toString(), GalaxyPlan.score(StarSystems.galaxy(server), body.id()));
                 if (levels.containsKey(key))
                     continue; // Existing level generators and seeds remain unchanged.
                 if (!body.surface().equals(GalaxyPlan.planetDimension(body.id())))
                     throw new IllegalStateException("Missing saved planet dimension " + body.surface());
-                var type = body.type() == GalaxyPlan.BodyType.TOXIC ? GalaxyPlan.BodyType.BARREN : body.type();
-                var prototype = stems.getValue(ResourceKey.create(Registries.LEVEL_STEM, Identifier.fromNamespaceAndPath("nullspace", GalaxyPlan.surfaceSlot(type, 0))));
+                var prototype = stems.getValue(ResourceKey.create(Registries.LEVEL_STEM, Identifier.fromNamespaceAndPath("nullspace", GalaxyPlan.surfaceSlot(body.type(), 0))));
                 if (prototype == null)
                     throw new IllegalStateException("Missing planet terrain template for " + body.type());
                 // Populate this before construction: ChunkMap asks getSeed while ServerLevel is being built.
                 seeds.put(key, body.seed());
-                BANDS.put(key.identifier().toString(), Math.clamp(StarSystems.danger(server, body.id()), 0, 3));
                 var data = new DerivedLevelData(server.getWorldData(), server.getWorldData().overworldData());
                 var level = new ServerLevel(server, executor, storage, data, key, new LevelStem(prototype.type(), prototype.generator()), false, BiomeManager.obfuscateSeed(body.seed()), List.of(), false);
                 level.getWorldBorder().setAbsoluteMaxSize(server.getAbsoluteMaxWorldSize());

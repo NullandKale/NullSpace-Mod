@@ -153,7 +153,7 @@ public final class RandomYard
         // Every room has its own Air Supply, so the doors are served before the air.
         tag.putBoolean("generatedRooms", true);
         SystemsUpgrade.upgrade(level, tag);
-        tag.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, com.nullandkale.nullspace.model.air.SpatialAir.SUPPLY_POWER, 1, 3, 2, 0});
+        tag.getCompoundOrEmpty("systems").putIntArray("requests", com.nullandkale.nullspace.gameplay.systems.ShipSystems.defaultRequests());
         ShipGallery.label(level, base.offset(1, 1, -3), DyeColor.GREEN, "%02d %s".formatted(index + 1, title), spec.role().name() + " / " + spec.maker().label, ship.width() + " x " + ship.height() + " x " + ship.depth(), "seed " + spec.seed());
     }
 

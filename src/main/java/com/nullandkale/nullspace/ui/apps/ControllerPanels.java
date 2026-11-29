@@ -42,13 +42,22 @@ final class ControllerPanels
             }
             value = value.replace("no " + label.toLowerCase(Locale.ROOT) + " ", "no ");
             boolean good = Set.of("loaded", "online", "ready", "safe").contains(value);
+            // The fuel countdown: green, amber under 30 minutes, red under 10.
+            int minutes = value.endsWith(" left") ? fuelMinutes(value) : -1;
             if (x + label.length() + value.length() + 2 > 78)
                 break;
             o.text(x, y, label, TerminalTheme.MUTED);
             x += label.length() + 1;
-            o.text(x, y, value, good ? TerminalTheme.GREEN : TerminalTheme.RED);
+            o.text(x, y, value, minutes >= 0 ? (minutes >= 30 ? TerminalTheme.GREEN : minutes >= 10 ? TerminalTheme.AMBER : TerminalTheme.RED) : good ? TerminalTheme.GREEN : TerminalTheme.RED);
             x += value.length() + 3;
         }
+    }
+
+    /** Minutes in a countdown such as "1 h 05 min left" or "12 min left" (FuelSystem.duration). */
+    static int fuelMinutes(String value)
+    {
+        var m = java.util.regex.Pattern.compile("^(?:(\\d+) h )?(\\d+) min left$").matcher(value);
+        return m.matches() ? (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 60) + Integer.parseInt(m.group(2)) : -1;
     }
 
     static void drawController(ShipControlTerminal o)

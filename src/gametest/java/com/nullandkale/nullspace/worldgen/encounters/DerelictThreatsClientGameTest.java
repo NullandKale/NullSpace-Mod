@@ -22,7 +22,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 
 /**
- * Visual review: the repair bot, suited lost crew and both space suits side by side, then the view
+ * Visual review: the repair bot, the five suited crew types and both space suits side by side, then the view
  * from orbit at each kind of galaxy feature (nebula, asteroid field, rogue planet, pulsar, black
  * hole).
  */
@@ -31,8 +31,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         // A world whose galaxy has the pulsar, a rogue planet and an asteroid field (the black hole
         // and nebula were reviewed in an earlier world).
@@ -46,7 +45,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 break;
         }
         String worldSeed = Long.toString(seed);
-        try (var world = c.worldBuilder().adjustSettings(s -> s.setSeed(worldSeed)).create())
+        try (var world = ClientWaits.world(c, builder -> builder.adjustSettings(s -> s.setSeed(worldSeed))))
         {
             ClientWaits.chunksRendered(world.getConnection());
             world.getServer().runOnServer(server ->
@@ -58,8 +57,9 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                         level.setBlock(floor.offset(x, 0, z), Blocks.SMOOTH_STONE.defaultBlockState(), 18);
                 var lineup = new ArrayList<Mob>();
                 lineup.add(SiteThreats.REPAIR_BOT.create(level, EntitySpawnReason.COMMAND));
-                lineup.add(SiteThreats.crew(level, EntityTypes.ZOMBIE));
-                lineup.add(SiteThreats.crew(level, EntityTypes.SKELETON));
+                // The suited crews, our own mob types, each dressed as it spawns.
+                for (var type : java.util.List.of(com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE, com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER, com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON, com.nullandkale.nullspace.content.entity.SuitedCrew.STRAY, com.nullandkale.nullspace.content.entity.SuitedCrew.WITHER_SKELETON))
+                    lineup.add(SiteThreats.crew(level, type));
                 double x = floor.getX() - 2.5;
                 for (var mob : lineup)
                 {
@@ -84,7 +84,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 }
                 var p = world.getConnection().getServerPlayer();
                 p.setGameMode(GameType.SPECTATOR);
-                p.teleportTo(level, floor.getX() + 2.5, floor.getY() + 2.2, floor.getZ() - 5.5, Set.of(), 0, 12, true);
+                p.teleportTo(level, floor.getX() + 4.5, floor.getY() + 2.4, floor.getZ() - 7.5, Set.of(), 0, 12, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
             c.waitTicks(20);

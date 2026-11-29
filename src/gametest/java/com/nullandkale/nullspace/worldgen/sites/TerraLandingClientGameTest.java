@@ -17,10 +17,9 @@ public final class TerraLandingClientGameTest implements FabricClientGameTest
 {
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             world.getServer().runOnServer(server ->
             {

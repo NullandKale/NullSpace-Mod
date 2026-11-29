@@ -113,10 +113,11 @@ public final class PlanetApproachGameTest
             ctx.assertTrue(!ControllerChecks.reason(client.player(), ship, pad(client), ShipControl.Action.EMERGENCY_LAND).isEmpty(), "No emergency landing while there is fuel to land");
             PlanetApproach.begin(client.player(), ship, pad(client), false);
             ctx.assertTrue(PlanetApproach.active(ship) && !TransferLocks.physicalBusy(client.player()), "The approach flies first; nothing is transferred yet");
-            TestWaits.afterLoaded(ctx, 60, () ->
+            // The ship turns to the planet first (up to about three seconds for a half turn), then flies in.
+            TestWaits.afterLoaded(ctx, 120, () ->
             {
                 var later = now.get();
-                ctx.assertTrue(PlanetApproach.active(later), "Still approaching after three seconds");
+                ctx.assertTrue(PlanetApproach.active(later), "Still approaching after six seconds");
                 ctx.assertTrue(distance(server, later) < before - 100, "The ship flies toward the planet: " + before + " -> " + distance(server, later));
                 ctx.assertTrue(FuelSystem.available(space, later) < fuel, "The approach burns fuel");
                 waitUntil(ctx, () -> !PlanetApproach.active(now.get()), 900, "the approach to reach the planet", () -> "distance " + distance(server, now.get()) + ", approach " + now.get().getCompoundOrEmpty("planetApproach") + ", busy " + TransferLocks.busy(server, now.get()) + ", pose " + SceneService.pose(now.get()), () ->

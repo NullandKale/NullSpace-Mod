@@ -42,6 +42,12 @@ public final class Jumps
         boolean committed;
         Mode mode = Mode.START;
         CompoundTag journey;
+        /** The run-up into FTL ({@link JumpSpool}): the turn from and to, its angle, ticks into the current part, and the run along the heading. */
+        org.joml.Quaterniond spoolFrom, spoolGoal;
+        double spoolAngle;
+        int spoolTick;
+        boolean running;
+        net.minecraft.world.phys.Vec3 runFrom, runDirection;
 
         Jump(ServerPlayer p, CompoundTag vessel, BlockPos helm, String destination)
         {

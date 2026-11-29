@@ -6,7 +6,8 @@ import static org.lwjgl.opengl.GL43C.*;
 public final class ComputeStateScope implements AutoCloseable
 {
     private final int program = glGetInteger(GL_CURRENT_PROGRAM), pipeline = glGetInteger(GL_PROGRAM_PIPELINE_BINDING), active = glGetInteger(GL_ACTIVE_TEXTURE), buffer = glGetInteger(GL_SHADER_STORAGE_BUFFER_BINDING);
-    private final int[] textures = new int[8], samplers = new int[8], buffers = new int[3];
+    /** Units 8 and 9 hold the ground textures ({@link GroundTextures}). */
+    private final int[] textures = new int[10], samplers = new int[10], buffers = new int[3];
     private final long[] starts = new long[3], sizes = new long[3];
     private final int[][] images = new int[8][6];
 

@@ -126,7 +126,8 @@ public final class ModBlocks
         if (name.equals("ship_title"))
             properties.stacksTo(1);
         if (name.equals("air_canister"))
-            properties.durability(LifeSupport.CANISTER_TICKS).component(DataComponents.LORE, new ItemLore(java.util.List.of(Component.literal("Suit air away from the ship: 2 minutes when full"), Component.literal("Refill: use on a powered Air Supply"))));
+            // Every canister starts empty, however it is made or found: it fills in an Air Supply.
+            properties.durability(LifeSupport.CANISTER_TICKS).component(DataComponents.DAMAGE, LifeSupport.CANISTER_TICKS).component(DataComponents.LORE, new ItemLore(java.util.List.of(Component.literal("Suit air away from the ship: 2 minutes when full"), Component.literal("Fill: leave it in a powered Air Supply for 30 seconds"))));
         if (name.equals("creative_system_upgrade"))
             properties.stacksTo(1).component(DataComponents.LORE, new ItemLore(java.util.List.of(Component.literal("Creative only: install in a Scanner"), Component.literal("Scanner tier 4, and it can spawn encounters and star systems"))));
         if (name.equals("system_upgrade"))

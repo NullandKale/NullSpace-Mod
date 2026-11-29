@@ -15,10 +15,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PlanetBiomeSpawnTest
 {
-    private static final List<String> AIRLESS = List.of("barren_stony_peaks", "barren_stony_shore", "desert_badlands", "desert_desert", "desert_eroded_badlands", "desert_wooded_badlands", "ice_frozen_ocean", "ice_frozen_peaks", "ice_ice_spikes", "ice_snowy_slopes", "lava_basalt_deltas", "lava_soul_sand_valley");
+    private static final List<String> AIRLESS = List.of("barren_stony_peaks", "barren_stony_shore", "desert_badlands", "desert_desert", "desert_eroded_badlands", "desert_wooded_badlands", "ice_frozen_ocean", "ice_frozen_peaks", "ice_ice_spikes", "ice_snowy_slopes", "lava_basalt_deltas", "lava_soul_sand_valley", "toxic_swamp", "toxic_mangrove_swamp", "toxic_dripstone_caves");
     private static final List<String> WITH_AIR = List.of("ocean_deep_ocean", "ocean_mushroom_fields", "ocean_warm_ocean", "jungle_bamboo_jungle", "jungle_jungle", "jungle_swamp");
-    /** Every space mob: the suited crews, the stowaways and the repair bot. */
-    private static final Set<String> SPACE_MOBS = Set.of("minecraft:zombie", "minecraft:skeleton", "minecraft:stray", "minecraft:zombie_villager", "minecraft:wither_skeleton", "nullspace:ghost_creeper", "nullspace:pale_spider", "nullspace:pale_cave_spider", "nullspace:pale_silverfish", "nullspace:violet_slime", "nullspace:violet_blaze", "nullspace:repair_bot");
+    /** Our mobs: the suited crews, the stowaways and the repair bot. */
+    private static final Set<String> SPACE_MOBS = Set.of("nullspace:suited_zombie", "nullspace:suited_skeleton", "nullspace:suited_stray", "nullspace:suited_zombie_villager", "nullspace:suited_wither_skeleton", "nullspace:ghost_creeper", "nullspace:pale_spider", "nullspace:pale_cave_spider", "nullspace:pale_silverfish", "nullspace:violet_slime", "nullspace:violet_blaze", "nullspace:repair_bot");
 
     private static JsonObject biome(String name)
     {
@@ -48,10 +48,17 @@ class PlanetBiomeSpawnTest
     }
 
     @Test
-    void theBiomesWithAirKeepTheirOwnLife()
+    void theBiomesWithAirKeepTheirOwnLifeWithOursMixedIn()
     {
         for (var name : WITH_AIR)
-            assertNotEquals(SPACE_MOBS, new HashSet<>(monsters(biome(name))), name + " keeps its vanilla spawns");
+        {
+            var found = monsters(biome(name));
+            if (found.isEmpty())
+                continue; // Mushroom islands have no monsters at all, as in vanilla.
+            assertTrue(found.contains("minecraft:zombie") && found.contains("minecraft:creeper"), name + " keeps its vanilla monsters: " + found);
+            assertTrue(found.contains("nullspace:suited_zombie") && found.contains("nullspace:repair_bot"), name + " has our mobs mixed in: " + found);
+            assertTrue(found.stream().noneMatch(t -> t.equals("nullspace:violet_blaze") || t.equals("nullspace:pale_cave_spider")), name + " keeps the blaze and the cave spider underground: " + found);
+        }
     }
 
     @Test

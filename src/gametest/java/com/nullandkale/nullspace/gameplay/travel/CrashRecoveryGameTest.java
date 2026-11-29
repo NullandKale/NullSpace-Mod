@@ -14,6 +14,7 @@ import com.nullandkale.nullspace.model.computer.ScriptLanguage;
 import com.nullandkale.nullspace.model.computer.VirtualComputer;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -219,7 +220,7 @@ public final class CrashRecoveryGameTest
         var orbit = new HullScan.Bounds(new BlockPos(0, 96, 0), new BlockPos(31, 127, 31));
         int[] ticks = {0};
         boolean[] started = {false};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (started[0] || ++ticks[0] < 20)
                 return;

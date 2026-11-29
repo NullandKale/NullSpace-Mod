@@ -92,7 +92,7 @@ public final class JournalGameTest
         var store = WorldStore.get(server);
         var shipId = new String[]{store.at(planet, controller).getStringOr("id", "")};
         var started = new boolean[1];
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (started[0])
                 return;
@@ -166,7 +166,7 @@ public final class JournalGameTest
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
         var done = new boolean[1];
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (done[0])
                 return;
@@ -301,7 +301,7 @@ public final class JournalGameTest
         ctx.assertTrue(UnresolvedJournals.get(server, brokenId) != null && TransferLocks.areaBusy(planet, area), "A journal that is waiting or failing keeps its area locked");
 
         // The waiting journal is retried by itself every few ticks and fails once its entities are in.
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             var entry = UnresolvedJournals.get(server, brokenId);
             if (entry == null || entry.state() != UnresolvedJournals.State.SET_ASIDE)
@@ -602,7 +602,7 @@ public final class JournalGameTest
             rescueLevel.setBlock(occupiedBlock, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
         var completed = new boolean[1];
         var interruptedOnce = new boolean[1];
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (completed[0])
                 return;

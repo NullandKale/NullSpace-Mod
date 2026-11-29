@@ -47,6 +47,194 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
         }
     }
 
+    /**
+     * Coming down to land on a world with air (the live session of November 27): from inside its air, looking down, the planet below is drawn per pixel, not
+     * from the camera's coarse sky table, which showed as blocks and a jagged edge. Renders the view from inside and outside the air and keeps the frames.
+     */
+    private static void checkLandingApproach()
+    {
+        int width = 321, height = 181;
+        int[] colors = {0xff2161aa, 0xffb06a2a};
+        // Above the cloud layer (a quarter to a half of the air's 88 blocks) and without clouds, so only the air itself is judged; and, for comparison, from
+        // outside the air, where the planet was always drawn per pixel.
+        boolean clouds = SpaceSettings.get().clouds;
+        SpaceSettings.get().clouds = false;
+        int[] altitudes = {70, 400};
+        int[] changed = new int[2];
+        int ground = 0;
+        float[] lastApproach = null;
+        for (int a = 0; a < 2; a++)
+        {
+            float[][] looks = new float[2][];
+            for (int i = 0; i < 2; i++)
+            {
+                var planet = new SpaceDefinition.Body("approach-planet", 1, new Vec3(0, -2200 - altitudes[a], 0), Vec3.ZERO, 2200, colors[i], 0, 0, 4, .04);
+                var sun = new SpaceDefinition.Body("approach-sun", 0, new Vec3(-12000, 9000, -12000), Vec3.ZERO, 600, 0xffffe0b0, 12, 0, 3, 0);
+                var scene = frame(new SpaceDefinition("test:approach", 1 + i + 2 * a, 42, 1, 0, List.of(planet, sun), List.of(), List.of()), new int[32768]);
+                scene.putFloat("cameraYaw", 180);
+                scene.putFloat("cameraPitch", 35);
+                scene.putString("dimension", "nullspace:space");
+                try (var view = new SceneViewport(width, height))
+                {
+                    view.render(scene.copy(), 0, 0, 70);
+                    looks[i] = view.compute().inspectRadiance();
+                }
+            }
+            // The bottom third of the view, below the horizon (the image's rows run from the bottom).
+            ground = 0;
+            for (int y = 0; y < height / 3; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    int p = (y * width + x) * 4;
+                    ground++;
+                    if (Math.abs(looks[0][p] - looks[1][p]) + Math.abs(looks[0][p + 1] - looks[1][p + 1]) + Math.abs(looks[0][p + 2] - looks[1][p + 2]) > .003)
+                        changed[a]++;
+                }
+            saveStarFrame("approach-" + altitudes[a] + "-321x181", looks[0]);
+            if (a == 0)
+                lastApproach = looks[0];
+        }
+        // Where a landing approach stops: Terra's size and air, 176 blocks above its surface (the stand-off), looking straight down at it with clouds on, as
+        // through the bow window while the dev client holds there (kept for review; the owner saw a grid of dark-edged squares over the planet here).
+        SpaceSettings.get().clouds = true;
+        {
+            var planet = new SpaceDefinition.Body("approach-planet", 1, new Vec3(0, -2200 - 176, 0), Vec3.ZERO, 2200, colors[0], 0, 0, 4, .04);
+            var sun = new SpaceDefinition.Body("approach-sun", 0, new Vec3(-12000, 9000, -12000), Vec3.ZERO, 600, 0xffffe0b0, 12, 0, 3, 0);
+            var scene = frame(new SpaceDefinition("test:approach-clouds", 9, 42, 1, 0, List.of(planet, sun), List.of(), List.of()), new int[32768]);
+            scene.putFloat("cameraYaw", 180);
+            scene.putFloat("cameraPitch", 89);
+            scene.putString("dimension", "nullspace:space");
+            try (var view = new SceneViewport(641, 361))
+            {
+                view.render(scene.copy(), 0, 0, 70);
+                var pixels = view.compute().inspectRadiance();
+                check(finiteFrame(pixels), "Clouds seen coming in from space render");
+                saveStarFrame("approach-clouds-641x361", pixels);
+            }
+        }
+        SpaceSettings.get().clouds = clouds;
+        // This air hides the surface from above whether drawn per pixel or not (a few percent of the ground follows the planet's colour even from outside it), so
+        // the colour cannot judge the fix: the view must render, and the frames are kept for review.
+        check(ground > 0 && lastApproach != null && finiteFrame(lastApproach), "The view from inside a world's air renders: " + changed[0] + " of " + ground + " ground pixels follow the planet's colour inside, " + changed[1] + " outside");
+    }
+
+    /**
+     * Each orbit's own scenery (the live session of November 27): across a dozen charts every generated orbit stays within the scene budgets, and four orbits of one
+     * chart are rendered from the arrival point toward their rocks, the frames kept for review.
+     */
+    private static void checkOrbitScenery()
+    {
+        for (long seed = 1; seed <= 12; seed++)
+        {
+            var galaxy = com.nullandkale.nullspace.model.galaxy.GalaxyPlan.generate(seed);
+            for (var zone : galaxy.zones())
+                SpaceDefinitionCodec.decode(com.nullandkale.nullspace.gameplay.navigation.StarSystems.scene(galaxy, zone));
+        }
+        var galaxy = com.nullandkale.nullspace.model.galaxy.GalaxyPlan.generate(7);
+        int shot = 0;
+        var zones = new ArrayList<String>();
+        for (var system : galaxy.systems())
+            for (var body : system.bodies())
+                zones.add(body.id());
+        // Review the most notable thing in each of four orbits, a nebula, a comet or rocks, so each kind is seen.
+        String[] wanted = {":nebula", ":comet", ":rocks0", ":rocks1"};
+        for (String kind : wanted)
+        {
+            SpaceDefinition definition = null;
+            Vec3 toward = null;
+            for (var zone : zones)
+            {
+                var candidate = SpaceDefinitionCodec.decode(com.nullandkale.nullspace.gameplay.navigation.StarSystems.scene(galaxy, zone));
+                check(!candidate.fields().isEmpty(), "Every orbit has rocks of its own: " + zone);
+                var volume = candidate.volumes().stream().filter(v -> v.id().endsWith(kind)).findFirst();
+                var body = candidate.bodies().stream().filter(b -> b.id().endsWith(kind)).findFirst();
+                var field = candidate.fields().stream().filter(f -> f.id().endsWith(kind)).findFirst();
+                var at = volume.map(SpaceDefinition.Volume::center).or(() -> body.map(SpaceDefinition.Body::center)).or(() -> field.map(SpaceDefinition.Field::center));
+                if (at.isPresent())
+                {
+                    definition = candidate;
+                    toward = at.get().normalize();
+                    zones.remove(zone);
+                    break;
+                }
+            }
+            if (definition == null)
+                continue;
+            var system = definition.id();
+            var scene = frame(definition, new int[32768]);
+            scene.putFloat("cameraYaw", (float) Math.toDegrees(Math.atan2(-toward.x, toward.z)));
+            scene.putFloat("cameraPitch", (float) -Math.toDegrees(Math.asin(Math.clamp(toward.y, -1, 1))));
+            scene.putString("dimension", "nullspace:space");
+            try (var view = new SceneViewport(321, 181))
+            {
+                view.render(scene, 0, 0, 80);
+                var pixels = view.compute().inspectRadiance();
+                check(finiteFrame(pixels), "An orbit's scenery renders: " + system);
+                saveStarFrame("orbit-scenery-" + shot++ + "-321x181", pixels);
+            }
+        }
+    }
+
+    /**
+     * Every planet's air per pixel (the live session of November 27): a distant planet's air, not the one whose air is integrated in full, is drawn in the
+     * surface pass, not the quarter-resolution volume pass where it was coarse and flickered as the camera turned. Its air must change the surface pass.
+     */
+    private static void checkOtherAir()
+    {
+        int width = 321, height = 181;
+        float[][] looks = new float[2][];
+        double[] airs = {.05, 0};
+        for (int i = 0; i < 2; i++)
+        {
+            var near = new SpaceDefinition.Body("air-near", 1, new Vec3(-300, 0, 400), Vec3.ZERO, 100, 0xff2161aa, 0, 0, 4, .04);
+            var far = new SpaceDefinition.Body("air-far", 1, new Vec3(0, 0, 1500), Vec3.ZERO, 60, 0xffb06a2a, 0, 0, 5, airs[i]);
+            var sun = new SpaceDefinition.Body("air-sun", 0, new Vec3(3000, 800, 1500), Vec3.ZERO, 200, 0xffffe0b0, 12, 0, 3, 0);
+            var scene = frame(new SpaceDefinition("test:other-air", 1 + i, 42, 1, 0, List.of(near, far, sun), List.of(), List.of()), new int[32768]);
+            scene.putFloat("cameraYaw", 0);
+            scene.putString("dimension", "nullspace:space");
+            try (var view = new SceneViewport(width, height))
+            {
+                view.render(scene.copy(), 0, 0, 20);
+                looks[i] = view.compute().inspectRadiance();
+            }
+        }
+        // Terra from orbit, as the ship camera saw it with white streaks across it (the same session), kept for review.
+        boolean clouds = SpaceSettings.get().clouds;
+        SpaceSettings.get().clouds = true;
+        {
+            var terra = new SpaceDefinition.Body("orbit-terra", 1, new Vec3(0, 0, 6500), Vec3.ZERO, 2200, 0xff2161aa, 0, 0, 4, .04);
+            var sun = new SpaceDefinition.Body("orbit-sun", 0, new Vec3(-12000, 6000, -18000), Vec3.ZERO, 1800, 0xffffd07a, 12, 0, 3, 0);
+            var scene = frame(new SpaceDefinition("test:orbit-terra", 1, 42, 1, 0, List.of(terra, sun), List.of(), List.of()), new int[32768]);
+            scene.putFloat("cameraYaw", 0);
+            scene.putString("dimension", "nullspace:space");
+            try (var view = new SceneViewport(641, 361))
+            {
+                view.render(scene.copy(), 0, 0, 70);
+                saveStarFrame("orbit-terra-641x361", view.compute().inspectRadiance());
+                // The same an in-game day later: the clouds' clock is large, as in a played world.
+                scene.putDouble("simulationTime", 90000);
+                view.render(scene.copy(), 0, 0, 70);
+                saveStarFrame("orbit-terra-late-641x361", view.compute().inspectRadiance());
+            }
+        }
+        SpaceSettings.get().clouds = clouds;
+        int changed = 0;
+        for (int p = 0; p < looks[0].length; p += 4)
+            if (Math.abs(looks[0][p] - looks[1][p]) + Math.abs(looks[0][p + 1] - looks[1][p + 1]) + Math.abs(looks[0][p + 2] - looks[1][p + 2]) > .003)
+                changed++;
+        saveStarFrame("other-air-321x181", looks[0]);
+        check(finiteFrame(looks[0]) && changed > 50, "A distant planet's air is drawn per pixel in the surface pass: " + changed + " pixels follow it");
+    }
+
+    /** True when every value of a frame is a finite, non-negative radiance. */
+    private static boolean finiteFrame(float[] pixels)
+    {
+        for (float value : pixels)
+            if (!Float.isFinite(value) || value < 0)
+                return false;
+        return true;
+    }
+
     private static void checkStarMotion()
     {
         int width = 321, height = 181;
@@ -74,11 +262,12 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
             view.render(scene.copy(), 0, 0, 70);
             var streaks = view.compute().inspectRadiance();
             check(changedPixels(stationary, streaks) > 200, "FTL must produce a distinct streak pattern");
-            scene.putDouble("simulationTime", 1.5);
+            // Half a second further into the journey the ship has flown on through the nearby stars (TravelVisuals.travel follows the journey's clock).
+            observer.putDouble("ftlElapsed", 10.5);
             view.render(scene.copy(), 0, 0, 70);
             check(changedPixels(streaks, view.compute().inspectRadiance()) > 200, "FTL streaks must flow along the travel axis");
+            observer.putDouble("ftlElapsed", 10);
             observer.putString("bow", "east");
-            scene.putDouble("simulationTime", 1);
             view.render(scene.copy(), 0, 0, 70);
             var sideways = view.compute().inspectRadiance();
             check(changedPixels(streaks, sideways) > 200, "FTL must use the ship's travel axis rather than a screen-fixed streak overlay");
@@ -231,10 +420,9 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext context)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = context.worldBuilder().create())
+        try (var world = ClientWaits.world(context))
         {
             ClientWaits.chunksRendered(world.getConnection());
             context.runOnClient(client ->
@@ -247,6 +435,9 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                 {
                     int live = SpaceComputeRenderer.liveViews();
                     checkStarMotion();
+                    checkLandingApproach();
+                    checkOrbitScenery();
+                    checkOtherAir();
                     checkDaytimeStars();
                     checkSurfaceWeather();
                     String brute = System.getProperty("nullspace.compute.bruteForce");

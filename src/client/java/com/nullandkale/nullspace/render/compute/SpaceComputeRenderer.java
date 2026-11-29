@@ -39,6 +39,8 @@ public final class SpaceComputeRenderer implements AutoCloseable
 {
     public static final int SLICES = 24;
     public static final BindGroupLayout VIEW = BindGroupLayout.builder().withUniform("ComputeView", UniformType.UNIFORM_BUFFER).build();
+    /** The composite's view of the sky behind the scene, for fading far terrain into it. */
+    private static final BindGroupLayout SKY_BEHIND = BindGroupLayout.builder().withUniform("Sampler3", UniformType.COMBINED_IMAGE_SAMPLER).build();
 
     private static RenderPipeline pipeline(String name, String fragment, boolean depth)
     {
@@ -49,6 +51,8 @@ public final class SpaceComputeRenderer implements AutoCloseable
         pipeline.withBindGroupLayout(VIEW);
         pipeline.withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1);
         pipeline.withBindGroupLayout(BindGroupLayouts.SAMPLER2);
+        if (!depth)
+            pipeline.withBindGroupLayout(SKY_BEHIND);
         pipeline.withPrimitiveTopology(PrimitiveTopology.TRIANGLES);
         pipeline.withCull(false);
         pipeline.withDepthStencilState(depth ? new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true) : new DepthStencilState(CompareOp.ALWAYS_PASS, false));
@@ -71,6 +75,14 @@ public final class SpaceComputeRenderer implements AutoCloseable
     Vec3 celestialEye = Vec3.ZERO, cloudOffset = Vec3.ZERO;
     Matrix4f cloudRotation = new Matrix4f();
     float atmosphereDistanceScale = 1;
+    /**
+     * The planet surface this view stands on, when it has one: its centre relative to the eye and radius at y=65 in sky units, sky
+     * units per block, the rotation from sky axes to world axes and the eye in world blocks ({@link GroundTextures}).
+     */
+    boolean hasGround;
+    Vec3 groundCenter = Vec3.ZERO, groundEye = Vec3.ZERO;
+    double groundRadius, groundScale = 1;
+    Matrix4f groundRotation = new Matrix4f();
     String atmosphereBody = "", skyKey = "";
     long atmosphereUpdates;
     AtmosphereLuts atmosphereTables;
@@ -126,6 +138,8 @@ public final class SpaceComputeRenderer implements AutoCloseable
     double currentTime;
     Vec3 starForward = new Vec3(0, 0, -1);
     float starFtl, starParallax;
+    /** How far the ship has gone in FTL, in seconds at full speed (StarTravel, TravelVisuals.travel); zero out of FTL. */
+    double starTravel;
     String currentKey = "";
     Prepared current;
     int currentGeneration, bodyCount, nodeCount, volumeCount, cabinCount, geometryHash, previousGeometryHash;
@@ -162,6 +176,18 @@ public final class SpaceComputeRenderer implements AutoCloseable
     public GpuTextureView prefix()
     {
         return prefix.view();
+    }
+
+    /** The sky and ground drawn behind the scene this frame (HDR), which far terrain fades into. */
+    public GpuTextureView skyBehind()
+    {
+        return resolved.view();
+    }
+
+    /** The planet's up in this view's sky axes. */
+    public org.joml.Vector3fc surfaceUp()
+    {
+        return surfaceUp;
     }
 
     public GpuTextureView depth()
@@ -310,6 +336,7 @@ public final class SpaceComputeRenderer implements AutoCloseable
         PreparedScenes.DEFINITIONS.clear();
         VisualCabins.clear();
         AtmosphereLuts.clear();
+        GroundTextures.release();
         if (surfaceProgram != null)
         {
             surfaceProgram.close();
@@ -363,8 +390,9 @@ public final class SpaceComputeRenderer implements AutoCloseable
             stopImage = own(Image.make("Volume opaque stop", volumeWidth, volumeHeight, GpuFormat.RGBA32_FLOAT));
             oldStop = own(Image.make("Volume previous stop", volumeWidth, volumeHeight, GpuFormat.RGBA32_FLOAT));
             composed = new TextureTarget("Space volume composite", width, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+            GroundTextures.allocate();
             cleanup(composed::destroyBuffers);
-            viewBuffer = RenderSystem.getDevice().createBuffer(() -> "Compute view", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 240);
+            viewBuffer = RenderSystem.getDevice().createBuffer(() -> "Compute view", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 256);
             own(viewBuffer);
             try (var state = new ComputeStateScope())
             {
@@ -451,6 +479,8 @@ public final class SpaceComputeRenderer implements AutoCloseable
         pass.setUniform("Sampler0", color, sampler);
         pass.setUniform("Sampler1", extra, sampler);
         pass.setUniform("Sampler2", pipeline == VOLUME ? depth() : geometry.view(), sampler);
+        if (pipeline == VOLUME)
+            pass.setUniform("Sampler3", resolved.view(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
     }
 
     public void composite(GpuTextureView opaqueColor)
@@ -466,6 +496,17 @@ public final class SpaceComputeRenderer implements AutoCloseable
     {
         bind(pass, VOLUME, sourceColor, prefix.view());
         pass.draw(3, 1, 0, 0);
+    }
+
+    /** The surface pass's size in pixels, for reading its images in diagnostics. */
+    public int width()
+    {
+        return width;
+    }
+
+    public int height()
+    {
+        return height;
     }
 
     /** Explicit diagnostics/tests only; normal rendering never synchronously reads GPU images. */

@@ -88,7 +88,7 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
     /** The wreck's smoke and sparks at two broken machines, then explosions around the pad from a distance. */
     private void crash(ClientGameTestContext c)
     {
-        try (var world = c.worldBuilder().setUseConsistentSettings(false).adjustSettings(settings -> settings.setSeed("20261104")).create())
+        try (var world = ClientWaits.generatedWorld(c, "20261104"))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var level = new ServerLevel[1];
@@ -168,7 +168,7 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
      */
     private void engines(ClientGameTestContext c)
     {
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var level = new ServerLevel[1];
@@ -225,7 +225,7 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
      */
     private void helm(ClientGameTestContext c)
     {
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var controller = new AtomicReference<BlockPos>();

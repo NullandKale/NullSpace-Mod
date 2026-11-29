@@ -21,10 +21,9 @@ public final class SoundGalleryClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             long[] origin = new long[3];
@@ -54,7 +53,7 @@ public final class SoundGalleryClientGameTest implements FabricClientGameTest
                     p.setGameMode(GameType.SPECTATOR);
                     p.teleportTo(server.overworld(), origin[0] + view[0], origin[1] + view[1], origin[2] + view[2], Set.of(), (float) view[3], (float) view[4], true);
                 });
-                ClientWaits.chunksRendered(world.getConnection());
+                ClientWaits.arrived(c, world);
                 c.waitTicks(30);
                 c.takeScreenshot("nullspace-sound-gallery-" + names[i]);
             }

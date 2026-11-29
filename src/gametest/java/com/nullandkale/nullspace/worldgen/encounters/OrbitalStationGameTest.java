@@ -62,7 +62,8 @@ public final class OrbitalStationGameTest
                 {
                     ctx.assertTrue(station.getBooleanOr("worldGenerated", false) && station.getBooleanOr("generatedRooms", false), "Arrival, not a command, created a furnished station");
                     ctx.assertTrue(station.getStringOr("populationRole", "").equals("orbital"), "It is recorded as the zone's orbital station");
-                    ctx.assertTrue(!station.getBooleanOr("salvage", false), "A working station is not a derelict site, so it never resets");
+                    // Every orbital station is a wreck with crews and loot (the owner, November 26); its role stays "orbital", so it never resets.
+                    ctx.assertTrue(station.getBooleanOr("salvage", false) && station.getIntOr("encounterKind", -1) == com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id && station.contains("encounterDanger"), "An orbital station is a wreck, stocked and defended as an abandoned station");
                     ctx.assertTrue(!DockingPorts.ports(space, station).isEmpty(), "It has a usable berth");
                     ctx.assertTrue(com.nullandkale.nullspace.gameplay.systems.ShipSystems.power(space, station, com.nullandkale.nullspace.model.power.PowerBus.System.CONTROLS) > 0, "It has controller power");
                     ctx.assertTrue(com.nullandkale.nullspace.gameplay.systems.ShipSystems.power(space, station, com.nullandkale.nullspace.model.power.PowerBus.System.DOORS) > 0, "It has door power: stats " + java.util.Arrays.toString(com.nullandkale.nullspace.gameplay.systems.ShipSystems.powerStats(space, station)) + " fuel " + com.nullandkale.nullspace.gameplay.systems.FuelSystem.available(space, station) + " requests " + java.util.Arrays.toString(station.getCompoundOrEmpty("systems").getIntArray("requests").orElse(new int[0])) + " " + OrbitalStations.spec(seed, address).description());
@@ -75,7 +76,7 @@ public final class OrbitalStationGameTest
                     for (var pos : BlockPos.betweenClosed(WorldStore.bounds(station).min(), WorldStore.bounds(station).max()))
                         if ((space.getBlockEntity(pos) instanceof BarrelBlockEntity || space.getBlockEntity(pos) instanceof ChestBlockEntity) && space.getBlockEntity(pos) instanceof net.minecraft.world.Container container && !container.isEmpty())
                             stocked++;
-                    ctx.assertTrue(stocked == 0, "Every container is empty, found " + stocked + " stocked");
+                    ctx.assertTrue(stocked > 0, "The wreck's rooms hold loot, as an abandoned station's: found " + stocked + " stocked containers");
                     ctx.succeed();
                 }
                 finally

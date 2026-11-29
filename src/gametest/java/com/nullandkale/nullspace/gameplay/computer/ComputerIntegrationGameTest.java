@@ -13,6 +13,7 @@ import com.nullandkale.nullspace.model.computer.ScriptLanguage;
 import com.nullandkale.nullspace.model.computer.VirtualComputer;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -254,7 +255,7 @@ public final class ComputerIntegrationGameTest
         SystemsUpgrade.upgrade(level, ship);
         ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
         int[] maxima = new int[2];
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             var usage = ComputerService.usage(server);
             ctx.assertTrue(usage.instructions() <= 4096 && usage.deviceCalls() <= 64 && usage.inspections() <= 2, "One global CPU and device budget bounds all computers");

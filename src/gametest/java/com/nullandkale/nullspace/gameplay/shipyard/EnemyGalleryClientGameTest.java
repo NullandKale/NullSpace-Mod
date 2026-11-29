@@ -18,10 +18,9 @@ public final class EnemyGalleryClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             long[] origin = new long[3];
@@ -44,7 +43,7 @@ public final class EnemyGalleryClientGameTest implements FabricClientGameTest
                     p.setGameMode(GameType.SPECTATOR);
                     p.teleportTo(server.overworld(), origin[0] + stand[0], origin[1] + stand[1], origin[2] + stand[2], Set.of(), -90, 8, true);
                 });
-                ClientWaits.chunksRendered(world.getConnection());
+                ClientWaits.arrived(c, world);
                 c.waitTicks(30);
                 c.takeScreenshot("nullspace-enemy-gallery-" + names[i]);
             }
@@ -65,7 +64,7 @@ public final class EnemyGalleryClientGameTest implements FabricClientGameTest
                 var p = world.getConnection().getServerPlayer();
                 p.teleportTo(level, origin[0] + 12.5, origin[1] + 1.8, origin[2] + 7.5, Set.of(), 180, 8, true);
             });
-            ClientWaits.chunksRendered(world.getConnection());
+            ClientWaits.arrived(c, world);
             c.waitTicks(30);
             c.takeScreenshot("nullspace-enemy-gallery-vanilla-comparison");
             ClientTestEvidence.passed(getClass());

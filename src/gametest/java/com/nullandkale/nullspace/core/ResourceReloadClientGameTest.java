@@ -127,14 +127,13 @@ public final class ResourceReloadClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext context)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         var directory = new AtomicReference<Path>();
         var selected = new AtomicReference<List<String>>();
         var viewport = new SceneViewport[1];
         var before = new float[1][];
-        try (var world = context.worldBuilder().create())
+        try (var world = ClientWaits.world(context))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var dataReload = new AtomicReference<CompletableFuture<Void>>();

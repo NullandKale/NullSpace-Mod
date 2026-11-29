@@ -58,7 +58,7 @@ public final class ManufacturerRoleGameTest
             SystemsUpgrade.upgrade(level, ship);
             ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
             ShipSystems.tick(level, ship);
-            ctx.assertTrue(ShipSensors.installed(level, ship, false) && ShipSystems.power(level, ship, PowerBus.System.CAMERAS) == 2, preset.name() + " powers its scanner and camera with stock generators and empty batteries");
+            ctx.assertTrue(ShipSensors.installed(level, ship, false) && ShipSystems.power(level, ship, PowerBus.System.CAMERAS) == 2 * scan.blocks().stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.CAMERA) || level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.MONITOR) || level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.LOCAL_SCANNER)).count(), preset.name() + " powers its scanner and camera with stock generators and empty batteries: " + ShipSystems.power(level, ship, PowerBus.System.CAMERAS));
             ship.putInt("thrustDemand", 3);
             ShipSystems.tick(level, ship);
             ctx.assertTrue(ShipSensors.installed(level, ship, false) && NavigationService.propulsion(level, ship) > 0, "Navigation sensors stay powered while propulsion uses the remaining output");

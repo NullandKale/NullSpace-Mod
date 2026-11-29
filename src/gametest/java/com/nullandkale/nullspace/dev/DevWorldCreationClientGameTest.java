@@ -35,8 +35,7 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
 
     private void check(ClientGameTestContext c) throws java.io.IOException
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         var marker = new AtomicReference<Path>();
         c.runOnClient(mc -> marker.set(mc.gameDirectory.toPath().resolve("nullspace-dev-world.txt")));
@@ -56,9 +55,10 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
                 state.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
                 state.setWorldType(state.getNormalPresetList().stream().filter(p -> p.preset() != null && p.preset().is(WorldPresets.FLAT)).findFirst().orElseThrow());
                 create.children().stream().filter(MenuTabBar.class::isInstance).map(MenuTabBar.class::cast).findFirst().orElseThrow().selectTab(3, false);
-                // The start button cycles: on a planet, aboard a ship, crash-landed, and back to a planet.
+                // The start button cycles: on a planet, aboard a ship, crash-landed, aboard a derelict, and back to a planet.
                 click(create, "Start: Aboard a ship");
                 click(create, "Start: Crash-landed");
+                click(create, "Start: Aboard a derelict");
                 if (((WorldStartAccess) create).nullspace$start().space())
                     throw new AssertionError("The UI must allow choosing an ordinary planet start");
             });

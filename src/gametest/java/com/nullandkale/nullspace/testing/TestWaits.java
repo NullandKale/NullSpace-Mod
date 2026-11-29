@@ -92,8 +92,62 @@ public final class TestWaits
         ctx.runAfterDelay(1, () -> until(ctx, ready, then));
     }
 
+    /**
+     * True once an area's creatures and items have loaded, keeping its chunks ticketed meanwhile. They load on other threads and are only taken up between
+     * ticks, so wait for this with {@link #until}, never within one tick.
+     */
+    public static boolean areaLoaded(ServerLevel level, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds area)
+    {
+        for (int x = area.min().getX() >> 4; x <= area.max().getX() >> 4; x++)
+            for (int z = area.min().getZ() >> 4; z <= area.max().getZ() >> 4; z++)
+                level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new ChunkPos(x, z), 2);
+        return com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, area);
+    }
+
     /** How long a wait for loading gives the loader between looks, in real time. */
     private static final long PAUSE_MILLIS = 100;
+
+    /** A real server tick: a test's per-tick loop never runs faster than this. */
+    private static final long TICK_NANOS = 50_000_000L;
+
+    private static long pacedTick = Long.MIN_VALUE, pacedAt;
+
+    /**
+     * Runs {@code body} every tick, as {@code ctx.onEachTick} does, but never faster than real time. A server that has fallen behind runs its ticks back to back to
+     * catch up, and a per-tick loop that counts its budget in ticks burned it while the work it watched (docking, building, loading) still took real time: a
+     * journey test spent its 1,600 ticks in 32 seconds and stopped one phase short. The pause is taken once per server tick, by the first paced loop that runs
+     * in it, so tests running side by side do not add up their pauses.
+     */
+    public static void eachTick(GameTestHelper ctx, Runnable body)
+    {
+        var server = ctx.getLevel().getServer();
+        ctx.onEachTick(() ->
+        {
+            pace(server.getTickCount());
+            body.run();
+        });
+    }
+
+    private static synchronized void pace(long tick)
+    {
+        if (tick == pacedTick)
+            return;
+        long now = System.nanoTime(), wait = TICK_NANOS - (now - pacedAt);
+        if (pacedTick != Long.MIN_VALUE && wait > 0)
+        {
+            try
+            {
+                Thread.sleep(wait / 1_000_000L, (int) (wait % 1_000_000L));
+            }
+            catch (InterruptedException interrupted)
+            {
+                Thread.currentThread().interrupt();
+            }
+            now = System.nanoTime();
+        }
+        pacedTick = tick;
+        pacedAt = now;
+    }
 
     /**
      * Runs {@code then} after {@code ticks} ticks, for a wait that is about time passing (a protocol timeout expiring, a countdown running out) and not about

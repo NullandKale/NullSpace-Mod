@@ -24,12 +24,11 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         String previous = System.getProperty("nullspace.habs.enabled");
         System.setProperty("nullspace.habs.enabled", "false");
-        try (var world = c.worldBuilder().setUseConsistentSettings(false).adjustSettings(settings -> settings.setSeed("79419843")).create())
+        try (var world = ClientWaits.generatedWorld(c, "79419843"))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var found = new CompoundTag[1];
@@ -113,8 +112,8 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
             var player = world.getConnection().getServerPlayer();
             player.teleportTo(level, at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), yaw, pitch, true);
         });
-        c.waitTicks(100);
-        ClientWaits.chunksRendered(world.getConnection());
+        ClientWaits.arrived(c, world);
+        c.waitTicks(20);
         c.takeScreenshot(name);
     }
 }

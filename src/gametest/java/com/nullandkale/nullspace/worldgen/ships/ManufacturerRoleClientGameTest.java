@@ -24,10 +24,9 @@ public final class ManufacturerRoleClientGameTest implements FabricClientGameTes
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             var presets = ShipBlueprints.PRESETS.stream().filter(p -> !p.role().equals("Scout")).toList();
             world.getServer().runOnServer(server ->

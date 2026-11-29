@@ -72,7 +72,9 @@ public final class ShipYardCrashGameTest
             // Persist the pre-existing ring and beacon; the harness must not fake their survival.
             WorldStore.get(server).save();
             server.saveEverything(true, true, true);
-            ctx.runAfterDelay(25, () ->
+            // The delivery area's creatures and items load on other threads, between ticks: wait for them before calling the ship.
+            var area = new HullScan.Bounds(origin, origin.offset(preset.width() - 1, preset.height() - 1, preset.depth() - 1));
+            ctx.runAfterDelay(25, () -> com.nullandkale.nullspace.testing.TestWaits.until(ctx, () -> com.nullandkale.nullspace.testing.TestWaits.areaLoaded(level, area), () ->
             {
                 Runnable halt = () ->
                 {
@@ -124,7 +126,7 @@ public final class ShipYardCrashGameTest
                 {
                     throw new AssertionError("Expected process termination at " + stage);
                 });
-            });
+            }));
         }
         else if (mode.equals("verify"))
         {

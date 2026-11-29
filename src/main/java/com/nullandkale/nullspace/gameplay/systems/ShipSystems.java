@@ -60,11 +60,15 @@ public final class ShipSystems
     }
 
     /**
-     * Power requests per system: controls, air (per Air Supply), doors, engines, cameras, weapons.
+     * The helm's level for each kind of machine: controls, air, doors, engines, cameras, weapons. It is the most any one machine of that kind may use
+     * (its own level is set on its screen); these are each kind's normal level ({@link com.nullandkale.nullspace.model.power.MachinePower}).
      */
     public static int[] defaultRequests()
     {
-        return new int[]{1, SpatialAir.SUPPLY_POWER, 1, 3, 1, 0};
+        int[] out = new int[com.nullandkale.nullspace.model.power.MachinePower.Kind.values().length];
+        for (var kind : com.nullandkale.nullspace.model.power.MachinePower.Kind.values())
+            out[kind.ordinal()] = kind == com.nullandkale.nullspace.model.power.MachinePower.Kind.WEAPONS ? 0 : kind.normal;
+        return out;
     }
 
     public static boolean enabled(CompoundTag ship)
@@ -330,6 +334,45 @@ public final class ShipSystems
             r.power = new PowerBus.Result(a.stored(), p.generated(), p.discharged(), p.consumed(), p.charged(), p.curtailed(), p.delivered());
         }
         return grant(r, system);
+    }
+
+    /**
+     * The engines' thrust: each engine (1 + its tier) x 2 at its normal level and more when overclocked ({@code MachinePower.output}), scaled down
+     * when the bus grants the engines less than their levels allow.
+     */
+    public static double engineThrust(ServerLevel level, CompoundTag ship)
+    {
+        int grant = power(level, ship, PowerBus.System.ENGINES);
+        var r = runtime(level, ship);
+        return r.engineAllowance == 0 ? 0 : PowerSystem.engineThrust(level, ship, r) * Math.min(1.0, grant / (double) r.engineAllowance);
+    }
+
+    /** What one kind of machine draws now: its machines' idle draws, or their levels while in use (the machine power model). */
+    public static int demand(ServerLevel level, CompoundTag ship, PowerBus.System system)
+    {
+        power(level, ship, system);
+        return runtime(level, ship).demand[system.ordinal()];
+    }
+
+    /** What the cell in front of an Air Supply received from its supplies at the last air step: 0 while they are off, unpowered or filling a canister. */
+    public static int outletOutput(ServerLevel level, CompoundTag ship, BlockPos outlet)
+    {
+        return runtime(level, ship).outletOutput.getOrDefault(outlet, 0);
+    }
+
+    /** What one Air Supply put into its room at the last air step: 0 while it is off, unpowered or filling a canister. */
+    public static int supplyOutput(ServerLevel level, CompoundTag ship, BlockPos supply)
+    {
+        return runtime(level, ship).supplyOutput.getOrDefault(supply, 0);
+    }
+
+    /** Suited players breathing from this vessel's tether in space this tick: their air is a load on the ship ({@code LifeSupport}). */
+    public static void tetherUsers(ServerLevel level, CompoundTag ship, int users)
+    {
+        var r = runtime(level, ship);
+        long now = level.getServer().getTickCount();
+        r.tetherUsers = r.tetherAt == now ? r.tetherUsers + users : users;
+        r.tetherAt = now;
     }
 
     public static int[] powerStats(ServerLevel level, CompoundTag ship)

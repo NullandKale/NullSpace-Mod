@@ -106,10 +106,8 @@ public final class CrashStartGameTest
         ctx.assertTrue(workingGenerators >= 1 && workingAirs >= 1, "A generator and an air supply survive, so the cabin keeps its air");
         ctx.assertTrue(count(level, ship, ModBlocks.ENGINE) + count(level, ship, BrokenMachines.ENGINE) == engines && count(level, ship, BrokenMachines.ENGINE) >= 1, "At least one engine is broken, none lost");
         ctx.assertTrue(count(level, ship, BrokenMachines.GENERATOR) + workingGenerators == generators && count(level, ship, BrokenMachines.AIR_SUPPLY) + workingAirs == airs, "Machines are broken in place, never lost");
-        ctx.assertTrue(first.getInventory().countItem(ModBlocks.AIR_CANISTER) == 1, "One air canister where there is no air");
-        ctx.assertTrue(first.getInventory().countItem(Items.BREAD) == 16, "The food is kept");
-        ctx.assertTrue(first.getInventory().countItem(Items.COAL) == 0 && first.getInventory().countItem(Items.IRON_PICKAXE) == 0 && first.getInventory().countItem(Items.IRON_AXE) == 0 && first.getInventory().countItem(Items.COBBLESTONE) == 0, "No fuel, tools or stone: a survivor starts with food and the suit");
-        ctx.assertTrue(com.nullandkale.nullspace.gameplay.crew.LifeSupport.suited(first) && first.getInventory().countItem(com.nullandkale.nullspace.content.guide.FieldGuide.ITEM) == 1, "The suit and the field guide");
+        // The suit, an empty canister, the bread and the guide are placed in the ship; no fuel, tools or stone.
+        PlacedSupplies.check(ctx, level, ship, first, 1, false, true);
         ctx.assertTrue(first.getRecipeBook().contains(ResourceKey.create(Registries.RECIPE, Identifier.parse("nullspace:generator"))), "The recipes are unlocked");
         var frames = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.entityTags().contains(CrashStart.KIT_FRAME)).toList();
         var framed = frames.stream().map(f -> f.getItem().getItem()).collect(java.util.stream.Collectors.toSet());
@@ -126,8 +124,9 @@ public final class CrashStartGameTest
         ctx.assertTrue(second.level() == level && WorldStore.bounds(again).contains(second.blockPosition()), "They wake inside it");
         ctx.assertTrue(ShipAir.breathable(level, again, second.blockPosition().above()), "In breathable air");
         ctx.assertTrue(WorldStore.get(server).ships().stream().filter(t -> Set.of(first.getUUID().toString(), second.getUUID().toString()).contains(((CompoundTag) t).getStringOr("owner", ""))).count() == 1, "Only one ship crashed for the two players");
-        ctx.assertTrue(second.getInventory().countItem(Items.BREAD) == 16 && second.getInventory().countItem(ModBlocks.AIR_CANISTER) == 1, "Each player has their own supplies and canister");
+        PlacedSupplies.check(ctx, level, again, second, 2, false, true);
         ctx.assertTrue(SpaceStart.start(first, SINGLE) == WorldStore.get(server).repository().find(ship.getStringOr("id", "")), "Rejoining keeps the ship");
+        ctx.assertTrue(PlacedSupplies.suits(level, ship) == 2 && PlacedSupplies.stowed(level, ship, Items.BREAD) == 32, "Rejoining never places supplies again");
         clean(server, level, Set.of(ship));
         ctx.succeed();
     }
@@ -149,6 +148,7 @@ public final class CrashStartGameTest
             sites.add(CrashSites.of(WorldStore.get(server), PLANET, ship.getStringOr("id", "")));
             ctx.assertTrue(ship.getStringOr("owner", "").equals(player.getUUID().toString()), "Each player owns their own ship");
             ctx.assertTrue(player.level() == level(server) && WorldStore.bounds(ship).contains(player.blockPosition()), "Each player is in their own ship");
+            PlacedSupplies.check(ctx, level(server), ship, player, 1, false, true);
         }
         ctx.assertTrue(ships.size() == 3, "Three players, three ships");
         for (int i = 0; i < sites.size(); i++)
@@ -197,7 +197,7 @@ public final class CrashStartGameTest
                 left++;
         }
         ctx.assertTrue(furnishings > 0 && left < furnishings, "Some furnishings are destroyed: " + left + " of " + furnishings + " remain");
-        ctx.assertTrue(player.getInventory().countItem(Items.BREAD) == 16 && player.getInventory().countItem(Items.COAL) == 0, "The same small kit on a big ship");
+        PlacedSupplies.check(ctx, level, ship, player, 1, false, !PlanetSurfaces.breathable(level));
         clean(server, level, Set.of(ship));
         ctx.succeed();
     }

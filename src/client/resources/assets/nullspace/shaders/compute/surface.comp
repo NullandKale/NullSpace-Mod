@@ -3,22 +3,36 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(rgba16f, binding = 0) writeonly uniform image2D Radiance;
 layout(rgba32f, binding = 1) writeonly uniform image2D Geometry;
+// What one ray hits before the air: a celestial body, the ground of the planet you stand on (hit id -2, drawn at sky depth) or the sky.
+vec3 base(vec3 d, out vec2 hit) {
+    hit = trace(vec3(0), d, FAR);
+    float ground = groundDistance(d);
+    if (ground < hit.x) {
+        hit = vec2(ground, -2.);
+        return groundShade(d, ground);
+    }
+    return surface(d, hit);
+}
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(pixel, ViewSize)))
         return;
     vec3 d = ray(pixel, ViewSize);
-    vec2 hit = trace(vec3(0), d, FAR);
-    vec3 color = surface(d, hit);
+    vec2 hit;
+    vec3 color = base(d, hit);
     if (SurfaceSamples >= 4) {
         color = vec3(0);
         for (int y = 0; y < 2; y++)
             for (int x = 0; x < 2; x++) {
-                vec3 sampleRay = rayAt((vec2(pixel) + vec2(x, y) * .5 + .25) / vec2(ViewSize));
-                color += surface(sampleRay, trace(vec3(0), sampleRay, FAR)) * .25;
+                vec2 sampleHit;
+                color += base(rayAt((vec2(pixel) + vec2(x, y) * .5 + .25) / vec2(ViewSize)), sampleHit) * .25;
             }
     }
     color = surfaceAtmosphere(d, color, hit);
+    // Other planets' air, per pixel (otherAir): one ray, as this planet's own air.
+    color = otherAir(d, color, hit.y >= 0. || hit.y < -1.5 ? hit.x : FAR);
+    if (hit.y < -1.5)
+        color *= 1. - GroundDark;
     imageStore(Radiance, pixel, vec4(color, 1));
     imageStore(Geometry, pixel, vec4(hit.x, hit.y, 0, 1));
 }

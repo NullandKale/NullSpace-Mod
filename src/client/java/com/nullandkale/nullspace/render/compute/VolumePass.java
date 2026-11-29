@@ -46,11 +46,13 @@ final class VolumePass
             var b = stack.malloc(64);
             new Matrix4f(depthProjection).invert().get(0, b);
             RenderSystem.getDevice().createCommandEncoder().writeToBuffer(o.viewBuffer.slice(160, 64), b);
-            // Where far terrain starts and finishes fading into the sky (no fade for monitors and other viewports).
+            // Where far terrain starts and finishes fading into the ground and sky behind it, measured across the ground (along
+            // the planet's up), as vanilla measures its fog; no fade for monitors and other viewports.
             var fade = com.nullandkale.nullspace.render.scene.SpaceSceneRenderer.chunkFadeFor(o);
-            var f = stack.malloc(16);
+            var f = stack.malloc(32);
             f.putFloat(0, fade[0]).putFloat(4, fade[1]).putFloat(8, 0).putFloat(12, 0);
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(o.viewBuffer.slice(224, 16), f);
+            f.putFloat(16, o.surfaceUp.x).putFloat(20, o.surfaceUp.y).putFloat(24, o.surfaceUp.z).putFloat(28, 0);
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(o.viewBuffer.slice(224, 32), f);
         }
         try (var state = new ComputeStateScope())
         {

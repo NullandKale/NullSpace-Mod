@@ -18,6 +18,7 @@ $listener.Start()
 $port = $listener.LocalEndpoint.Port
 $listener.Stop()
 $processes = @()
+$clientProcesses = @()
 try {
     foreach ($role in @('pilot','crew')) {
         $work = Join-Path $runRoot $role
@@ -33,6 +34,8 @@ try {
         $process = Start-Process -FilePath $spec.executable -ArgumentList ('@"' + $argFile + '"') -WorkingDirectory $work -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $work 'client.log') -RedirectStandardError (Join-Path $work 'client.err.log')
         $null = $process.Handle
         $processes += $process
+        $clientProcesses += [ordered]@{role=$role;pid=$process.Id;workDirectory=$work}
+        Write-VerificationJson (Join-Path $runRoot 'client-processes.json') @($clientProcesses)
         # Clients that start in the same few seconds can freeze while they load (see Run-FocusedTests.ps1): the second waits for the first.
         if ($role -eq 'pilot') { Start-Sleep -Seconds 15 }
     }

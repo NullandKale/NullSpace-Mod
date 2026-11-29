@@ -112,9 +112,13 @@ public final class EquipmentPanel
         if (system != null)
         {
             int[] requests = Arrays.copyOf(ShipSystems.state(ship).getIntArray("requests").orElse(new int[0]), 6);
-            lines.add("Power: " + delivered + " delivered / " + requests[system.ordinal()] + (system == PowerBus.System.AIR ? " per Air Supply" : "") + " requested");
-            if (on && requests[system.ordinal()] == 0)
-                lines.add("Power allocation is off. Increase this system's allocation.");
+            var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.values()[system.ordinal()];
+            int own = PowerSystem.level(r, pos, kind), helm = requests[system.ordinal()];
+            lines.add("Power level " + own + " (helm allows " + helm + "), runs at " + com.nullandkale.nullspace.model.power.MachinePower.effective(kind, own, helm));
+            if (on && helm == 0)
+                lines.add("The helm's level for this kind is 0. Raise it at the helm's systems.");
+            else if (on && own == 0)
+                lines.add("This machine's level is 0: it is off.");
             else if (on && delivered == 0)
                 lines.add("No power reaches this system. Check fuel, generation and higher-priority loads.");
         }
@@ -218,6 +222,7 @@ public final class EquipmentPanel
         equipmentAction(player, pos, action, true, request);
     }
 
+    /** This machine's own power level (0 to 8), or -1 for a block whose power is not set on its screen. */
     public static int requestedAllocation(ServerLevel level, BlockPos at)
     {
         var ship = WorldStore.get(level.getServer()).at(level, at);
@@ -227,8 +232,20 @@ public final class EquipmentPanel
         var system = subsystem(mode);
         if (ship == null || system == null)
             return -1;
-        var requests = Arrays.copyOf(ShipSystems.state(ship).getIntArray("requests").orElse(new int[0]), 6);
-        return requests[system.ordinal()];
+        var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.values()[system.ordinal()];
+        long local = at.subtract(WorldStore.pos(ship, "base")).asLong();
+        var device = ShipSystems.state(ship).getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getLongOr("position", Long.MIN_VALUE) == local).findFirst();
+        return device.map(d -> Math.clamp(d.getIntOr("level", kind.normal), 0, com.nullandkale.nullspace.model.power.MachinePower.MAX_LEVEL)).orElse(kind.normal);
+    }
+
+    /** The helm's level for this machine's kind: the most it may use; -1 for a block whose power is not set on its screen. */
+    public static int helmLevel(ServerLevel level, BlockPos at)
+    {
+        var ship = WorldStore.get(level.getServer()).at(level, at);
+        var system = subsystem(ModBlocks.equipmentMode(level.getBlockState(at)));
+        if (ship == null || system == null)
+            return -1;
+        return Arrays.copyOf(ShipSystems.state(ship).getIntArray("requests").orElse(ShipSystems.defaultRequests()), 6)[system.ordinal()];
     }
 
     static void equipmentAction(ServerPlayer player, BlockPos pos, ComputerTerminal.Action action, boolean reopen, int requested)
@@ -276,13 +293,12 @@ public final class EquipmentPanel
             }
             case DEVICE_ALLOCATE ->
             {
+                // The machine's own level; the helm's level for its kind stays the most it may use.
                 if (ShipSystems.power(level, ship, PowerBus.System.CONTROLS) == 0)
                     throw new IllegalArgumentException("Controls have no power. Select Manual restart at a generator or charged battery.");
-                int i = subsystem(mode).ordinal();
-                var req = Arrays.copyOf(ShipSystems.state(ship).getIntArray("requests").orElse(new int[0]), 6);
-                req[i] = requested >= 0 ? requested : (req[i] + 1) % 9;
-                ShipSystems.state(ship).putIntArray("requests", req);
-                ShipSystems.state(ship).putString("profile", "custom");
+                var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.values()[subsystem(mode).ordinal()];
+                int now = Math.clamp(device.getIntOr("level", kind.normal), 0, com.nullandkale.nullspace.model.power.MachinePower.MAX_LEVEL);
+                device.putInt("level", requested >= 0 ? requested : (now + 1) % (com.nullandkale.nullspace.model.power.MachinePower.MAX_LEVEL + 1));
                 r.power = null;
             }
             case DEVICE_CHANNEL -> ScenePanels.cycleMonitor(player, pos);

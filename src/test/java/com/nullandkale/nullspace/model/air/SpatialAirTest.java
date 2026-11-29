@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.model.air;
 
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
+import com.nullandkale.nullspace.model.power.MachinePower;
 
 import java.util.*;
 
@@ -143,14 +144,15 @@ class SpatialAirTest
     }
 
     @Test
-    void anIdleStarterShipBurnsAboutFourFuelAnHour()
+    void anIdleSmallShipBurnsItsEightStartingCoalInAboutAnHour()
     {
-        // Controls 1, one Air Supply at normal power, doors 1, scanner and camera 2.
-        int idle = 1 + SpatialAir.SUPPLY_POWER + 1 + 2;
+        // The machine power model: the helm, one Air Supply and one engine idling; doors, cameras and the scanner draw nothing while unused.
+        int idle = MachinePower.Kind.CONTROLS.idle + MachinePower.Kind.AIR.idle + MachinePower.Kind.ENGINES.idle;
         double perHour = FuelSystem.fuelPerHour(idle);
-        assertTrue(perHour >= 3.5 && perHour <= 4.5, "idle ship: " + perHour + " fuel/hour");
-        double leak = FuelSystem.fuelPerHour(idle + SpatialAir.SUPPLY_POWER);
-        assertTrue(leak - perHour >= 1.5, "holding a leak with a second supply is a noticeable cost");
+        assertTrue(perHour >= 7 && perHour <= 9, "idle ship: " + perHour + " coal/hour, against " + FuelSystem.STARTING_COAL + " coal aboard");
+        // An Air Supply filling a room (after a door or a breach) draws its level instead of its idle draw.
+        double leak = FuelSystem.fuelPerHour(idle - MachinePower.Kind.AIR.idle + MachinePower.Kind.AIR.normal);
+        assertTrue(leak - perHour >= 1.5, "holding a leak is a noticeable cost");
     }
 
     @Test

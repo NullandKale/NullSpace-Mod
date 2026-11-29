@@ -60,9 +60,154 @@ Installed modules are real items. Installing or removing one never refills fuel,
 
 One family of items for every block was a deliberate simplification of an earlier design with separate tier recipes: an upgrade found in a derelict can be used in any machine without checking which one it is for.
 
+## Fuel as a resource to manage (November 25)
+
+**Decisions (the owner's).**
+
+- Fuel is a resource the player manages, like air and food.
+- **8 coal should run a small ship for about an hour**, not the two hours it does today. This is a working target: the [investigation](#investigation-the-fuel-economy) checks it against how long fuel takes to get on each planet before anything changes.
+- **A simple countdown shows how much running time the ship's fuel has left**, at the current draw, **on the ship controller**. It also lets a player see how adding or switching off machines changes it.
+- **The fuel economy needs a design**, drawn from how other games handle resource economies ([research](#design-research-november-25)). Finding fuel is a need.
+- **What comes in is measured by effort, not by how much is in the ground.** Getting the coal is the hard part: the tools, the digging, and on an airless planet every minute outside on canister air.
+- **Every machine idles at a fixed cost and draws more while in use**, and what "in use" means depends on the block ([the machine power model](#the-machine-power-model)).
+- **Each machine has its own power level, and the helm's level for each kind of machine sets the most the machines of that kind can have.**
+- **Levels keep today's 8 power steps.**
+- **Air Supplies and engines can be overclocked**, as Air Supplies are today: above normal, more power gives more output, less efficiently.
+- **The tether adds load in space while it is in use.** It works only in space, and not inside other ships or stations (a docked station or ship included), because there it would make canisters pointless.
+- **Refilling a canister takes 30 seconds for now**, with the canister left in the Air Supply while it fills. **Every canister starts empty**: starting, crash, found and crafted.
+- **The canister trade-off stays:** the more canisters a player carries, the longer they can stay out of the ship, and the less they can bring back. Canisters do not stack, so each takes an inventory slot. Most crashed ships have only one or two (the item frames in their command, hab and work rooms, and the kit's one on an airless planet).
+- Planets offer different fuels. Lava is fine as fuel: buckets and inventory space limit it, and vanilla already has lava generators. Wood and charcoal on breathable planets stay a comparable fuel ([planet resources](planet-resources.md#fuel)).
+- Starting fuel: 8 coal per generator ([`FuelSystem.STARTING_COAL`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/FuelSystem.java)); no coal in the player's inventory ([the first hour](first-hour.md)).
+
+### The machine power model
+
+Decided by the owner on November 25 and built in chunk 5 of [the build plan](../development/first-hour-build-plan.md): the numbers are in [`MachinePower`](../../src/main/java/com/nullandkale/nullspace/model/power/MachinePower.java) and the allocation in [`PowerSystem.allocate`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PowerSystem.java). The idle numbers are placeholders to tune in playtests, against the target of about an hour per 8 coal for a small ship.
+
+**Idle and in use.** Each machine draws a small fixed amount while switched on, and more while it is doing its job. What counts as in use depends on the block:
+
+| Machine | In use when | Idle (placeholder) |
+| --- | --- | --- |
+| Helm (ship controller) | the ship is flying: a launch, a landing approach, a jump, docking or manual flight | 1 |
+| Scanner | a player has its screen open | 0 |
+| Air Supply | it is filling its room (below 95% of full air, for example after a door opened or a breach; read from the whole room, since the cell at its outlet holds more than full while the room fills) or filling a canister | 1 |
+| Engine | it is thrusting | 1 |
+| Camera | a player is viewing through it | 0 |
+| Doors | a door is moving | 0 |
+| Battery | it is charging | 0 |
+| Weapon, turret, repair bay | as today: each shot or repair spends fuel directly | 0 |
+| Tether (space only) | a suited player outside is breathing from it | 0 |
+
+**Levels.** Every machine has a power level of 0 to 8, today's 8 power steps, set on its own screen; 0 is off. The helm has a level for each kind of machine (air, engines, sensors, doors, controls, weapons), which is the most any machine of that kind can use: a machine set higher runs at the helm's level. The helm's priority order (what gets power first when there is not enough) stays.
+
+**Overclocking: Air Supplies and engines.** Normal output is at level 4. Above it, more power still gives more output, but at half the rate, as an Air Supply does today: level 8 gives 150% output for twice the power ([`SpatialAir.output`](../../src/main/java/com/nullandkale/nullspace/model/air/SpatialAir.java)). An overclocked Air Supply refills a room or a canister faster; an overclocked engine pushes harder. Other machines stop at their normal level.
+
+**The countdown.** The ship controller's status line shows how long the fuel aboard lasts at the current draw ("Fuel 3 h 22 min left"; the plan text gives the amount too) ([`FuelSystem.secondsLeft`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/FuelSystem.java)), so turning a machine up, down or off shows its effect at once.
+
+**Fuel per power.** A generator burns half a fuel unit a tick for each power unit drawn ([`FuelSystem.POWER_PER_FUEL_UNIT`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/FuelSystem.java) is 2, a placeholder; it was 11). A small ship at rest (the helm, one Air Supply and one engine idling, 3 power) burns 8 coal in about 57 minutes. Jump costs are unchanged.
+
+**The tether** draws only in space while a suited player is outside breathing from it, and gives no air inside another ship or station, docked or not (today it already gives none inside a derelict).
+
+**Canisters.** A canister goes into the Air Supply, by using it on the supply or placing it in the slot on the supply's screen, and fills while the supply has power and counts as in use; the player takes it out of the screen when full. Every canister starts empty. **A supply fills the room or a canister, not both** (the owner, after the playtest of November 25): a canister takes all of the supply's output and the room gets none until it is full. The fill time follows the output: 30 seconds at the normal level, 20 at level 8.
+
+**What the Air Supply's screen says.** "Filling canister" while one fills, "idle, room full" when the room is full, otherwise its output as a percent of normal; and when its own level is above the helm's, "Set 6, helm limit 4", since the helm's level is what holds it back.
+
+**Running low.** The countdown on the controller is green, amber under 30 minutes and red under 10. Under 10 minutes the ship hum drops in pitch and a quiet chime (`fuel.low`) sounds every 30 seconds aboard, in space or on a world ([`ShipAmbience`](../../src/main/java/com/nullandkale/nullspace/gameplay/sound/ShipAmbience.java)). There is no message, in keeping with the rule against triggered messages. In the playtest the owner ran out without noticing and had to load the coal they carried.
+
+### Investigation: the fuel economy
+
+What we need to know before tuning anything.
+
+1. **What burns fuel while the ship sits still.** For each subsystem (controls, air, doors, cameras and scanner, engines, weapons, batteries): does it draw when idle, how much, and does the draw change with what it is doing (a room already full of air, doors not moving, engines not thrusting)? Does a generator stop when nothing needs power?
+2. **When a ship burns at all.** With no player aboard, with its chunks unloaded, with the owner logged off, landed, docked, in space.
+3. **Each starting design.** The idle draw by subsystem, hours per coal, and how long the starting fuel lasts, in the orbit start and after a crash (with the broken machines out).
+4. **How machines change it.** One more Air Supply, engine, camera or battery; a generator upgrade; switching a subsystem off.
+5. **Travel against idling.** What a jump, a landing, an approach and docking cost, next to an hour of idling.
+6. **What the player sees today.** Where fuel is shown, in what units, and whether anything shows time left.
+
+**Method.** Read [`PowerSystem`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PowerSystem.java), [`PowerBus`](../../src/main/java/com/nullandkale/nullspace/model/power/PowerBus.java), the air supply's power use, the ship tick scheduling and the controller and generator screens for 1, 2, 4, 5 and 6. For 3, an opt-in native test builds each starting design, in orbit and crashed, lets its systems settle, and records the draw by subsystem and the fuel spent over a fixed number of ticks. It runs only when asked, never in the normal suite.
+
+**Output.** A table per design (draw, hours per coal, hours of starting fuel), the answers to 1, 2, 4, 5 and 6, and what has to change to reach the one-hour target.
+
+### Investigation: how long fuel takes to get on each planet
+
+The one-hour target only makes sense against how long it takes to get 8 coal's worth of fuel.
+
+1. **What fuel is near a landing site,** per planet type: coal ore, lava, logs and kelp within 72 and 200 blocks, by depth.
+2. **What it takes to get 8 coal's worth:** the tools needed, the blocks dug, and a rough time.
+
+**Method.** An opt-in native test generates each planet type's terrain around its landing site over several seeds and counts the fuel blocks by kind and depth. Plants are being removed from airless planets, so wood is counted separately and set aside for those types. Coal is not a signature ore, so its amount will not change with the [richness work](planet-resources.md#the-difficulty-score).
+
+**Output.** A table per planet type: fuel within reach, coal-equivalents, and an estimate of the time to gather 8.
+
+### Investigation results (November 25)
+
+From reading the power code and one run of [`FirstHourSurveyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java), which is opt-in (`-Dnullspace.survey.firsthour=true`) and does nothing in the normal suite.
+
+**1. What burns while the ship sits still.** Each tick the bus serves each subsystem the smaller of its request, its equipment's capacity and its demand, and generators burn for what is served plus any battery charging ([`PowerSystem.allocate`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PowerSystem.java), [`PowerBus.tick`](../../src/main/java/com/nullandkale/nullspace/model/power/PowerBus.java)). A starting ship requests 1, 4 per Air Supply, 1, 3, 2 and 0.
+
+| Subsystem | Idle draw | Changes with |
+| --- | --- | --- |
+| Air | 4 per Air Supply, always | Nothing: an Air Supply draws its full request even when its rooms are full |
+| Controls | 1 for the whole ship | Nothing |
+| Doors | 1 for the whole ship, if it has doors | Nothing: closed doors draw the same |
+| Cameras and scanner | up to 2 together | The request, not the number of cameras |
+| Engines | 0 at rest | Thrust: only manual flight or a maneuver draws |
+| Weapons | 0 | A shot spends fuel directly |
+| Batteries | Charging from empty, once | Stop drawing when full |
+
+So **Air Supplies are almost all of the idle burn**, and a ship's idle burn is close to 4 × its Air Supplies. A generator that has nothing to serve or charge burns nothing. A generator upgrade cuts fuel per unit of power by a fifth per tier.
+
+**2. When a ship burns at all.** Only while a player is within 80 blocks of the ship (or it is docking) and its chunks are loaded ([`ShipSystems.initialize`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/ShipSystems.java)). Walking farther away, or logging off, stops the burn, and it also stops the air and doors. On a planet the tether gives air only inside the ship's own hull ([`LifeSupport`](../../src/main/java/com/nullandkale/nullspace/gameplay/crew/LifeSupport.java)); outside it, on an airless planet, canisters are the only air. In space the tether reaches 72 blocks, and today it also works inside a docked station or ship (not inside a derelict).
+
+**3. Each starting design** (worked out from each design's machines; one design measured):
+
+| Design | Decks | Generators | Air Supplies | Orbit: draw, coal, hours | Crash: working generators and Air Supplies, draw served, coal, hours |
+| --- | --- | --- | --- | --- | --- |
+| Rivet Spark, Halcyon Wisp, Bastion Dart | 1 | 2 | 2 | 12, 16, 2.6 | 1 and 1, 8, 8, 2.0 |
+| Rivet Bolt, Halcyon Swift, Bastion Ward, Endgame Testbed | 1 | 4 | 7 | 32, 32, 2.0 | 2 and 5, 24, 16, 1.3 |
+| Rivet Hauler, Halcyon Courier, Bastion Tender | 2 | 4 | 11 | 48, 32, 1.3 | 2 and 8, 32 of 36, 16, 1.0 |
+| Rivet Ranger, Bastion Pioneer | 3 | 6 | 16 | 68, 48, 1.4 | 3 and 12, 48 of 52, 24, 1.0 |
+| Halcyon Horizon | 4 | 6 | 21 | 88, 48, 1.1 | 3 and 17, 48 of 72, 24, 1.0 |
+
+Measured: a real crashed Rivet Spark on Ares, once its batteries were full, burned 3.58 coal an hour, so its 8 coal lasts about 2.2 hours, a little longer than the worked-out 2.0. The tiny ships are the outliers: every other design already runs about an hour to two on its starting coal, because a generator running flat out burns its 8 coal in about an hour. A crashed medium or large ship cannot power all its surviving Air Supplies (the generators deliver at most 16 each), so some of its rooms get no air until the player frees power, which is the reconfiguration the large-ship start relies on.
+
+**4. How machines change it.** Each Air Supply adds 4 (8 at 150%). More cameras add nothing beyond the request of 2. More engines add nothing at rest. More generators add fuel storage and output, not burn. A battery adds a one-time fill. A generator upgrade cuts the burn by a fifth per tier. Switching a subsystem off removes its draw.
+
+**5. Travel against idling.** A jump within a system is 0.5 coal, a jump between stars 1 coal plus 0.1 per light-year, a launch or landing about 0.25, a landing approach about 0.04 and docking a few hundredths. Only jumps between stars cost much compared with idling: at the crashed Rivet Spark's 3.6 coal an hour, a jump within a system is about 8 minutes of idling.
+
+**6. What the player sees today.** "Fuel aboard: 7.92" in coal on the controller and the generator screen, the cost of the next launch, landing or jump, and a refusal when fuel is short. **Nothing shows the burn rate or time left.**
+
+**What fuel is in the ground.** Within 72 blocks of two spots on each planet type, counted by kind (coal ore within 16 blocks of the ground and deeper, lava sources, logs, kelp). This is how much exists, not how easy it is to get:
+
+| Type | Coal ore near the ground | Coal ore deeper | Lava near the ground | Logs | Kelp |
+| --- | --- | --- | --- | --- | --- |
+| Desert | 122 and 4 | 2,815 and 671 | none | none | none |
+| Ice | 2,008 and 48 | 3,644 and 2,395 | 1 and none | none | none |
+| Lava | 1,667 and 1,026 | 3,477 and 1,030 | 589 and 39,207 | none | none |
+| Ocean | 2,031 and 917 | 3,381 and 1,013 | none | none | 1,809 and none |
+| Jungle | 949 and 805 | 4,397 and 1,116 | 1 and none | 5,042 and 1,364 | none |
+| Barren | 2,166 and 1,093 | 3,404 and 938 | 1 and none | none | none |
+
+**Coal exists on every type; getting it is the cost.** What it takes is a pickaxe, finding the ore, digging to it, and on an airless planet doing all of that outside the ship on canister air: 2 minutes a canister, then back to an Air Supply to refill. Measuring that effort (how many canister trips 8 coal takes on each type) is the next step, once refills take time. A trip is limited both ways: 2 minutes of air for each canister carried, and the inventory slots those canisters take from the haul.
+
+**What would reach the target.** About an hour per 8 coal for a small ship means roughly doubling the tiny ships' idle burn; the larger designs are already near it. The owner's machine power model (idle cost plus use, per-machine and helm levels) is the way to set it.
+
+### Design research (November 25)
+
+How other games handle a resource like this, and what each suggests here.
+
+- **Faucets and sinks.** A resource economy is where it enters (faucets) and where it leaves (sinks); when faucets outrun sinks, stockpiles grow and the resource stops mattering. Players take the best faucet and avoid sinks ([Medium: designing game economies](https://medium.com/@msahinn21/designing-game-economies-inflation-resource-management-and-balance-fa1e6c894670)). Here a faucet is measured by the effort to use it (tools, digging, canister air), and the sinks are the machines' draw.
+- **Survival is time management.** Seth Rosen (Don't Starve, Pacific Drive): the player is always deciding what to do before the next constraint closes; the pressure is sequencing, not counting ([GameDev.net](https://gamedev.net/news/resource-management-survival-games-are-about-time-management-r3987/), [PC Gamer](https://www.pcgamer.com/how-driving-survival-game-pacific-drive-is-being-built-for-people-who-dont-like-survival-games)). Here: food sets how long the first planet lasts, fuel sets how long the ship can hold its air, and a canister sets how long a trip outside the ship lasts on an airless planet or beyond the tether in space.
+- **Show the drain.** Players dump fuel at once unless they can see time remaining; and they need to know when they are in trouble ([itch.io discussion](https://itch.io/post/15707157)). Here: the countdown on the controller.
+- **Don't punish forgetting with a chore.** No Man's Sky's launch fuel was one of its most criticized systems: a tax on every take-off and a way to strand a careless player. Hello Games made one refill cover several launches ([Game Informer](https://gameinformer.com/b/features/archive/2016/09/05/fixing-no-man-s-sky), [TV Tropes](https://www.tvtropes.org/pmwiki/pmwiki.php/AntiFrustrationFeatures/NoMansSky)). Here: travel is already cheap; keep it so, and put the pressure on time away from fuel instead.
+- **Fuel from places, with risk.** Elite Dangerous refuels by scooping at stars, limited by heat: fuel is where you are, and getting it is a skill and a risk ([fuel scoop guide](https://roguey.co.uk/elite-dangerous/help/fuel-scoop)). Here: lava worlds as the dense fuel source, on the hardest planets.
+- **Scarcity erodes when one faucet is easy.** The Long Dark's lantern fuel was meant to be scarce, but fishing made it plentiful and a nuisance more than a constraint ([wiki](https://thelongdark.fandom.com/wiki/Lantern_Fuel)). Here: no fuel should become that one easy faucet.
+- **Two grades of fuel.** Space Engineers has high-output, low-refuel uranium and fuel-hungry hydrogen ([wiki](https://spaceengineers.fandom.com/wiki/Large_Reactor)). Here: vanilla already gives grades (a log, coal, a coal block, a lava bucket); they differ only in how long they burn.
+- **Processing chains.** Galacticraft and Ad Astra make rocket fuel from oil in a powered refinery ([Galacticraft wiki](https://wiki.micdoodle8.com/wiki/Refinery), [Ad Astra](https://www.minecraft-guides.com/wiki/ad-astra/rocket-fuel/)). It makes fuel a project, but adds machines and items, against keeping the mod minimal.
+
 ## Starting supplies and old ships
 
-A player-placed generator starts empty. A delivered ship, a starting ship and a generated station each get a finite starter stack of coal once (32 for a starting ship, 64 for a station or a shipyard delivery). Existing builds keep what they have and need fuel loaded by hand. Inspection, upgrading or revisiting never refills anything.
+A player-placed generator starts empty. A delivered ship, a starting ship and a generated station each get a finite starter stock of coal once (8 per generator for a starting ship, 64 per generator for a shipyard delivery, 64 for a station). Existing builds keep what they have and need fuel loaded by hand. Inspection, upgrading or revisiting never refills anything.
 
 ## Not built
 

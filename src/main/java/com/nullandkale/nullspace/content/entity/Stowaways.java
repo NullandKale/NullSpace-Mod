@@ -58,14 +58,26 @@ public final class Stowaways
 
     public static final class VioletSlime extends Slime
     {
+        /** The violet of its own skin, for the bits it scatters when it lands, where a slime scatters green. */
+        private static final net.minecraft.core.particles.ParticleOptions SPLASH = new net.minecraft.core.particles.DustParticleOptions(0x8a52b4, 1.2f);
+
         public VioletSlime(EntityType<? extends Slime> type, Level level)
         {
             super(type, level);
+        }
+
+        @Override
+        protected net.minecraft.core.particles.ParticleOptions getParticleType()
+        {
+            return SPLASH;
         }
     }
 
     public static final class VioletBlaze extends Blaze
     {
+        /** The violet of its rods, for the smoke it trails where a blaze trails grey ({@code VioletBlazeSmokeMixin}). */
+        public static final net.minecraft.core.particles.ParticleOptions SMOKE = new net.minecraft.core.particles.DustParticleOptions(0x9c5cbe, 1.6f);
+
         public VioletBlaze(EntityType<? extends Blaze> type, Level level)
         {
             super(type, level);

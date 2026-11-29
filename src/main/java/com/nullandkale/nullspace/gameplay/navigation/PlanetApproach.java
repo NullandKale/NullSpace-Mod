@@ -14,6 +14,7 @@ import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.docking.DockingMotion;
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
+import com.nullandkale.nullspace.model.flight.Glide;
 import com.nullandkale.nullspace.model.flight.ShipHeading;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.space.ScenePose;
@@ -43,14 +44,20 @@ import org.joml.Vector3d;
 public final class PlanetApproach
 {
     static final String KEY = "planetApproach", CRASH = "crashLanding";
-    /** Acceleration, top speed and emergency top speed, in blocks per tick; the turn rate in degrees per tick. */
+    /** A falling ship's acceleration, the flight's top speed and a falling ship's top speed, in blocks per tick; the turn's top rate in degrees per tick. */
     static final double ACCELERATION = .6, TOP_SPEED = 36, FALL_SPEED = 44, TURN = 4;
-    /** The ship starts flying once its bow is within this many degrees of the planet, and finishes the turn on the way. */
-    static final double ROUGHLY_FACING = 30;
+    /** Ticks the turn to the planet and the flight in each ease up and down over (see {@link Glide}). */
+    static final double TURN_RAMP = 15, FLY_RAMP = 50;
     /** Fuel each moving tick, before engine upgrades (as {@link FuelSystem#travelCost}). */
     static final int FUEL_PER_TICK = 3;
     /** Ticks assumed for an approach whose distance is not known yet (from another region or the surface). */
     static final int TYPICAL_TICKS = 180;
+
+    /**
+     * Ticks a ship holds still at the end of its approach before it lands: only in the dev client (the property is set by its run configuration, 30 seconds
+     * unless changed), so the planet can be looked at up close. Zero everywhere else, tests and releases included.
+     */
+    static final int DEV_HOLD_TICKS = Math.max(0, Integer.getInteger("nullspace.dev.landingHoldSeconds", 0)) * 20;
 
     public static boolean active(CompoundTag ship)
     {
@@ -106,11 +113,10 @@ public final class PlanetApproach
         return Math.max(0, center(ship).distanceTo(c) - surface - standOff(body));
     }
 
-    /** Ticks of thrust to cover a distance: accelerate, cruise, brake. */
+    /** Ticks of thrust to cover a distance: easing up to speed, cruising and easing down (the turn first is short beside it). */
     static int ticks(double distance)
     {
-        double ramp = TOP_SPEED * TOP_SPEED / ACCELERATION;
-        return (int) Math.ceil(distance >= ramp ? 2 * TOP_SPEED / ACCELERATION + (distance - ramp) / TOP_SPEED : 2 * Math.sqrt(distance / ACCELERATION));
+        return (int) Math.ceil(new Glide(Math.max(0, distance), TOP_SPEED, FLY_RAMP).ticks());
     }
 
     /** Fuel the approach to a pad will burn: exact when the ship is already over the planet, typical otherwise. */
@@ -215,6 +221,15 @@ public final class PlanetApproach
             land(server, ship, actor);
             return;
         }
+        // The dev client's hold at the end of the approach: still, burning nothing, then the landing.
+        if (approach.contains("devHold"))
+        {
+            int left = approach.getIntOr("devHold", 0) - 1;
+            approach.putInt("devHold", left);
+            if (left <= 0)
+                land(server, ship, actor);
+            return;
+        }
         if (!emergency && !FuelSystem.spend(level, ship, FuelSystem.travelCost(level, ship, FUEL_PER_TICK)))
         {
             approach.putBoolean("emergency", true);
@@ -225,42 +240,106 @@ public final class PlanetApproach
         var planet = at(server, ship, body);
         var center = center(ship);
         var toPlanet = planet.subtract(center).normalize();
-        // Turn the bow to the planet first, about the hull's centre, so the windows look at where the ship is going.
         var half = new Vec3(ship.getIntOr("width", 32) / 2., ship.getIntOr("height", 32) / 2., ship.getIntOr("depth", 32) / 2.);
         var bowLocal = DockingMotion.normal(ShipHeading.forward(level, ship));
         var bow = FlightDynamics.rotate(old.orientation(), bowLocal);
         var goal = new Quaterniond().rotationTo(new Vector3d(bow.x, bow.y, bow.z), new Vector3d(toPlanet.x, toPlanet.y, toPlanet.z)).mul(old.orientation());
-        var turned = DockingMotion.step(old, new ScenePose(old.position(), goal), 0, Math.toRadians(TURN)).orientation();
-        boolean facing = Math.abs(turned.dot(goal)) > Math.cos(Math.toRadians(ROUGHLY_FACING) / 2);
-        double remaining = Math.max(0, center.distanceTo(planet) - body.radius() * (1 + body.roughness()) - standOff(body));
-        double speed = approach.getDoubleOr("speed", 0);
-        if (facing || emergency)
-        {
-            speed = Math.min(speed + ACCELERATION, emergency ? FALL_SPEED : TOP_SPEED);
-            if (!emergency)
-                speed = Math.min(speed, Math.max(ACCELERATION, Math.sqrt(2 * ACCELERATION * remaining)));
-        }
-        double move = Math.min(speed, remaining);
-        var nextCenter = center.add(toPlanet.scale(move));
+        double surface = body.radius() * (1 + body.roughness()) + standOff(body);
         // A ship already inside another's clearance may still leave it, as a docking overlap may shrink: only obstacles it is outside of can block.
         var obstacles = others(server, ship).stream().filter(o -> center.distanceTo(o.center()) > o.radius() + 29).toList();
-        if (move > 0 && !DockingMotion.clear(center, nextCenter, obstacles, 29))
+        if (emergency)
         {
-            // Another ship is in the way: hold, as docking does, until it moves.
-            speed = 0;
-            nextCenter = center;
+            // Falling: no glide, the ship gathers speed toward the planet until it hits.
+            var turned = DockingMotion.step(old, new ScenePose(old.position(), goal), 0, Math.toRadians(TURN)).orientation();
+            double remaining = Math.max(0, center.distanceTo(planet) - surface);
+            double speed = Math.min(approach.getDoubleOr("speed", 0) + ACCELERATION, FALL_SPEED);
+            double move = Math.min(speed, remaining);
+            var nextCenter = center.add(toPlanet.scale(move));
+            if (move > 0 && !DockingMotion.clear(center, nextCenter, obstacles, 29))
+            {
+                speed = 0;
+                nextCenter = center;
+            }
+            approach.putDouble("speed", speed);
+            SceneService.setPose(ship, new ScenePose(nextCenter.subtract(FlightDynamics.rotate(turned, half)), turned));
+            if (remaining - move <= .5)
+                land(server, ship, actor);
+            return;
         }
-        approach.putDouble("speed", speed);
-        var next = new ScenePose(nextCenter.subtract(FlightDynamics.rotate(turned, half)), turned);
-        pose(ship, next);
-        if (!emergency)
+        int tick = approach.getIntOr("glideTick", 0) + 1;
+        if (!approach.getBooleanOr("flying", false))
+        {
+            // First turn the bow to the planet, about the hull's centre, easing into the turn and out of it, so the windows look where the ship will go.
+            if (!approach.contains("turnFrom"))
+            {
+                approach.put("turnFrom", turnTag(old.orientation()));
+                approach.putDouble("turnAngle", 2 * Math.acos(Math.min(1, Math.abs(old.orientation().dot(goal)))));
+                tick = 1;
+            }
+            var turn = new Glide(approach.getDoubleOr("turnAngle", 0), Math.toRadians(TURN), TURN_RAMP);
+            var turned = turn(approach.getCompoundOrEmpty("turnFrom")).slerp(goal, turn.fraction(tick));
+            var next = new ScenePose(center.subtract(FlightDynamics.rotate(turned, half)), turned);
+            SceneService.setPose(ship, next);
             DockingThrusters.fire(server, level, ship, old, next);
-        if (remaining - move <= .5)
-            land(server, ship, actor);
+            approach.putInt("glideTick", tick);
+            if (turn.done(tick))
+            {
+                approach.putBoolean("flying", true);
+                approach.putDouble("flyFromX", center.x);
+                approach.putDouble("flyFromY", center.y);
+                approach.putDouble("flyFromZ", center.z);
+                approach.putDouble("flyLength", Math.max(0, center.distanceTo(planet) - surface));
+                approach.putInt("glideTick", 0);
+            }
+            return;
+        }
+        // Then fly in, easing up to speed and down to rest at the stand-off, toward where the planet is now.
+        var from = new Vec3(approach.getDoubleOr("flyFromX", center.x), approach.getDoubleOr("flyFromY", center.y), approach.getDoubleOr("flyFromZ", center.z));
+        var stop = planet.add(from.subtract(planet).normalize().scale(surface));
+        var fly = new Glide(approach.getDoubleOr("flyLength", 0), TOP_SPEED, FLY_RAMP);
+        var nextCenter = from.add(stop.subtract(from).scale(fly.fraction(tick)));
+        if (!DockingMotion.clear(center, nextCenter, obstacles, 29))
+        {
+            // Another ship is in the way: hold, as docking does, until it moves; the glide waits too.
+            nextCenter = center;
+            tick--;
+        }
+        approach.putDouble("speed", nextCenter.distanceTo(center));
+        approach.putInt("glideTick", tick);
+        var turned = DockingMotion.step(old, new ScenePose(old.position(), goal), 0, Math.toRadians(1)).orientation();
+        var next = new ScenePose(nextCenter.subtract(FlightDynamics.rotate(turned, half)), turned);
+        SceneService.setPose(ship, next);
+        DockingThrusters.fire(server, level, ship, old, next);
+        if (fly.done(tick))
+        {
+            if (DEV_HOLD_TICKS > 0)
+            {
+                approach.putInt("devHold", DEV_HOLD_TICKS);
+                DockingThrusters.stop(server, ship);
+                tell(server, ship, "Dev: holding " + DEV_HOLD_TICKS / 20 + " seconds before landing.");
+            }
+            else
+                land(server, ship, actor);
+        }
+    }
+
+    private static CompoundTag turnTag(org.joml.Quaterniondc q)
+    {
+        var t = new CompoundTag();
+        t.putDouble("x", q.x());
+        t.putDouble("y", q.y());
+        t.putDouble("z", q.z());
+        t.putDouble("w", q.w());
+        return t;
+    }
+
+    private static Quaterniond turn(CompoundTag t)
+    {
+        return new Quaterniond(t.getDoubleOr("x", 0), t.getDoubleOr("y", 0), t.getDoubleOr("z", 0), t.getDoubleOr("w", 1));
     }
 
     /** Other ships here, as the docking route sees them; the planet itself is where the approach ends, so it is not an obstacle. */
-    private static List<DockingMotion.Obstacle> others(MinecraftServer server, CompoundTag own)
+    static List<DockingMotion.Obstacle> others(MinecraftServer server, CompoundTag own)
     {
         var out = new ArrayList<DockingMotion.Obstacle>();
         for (var tag : WorldStore.get(server).ships())
@@ -325,18 +404,6 @@ public final class PlanetApproach
         WorldStore.get(server).requestSave();
         NullSpace.LOGGER.info("Crash landing: ship={} {}", ship.getStringOr("id", ""), report);
         tell(server, ship, "Crash landing. Engines, generators and air supplies are broken and the hull is torn; the bridge still has air. Use a broken machine to see what to craft.");
-    }
-
-    /** Saves a new scene pose, as docking does. */
-    static void pose(CompoundTag ship, ScenePose p)
-    {
-        var angles = p.orientation().getEulerAnglesYXZ(new Vector3d());
-        ship.putDouble("simX", p.position().x);
-        ship.putDouble("simY", p.position().y);
-        ship.putDouble("simZ", p.position().z);
-        ship.putDouble("simYaw", Math.toDegrees(angles.y));
-        ship.putDouble("simPitch", Math.toDegrees(angles.x));
-        ship.putDouble("simRoll", Math.toDegrees(angles.z));
     }
 
     private static void tell(MinecraftServer server, CompoundTag ship, String message)

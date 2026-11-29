@@ -27,7 +27,7 @@
         "spawns_by_category": {
           "monster": [
             {
-              "type": "minecraft:zombie",
+              "type": "nullspace:suited_zombie",
               "count": {
                 "type": "minecraft:uniform",
                 "min_inclusive": 2,
@@ -36,7 +36,7 @@
               "weight": 100
             },
             {
-              "type": "minecraft:skeleton",
+              "type": "nullspace:suited_skeleton",
               "count": {
                 "type": "minecraft:uniform",
                 "min_inclusive": 1,
@@ -45,7 +45,7 @@
               "weight": 50
             },
             {
-              "type": "minecraft:stray",
+              "type": "nullspace:suited_stray",
               "count": {
                 "type": "minecraft:uniform",
                 "min_inclusive": 1,
@@ -54,12 +54,12 @@
               "weight": 30
             },
             {
-              "type": "minecraft:zombie_villager",
+              "type": "nullspace:suited_zombie_villager",
               "count": 1,
               "weight": 8
             },
             {
-              "type": "minecraft:wither_skeleton",
+              "type": "nullspace:suited_wither_skeleton",
               "count": 1,
               "weight": 10
             },
@@ -125,8 +125,7 @@
       ],
       "modifier": "append"
     },
-    "minecraft:visual/fog_color": "#2a2f3a",
-    "minecraft:visual/sky_color": "#101420"
+    "minecraft:visual/fog_color": "#685f70"
   },
   "carvers": [
     "minecraft:cave",
@@ -157,8 +156,8 @@
       "nullspace:ore_iron_upper",
       "nullspace:ore_iron_middle",
       "nullspace:ore_iron_small",
-      "nullspace:ore_gold",
-      "nullspace:ore_gold_lower",
+      "nullspace:signature/ore_gold",
+      "nullspace:signature/ore_gold_lower",
       "nullspace:ore_redstone",
       "nullspace:ore_redstone_lower",
       "nullspace:ore_diamond",
@@ -177,14 +176,12 @@
       "minecraft:patch_soul_fire",
       "minecraft:glowstone_extra",
       "minecraft:glowstone",
-      "minecraft:brown_mushroom_nether",
-      "minecraft:red_mushroom_nether",
       "minecraft:ore_magma",
       "minecraft:spring_closed_double",
-      "minecraft:ore_gold_deltas",
-      "minecraft:ore_quartz_deltas",
-      "minecraft:ore_ancient_debris_large",
-      "minecraft:ore_debris_small"
+      "nullspace:signature/ore_gold_deltas",
+      "nullspace:signature/ore_quartz_deltas",
+      "nullspace:signature/ore_ancient_debris_large",
+      "nullspace:signature/ore_debris_small"
     ],
     [],
     [],

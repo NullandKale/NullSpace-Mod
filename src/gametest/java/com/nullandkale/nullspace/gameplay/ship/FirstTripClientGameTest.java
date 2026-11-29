@@ -32,10 +32,9 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
 {
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             var floor = new BlockPos(0, -59, 0);
             var pad = floor.offset(-1, 0, -1);

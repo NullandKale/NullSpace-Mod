@@ -16,8 +16,7 @@ public final class ComputeClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext context)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         context.runOnClient(client ->
         {
@@ -77,7 +76,7 @@ public final class ComputeClientGameTest implements FabricClientGameTest
             if (glGetInteger(GL_CURRENT_PROGRAM) != old || glGetError() != GL_NO_ERROR)
                 throw new AssertionError("Compute state/error regression");
         });
-        try (var world = context.worldBuilder().create())
+        try (var world = ClientWaits.world(context))
         {
             ClientWaits.chunksRendered(world.getConnection());
             context.waitTicks(5);

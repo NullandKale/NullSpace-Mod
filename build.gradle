@@ -35,6 +35,8 @@ loom {
             if (providers.gradleProperty('devWorld').isPresent()) {
                 programArgs '--quickPlaySingleplayer', providers.gradleProperty('devWorld').get()
             }
+            // The dev client holds still at the end of a planet approach, before landing, to look at the planet up close (-PdevLandingHold=0 turns it off).
+            vmArg '-Dnullspace.dev.landingHoldSeconds=' + providers.gradleProperty('devLandingHold').getOrElse('30')
             if (providers.gradleProperty('devCreateWorld').isPresent()) {
                 vmArg '-Dnullspace.dev.createWorld=' + providers.gradleProperty('devCreateWorld').get()
                 vmArg '-Dnullspace.dev.startShip=' + providers.gradleProperty('devStartingShip').getOrElse('halcyon_horizon')

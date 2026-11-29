@@ -56,17 +56,6 @@ public final class DockingRecoveryGameTest
         return ship;
     }
 
-    private static void pose(CompoundTag ship, ScenePose pose)
-    {
-        var angles = pose.orientation().getEulerAnglesYXZ(new Vector3d());
-        ship.putDouble("simX", pose.position().x);
-        ship.putDouble("simY", pose.position().y);
-        ship.putDouble("simZ", pose.position().z);
-        ship.putDouble("simYaw", Math.toDegrees(angles.y));
-        ship.putDouble("simPitch", Math.toDegrees(angles.x));
-        ship.putDouble("simRoll", Math.toDegrees(angles.z));
-    }
-
     private static void escape(CompoundTag dock, ScenePose goal, CompoundTag station, Direction facing)
     {
         var end = goal.position().add(FlightDynamics.rotate(SceneService.pose(station).orientation(), DockingMotion.normal(facing)).scale(112));
@@ -94,9 +83,9 @@ public final class DockingRecoveryGameTest
         var source = DockingPorts.firstPort(level, ship);
         var goal = DockingManeuver.matingPose(ship, source, station, target, dock.getDoubleOr("gap", .05));
         var normal = FlightDynamics.rotate(SceneService.pose(station).orientation(), DockingMotion.normal(target.facing()));
-        pose(ship, new ScenePose(goal.position().add(normal.scale(1)), goal.orientation()));
+        com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, new ScenePose(goal.position().add(normal.scale(1)), goal.orientation()));
         dock.putString("state", "CONNECTING");
-        for (int i = 0; i < 6 && !dock.getStringOr("state", "").equals("CLAMPED"); i++)
+        for (int i = 0; i < 40 && !dock.getStringOr("state", "").equals("CLAMPED"); i++)
             DockingManeuver.tickMotion(level.getServer(), ship);
         ctx.assertTrue(dock.getStringOr("state", "").equals("CLAMPED"), "The real final approach clamps before the regression: " + ship.getStringOr("flightStatus", ""));
         DockingManeuver.tickMotion(level.getServer(), ship);
@@ -182,7 +171,7 @@ public final class DockingRecoveryGameTest
             com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
             var dock = ship.getCompoundOrEmpty("dock");
             // Old platform connections used .05 even for a ship whose nose extends past its door.
-            pose(ship, DockingManeuver.matingPose(ship, source, station, target, .05));
+            com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, .05));
             dock.putString("state", "CLAMPED");
             StationConstruction.commissionConstruction(server, station);
             ctx.assertTrue(!dock.getBooleanOr("construction", true) && dock.getDoubleOr("gap", 0) > 1, "Commissioning recalculates the finished room's real hull separation");
@@ -219,7 +208,7 @@ public final class DockingRecoveryGameTest
             dock.putString("state", "CLAMPED");
             dock.remove("gap");
             var oldGoal = DockingManeuver.matingPose(ship, source, station, target, .05);
-            pose(ship, oldGoal);
+            com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, oldGoal);
             escape(dock, oldGoal, station, target.facing());
             level.setBlock(target.outer(), Blocks.AIR.defaultBlockState(), 18);
             level.setBlock(target.controller(), Blocks.AIR.defaultBlockState(), 18);
@@ -246,7 +235,7 @@ public final class DockingRecoveryGameTest
             level.setBlock(obstructionBase, Blocks.IRON_BLOCK.defaultBlockState(), 18);
             var current = SceneService.pose(ship);
             var normal = FlightDynamics.rotate(SceneService.pose(station).orientation(), DockingMotion.normal(target.facing()));
-            pose(obstruction, new ScenePose(current.position().add(normal.scale(50)), current.orientation()));
+            com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(obstruction, new ScenePose(current.position().add(normal.scale(50)), current.orientation()));
             WorldStore.get(server).ships().add(obstruction);
             try
             {

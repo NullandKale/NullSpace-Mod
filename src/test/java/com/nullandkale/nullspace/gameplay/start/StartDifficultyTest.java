@@ -10,29 +10,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class StartDifficultyTest
 {
     @Test
-    void aPlanetWithoutAirIsVeryHardAndOneWithoutTreesIsNeverEasy()
+    void thePlanetsTypeSetsItsBaseDifficulty()
     {
-        assertEquals(Level.EASY, StartDifficulty.planet("terra"));
-        assertEquals(Level.EASY, StartDifficulty.planet("jungle"));
-        assertEquals(Level.NORMAL, StartDifficulty.planet("ocean"), "Air but no trees: not easy");
-        for (var choice : new String[]{"desert", "ice", "lava", "barren", "toxic"})
-            assertEquals(Level.VERY_HARD, StartDifficulty.planet(choice), choice + " has no air");
+        assertEquals(Level.EASY, StartDifficulty.planet("terra"), "Terra scores 0");
+        assertEquals(Level.NORMAL, StartDifficulty.planet("jungle"));
+        assertEquals(Level.NORMAL, StartDifficulty.planet("ocean"));
+        for (var choice : new String[]{"desert", "ice", "barren", "toxic"})
+            assertEquals(Level.HARD, StartDifficulty.planet(choice), choice + " has no air");
+        assertEquals(Level.VERY_HARD, StartDifficulty.planet("lava"), "Lava is the hardest type");
+        assertEquals(Level.VERY_HARD, StartDifficulty.level(9), "Scores past 3 stay Very hard");
     }
 
     @Test
-    void warningsNameWhatTheChoiceCosts()
+    void terraIsEasyAndARandomPlanetIsHard()
     {
-        var desert = StartDifficulty.describe("desert", true, null);
-        assertTrue(desert.warnings().stream().anyMatch(w -> w.contains("No air outside") && w.contains("one air canister")));
-        assertTrue(desert.warnings().stream().anyMatch(w -> w.contains("No trees")));
-        assertTrue(desert.warnings().stream().anyMatch(w -> w.contains("wrecked")));
-        var terra = StartDifficulty.describe("terra", false, null);
-        assertEquals(Level.EASY, terra.level());
-        assertTrue(terra.warnings().isEmpty(), "Terra has nothing to warn about");
-        assertTrue(StartDifficulty.describe("random", true, null).warnings().getFirst().contains("any star system"), "A random crash says it may be far away");
-        // A start in orbit is always over a planet of the home system, so it must not warn about distance (0.9.0 did).
-        var orbit = StartDifficulty.describe("random", false, null).warnings();
-        assertTrue(orbit.getFirst().contains("home system") && orbit.stream().noneMatch(w -> w.contains("any star system") || w.contains("far from Terra")), "Random in orbit stays in the home system: " + orbit);
+        assertEquals(Level.EASY, StartDifficulty.describe("terra", false, null));
+        assertEquals(Level.HARD, StartDifficulty.describe("random", true, null));
+        assertEquals(Level.HARD, StartDifficulty.describe("random", false, null));
     }
 
     @Test
@@ -40,17 +34,17 @@ class StartDifficultyTest
     {
         for (var choice : new String[]{"terra", "jungle", "ocean", "desert", "lava"})
         {
-            var small = StartDifficulty.describe(choice, true, null, 0).level();
-            var medium = StartDifficulty.describe(choice, true, null, 1).level();
-            var large = StartDifficulty.describe(choice, true, null, 2).level();
+            var small = StartDifficulty.describe(choice, true, null, 0);
+            var medium = StartDifficulty.describe(choice, true, null, 1);
+            var large = StartDifficulty.describe(choice, true, null, 2);
             assertTrue(large.ordinal() <= medium.ordinal() && medium.ordinal() <= small.ordinal(), "A bigger ship is never harder on " + choice);
             assertTrue(large.ordinal() >= StartDifficulty.planet(choice).ordinal() - 2);
         }
-        assertEquals(Level.HARD, StartDifficulty.describe("desert", true, null, 2).level(), "Without air a crash is at least Hard, even in a large ship");
-        assertEquals(Level.NORMAL, StartDifficulty.describe("ocean", true, null, 2).level(), "Without trees it is at least Normal");
-        assertEquals(Level.VERY_HARD, StartDifficulty.describe("desert", true, null, 0).level());
-        assertEquals(Level.VERY_HARD, StartDifficulty.describe("desert", false, null, 2).level(), "The ship only matters to a crash start");
-        assertTrue(StartDifficulty.describe("terra", true, null, 2).warnings().stream().anyMatch(w -> w.contains("plenty to salvage")));
+        assertEquals(Level.HARD, StartDifficulty.describe("lava", true, null, 2), "Without air a crash is at least Hard, even in a large ship");
+        assertEquals(Level.HARD, StartDifficulty.describe("desert", true, null, 2));
+        assertEquals(Level.NORMAL, StartDifficulty.describe("ocean", true, null, 2), "Without trees it is at least Normal");
+        assertEquals(Level.EASY, StartDifficulty.describe("jungle", true, null, 1), "With air and trees a bigger ship helps");
+        assertEquals(Level.VERY_HARD, StartDifficulty.describe("lava", false, null, 2), "The ship only matters to a crash start");
         assertEquals(0, StartDifficulty.shipClass(1));
         assertEquals(1, StartDifficulty.shipClass(2));
         assertEquals(2, StartDifficulty.shipClass(3));
@@ -58,8 +52,9 @@ class StartDifficultyTest
     }
 
     @Test
-    void distanceFromTerraMakesAStartHarderUpToVeryHard()
+    void theMenuShowsThePlanetsScoreTypePlusHops()
     {
+        int checked = 0;
         for (long seed = 1; seed <= 200; seed++)
         {
             var galaxy = GalaxyPlan.generate(seed);
@@ -67,14 +62,18 @@ class StartDifficultyTest
             if (body.isEmpty())
                 continue;
             int jumps = StartPlanets.jumpsFromSol(galaxy, body.get());
-            var result = StartDifficulty.describe("jungle", false, galaxy);
-            if (jumps == 0)
-                assertEquals(Level.EASY, result.level());
-            else
-            {
-                assertTrue(result.level().ordinal() > Level.EASY.ordinal(), "A jungle " + jumps + " jumps away is harder than one at home");
-                assertTrue(result.warnings().stream().anyMatch(w -> w.contains("from Terra")));
-            }
+            assertEquals(StartDifficulty.level(1 + jumps), StartDifficulty.describe("jungle", false, galaxy), "A jungle " + jumps + " jumps from Sol");
+            assertEquals(1 + jumps, GalaxyPlan.score(galaxy, body.get().id()), "The menu and the chart give the same score");
+            checked++;
         }
+        assertTrue(checked > 0, "Some seeds have a jungle");
+    }
+
+    @Test
+    void aDerelictStartIsAStepHarderThanTheOrbitStart()
+    {
+        assertEquals(StartDifficulty.Level.NORMAL, StartDifficulty.describe("terra", false, true, null, 0), "Terra from a derelict is a step above the orbit start's Easy");
+        assertEquals(StartDifficulty.Level.VERY_HARD, StartDifficulty.describe("random", false, true, null, 0), "A random planet from a derelict is Very hard");
+        assertEquals(StartDifficulty.describe("terra", false, null), StartDifficulty.describe("terra", false, false, null, 0), "The orbit start is unchanged");
     }
 }

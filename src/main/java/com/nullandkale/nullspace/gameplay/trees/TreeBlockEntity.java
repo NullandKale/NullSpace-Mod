@@ -50,6 +50,13 @@ public final class TreeBlockEntity extends BlockEntity
             apples = hanging;
             setChanged();
         }
+        // Plants need oxygen: without air the days pass and no apples grow.
+        if (seen != TreeGrowth.NEVER && !com.nullandkale.nullspace.gameplay.systems.PlantAir.canGrow(level, worldPosition))
+        {
+            seen = level.getGameTime();
+            setChanged();
+            return;
+        }
         var next = TreeGrowth.advance(new TreeGrowth.State(apples, seen), level.getGameTime());
         boolean first = seen == TreeGrowth.NEVER;
         if (next.apples() == apples && next.seen() == seen)

@@ -179,13 +179,13 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
         frame.getListOrEmpty("subjects").getCompound(0).orElseThrow().putLong("base", new net.minecraft.core.BlockPos(0, 65, 0).asLong());
         SpaceSettings.get().clouds = false;
         view.compute().surfaces(frame, new Vec3(0, 1.62, 0), projection(.5f));
-        float[] origin = view.compute().inspectRadiance();
+        float[] origin = view.compute().inspectRadiance(), hits = view.compute().inspectHits();
         int center = (H / 2 * W + W / 2) * 4;
         check(origin[center + 2] > origin[center] * 1.1 && origin[center + 2] > .1, "Flat-world baseline must contain a bright blue daytime sky");
         for (var eye : List.of(new Vec3(886.242943, 1.62, -81.684514), new Vec3(30000000, 1.62, -30000000)))
         {
             view.compute().surfaces(frame, eye, projection(.5f));
-            check(Arrays.equals(origin, view.compute().inspectRadiance()), "Daylight sky is unchanged by walking to World 5's coordinates or the world border");
+            check(sameSky(origin, view.compute().inspectRadiance(), hits), "Daylight sky is unchanged by walking to World 5's coordinates or the world border");
         }
         var eye = new Vec3(886.242943, 1.62, -81.684514);
         frame.putDouble("surfaceRain", 1);
@@ -198,16 +198,27 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
         frame.putDouble("surfaceRain", 0);
         SpaceSettings.get().clouds = false;
         view.compute().surfaces(frame, eye, projection(.5f));
-        check(Arrays.equals(origin, view.compute().inspectRadiance()), "Clear weather restores the daytime sky after rain without stale optical history");
+        check(sameSky(origin, view.compute().inspectRadiance(), hits), "Clear weather restores the daytime sky after rain without stale optical history");
+    }
+
+    /**
+     * True when two pictures taken from different places match everywhere but the ground past the loaded terrain (hit id -2), which
+     * is the land under the eye and so changes as you walk. The sky must not.
+     */
+    private static boolean sameSky(float[] a, float[] b, float[] hits)
+    {
+        for (int p = 0; p < a.length; p += 4)
+            if (hits[p + 1] > -1.5 && (a[p] != b[p] || a[p + 1] != b[p + 1] || a[p + 2] != b[p + 2]))
+                return false;
+        return true;
     }
 
     @Override
     public void runTest(ClientGameTestContext context)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = context.worldBuilder().create())
+        try (var world = ClientWaits.world(context))
         {
             ClientWaits.chunksRendered(world.getConnection());
             context.runOnClient(client ->

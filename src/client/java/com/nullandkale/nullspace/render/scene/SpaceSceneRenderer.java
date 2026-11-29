@@ -190,9 +190,10 @@ public final class SpaceSceneRenderer
     private static float fadeStart = Float.MAX_VALUE, fadeEnd = Float.MAX_VALUE;
 
     /**
-     * Where vanilla would fade far terrain into its fog colour, in blocks. With a planet sky the fog is switched off and the
-     * fade is done in the composite instead, into the real sky colour in each direction (so no biome-coloured band shows at the
-     * horizon). Called every frame by the fog mixin; both values are huge when there is nothing to fade.
+     * Where far terrain fades out, in blocks across the ground. With a planet sky vanilla's fog is switched off and the fade is done
+     * in the composite instead, into what the sky draws behind the terrain at the same pixel (the ground past the loaded terrain,
+     * seen through the air), so no biome-coloured band shows at the edge. Called every frame by the fog mixin; both values are
+     * huge when there is nothing to fade.
      */
     public static void chunkFade(float start, float end)
     {

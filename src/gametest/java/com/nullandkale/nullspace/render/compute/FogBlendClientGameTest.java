@@ -57,7 +57,7 @@ public final class FogBlendClientGameTest implements FabricClientGameTest
             ClientTestEvidence.passed(getClass());
             return;
         }
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             world.getServer().runOnServer(server -> server.getPlayerList().setViewDistance(RENDER_CHUNKS));
             ClientWaits.chunksRendered(world.getConnection());

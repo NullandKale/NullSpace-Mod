@@ -18,7 +18,7 @@
       "com.nullandkale.nullspace.gameplay.navigation.FlightPhysicsGameTest",
       "com.nullandkale.nullspace.gameplay.start.SpaceStartGameTest",
       "com.nullandkale.nullspace.gameplay.start.CrashStartGameTest",
-      "com.nullandkale.nullspace.worldgen.encounters.AirlessCrewsGameTest",
+      "com.nullandkale.nullspace.worldgen.encounters.OurMobsGameTest",
       "com.nullandkale.nullspace.content.SpaceMaterialsGameTest",
       "com.nullandkale.nullspace.gameplay.defence.DefenceGameTest",
       "com.nullandkale.nullspace.gameplay.boss.SpaceBossGameTest",
@@ -31,6 +31,7 @@
       "com.nullandkale.nullspace.worldgen.encounters.SpacePopulationGameTest",
       "com.nullandkale.nullspace.gameplay.station.StationRegenerationGameTest",
       "com.nullandkale.nullspace.gameplay.docking.DockingPresetGameTest",
+      "com.nullandkale.nullspace.gameplay.docking.DockingArmGameTest",
       "com.nullandkale.nullspace.gameplay.docking.DockingRecoveryGameTest",
       "com.nullandkale.nullspace.gameplay.station.StationExpansionGameTest",
       "com.nullandkale.nullspace.worldgen.ships.ManufacturerRoleGameTest",
@@ -119,6 +120,15 @@
       "com.nullandkale.nullspace.worldgen.condition.DerelictScenarioGameTest",
       "com.nullandkale.nullspace.worldgen.encounters.LootBudgetGameTest",
       "com.nullandkale.nullspace.worldgen.encounters.LootSurveyGameTest",
+      "com.nullandkale.nullspace.gameplay.start.FirstHourSurveyGameTest",
+      "com.nullandkale.nullspace.gameplay.systems.PlantAirGameTest",
+      "com.nullandkale.nullspace.gameplay.systems.MachinePowerGameTest",
+      "com.nullandkale.nullspace.content.entity.SpaceMovementGameTest",
+      "com.nullandkale.nullspace.gameplay.systems.AirViewGameTest",
+      "com.nullandkale.nullspace.gameplay.crew.TetherGameTest",
+      "com.nullandkale.nullspace.worldgen.JungleRuinsGameTest",
+      "com.nullandkale.nullspace.worldgen.PlanetEscapeGameTest",
+      "com.nullandkale.nullspace.worldgen.PlanetTypesGameTest",
       "com.nullandkale.nullspace.worldgen.encounters.LiveStationSurveyGameTest"
     ],
     "fabric-client-gametest": [
@@ -169,7 +179,10 @@
       "com.nullandkale.nullspace.ui.screen.SpaceSettingsClientGameTest",
       "com.nullandkale.nullspace.render.compute.GraphicsSettingsBenchmarkClientGameTest",
       "com.nullandkale.nullspace.render.compute.FogBlendClientGameTest",
-      "com.nullandkale.nullspace.render.compute.SkyFallClientGameTest"
+      "com.nullandkale.nullspace.render.compute.SkyFallClientGameTest",
+      "com.nullandkale.nullspace.render.compute.GroundHorizonClientGameTest",
+      "com.nullandkale.nullspace.render.compute.PlanetTypesClientGameTest",
+      "com.nullandkale.nullspace.gameplay.navigation.PlanetApproachReviewClientGameTest"
     ]
   },
   "depends": {

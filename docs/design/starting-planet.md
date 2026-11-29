@@ -1,8 +1,8 @@
 # Choosing the starting ship and planet
 
-**Status (November 15): built and tested, not yet played.** The *Start* tab has a planet button (Random, Terra and each type), a crash-mode button, a difficulty and warnings; a blank seed is replaced by one that has the chosen type; and the server resolves the choice from the same chart. The starts that use it are [the orbit start and the crash start](crash-start.md). Not built: the survey tool (it is opt-in and must never slow the tests), and showing the chart on the tab.
+**Status (November 15): built and tested, not yet played.** The *Start* tab has a planet button (Random, Terra and each type), a crash-mode button and a difficulty; a blank seed is replaced by one that has the chosen type; and the server resolves the choice from the same chart. The starts that use it are [the orbit start and the crash start](crash-start.md). Not built: the survey tool (it is opt-in and must never slow the tests), and showing the chart on the tab.
 
-Decided with the owner on November 15: a random planet is **any landable planet in any star system**, moons included, and every type is offered (Terra and Ocean separately, Toxic too); the air rules below, with **one** Air Canister; the menu **warns about air and resources, especially fuel, and states the difficulty** before the player commits, as inline coloured text; the warning for Random says you may start in another star system; and the difficulty rules are the owner's: **a planet without trees is never easy, a planet without air is very hard, and distance from Terra makes a start harder** (the distance is not shown, only its effect).
+Decided with the owner on November 15: a random planet is **any landable planet in any star system**, moons included, and every type is offered (Terra and Ocean separately, Toxic too); the air rules below, with **one** Air Canister; the menu **warns about air and resources, especially fuel, and states the difficulty** before the player commits, as inline coloured text; the warning for Random says you may start in another star system; and the difficulty rules are the owner's: **a planet without trees is never easy, a planet without air is very hard, and distance from Terra makes a start harder** (the distance is not shown, only its effect). **Changed by the owner on November 25: the menu shows the difficulty and no other text.** The warning lines are gone.
 
 ## Organizing the design
 
@@ -43,29 +43,25 @@ Two things to decide with the owner: whether **Terra and Ocean** are separate ch
 
 **The choice.** On the *Start* tab, next to the *Starting ship* button, a *Starting planet* button cycles: **Random** (today's behaviour, the default), **Terra**, then each type above. Random needs no pre-generation and keeps every existing world and server unchanged. The planet applies to the ship start (the ship orbits it) and to the crash start (the ship has crashed on it; the crash start is always Terra today, so this removes that limit).
 
-**What the player sees.** The choice and its warning (next section). With an explicit seed on the *World* tab, the tab can show what the chart holds: for each type, which planets exist, in which system and how far from Sol. A type that the seed does not contain is greyed with the reason ("no Lava world in this seed"). With no seed typed, the world's seed is only chosen at creation, so the tab cannot know; see [Open](#open), question 1.
+**What the player sees.** The choice and its difficulty (next section), and nothing else. With an explicit seed on the *World* tab, the tab can show what the chart holds: for each type, which planets exist, in which system and how far from Sol. A type that the seed does not contain is greyed with the reason ("no Lava world in this seed"). With no seed typed, the world's seed is only chosen at creation, so the tab cannot know; see [Open](#open), question 1.
 
-### Warnings and difficulty
+### Difficulty
 
-The planet changes how hard the start is, and the player should know before they commit. The *Start* tab shows a **difficulty** (coloured: Easy green, Normal yellow, Hard orange, Very hard red) and warning lines under the buttons, from [`StartDifficulty`](../../src/main/java/com/nullandkale/nullspace/gameplay/start/StartDifficulty.java). For a desert crash start it reads:
+The planet and the ship change how hard the start is. The *Start* tab shows one line under the buttons, the **difficulty**, coloured (Easy green, Normal yellow, Hard orange, Very hard red), from [`StartDifficulty`](../../src/main/java/com/nullandkale/nullspace/gameplay/start/StartDifficulty.java). There are no warnings or explanations: the owner wants the menu to say how hard, not why. The ordinary Minecraft start shows nothing.
 
-> **Difficulty: Very hard**
-> No air outside. You have a suit, one air canister and your ship's tether (72 blocks).
-> No trees: little wood or fuel nearby. You start with 16 coal.
-> The ship is wrecked: repairs come first.
+**The difficulty is the planet's score** (November 25), the same number that sets ore richness and region danger ([the difficulty score](planet-resources.md#the-difficulty-score)): the type's points plus the hops from Sol, shown as Easy (0), Normal (1), Hard (2) or Very hard (3 or more).
 
-The rules, the owner's:
-
-| Choice | Difficulty |
+| Choice | Points before hops |
 | --- | --- |
-| Terra, Jungle (air and trees) | Easy |
-| Ocean (air, no trees) | Normal: a planet without trees is never easy |
-| Desert, Ice, Lava, Barren, Toxic (no air) | Very hard: a planet without air is very hard |
-| Random | "Any planet in any star system: it may have no air, and you may start far from Terra", shown as Hard |
+| Terra | 0: Easy |
+| Jungle, Ocean | 1: Normal |
+| Desert, Ice, Barren, Toxic | 2: Hard |
+| Lava | 3: Very hard |
+| Random | Hard: a crash may come down on any planet in any star system |
 
-**Distance makes it harder.** When the chart is known (a typed seed), the jumps from Sol to the planet's star system at the starting range add to the difficulty: one or two jumps raise it one step, three or more raise it two, never past Very hard. The warning says "N jumps from Terra: fuel to get home is a real cost." The distance itself is not shown on the planet button.
+**Distance makes it harder.** When the chart is known (a typed seed), each jump from Sol to the planet's star system at the starting range adds one, never past Very hard. The distance itself is not shown.
 
-Which lines appear: **no air** names what the player has (suit, one canister, the 72-block tether); **no trees** says wood and fuel are scarce and that they start with 16 coal; a **crash** adds that repairs come first. The planet's trees and air are by type: only Terra and Jungle have trees, and only Terra, Ocean and Jungle have air.
+**A bigger ship makes a crash easier**: one step for medium, two for large, never below Hard on a planet without air or below Normal on one without trees. The planet's trees and air are by type: only Terra and Jungle have trees, and only Terra, Ocean and Jungle have air.
 
 **A seed that has the type.** A planet type has to exist in the world's chart, and not every seed has every type. When a type is chosen and the seed is blank, or the typed seed lacks it, the tab picks a random seed that has it (a search of a few thousand seeds, each a cheap chart build) and writes it into the seed field, so the type is guaranteed and the player can reuse the seed. A seed typed afterwards is not re-checked; the server then falls back to a random planet and a start never fails for want of one. The generator itself is unchanged, so existing worlds keep their charts.
 
@@ -84,7 +80,7 @@ Sol always holds Terra (ocean-type), Ares (desert) and Jove (gas giant, orbit-on
 The air a player has depends on three things, and a start has to keep all three working.
 
 - **The ship's air.** Air inside a ship comes only from its working systems: it needs a Generator and an Air Supply that are enabled, and the cabin sealed ([`LifeSupport`](../../src/main/java/com/nullandkale/nullspace/gameplay/crew/LifeSupport.java), [`ShipAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/ShipAir.java)). A ship whose systems are not set up has no air to give.
-- **The planet's air.** Outside, a breathable planet needs nothing. On a planet with no air, a full suit breathes from a carried Air Canister (2 minutes each, refilled at a powered Air Supply), or, while the player is within 72 blocks of their ship, from the ship's tether, which holds the oxygen meter at 20 and no lower. Without a canister or tether the meter falls 10 points a second and the player drowns at 0; an unsuited player in vacuum lasts about 20 seconds.
+- **The planet's air.** Outside, a breathable planet needs nothing. On a planet with no air, a full suit breathes from a carried Air Canister (2 minutes each, filled in 30 seconds in a powered Air Supply). The ship's tether works only in space (changed November 25, [the machine power model](ship-fuel-and-power-design.md#the-machine-power-model)), so on a planet canisters are the only air outside. Without a canister or tether the meter falls 10 points a second and the player drowns at 0; an unsuited player in vacuum lasts about 20 seconds.
 - **What the damage does.** A hull breach vents the rooms it opens into through the real air system.
 
 What that means for each start:
@@ -97,8 +93,8 @@ What that means for each start:
 So the crash start on a planet with no air has an **air rule** (built; [`CrashDamage`](../../src/main/java/com/nullandkale/nullspace/gameplay/start/CrashDamage.java)):
 
 1. **The cabin lives.** The crash never breaks the last working Generator or the last working Air Supply that serve the helm cabin, and never opens a wound into the cabin's rooms. The breaks go to the Engines and to the other rooms' machines. The check is the real air system: after the crash, the cabin cell in front of the helm must read as breathable.
-2. **The tether works.** Because the systems stay enabled, the 72-block tether holds, so the player can gather materials near the ship without a canister, which is the first-hour loop.
-3. **A canister for further.** On a planet with no air the player also starts with **one** full Air Canister (2 minutes), so a short trip beyond the tether is possible before they have built a way to fill more. The warning says so.
+2. **The tether works.** Because the systems stay enabled, the 72-block tether holds, so the player can gather materials near the ship without a canister, which is the first-hour loop. *Superseded November 25: the tether works only in space; on a planet the first-hour loop is canister trips ([the first hour](first-hour.md)).*
+3. **A canister for further.** On a planet with no air the player also starts with **one** Air Canister (2 minutes; empty since November 25, filled in an Air Supply first), so a short trip beyond the tether is possible before they have built a way to fill more.
 4. **A breached room is a hazard, not a trap.** A wounded room vents. Doors between rooms are normally closed, so this stays inside that room, and no tear reaches a block that touches the cabin's air zone. A test checks the cabin is breathable after the crash on a planet with no air.
 
 On a breathable planet none of this applies, and the start can break the machines as the [crash-start design](crash-start.md) says.
@@ -125,15 +121,15 @@ What the game must guarantee:
 
 ## Open
 
-1. **Showing the chart on the tab.** With a typed seed the tab could list where each type is (which system, which planet). Not built; the difficulty and warnings use the chart only for distance.
+1. **Showing the chart on the tab.** With a typed seed the tab could list where each type is (which system, which planet). Not built; the difficulty uses the chart only for distance.
 2. **A seed typed after the planet is chosen** is not re-checked on the tab. The server falls back to a random planet and the start succeeds, but the player may not get the type they chose.
 3. **Difficulty tuning.** The distance steps (one for one or two jumps, two for three or more) and Random shown as Hard are guesses; the survey, when it exists, may also change the trees and fuel claims.
-4. **Hard and Very hard are warnings, not a block.** There is no confirmation when pressing *Create New World*; the owner chose inline text only.
+4. **Hard and Very hard are a label, not a block.** There is no confirmation when pressing *Create New World*; the owner chose the difficulty line only.
 
 ## Where this is tested
 
 - [`StartPlanetsTest`](../../src/test/java/com/nullandkale/nullspace/gameplay/start/StartPlanetsTest.java): Terra and the Ocean type are different bodies; a type resolves to the nearest landable body of that type and is stable; Desert always exists (Ares); Random draws from many bodies in more than one star system and is stable per salt; a missing type falls back to a random body; every type exists for some seeds (so the tab's seed search can always succeed).
-- [`StartDifficultyTest`](../../src/test/java/com/nullandkale/nullspace/gameplay/start/StartDifficultyTest.java): the owner's rules (no air is very hard, no trees is never easy), the warnings' wording, and distance making a start harder.
+- [`StartDifficultyTest`](../../src/test/java/com/nullandkale/nullspace/gameplay/start/StartDifficultyTest.java): the owner's rules (no air is very hard, no trees is never easy), a bigger ship making a crash easier, and distance making a start harder.
 - [`WorldStartSettingsTest`](../../src/test/java/com/nullandkale/nullspace/gameplay/start/WorldStartSettingsTest.java): the planet and crash mode parse, default to Random and single, reject an unknown planet and round-trip through the world file.
-- [`CrashStartClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/CrashStartClientGameTest.java): the real tab, choosing Terra and the crash start; the photograph of the tab shows the difficulty and warning. [`SpaceStartClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/SpaceStartClientGameTest.java) still passes with the new buttons.
-- Not tested in game: the other planet types' warnings on the tab, and the seed search on a blank seed.
+- [`CrashStartClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/CrashStartClientGameTest.java): the real tab, choosing Terra and the crash start; the photograph of the tab shows the difficulty. [`SpaceStartClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/SpaceStartClientGameTest.java) still passes with the new buttons.
+- Not tested in game: the other planet types' difficulty on the tab, and the seed search on a blank seed.

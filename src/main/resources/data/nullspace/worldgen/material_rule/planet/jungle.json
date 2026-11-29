@@ -22,13 +22,36 @@
                   "type": "minecraft:condition",
                   "if_true": "minecraft:not_underwater",
                   "then_run": {
-                    "type": "minecraft:block",
-                    "result_state": "minecraft:grass_block"
+                    "type": "minecraft:sequence",
+                    "sequence": [
+                      {
+                        "type": "minecraft:condition",
+                        "if_true": {
+                          "type": "minecraft:not",
+                          "invert": {
+                            "type": "minecraft:y_above",
+                            "anchor": {
+                              "absolute": 48
+                            },
+                            "surface_depth_multiplier": 0,
+                            "add_stone_depth": false
+                          }
+                        },
+                        "then_run": {
+                          "type": "minecraft:block",
+                          "result_state": "minecraft:sand"
+                        }
+                      },
+                      {
+                        "type": "minecraft:block",
+                        "result_state": "minecraft:grass_block"
+                      }
+                    ]
                   }
                 },
                 {
                   "type": "minecraft:block",
-                  "result_state": "minecraft:mud"
+                  "result_state": "minecraft:sand"
                 }
               ]
             }
@@ -37,8 +60,31 @@
             "type": "minecraft:condition",
             "if_true": "minecraft:under_floor",
             "then_run": {
-              "type": "minecraft:block",
-              "result_state": "minecraft:dirt"
+              "type": "minecraft:sequence",
+              "sequence": [
+                {
+                  "type": "minecraft:condition",
+                  "if_true": {
+                    "type": "minecraft:not",
+                    "invert": {
+                      "type": "minecraft:y_above",
+                      "anchor": {
+                        "absolute": 48
+                      },
+                      "surface_depth_multiplier": 0,
+                      "add_stone_depth": false
+                    }
+                  },
+                  "then_run": {
+                    "type": "minecraft:block",
+                    "result_state": "minecraft:sand"
+                  }
+                },
+                {
+                  "type": "minecraft:block",
+                  "result_state": "minecraft:dirt"
+                }
+              ]
             }
           }
         ]

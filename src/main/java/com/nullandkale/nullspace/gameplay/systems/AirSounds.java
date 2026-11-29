@@ -26,11 +26,13 @@ public final class AirSounds
 {
     /** Air per tick through a breached face that is heard as a hiss, and that rushes into a whistle. */
     public static final int HISS = 1, WHISTLE = 60;
+    /** A room's air, in percent, below which the air in it is not heard: sound needs air to carry, and a room that has emptied has nothing left to rush out. */
+    public static final int AUDIBLE_AIR = 10;
     /**
-     * A player's oxygen meter, as they see it, below which the low-air alarm sounds: a couple of seconds before they start to drown. A suited player on the
-     * ship's air line rests at this level (the tether floor) and is not dying, so they hear the suit chime and not the alarm.
+     * A player's oxygen meter, as they see it, below which the low-air alarm sounds: a couple of seconds before they run out. A suited player on the ship's
+     * air line rests far above it (the tether floor, 90) and hears the suit chime, not the alarm.
      */
-    public static final int DYING = com.nullandkale.nullspace.gameplay.crew.LifeSupport.SUIT_TETHER_FLOOR;
+    public static final int DYING = 20;
 
     public static void initialize()
     {
@@ -59,25 +61,35 @@ public final class AirSounds
             var r = ShipSystems.runtime(aboard.level(), aboard.ship());
             var grid = ShipSystems.grid(aboard.ship());
             var base = WorldStore.pos(aboard.ship(), "base");
+            // The worst leak from a room that still has air to lose. A room that has emptied is silent: sound needs air, and what an Air Supply trickles into
+            // it slips straight out with no rush to hear.
             SpatialAir.Flow breach = null;
             for (var flow : r.flows)
-                if (flow.exterior() && (breach == null || flow.amount() > breach.amount()))
+                if (flow.exterior() && flow.amount() >= HISS && (breach == null || flow.amount() > breach.amount()) && ShipAir.roomPercent(r, flow.cell()) >= AUDIBLE_AIR)
                     breach = flow;
-            if (breach != null && breach.amount() >= HISS)
+            if (breach != null)
             {
-                var at = Vec3.atCenterOf(base.offset(grid.x(breach.cell()), grid.y(breach.cell()), grid.z(breach.cell()))).add(breach.dx() * .5, breach.dy() * .5, breach.dz() * .5);
-                out.accept(new ShipSounds.Loop("air.breach:" + entry.getKey(), breachCue(breach.amount()), null, aboard.level(), at, null, breachVolume(breach.amount()), 1, breachBrightness(breach.amount()), 1));
+                // At the hole itself, just inside the face the air passes through, whichever way it goes.
+                var side = AirView.leakSide(r, grid, breach);
+                var cell = base.offset(grid.x(breach.cell()), grid.y(breach.cell()), grid.z(breach.cell()));
+                var at = Vec3.atCenterOf(cell).add(side == null ? Vec3.ZERO : new Vec3(side.getStepX() * .45, side.getStepY() * .45, side.getStepZ() * .45));
+                // Heard in the leaking room and through one door from it, not all over the ship.
+                var near = aboard.players().stream().filter(p -> RoomAcoustics.cost(aboard.level(), aboard.ship(), cell, BlockPos.containing(p.getEyePosition()), false) <= RoomAcoustics.DOOR).toList();
+                if (!near.isEmpty())
+                    out.accept(new ShipSounds.Loop("air.breach:" + entry.getKey(), breachCue(breach.amount()), null, aboard.level(), at, near, breachVolume(breach.amount()), 1, breachBrightness(breach.amount()), 1));
             }
-            // An Air Supply reports its flow only while its room takes air; a room that is nearly full fills gently.
+            // An Air Supply is heard only while it pushes air into a room that is not full: never when it is off, unpowered or filling a canister. It
+            // is louder the more it puts out (its level), and a room that is nearly full fills gently.
             int index = 0;
             for (var outlet : r.outlets)
             {
                 int cell = ShipSystems.local(aboard.ship(), outlet);
-                boolean filling = r.flows.stream().anyMatch(f -> !f.exterior() && f.cell() == cell && f.amount() > 0);
-                if (!filling || cell < 0 || cell >= r.air.length)
+                int output = r.outletOutput.getOrDefault(outlet, 0);
+                int percent = ShipAir.roomPercent(r, cell);
+                // Nor in a room with almost no air: there is nothing to carry the sound, and a supply losing its air through a leak as fast as it fills is not heard filling.
+                if (output <= 0 || percent >= ShipAir.FULL_ENOUGH || percent < AUDIBLE_AIR)
                     continue;
-                int percent = SpatialAir.percent(r.air[cell]);
-                out.accept(new ShipSounds.Loop("air.refill:" + entry.getKey() + ":" + index++, "air.refill", null, aboard.level(), Vec3.atCenterOf(outlet), null, refillVolume(percent), 1, refillBrightness(percent), 1));
+                out.accept(new ShipSounds.Loop("air.refill:" + entry.getKey() + ":" + index++, "air.refill", null, aboard.level(), Vec3.atCenterOf(outlet), null, refillVolume(percent) * outputLoudness(output), 1, refillBrightness(percent), 1));
                 if (index >= 3)
                     break;
             }
@@ -101,6 +113,12 @@ public final class AirSounds
     /** How loud the suit's sounds are: the low-air alarm, and the chime on suit air, which is meant to be heard without being noticed. */
     public static final float ALARM_VOLUME = .6f, SUIT_VOLUME = .22f;
 
+    /** How loud an Air Supply is for its output: a quarter at the lowest level, full at the normal level, a little louder overclocked. */
+    public static float outputLoudness(int output)
+    {
+        return (float) Math.clamp(output / (double) SpatialAir.FULL_OUTPUT, .25, 1.25);
+    }
+
     /** The sound of a breach through which {@code amount} air flows per tick: a hiss, a whistle when it rushes. */
     public static String breachCue(int amount)
     {
@@ -112,9 +130,13 @@ public final class AirSounds
         return Math.min(1, .3f + amount / 200f);
     }
 
+    /**
+     * A stronger breach is louder and deeper, never higher: a brighter hiss only grates (the live session of November 27). Down to a quarter darker at a
+     * full rush. Like every brightness the game sets, this only ever darkens the cue.
+     */
     public static float breachBrightness(int amount)
     {
-        return Math.min(1, amount / 300f);
+        return -Math.min(.25f, Math.max(0, amount) / 600f);
     }
 
     /** A room filling is heard plainly, and once it is over 80% softer and darker. */

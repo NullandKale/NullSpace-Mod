@@ -9,6 +9,9 @@ uniform float AtmoDistanceScale;
 uniform vec3 CloudOffset;
 uniform mat4 CloudRotation;
 uniform sampler2D TransmittanceLut, MultipleScatteringLut, SkyRadianceLut, SkyTransmissionLut;
+// How bright the clear air's scattered light is drawn, 1 but from far outside the air (surfaceAtmosphere), where it is brought down to the light the planet's
+// surface gets. Clouds keep their own light: scaled with the air they turned grey against the land (the live session of November 27).
+float AirLightScale = 1.;
 const float PI = 3.14159265359;
 
 vec4 lutRead(sampler2D image, vec2 uv) {
@@ -46,8 +49,15 @@ vec2 atmoTransUv(float radius, float mu) {
 }
 vec3 atmoTrans(vec3 p, vec3 d) {
     float radius = max(length(p), AtmoRadius + .0001);
-    if (atmoGround(p, d)) return vec3(0);
-    return lutRead(TransmittanceLut, atmoTransUv(radius, dot(p, d) / radius)).rgb;
+    // The planet's shadow on its air as a soft edge about a degree wide around the horizon, not a yes-or-no ray test against the ground sphere: that test
+    // could flip from one sample to the next with float rounding and drew strips of lit and unlit cloud across the planet (the live session of November 27).
+    // The horizon's dip is worked out from the height above the ground, which keeps its precision where 1 - R^2/r^2 would not.
+    float above = radius - AtmoRadius;
+    float horizon = -sqrt(max(0., above * (radius + AtmoRadius))) / radius;
+    float mu = dot(p, d) / radius;
+    float lit = smoothstep(-.01, .01, mu - horizon);
+    if (lit <= 0.) return vec3(0);
+    return lutRead(TransmittanceLut, atmoTransUv(radius, mu)).rgb * lit;
 }
 vec3 atmoSunDirection(vec3 p) {
     if (LightCount == 0) return vec3(0, -1, 0);
@@ -76,10 +86,18 @@ float cloudDensity(vec3 p) {
     if (h < .24 || h > .52) return 0.;
     vec3 anchored = (CloudRotation * vec4(p, 0)).xyz + CloudOffset +
         vec3(CloudTime * AtmoHeight * .0008, 0, CloudTime * AtmoHeight * .0003) * CloudWind;
-    float weather = densityNoise(anchored / AtmoHeight * 2.);
-    // Quantized density cells retain the broad, block-shaped formations of Minecraft clouds.
-    vec3 cell = floor(anchored / (AtmoHeight * .045 * CloudScale));
-    float shape = densityFbm(cell * .43);
+    // Weather at several sizes: fronts across the planet, storm systems and local patches, so clouds seen from far away are not one
+    // size of blob repeated. The local size weighs most, so the sky over one place still breaks up; the sum is stretched back to the
+    // spread of a single noise, which the coverage thresholds below expect.
+    vec3 broad = anchored / AtmoHeight;
+    float weather = densityNoise(broad * .3) * .25 + densityNoise(broad * .9 + 3.1) * .35 + densityNoise(broad * 2.) * .4;
+    weather = clamp((weather - .5) * 1.6 + .5, 0., 1.);
+    // Close to the eye, quantized cells keep the block-shaped formations of Minecraft clouds. Farther away the same cells are
+    // smooth with finer detail, so the grid does not show from high up or from space.
+    float size = AtmoHeight * .045 * CloudScale;
+    vec3 cells = anchored / size;
+    float blocks = 1. - smoothstep(size * 40., size * 160., length(p + AtmoCenter));
+    float shape = blocks > .999 ? densityFbm(floor(cells) * .43) : mix(densityFbm(cells * .43) * .7 + densityNoise(cells * 1.9 + 5.3) * .3, densityFbm(floor(cells) * .43), blocks);
     // The coverage setting shifts clear weather only: rain is always a full overcast.
     float coverage = clamp(mix(AtmoClouds + CloudCoverage, 1., SurfaceRain), 0., 1.);
     float density = smoothstep(1. - coverage - .15, 1. - coverage + .12, weather * .65 + shape * .35);
@@ -92,6 +110,14 @@ float cloudExtinction(vec3 p) {
 float cloudShadow(vec3 p, vec3 sun) {
     vec2 span = atmoSphere(p, sun, AtmoRadius + AtmoHeight * .52);
     float distance = max(0., span.y), optical = 0.;
+    // Only the clouds of this layer between the point and the sun: with the sun below the point's horizontal (towards the planet's night side) the line to
+    // the top of the layer runs down through the planet to the clouds of its far side, thousands of blocks off, and five samples along it fell in or out of
+    // those clouds at random, so the clouds there came out lit in strips and flickered as they drifted (the live session of November 27). The line stops
+    // where it would drop below the cloud base, and goes no further than the air is deep.
+    vec2 base = atmoSphere(p, sun, AtmoRadius + AtmoHeight * .24);
+    if (base.x > 0. && base.y > base.x)
+        distance = min(distance, base.x);
+    distance = min(distance, AtmoHeight * 1.5);
     // Fixed, world-anchored samples avoid temporally animated cloud grain.
     for (int i = 0; i < 5; i++) {
         float t = (float(i) + .5) / 5.;
@@ -110,6 +136,7 @@ void atmoMedium(vec3 p, vec3 d, out vec3 extinction, out vec3 source) {
     extinction = atmoExtinction(h);
     source = (AtmoRayleigh * rho.x * rayleighPhase(mu) + AtmoMie * rho.y * miePhase(mu)) * solar;
     source += scatter * atmoMultiple(p, sun) * atmoSunEnergy() * (1. - SurfaceRain * .65);
+    source *= AirLightScale;
     float cloud = cloudExtinction(p);
     if (cloud > .00001) {
         float ambient = mix(.12, .018, SurfaceThunder);

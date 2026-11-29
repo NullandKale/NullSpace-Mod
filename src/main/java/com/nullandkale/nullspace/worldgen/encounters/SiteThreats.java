@@ -43,6 +43,7 @@ public final class SiteThreats
     {
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(REPAIR_BOT, RepairBot.attributes());
         com.nullandkale.nullspace.content.entity.Stowaways.initialize();
+        com.nullandkale.nullspace.content.entity.SuitedCrew.initialize();
         com.nullandkale.nullspace.content.entity.Stowaways.place(REPAIR_BOT, false);
         ServerContext.tick(ServerContext.Phase.TRAVEL, SiteThreats::tick);
     }
@@ -177,8 +178,9 @@ public final class SiteThreats
     }
 
     /**
-     * One crew member for a spot. Kind 0 is a zombie and 1 a skeleton, and 2 is a pest; the hard rank is the zombie villager
-     * and the wither skeleton (the latter only where its height fits). A skeleton in a room with no air is a stray.
+     * One crew member for a spot, from the suited crew types ({@link com.nullandkale.nullspace.content.entity.SuitedCrew}). Kind 0 is a zombie and 1 a
+     * skeleton, and 2 is a pest; the hard rank is the zombie villager and the wither skeleton (the latter only where its height fits). A skeleton in a
+     * room with no air is a stray.
      */
     static Mob spawn(ServerLevel level, int kind, boolean hard, int danger, BlockPos at, HullScan.LivePressure pressure, DifficultyInstance difficulty)
     {
@@ -186,11 +188,11 @@ public final class SiteThreats
             return special(level, pest(danger, level.getRandom()), difficulty);
         EntityType<? extends Mob> type;
         if (kind == 0)
-            type = hard ? EntityTypes.ZOMBIE_VILLAGER : EntityTypes.ZOMBIE;
+            type = hard ? com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER : com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE;
         else if (hard && level.getBlockState(at.above(2)).isAir() && level.getBlockState(at.above()).isAir())
-            type = EntityTypes.WITHER_SKELETON;
+            type = com.nullandkale.nullspace.content.entity.SuitedCrew.WITHER_SKELETON;
         else
-            type = pressure.breathable(at) ? EntityTypes.SKELETON : EntityTypes.STRAY;
+            type = pressure.breathable(at) ? com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON : com.nullandkale.nullspace.content.entity.SuitedCrew.STRAY;
         return crew(level, type, difficulty);
     }
 
@@ -273,14 +275,16 @@ public final class SiteThreats
         mob.finalizeSpawn(level, difficulty, EntitySpawnReason.STRUCTURE, mob instanceof net.minecraft.world.entity.monster.zombie.Zombie ? new net.minecraft.world.entity.monster.zombie.Zombie.ZombieGroupData(false, false) : null);
         if (mob instanceof net.minecraft.world.entity.monster.zombie.Zombie zombie)
             zombie.setCanBreakDoors(false);
-        suit(mob, difficulty);
+        // A suited crew type dressed itself when it spawned; dressing it again would turn its plain pieces into armored ones.
+        if (!(mob instanceof com.nullandkale.nullspace.content.entity.SuitedCrew.Suited))
+            suit(mob, difficulty);
         return mob;
     }
 
     /**
      * Dresses a mob in the suit: wherever vanilla gave it a piece of armor it wears the armored suit (with the same enchantments),
-     * the other pieces are the plain suit, and a skeleton without a weapon gets a bow. Used for crews at sites and for the crews
-     * that walk airless planets.
+     * the other pieces are the plain suit, and a skeleton without a weapon gets a bow. The suited crew types call it as they
+     * spawn ({@link com.nullandkale.nullspace.content.entity.SuitedCrew}).
      */
     public static void suit(Mob mob, DifficultyInstance difficulty)
     {

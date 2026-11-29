@@ -47,6 +47,12 @@ public final class StowawayRenderers
         EntityRendererRegistry.register(Stowaways.PALE_SILVERFISH, PaleSilverfish::new);
         EntityRendererRegistry.register(Stowaways.VIOLET_SLIME, VioletSlime::new);
         EntityRendererRegistry.register(Stowaways.VIOLET_BLAZE, VioletBlaze::new);
+        // The suited crews look like their vanilla kin; the suit is their armour.
+        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE, ZombieRenderer::new);
+        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER, ZombieVillagerRenderer::new);
+        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON, SkeletonRenderer::new);
+        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.STRAY, StrayRenderer::new);
+        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.WITHER_SKELETON, WitherSkeletonRenderer::new);
     }
 
     /** Grey and half transparent: the body is drawn with blending, which the vanilla creeper's cutout pass would draw solid. */

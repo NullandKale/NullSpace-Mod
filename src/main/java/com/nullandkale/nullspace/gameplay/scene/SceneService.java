@@ -45,6 +45,12 @@ public final class SceneService
 {
     public static final int MAX_SUBJECTS = 12, MAX_RENDER_SECTIONS = 64, INTERVAL = 20;
 
+    /** The game time, in seconds, a ship's warp bubble last closed (it arrived or reached a signal); the stars slow to a stop for a moment after it. */
+    public static final String BUBBLE_CLOSED = "ftlBubbleClosed";
+
+    /** The FTL clock given to a ship slowing after its bubble closed: long enough after the jump that its stars were at full speed. */
+    static final double SLOWING_FROM = 1000;
+
     static final ServerContext.Key<Map<UUID, String>> SENT_DEFINITIONS = new ServerContext.Key<>();
 
     static Map<UUID, String> definitions(MinecraftServer server)
@@ -100,9 +106,28 @@ public final class SceneService
         return ServerContext.get(server).service(LEASES, HashMap::new);
     }
 
+    /** True while a player looks through the camera or monitor at {@code pos}: a view leased from it that has not expired. Its power is then in use. */
+    public static boolean viewing(MinecraftServer server, net.minecraft.server.level.ServerLevel level, BlockPos pos)
+    {
+        var leases = ServerContext.get(server).existing(LEASES);
+        if (leases == null || leases.isEmpty())
+            return false;
+        String dimension = level.dimension().identifier().toString();
+        int now = server.getTickCount();
+        for (var lease : leases.values())
+            if (pos.equals(lease.console) && dimension.equals(lease.dimension) && now <= lease.expires)
+                return true;
+        return false;
+    }
+
     public static ScenePose pose(CompoundTag ship)
     {
         return ShipRepository.pose(ship);
+    }
+
+    public static void setPose(CompoundTag ship, ScenePose pose)
+    {
+        ShipRepository.setPose(ship, pose);
     }
 
     public static void open(ServerPlayer player, BlockPos console)
@@ -214,13 +239,27 @@ public final class SceneService
             data.putDouble("thrust", ship.getDoubleOr("thrustShare", Math.min(1, ship.getIntOr("thrustDemand", 0) / 8.0)));
             data.putDouble("speed", ship.getDoubleOr("speedShare", 0));
         }
+        // The FTL schedule (TravelVisuals): seconds from the jump (the warp bubble opening), and seconds from the jump to arrival (the bubble closing). After
+        // arrival the stars slow to a stop for a moment longer, in the new sky.
         var journey = ship.getCompoundOrEmpty("journey");
-        data.putBoolean("ftl", JourneyService.cruising(ship));
-        double now = level.getServer().overworld().getGameTime() / 20.0;
-        double elapsed = journey.getIntOr("elapsed", 0) / 20.0;
-        double visualAge = Math.max(0, now - journey.getDoubleOr("visualStarted", now - elapsed));
-        data.putDouble("ftlElapsed", visualAge);
-        data.putDouble("ftlDuration", visualAge + Math.max(0, journey.getIntOr("duration", 0) / 20.0 - elapsed));
+        boolean cruising = JourneyService.cruising(ship);
+        double sinceClosed = level.getServer().overworld().getGameTime() / 20.0 - ship.getDoubleOr(BUBBLE_CLOSED, Double.NEGATIVE_INFINITY);
+        boolean slowing = !cruising && sinceClosed >= 0 && sinceClosed < com.nullandkale.nullspace.model.flight.TravelVisuals.FADE_OUT;
+        data.putBoolean("ftl", cruising || slowing);
+        if (cruising)
+        {
+            double now = level.getServer().overworld().getGameTime() / 20.0;
+            double elapsed = journey.getIntOr("elapsed", 0) / 20.0;
+            double visualAge = Math.max(0, now - journey.getDoubleOr("visualStarted", now - elapsed));
+            data.putDouble("ftlElapsed", visualAge);
+            data.putDouble("ftlDuration", visualAge + JourneyService.secondsLeft(level.getServer(), ship));
+        }
+        else if (slowing)
+        {
+            // Long after the bubble opened (full speed), and the bubble closed sinceClosed seconds ago.
+            data.putDouble("ftlElapsed", SLOWING_FROM + sinceClosed);
+            data.putDouble("ftlDuration", SLOWING_FROM);
+        }
 
         SceneFrames.geometry(data, SceneSnapshots.capture(level, base, WorldStore.bounds(ship)));
         if (ship.getIntOr("width", 32) > 32 || ship.getIntOr("depth", 32) > 32)

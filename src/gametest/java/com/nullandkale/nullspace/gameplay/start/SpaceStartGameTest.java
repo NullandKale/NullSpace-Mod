@@ -97,8 +97,7 @@ public final class SpaceStartGameTest
         ctx.assertTrue(ShipSystems.enabled(ship) && ShipAir.breathable(player.level(), ship, player.blockPosition().above()), "New cabin has functioning finite air");
         ctx.assertTrue(FuelSystem.available(player.level(), ship) > 0, "Generator contains real burnable fuel");
         ctx.assertTrue(!DockingPorts.ports(player.level(), ship).isEmpty(), "Ship has a usable normal-door dock");
-        ctx.assertTrue(LifeSupport.suited(player), "Player has a complete suit");
-        ctx.assertTrue(player.getInventory().hasAnyOf(Set.of(Items.BREAD)), "Player has food");
+        PlacedSupplies.check(ctx, (net.minecraft.server.level.ServerLevel) player.level(), ship, player, 1, true, true);
         var planet = LocalSpaces.get(server, LocalSpaces.address(ship));
         ctx.assertTrue(!planet.moon(), "Start orbits a landable planet rather than a moon");
         var surface = PlanetSurfaces.dimension(server, planet.id());
@@ -114,7 +113,7 @@ public final class SpaceStartGameTest
         ctx.assertTrue(WorldStore.get(server).ships().size() == before, "Rejoin or changed server preset never grants another ship");
         ctx.assertTrue(WorldStore.get(server).repository().find(id) == ship, "Existing ship identity is retained");
         ctx.assertTrue(player.level().getBlockState(hull).isAir(), "Rejoining never repairs or rebuilds player changes");
-        ctx.assertTrue(player.getInventory().isEmpty(), "Rejoining never refills supplies");
+        ctx.assertTrue(player.getInventory().isEmpty() && PlacedSupplies.suits((net.minecraft.server.level.ServerLevel) player.level(), ship) == 1, "Rejoining never refills or places supplies again");
         ctx.succeed();
     }
 
@@ -146,6 +145,25 @@ public final class SpaceStartGameTest
         ctx.assertTrue(SpaceStart.start(player, WorldStartSettings.DEFAULT) == null, "Disabled start has no ship");
         ctx.assertTrue(player.level() == level && player.position().equals(position), "Vanilla position is preserved");
         ctx.assertTrue(WorldStore.get(level.getServer()).ships().size() == before, "Vanilla start creates no vessels");
+        ctx.succeed();
+    }
+
+    @GameTest(environment = "nullspace:space_start", maxTicks = 300)
+    public void aDerelictStartStillFliesButIsStrippedWithACanisterAndAnAxeOnTheBridge(GameTestHelper ctx)
+    {
+        var player = ctx.makeMockServerPlayerInLevel();
+        var ship = SpaceStart.start(player, new WorldStartSettings(true, "rivet_bolt", false, false, "random", true));
+        var level = (net.minecraft.server.level.ServerLevel) player.level();
+        ctx.assertTrue(level.dimension().equals(TravelService.SPACE) && ship.getBooleanOr(DerelictStart.STRIPPED, false), "The derelict start wakes the player in orbit aboard a stripped ship");
+        ctx.assertTrue(player.getInventory().isEmpty(), "The player starts with an empty inventory");
+        ctx.assertTrue(PlacedSupplies.suits(level, ship) == 1, "The suit stands aboard");
+        var bounds = WorldStore.bounds(ship).box().inflate(1);
+        var framed = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ItemFrame.class, bounds).stream().map(f -> f.getItem().getItem()).toList();
+        var loose = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds).stream().map(e -> e.getItem().getItem()).toList();
+        ctx.assertTrue((framed.contains(com.nullandkale.nullspace.content.ModBlocks.AIR_CANISTER) || loose.contains(com.nullandkale.nullspace.content.ModBlocks.AIR_CANISTER)) && (framed.contains(Items.IRON_AXE) || loose.contains(Items.IRON_AXE)), "An empty canister and an axe are on the bridge: " + framed + " " + loose);
+        ctx.assertTrue(PlacedSupplies.stowed(level, ship, Items.BREAD) == 0 && PlacedSupplies.stowed(level, ship, Items.IRON_PICKAXE) == 0, "No food or tools: the rest is found on a planet");
+        ctx.assertTrue(ShipSystems.enabled(ship) && FuelSystem.available(level, ship) > 0 && com.nullandkale.nullspace.gameplay.navigation.NavigationService.propulsion(level, ship) > 0, "It still flies: powered, fuelled, with working engines");
+        ctx.assertTrue(ShipAir.breathable(level, ship, player.blockPosition().above()), "The bridge has air");
         ctx.succeed();
     }
 }

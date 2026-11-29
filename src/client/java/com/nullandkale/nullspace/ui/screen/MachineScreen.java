@@ -414,8 +414,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         g.fill(leftPos + 4, topPos + (videoMode() ? 216 : 150), leftPos + (videoMode() ? 316 : 108), topPos + 240, 0xff292929);
         if (menu.machineHasSlots())
             g.fill(leftPos + 122, topPos + 150, leftPos + 292, topPos + 234, 0xff292929);
-        // The upgrade column gets its own panel instead of straddling the readings panel's edge.
-        if (java.util.Set.of("generator", "engine", "battery", "local_scanner").contains(mode))
+        // The upgrade column gets its own panel instead of straddling the readings panel's edge; an Air Supply keeps its canister there.
+        if (java.util.Set.of("generator", "engine", "battery", "local_scanner", "air_supply").contains(mode))
         {
             g.fill(leftPos + 244, topPos + 1, leftPos + 318, topPos + 66, 0xff4a4a4a);
             g.fill(leftPos + 245, topPos + 2, leftPos + 317, topPos + 65, 0xff2c2c2c);
@@ -442,13 +442,22 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         int allocation = data.getIntOr("allocation", -1);
         if (allocation >= 0)
         {
-            text(g, "Power", videoMode() ? 220 : 8, 208, 92);
+            // The helm's level for this kind is the most this machine may use.
+            int ceiling = data.getIntOr("ceiling", 8);
+            text(g, ceiling < allocation ? "Power: helm " + ceiling : "Power", videoMode() ? 220 : 8, 208, 92);
             text(g, allocation + " / 8", videoMode() ? 250 : 38, 224, 36);
         }
         if (java.util.Set.of("generator", "engine", "battery", "local_scanner").contains(mode))
         {
             text(g, "Upgrades", 250, 4, 66);
             text(g, data.getIntOr("tier", 0) + "/3", 250, 16, 66);
+        }
+        else if (mode.equals("air_supply"))
+        {
+            // A canister left here fills in 30 seconds while the supply has power.
+            int canister = data.getIntOr("canister", -1);
+            text(g, "Canister", 250, 4, 66);
+            text(g, canister < 0 ? "none" : canister >= 100 ? "full" : canister + "% filling", 250, 16, 66);
         }
         String status = pending ? "Waiting for server..." : data.getStringOr("status", "Getting machine status...");
         if (videoMode() && frame == null && !pending)
@@ -529,7 +538,12 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
                 text(g, "Room: " + data.getIntOr("roomCells", 0) + " blocks" + (floors > 1 ? " on " + floors + " levels" : ""), 8, 46, 124);
                 text(g, "Leaks: " + data.getIntOr("leaks", 0), 8, 60, 124);
                 // What this pump gives and whether the room's pumps keep up with its leaks.
-                text(g, "This pump: " + data.getIntOr("supplyOutput", 0) + "% output", 8, 74, 124);
+                // A canister takes all of its output; a full room leaves it idling; otherwise its output, and the helm's limit when that holds it back.
+                int canister = data.getIntOr("canister", -1), level = data.getIntOr("allocation", -1), ceiling = data.getIntOr("ceiling", 8);
+                String pump = canister >= 0 && canister < 100 ? "This pump: filling canister" : data.getIntOr("oxygen", 0) >= 95 ? "This pump: idle, room full" : "This pump: " + data.getIntOr("supplyOutput", 0) + "% output";
+                text(g, pump, 8, 74, 124);
+                if (level > ceiling)
+                    text(g, "Set " + level + ", helm limit " + ceiling, 8, 102, 124);
                 int covered = data.getIntOr("leakCovered", -1);
                 if (covered >= 0)
                     g.text(font, font.plainSubstrByWidth(covered >= 100 ? "Pumps hold the leak" : "Leak covered: " + covered + "%", 124), 8, 88, covered >= 100 ? 0xff8fd18a : 0xffdbad55, false);

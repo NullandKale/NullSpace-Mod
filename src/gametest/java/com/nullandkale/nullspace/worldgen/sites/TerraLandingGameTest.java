@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.travel.ConcurrentShipActionsGameTest;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -56,7 +57,7 @@ public final class TerraLandingGameTest
         client.board();
         var controller = WorldStore.pos(f.ship(), "controller");
         int[] ticks = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++ticks[0] < 20)
                 return;

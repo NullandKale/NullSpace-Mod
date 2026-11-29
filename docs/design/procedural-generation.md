@@ -14,7 +14,7 @@ The brief is to add as little to Minecraft as possible: reuse structure template
 | Hull plating and scrap | None. Generated builds use cheap vanilla blocks. Demolishing a wreck is allowed and must not pay out valuable blocks |
 | New ores | None for now. Vanilla resources placed by planet type, and rare vanilla loot, do the job |
 | Nether and End | Both stay reachable by portal as in vanilla. The game adds to Minecraft and never takes away |
-| Danger | Grows with distance from Sol on the [galaxy chart](star-systems.md#danger) |
+| Danger | The zone's difficulty score, capped at 3: a planet's type plus its hops from Sol on the [galaxy chart](star-systems.md#danger) |
 | Site reset | A reset disposes of everything in the site's bounds, player blocks included. Player stations and bases outside the bounds are never touched |
 | Persistence | Random sites between FTL locations vanish. Fixed sites reset after 2.5 in-game days with nobody in the zone |
 | New blocks and ores | Allowed, very sparingly |
@@ -44,7 +44,7 @@ Generated builds use a **cheap vanilla palette**: stone bricks, smooth stone, de
 | 2 | Mid systems, nebulae | Adds a skeleton and a repair bot |
 | 3 | Far systems, black holes, pulsars | Three zombies, two skeletons, two repair bots |
 
-**Lost crew** are vanilla zombies and skeletons that wear the plain space suit (8% drop chance per piece) and carry a crew name. They keep their ordinary AI and do not need air. **The repair bot** is the one new mob: a small hovering drone with 16 health and a 3-damage attack that flies but cannot pass through walls, and patches itself and nearby wounded crew for 2 health every 2 seconds. It drops iron nuggets and sometimes redstone or copper. Repairing the derelict's blocks is a later addition. Threats appear once, when a player first reaches an unclaimed derelict's zone, and persist. The counts are in [FTL journeys](ftl-journeys.md#danger).
+**Lost crew** are the suited crew types ([`SuitedCrew`](../../src/main/java/com/nullandkale/nullspace/content/entity/SuitedCrew.java)): a zombie, zombie villager, skeleton, stray and wither skeleton that always wear the space suit (8% drop chance per piece) and carry a crew name. Like all our mobs they have a 50 percent chance at one raw item when a player kills them ([planet resources](planet-resources.md#mobs)). They keep their ordinary AI and do not need air. **The repair bot** is the one new mob: a small hovering drone with 16 health and a 3-damage attack that flies but cannot pass through walls, and patches itself and nearby wounded crew for 2 health every 2 seconds. It drops iron nuggets and sometimes redstone or copper. Repairing the derelict's blocks is a later addition. Threats appear once, when a player first reaches an unclaimed derelict's zone, and persist. The counts are in [FTL journeys](ftl-journeys.md#danger).
 
 ## Rewards
 

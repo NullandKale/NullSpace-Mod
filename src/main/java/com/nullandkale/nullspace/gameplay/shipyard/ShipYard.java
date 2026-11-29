@@ -165,7 +165,7 @@ public final class ShipYard
                 RoomEntities.spawn(level, at, ShipBlueprints.points(preset));
             }
             SystemsUpgrade.upgrade(level, ship);
-            ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
+            ship.getCompoundOrEmpty("systems").putIntArray("requests", com.nullandkale.nullspace.gameplay.systems.ShipSystems.defaultRequests());
             ShipGallery.label(level, base.offset(1, 1, -3), DyeColor.GREEN, preset.name(), preset.size(), preset.decks() + " DECKS", "FREE at beacon");
         }
         server.saveEverything(true, true, true);

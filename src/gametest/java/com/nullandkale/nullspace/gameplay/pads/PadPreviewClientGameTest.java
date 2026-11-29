@@ -64,10 +64,9 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext ctx)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = ctx.worldBuilder().create())
+        try (var world = ClientWaits.world(ctx))
         {
             var base = new BlockPos(0, -60, 0);
             var control = base.offset(-1, 1, 3);

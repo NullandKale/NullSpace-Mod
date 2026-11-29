@@ -50,6 +50,12 @@ final class StarMapPanel
                     o.highlighted = "";
                     return;
                 }
+                // A nebula, pulsar, black hole, drift or rogue planet has no planets to browse: selected again, it is the destination.
+                if (o.chartSelected.equals(place.id()))
+                {
+                    o.view.entries().stream().filter(e -> e.kind() == ShipDestination.Kind.REGION && e.region().equals(place.zone())).map(ControllerPackets.Entry::id).findFirst().ifPresent(o::choose);
+                    return;
+                }
                 o.chartSelected = place.id();
                 o.highlighted = o.view.entries().stream().filter(e -> e.kind() == ShipDestination.Kind.REGION && e.region().equals(place.zone())).map(ControllerPackets.Entry::id).findFirst().orElse("");
             };
@@ -60,7 +66,7 @@ final class StarMapPanel
         }
         var selected = o.view.chart().stream().filter(p -> p.id().equals(o.chartSelected)).findFirst();
         selected.ifPresent(p -> o.text(2, 21, p.name() + (p.here() ? " | you are here" : p.inRange() ? String.format(Locale.ROOT, " | %.1f ly | jump %.2f fuel | in range", p.lightYears(), p.fuel()) : String.format(Locale.ROOT, " | %.1f ly | %.2f fuel total | %s", p.lightYears(), p.fuel(), p.route())), p.inRange() || p.here() ? TerminalTheme.TEXT : TerminalTheme.AMBER));
-        o.text(2, 22, selected.map(ControllerPackets.ChartPlace::summary).orElse("Select a contact. Select a star again to browse its planets."), TerminalTheme.MUTED);
+        o.text(2, 22, selected.map(ControllerPackets.ChartPlace::summary).orElse("Select a contact. Select a star again to browse its planets, or a feature again to set course to it."), TerminalTheme.MUTED);
     }
 
     static String systemNameOf(ShipControlTerminal o, ControllerPackets.ChartPlace place)

@@ -2,10 +2,13 @@ package com.nullandkale.nullspace.testing;
 
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldBuilder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 
@@ -102,6 +105,80 @@ public final class ClientWaits
     public static void withoutOverlay(ClientGameTestContext context)
     {
         waitFor(context, mc -> mc.gui.overlay() == null);
+    }
+
+    /**
+     * After a teleport on the server: waits until the client has the player where the server put it, the chunks round it (two each way) have come, and they
+     * are built into meshes. A fixed wait for this raced the server on a busy machine, and a mesh wait straight after the teleport could still see the old
+     * place, already drawn.
+     */
+    public static void arrived(ClientGameTestContext context, TestSingleplayerContext world)
+    {
+        var connection = world.getConnection();
+        // Where the server put the player, read on the server's own thread: the teleport has already run there.
+        var at = world.getServer().computeOnServer(server -> connection.getServerPlayer().position());
+        var dimension = world.getServer().computeOnServer(server -> connection.getServerPlayer().level().dimension());
+        waitFor(context, mc ->
+        {
+            if (mc.player == null || mc.level == null || !mc.level.dimension().equals(dimension) || mc.player.position().distanceToSqr(at) > 1)
+                return false;
+            int cx = mc.player.getBlockX() >> 4, cz = mc.player.getBlockZ() >> 4;
+            for (int dx = -2; dx <= 2; dx++)
+                for (int dz = -2; dz <= 2; dz++)
+                    if (!mc.level.hasChunk(cx + dx, cz + dz))
+                        return false;
+            return true;
+        }, 1200);
+        chunksRendered(connection);
+    }
+
+    /** Fabric's message when a new world has not loaded within its fixed minute. */
+    private static final String WORLD_TIMED_OUT = "Timeout loading world";
+    /** How many more of Fabric's minutes a new world is given to load. */
+    private static final int WORLD_MINUTES = 4;
+
+    /** A new world with the test framework's settings (flat, fixed seed, no time or weather); see {@link #world(ClientGameTestContext, UnaryOperator)}. */
+    public static TestSingleplayerContext world(ClientGameTestContext context)
+    {
+        return world(context, builder -> builder);
+    }
+
+    /** A normal generated world (not the framework's flat one) with this seed, for tests that need real terrain. */
+    public static TestSingleplayerContext generatedWorld(ClientGameTestContext context, String seed)
+    {
+        return world(context, builder -> builder.setUseConsistentSettings(false).adjustSettings(settings -> settings.setSeed(seed)));
+    }
+
+    /**
+     * A new world, made by {@code adjust} from the context's world builder. Fabric gives a new world a fixed minute to load and then fails the test, though
+     * the world is still on its way: on a busy machine the player's first 47 chunks can take longer. This keeps waiting, up to {@link #WORLD_MINUTES} more
+     * minutes, and then hands back the world Fabric made. Use this, not the builder's {@code create} (see {@code GameTestHygieneTest}).
+     */
+    public static TestSingleplayerContext world(ClientGameTestContext context, UnaryOperator<TestWorldBuilder> adjust)
+    {
+        try
+        {
+            return adjust.apply(context.worldBuilder()).create();
+        }
+        catch (AssertionError timeout)
+        {
+            if (!WORLD_TIMED_OUT.equals(timeout.getMessage()))
+                throw timeout;
+            for (int minute = 1;; minute++)
+                try
+                {
+                    net.fabricmc.fabric.impl.client.gametest.util.ClientGameTestImpl.waitForWorldLoad(context);
+                    break;
+                }
+                catch (AssertionError again)
+                {
+                    if (!WORLD_TIMED_OUT.equals(again.getMessage()) || minute >= WORLD_MINUTES)
+                        throw again;
+                }
+            var server = context.computeOnClient(Minecraft::getSingleplayerServer);
+            var save = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
+            return new net.fabricmc.fabric.impl.client.gametest.context.TestSingleplayerContextImpl(context, new net.fabricmc.fabric.impl.client.gametest.world.TestWorldSaveImpl(context, save), server);
+        }
     }
 
     private static int untilFloor(IntSupplier wait, int ticks)

@@ -455,10 +455,9 @@ public final class ShipGameTests
                 ctx.assertTrue(LifeSupport.suited(player) && !player.getAbilities().mayfly && !player.getAbilities().flying, "Sealed cabin must retain normal gravity");
                 player.teleportTo(base.getX() + 10.5, base.getY() + 3, base.getZ() + 3.5);
                 int suppliedAir = player.getAirSupply();
-                TestWaits.afterLoaded(ctx, 10, () ->
+                // A suited, tethered player outside the cabin climbs to the tether's floor (90 since November 26) and is held there rather than refilled.
+                TestWaits.until(ctx, () -> player.getAirSupply() >= player.getMaxAirSupply() * LifeSupport.SUIT_TETHER_FLOOR / 100, () ->
                 {
-                    // Playtest 2 spec: a suited, tethered player outside the cabin is held at the
-                    // 20 floor rather than refilled.
                     ctx.assertTrue(player.getAirSupply() >= player.getMaxAirSupply() * LifeSupport.SUIT_TETHER_FLOOR / 100, "The tether keeps an EVA player at the oxygen floor (was " + suppliedAir + ", now " + player.getAirSupply() + ")");
                     ctx.assertTrue(player.getAbilities().mayfly && player.getAbilities().flying, "Leaving the cabin must automatically activate suit flight");
                     player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.item.ItemStack.EMPTY);
@@ -846,7 +845,7 @@ public final class ShipGameTests
         player.setAirSupply(80);
         // Embedded connections are not in the real network listener's tick list.
         // Drive vanilla's player tick too, so fluid detection and drowning really run.
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (!player.isRemoved())
             {

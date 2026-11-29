@@ -10,8 +10,11 @@ import com.google.gson.*;
 public final class VirtualComputer implements ScriptLanguage.Host
 {
     private static final String HELP = """
-        helphelp pwd ls cd cat echo mkdir cp mv rm edit sh bash python run ps kill clear
-        Variables: name=value; scripts: bash file.sh / python file.py
+        Files: help pwd ls cd cat echo mkdir cp mv rm clear
+        Editing: nano file (full screen: ^O save, ^X exit, ^K cut, ^U paste, ^W find)
+                 edit file (line by line: . or Ctrl-S saves)
+        Scripts: sh bash python run ps kill; variables: name=value
+        Run a script: bash file.sh / python file.py
         Background: run --detach file.py (or file.sh); jobs persist explicitly
         Pipes: grep/head/wc; redirection: > and >>; history: Up/Down
         Shift-Esc closes the console; Ctrl-C stops the foreground job.
@@ -34,6 +37,8 @@ public final class VirtualComputer implements ScriptLanguage.Host
     private final Devices devices;
     private String cwd = "/home/crew", line = "", escape = "", editing = "";
     private final StringBuilder edited = new StringBuilder();
+    /** The full-screen editor while it is open; it takes all input until it closes. */
+    private NanoEditor nano;
     private final ArrayList<String> history = new ArrayList<>();
     private int historyAt, caret, nextPid = 1, foreground = -1, outputBudget = 8192;
     private long clock;
@@ -94,6 +99,22 @@ public final class VirtualComputer implements ScriptLanguage.Host
         if (input.length() > 2048)
             throw new IllegalArgumentException("Input is too large");
         outputBudget = 8192;
+        if (nano != null)
+        {
+            if (nano.input(input))
+            {
+                nano = null;
+                write("\033[0m\033[2J\033[H");
+                prompt();
+            }
+            else
+            {
+                // A whole screen is about 2,100 characters, well within one input's output budget.
+                outputBudget = Math.max(outputBudget, 4096);
+                write(nano.render());
+            }
+            return;
+        }
         boolean repaint = false;
         for (int i = 0; i < input.length(); i++)
         {
@@ -207,6 +228,14 @@ public final class VirtualComputer implements ScriptLanguage.Host
                     {
                         write("\033[91m" + e.getMessage() + "\033[0m\r\n");
                     }
+                }
+                if (nano != null)
+                {
+                    // The editor just opened: whatever was typed after the command is the editor's.
+                    String rest = input.substring(i + 1);
+                    if (!rest.isEmpty())
+                        input(rest);
+                    return;
                 }
                 if (foreground < 0 && editing.isEmpty())
                     prompt();
@@ -464,6 +493,16 @@ public final class VirtualComputer implements ScriptLanguage.Host
                 write("Enter replacement file contents. A single '.' or Ctrl-S saves; Ctrl-C cancels.\r\n" + "edit> ");
                 yield "";
             }
+            case "nano" ->
+            {
+                arity(args, 1);
+                String path = VirtualFiles.path(cwd, args.getFirst());
+                if (files.directory(path))
+                    throw new IllegalArgumentException("nano: " + path + " is a directory");
+                nano = new NanoEditor(files, path, files.files().getOrDefault(path, ""));
+                write(nano.render());
+                yield "";
+            }
             case "clear" ->
             {
                 write("\033[2J\033[H");
@@ -591,6 +630,7 @@ public final class VirtualComputer implements ScriptLanguage.Host
         escape = "";
         editing = "";
         edited.setLength(0);
+        nano = null;
         history.clear();
         historyAt = 0;
         outputBudget = 8192;

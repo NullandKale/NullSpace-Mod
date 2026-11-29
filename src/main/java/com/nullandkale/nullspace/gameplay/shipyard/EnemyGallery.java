@@ -15,7 +15,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Blocks;
@@ -46,7 +45,7 @@ public final class EnemyGallery
         return SiteThreats.special(level, type, SiteThreats.difficulty(danger, 0));
     }
 
-    private static final List<Kind> KINDS = List.of(new Kind("Zombie", (l, d) -> crew(l, EntityTypes.ZOMBIE, d)), new Kind("Zombie villager", (l, d) -> crew(l, EntityTypes.ZOMBIE_VILLAGER, d)), new Kind("Skeleton", (l, d) -> crew(l, EntityTypes.SKELETON, d)), new Kind("Stray", (l, d) -> crew(l, EntityTypes.STRAY, d)), new Kind("Wither skeleton", (l, d) -> crew(l, EntityTypes.WITHER_SKELETON, d)), new Kind("Repair bot", (l, d) -> SiteThreats.REPAIR_BOT.create(l, EntitySpawnReason.STRUCTURE)), new Kind("Ghost creeper", (l, d) -> special(l, Stowaways.GHOST_CREEPER, d)), new Kind("Pale spider", (l, d) -> special(l, Stowaways.PALE_SPIDER, d)), new Kind("Pale cave spider", (l, d) -> special(l, Stowaways.PALE_CAVE_SPIDER, d)), new Kind("Pale silverfish", (l, d) -> special(l, Stowaways.PALE_SILVERFISH, d)), new Kind("Violet slime", (l, d) -> special(l, Stowaways.VIOLET_SLIME, d)), new Kind("Violet blaze", (l, d) -> special(l, Stowaways.VIOLET_BLAZE, d)));
+    private static final List<Kind> KINDS = List.of(new Kind("Suited zombie", (l, d) -> crew(l, com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE, d)), new Kind("Suited zombie villager", (l, d) -> crew(l, com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER, d)), new Kind("Suited skeleton", (l, d) -> crew(l, com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON, d)), new Kind("Suited stray", (l, d) -> crew(l, com.nullandkale.nullspace.content.entity.SuitedCrew.STRAY, d)), new Kind("Suited wither skeleton", (l, d) -> crew(l, com.nullandkale.nullspace.content.entity.SuitedCrew.WITHER_SKELETON, d)), new Kind("Repair bot", (l, d) -> SiteThreats.REPAIR_BOT.create(l, EntitySpawnReason.STRUCTURE)), new Kind("Ghost creeper", (l, d) -> special(l, Stowaways.GHOST_CREEPER, d)), new Kind("Pale spider", (l, d) -> special(l, Stowaways.PALE_SPIDER, d)), new Kind("Pale cave spider", (l, d) -> special(l, Stowaways.PALE_CAVE_SPIDER, d)), new Kind("Pale silverfish", (l, d) -> special(l, Stowaways.PALE_SILVERFISH, d)), new Kind("Violet slime", (l, d) -> special(l, Stowaways.VIOLET_SLIME, d)), new Kind("Violet blaze", (l, d) -> special(l, Stowaways.VIOLET_BLAZE, d)));
 
     public static int count()
     {

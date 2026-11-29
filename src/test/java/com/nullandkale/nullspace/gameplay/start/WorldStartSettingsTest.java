@@ -80,4 +80,14 @@ class WorldStartSettingsTest
         var error = assertThrows(IllegalArgumentException.class, () -> WorldStartSettings.from(properties));
         assertTrue(error.getMessage().contains("missing"));
     }
+
+    @Test
+    void theDerelictStartIsWrittenAndReadBack(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws java.io.IOException
+    {
+        var settings = new WorldStartSettings(true, WorldStartSettings.DEFAULT.ship(), false, false, "terra", true);
+        settings.write(root);
+        var read = WorldStartSettings.read(root.resolve(WorldStartSettings.FILE));
+        org.junit.jupiter.api.Assertions.assertTrue(read.derelict() && read.space() && !read.crash(), "A derelict start is a space start that is not a crash");
+        org.junit.jupiter.api.Assertions.assertFalse(new WorldStartSettings(true, WorldStartSettings.DEFAULT.ship(), true, false, "terra", true).derelict(), "A crash start is never a derelict start");
+    }
 }

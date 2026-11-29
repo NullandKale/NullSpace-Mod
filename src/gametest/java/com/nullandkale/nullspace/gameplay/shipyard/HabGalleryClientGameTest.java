@@ -19,10 +19,9 @@ public final class HabGalleryClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var hab = new HabGallery.Placed[1];
@@ -122,8 +121,8 @@ public final class HabGalleryClientGameTest implements FabricClientGameTest
             p.setNoGravity(true);
             p.teleportTo((ServerLevel) p.level(), at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), yaw, pitch, true);
         });
-        c.waitTicks(160);
-        ClientWaits.chunksRendered(world.getConnection());
+        ClientWaits.arrived(c, world);
+        c.waitTicks(20);
         c.takeScreenshot(name);
     }
 }

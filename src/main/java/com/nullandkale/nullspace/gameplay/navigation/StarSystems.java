@@ -341,9 +341,10 @@ public final class StarSystems
 
     /**
      * Version of generated orbit views. Saved views with an older version are regenerated (2:
-     * asteroid fields with larger rocks and a dust haze; features lit by a distant star).
+     * asteroid fields with larger rocks and a dust haze; features lit by a distant star; 3: toxic worlds have visible yellow-green air; 4: each orbit's own
+     * scenery, rocks, comets and nebulae drawn from its seed).
      */
-    public static final int SCENE_LAYOUT = 2;
+    public static final int SCENE_LAYOUT = 4;
 
     /** The orbit view of one zone: its system translated around the body, or the feature itself. */
     public static CompoundTag scene(Galaxy galaxy, String zone)
@@ -366,18 +367,17 @@ public final class StarSystems
             int atmospheres = 0;
             for (var b : system.bodies())
             {
-                boolean air = atmospheres < 10 && (b.type() == BodyType.GAS_GIANT || b.landable() && b.type() == BodyType.OCEAN || b.landable() && b.type() == BodyType.JUNGLE);
+                // A toxic world has visible air that nobody can breathe: a yellow-green sky (docs/design/planet-resources.md, Toxic).
+                boolean toxic = b.landable() && b.type() == BodyType.TOXIC;
+                boolean air = atmospheres < 10 && (b.type() == BodyType.GAS_GIANT || b.landable() && b.type() == BodyType.OCEAN || b.landable() && b.type() == BodyType.JUNGLE || toxic);
                 if (air)
                     atmospheres++;
                 String id = "nullspace:" + b.id();
-                bodies.add(new SpaceDefinition.Body(id, b.moon() ? 2 : 1, position(system, b).add(offset), Vec3.ZERO, b.radius(), b.color(), 0, 0, b.seed(), air ? (b.type() == BodyType.GAS_GIANT ? .08 : .04) : 0, new Vec3(0, 1, 0), .0005));
+                double thickness = air ? (b.type() == BodyType.GAS_GIANT ? .08 : .04) : 0;
+                bodies.add(new SpaceDefinition.Body(id, b.moon() ? 2 : 1, position(system, b).add(offset), Vec3.ZERO, b.radius(), b.color(), 0, 0, b.seed(), thickness, new Vec3(0, 1, 0), .0005, air && toxic ? com.nullandkale.nullspace.model.optics.AtmosphereProfile.toxic(b.radius(), thickness) : null));
                 names.put(id, b.name());
             }
-            var asteroid = new Vec3(-300 - rng.nextInt(200), 80, 480 + rng.nextInt(200));
-            String rock = "nullspace:" + zone + ":rock";
-            bodies.add(new SpaceDefinition.Body(rock, 3, asteroid, Vec3.ZERO, 12, 0xff817267, 0, .15, rng.nextLong(), 0));
-            names.put(rock, "Asteroid");
-            fields.add(new SpaceDefinition.Field("nullspace:" + zone + ":belt", asteroid.add(-160, -40, 160), new Vec3(120, 48, 120), 32, .12, 1.5, 6, rng.nextLong(), 0xff817267));
+            scenery(system, zone, rng, bodies, volumes, fields, names);
         }
         else
         {
@@ -399,6 +399,113 @@ public final class StarSystems
             body.putString("name", names.getOrDefault(body.getStringOr("id", ""), "Asteroid"));
         }
         return scene;
+    }
+
+    /**
+     * The scenery of one orbit, drawn from its own seed so every place differs and stays the same on every visit (the live session of November 27: Terra's
+     * hand-made orbit had a comet, a nebula and rocks, every other orbit one rock in the same spot). One to three clusters of rocks around the arrival point, never
+     * between it and the planet, coloured by the system's worlds, the first with a large named rock and the biggest in a faint dust haze; a slow comet in about
+     * one orbit in three; a distant glow of nebula, tinted by the star, in about one in four. Scenery only: nothing here is in a ship's way.
+     */
+    static void scenery(StarSystem system, String zone, Random rng, List<SpaceDefinition.Body> bodies, List<SpaceDefinition.Volume> volumes, List<SpaceDefinition.Field> fields, Map<String, String> names)
+    {
+        String id = "nullspace:" + zone;
+        int rockColor = rockColor(system);
+        int clusters = 1 + rng.nextInt(3);
+        double biggest = 0;
+        Vec3 dustAt = null, dustSize = null;
+        for (int i = 0; i < clusters; i++)
+        {
+            // Close enough and big enough to be seen as rocks from the arrival point, not specks.
+            var at = sceneryDirection(rng).scale(200 + rng.nextInt(400));
+            var size = new Vec3(80 + rng.nextInt(120), 30 + rng.nextInt(40), 80 + rng.nextInt(120));
+            double cell = 30 + rng.nextInt(11);
+            double minRadius = 2 + rng.nextDouble() * 2;
+            double maxRadius = Math.max(minRadius, cell * .4 * (.6 + rng.nextDouble() * .4));
+            fields.add(new SpaceDefinition.Field(id + ":rocks" + i, at, size, cell, .08 + rng.nextDouble() * .12, minRadius, maxRadius, rng.nextLong(), vary(rockColor, rng)));
+            if (i == 0)
+            {
+                String rock = id + ":rock";
+                bodies.add(new SpaceDefinition.Body(rock, 3, at, Vec3.ZERO, 8 + rng.nextInt(11), rockColor, 0, .15, rng.nextLong(), 0));
+                names.put(rock, "Asteroid");
+            }
+            double volume = size.x * size.y * size.z;
+            if (volume > biggest)
+            {
+                biggest = volume;
+                dustAt = at;
+                dustSize = size.scale(1.4);
+            }
+        }
+        // The biggest cluster sits in a faint haze of its own dust, as an asteroid field does.
+        if (dustAt != null && biggest > 120 * 40 * 120)
+            volumes.add(new SpaceDefinition.Volume(id + ":dust", dustAt, dustSize, Vec3.ZERO, vary(rockColor, rng), .08, .02, .04, .2, rng.nextLong(), 0));
+        if (rng.nextDouble() < 1 / 3.)
+        {
+            String comet = id + ":comet";
+            var at = sceneryDirection(rng).scale(1500 + rng.nextInt(1500));
+            // Drifting slowly across the sky, sideways to where it is seen from, so it crosses the view rather than coming or going.
+            var across = at.cross(new Vec3(0, 1, 0)).normalize().scale(.05 + rng.nextDouble() * .07);
+            bodies.add(new SpaceDefinition.Body(comet, 4, at, across, 6 + rng.nextInt(7), 0xffa5aabb, 0, .14, rng.nextLong(), 0));
+            names.put(comet, "Comet");
+        }
+        if (rng.nextDouble() < .25)
+        {
+            var at = sceneryDirection(rng).scale(6000 + rng.nextInt(3000));
+            var size = new Vec3(2500 + rng.nextInt(1500), 1200 + rng.nextInt(800), 2500 + rng.nextInt(1500));
+            volumes.add(new SpaceDefinition.Volume(id + ":nebula", at, size, Vec3.ZERO, nebulaColor(system, rng), .2, .015, .3, .1, rng.nextLong(), 0));
+        }
+    }
+
+    /** A direction for scenery from the arrival point: level-ish, and well away from the way to the planet, so nothing stands between them. */
+    private static Vec3 sceneryDirection(Random rng)
+    {
+        var planet = VIEW.normalize();
+        for (int attempt = 0;; attempt++)
+        {
+            double angle = rng.nextDouble() * Math.PI * 2, rise = (rng.nextDouble() - .5) * .8;
+            var d = new Vec3(Math.cos(angle), rise, Math.sin(angle)).normalize();
+            if (d.dot(planet) < Math.cos(Math.toRadians(50)) || attempt > 16)
+                return d;
+        }
+    }
+
+    /** The colour of a system's loose rock, from its worlds: icy among ice worlds, rust among lava and desert ones, olive among toxic ones, else grey-brown. */
+    static int rockColor(StarSystem system)
+    {
+        var counts = new EnumMap<BodyType, Integer>(BodyType.class);
+        for (var b : system.bodies())
+            counts.merge(b.type(), 1, Integer::sum);
+        int ice = counts.getOrDefault(BodyType.ICE, 0), hot = counts.getOrDefault(BodyType.LAVA, 0) + counts.getOrDefault(BodyType.DESERT, 0), toxic = counts.getOrDefault(BodyType.TOXIC, 0);
+        if (ice > hot && ice >= toxic && ice > 0)
+            return 0xff9fb3c4;
+        if (hot >= toxic && hot > 0)
+            return 0xff8a5a44;
+        if (toxic > 0)
+            return 0xff7f8455;
+        return 0xff817267;
+    }
+
+    /** A nebula's colour: the star's own light shifted toward violet or teal. */
+    private static int nebulaColor(StarSystem system, Random rng)
+    {
+        int star = system.color();
+        int tint = rng.nextBoolean() ? 0xff7350b5 : 0xff3a8f9a;
+        return mix(star, tint, .65);
+    }
+
+    /** A colour a little lighter or darker, so clusters of the same rock are not all one shade. */
+    private static int vary(int color, Random rng)
+    {
+        double f = .85 + rng.nextDouble() * .3;
+        int r = (int) Math.min(255, (color >> 16 & 255) * f), g = (int) Math.min(255, (color >> 8 & 255) * f), b = (int) Math.min(255, (color & 255) * f);
+        return 0xff000000 | r << 16 | g << 8 | b;
+    }
+
+    private static int mix(int a, int b, double t)
+    {
+        int r = (int) ((a >> 16 & 255) * (1 - t) + (b >> 16 & 255) * t), g = (int) ((a >> 8 & 255) * (1 - t) + (b >> 8 & 255) * t), bl = (int) ((a & 255) * (1 - t) + (b & 255) * t);
+        return 0xff000000 | r << 16 | g << 8 | bl;
     }
 
     private static void featureScene(Feature f, Random rng, List<SpaceDefinition.Body> bodies, List<SpaceDefinition.Volume> volumes, List<SpaceDefinition.Field> fields, Map<String, String> names)

@@ -99,14 +99,10 @@ public final class StartPlanets
         return find(galaxy, choice).orElseGet(() -> random(galaxy, salt));
     }
 
-    /** Jumps from Sol to the body's star system at the starting range; 0 in Sol. */
+    /** Jumps from Sol to the body's star system at the starting range; 0 in Sol ({@link GalaxyPlan#hops}). */
     public static int jumpsFromSol(Galaxy galaxy, Body body)
     {
-        var target = system(galaxy, body);
-        if (target.id().equals(GalaxyPlan.HOME))
-            return 0;
-        var route = GalaxyPlan.route(galaxy, GalaxyPlan.HOME, target.id(), GalaxyPlan.STARTING_RANGE);
-        return route == null || route.isEmpty() ? 99 : route.size() - 1;
+        return GalaxyPlan.hops(galaxy, system(galaxy, body));
     }
 
     private StartPlanets()

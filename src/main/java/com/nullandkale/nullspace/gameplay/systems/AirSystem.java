@@ -155,21 +155,31 @@ final class AirSystem
                 rebuild(level, ship, r, false);
             var supplies = new HashMap<Integer, Integer>();
             var outlets = new ArrayList<BlockPos>();
+            var outputs = new HashMap<BlockPos, Integer>();
+            var supplyOutputs = new HashMap<BlockPos, Integer>();
+            // Each Air Supply works at the power it draws: its level while it fills a room or a canister, its idle draw otherwise. Power past its
+            // normal level (4) buys only half as much (SpatialAir.output). A canister left in it takes all of that output until it is full (30 seconds
+            // at the normal level, 20 at level 8), and the room gets none meanwhile.
+            int power = grant(r, PowerBus.System.AIR);
             for (var p : r.equipment)
                 if (level.getBlockState(p).is(ModBlocks.AIR_SUPPLY) && active(r, p))
                 {
+                    int share = ShipAir.supplyShare(level, ship, r, p, power);
+                    int output = SpatialAir.output(share);
+                    if (level.getBlockEntity(p) instanceof com.nullandkale.nullspace.content.machine.MachineBlockEntity machine && machine.canisterFilling())
+                    {
+                        machine.fillCanister(5, output);
+                        output = 0;
+                    }
+                    supplyOutputs.put(p.immutable(), output);
                     var front = p.relative(level.getBlockState(p).getValue(HorizontalDirectionalBlock.FACING));
                     if (WorldStore.bounds(ship).contains(front))
+                    {
                         outlets.add(front);
+                        outputs.merge(front, output, Integer::sum);
+                        supplies.merge(local(ship, front), output, Integer::sum);
+                    }
                 }
-            // The air bus is shared evenly: that gets the most air from it, since power past
-            // normal output (4) buys only half as much (SpatialAir.output).
-            int power = grant(r, PowerBus.System.AIR);
-            for (int i = 0; i < outlets.size(); i++)
-            {
-                int share = power / outlets.size() + (i < power % outlets.size() ? 1 : 0);
-                supplies.merge(local(ship, outlets.get(i)), SpatialAir.output(share), Integer::sum);
-            }
             // A golden apple tree breathes out like an Air Supply at normal power, and needs no power: a hab with a tree has air of its own.
             for (var tree : r.trees)
             {
@@ -187,6 +197,9 @@ final class AirSystem
             // Kept for the sounds of the air (AirSounds): where it moves and where it is supplied.
             r.flows = flow.flows();
             r.outlets = List.copyOf(outlets);
+            r.outletOutput = Map.copyOf(outputs);
+            r.airStep++;
+            r.supplyOutput = Map.copyOf(supplyOutputs);
             AirEffects.send(level, WorldStore.pos(ship, "base"), flow.flows(), grid(ship), r.air);
             AirStore.tick(s, r.air, grid(ship));
         }

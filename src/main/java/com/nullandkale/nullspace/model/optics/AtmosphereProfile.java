@@ -24,6 +24,17 @@ public record AtmosphereProfile(double radius, double height, Vec3 rayleigh, dou
         return new AtmosphereProfile(radius, h, new Vec3(.005802, .013558, .033100).scale(km), .003996 * km, new Vec3(.000650, .001881, .000085).scale(km), h * .08, h * .012, .18, .38);
     }
 
+    /**
+     * A toxic world's air, seen but not breathed (docs/design/planet-resources.md, Toxic): it scatters red and green more than blue and absorbs blue,
+     * with a thick haze, so its sky is a sickly yellow-green.
+     */
+    public static AtmosphereProfile toxic(double radius, double fraction)
+    {
+        double h = Math.max(.001, radius * Math.clamp(fraction, .00001, 1));
+        double km = 100 / h;
+        return new AtmosphereProfile(radius, h, new Vec3(.014, .017, .004).scale(km), .012 * km, new Vec3(.0002, .0004, .0030).scale(km), h * .08, h * .02, .25, .2);
+    }
+
     public CompoundTag encode()
     {
         var t = new CompoundTag();

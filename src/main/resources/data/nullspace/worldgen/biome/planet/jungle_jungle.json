@@ -117,6 +117,49 @@
                 "min_inclusive": 1
               },
               "weight": 2
+            },
+            {
+              "type": "nullspace:suited_zombie",
+              "count": {
+                "type": "minecraft:uniform",
+                "min_inclusive": 1,
+                "max_inclusive": 2
+              },
+              "weight": 12
+            },
+            {
+              "type": "nullspace:suited_skeleton",
+              "count": 1,
+              "weight": 12
+            },
+            {
+              "type": "nullspace:ghost_creeper",
+              "count": 1,
+              "weight": 10
+            },
+            {
+              "type": "nullspace:pale_spider",
+              "count": 1,
+              "weight": 10
+            },
+            {
+              "type": "nullspace:pale_silverfish",
+              "count": {
+                "type": "minecraft:uniform",
+                "min_inclusive": 1,
+                "max_inclusive": 2
+              },
+              "weight": 4
+            },
+            {
+              "type": "nullspace:violet_slime",
+              "count": 1,
+              "weight": 4
+            },
+            {
+              "type": "nullspace:repair_bot",
+              "count": 1,
+              "weight": 6
             }
           ],
           "underground_water_creature": [
@@ -134,7 +177,8 @@
       },
       "modifier": "overlay"
     },
-    "minecraft:visual/sky_color": "#77a8ff"
+    "minecraft:visual/sky_color": "#101420",
+    "minecraft:visual/fog_color": "#2a2f3a"
   },
   "carvers": [
     "minecraft:cave",
@@ -156,7 +200,9 @@
     ],
     [
       "minecraft:monster_room",
-      "minecraft:monster_room_deep"
+      "minecraft:monster_room_deep",
+      "nullspace:monster_room_jungle",
+      "nullspace:monster_room_deep_jungle"
     ],
     [],
     [],
@@ -172,9 +218,9 @@
       "minecraft:ore_tuff",
       "nullspace:ore_coal_upper",
       "nullspace:ore_coal_lower",
-      "nullspace:ore_iron_upper",
-      "nullspace:ore_iron_middle",
-      "nullspace:ore_iron_small",
+      "nullspace:signature/ore_iron_upper",
+      "nullspace:signature/ore_iron_middle",
+      "nullspace:signature/ore_iron_small",
       "nullspace:ore_gold",
       "nullspace:ore_gold_lower",
       "nullspace:ore_redstone",

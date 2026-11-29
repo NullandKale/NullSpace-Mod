@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -55,7 +56,7 @@ public final class ShipTitleGameTest
         String[] key = {""};
         int[] phase = {0}, wait = {0};
         ctx.assertTrue(ShipStorage.request(f.player, f.computer, f.selection(), null).startsWith("Recall requested"), "Recall onto the pad starts");
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (ShipStorage.active(server) || ++wait[0] < 5)
                 return;
@@ -121,7 +122,7 @@ public final class ShipTitleGameTest
         int[] phase = {0}, wait = {0};
         // Phase 0: bring the ship onto the pad with the existing recall.
         ctx.assertTrue(ShipStorage.request(f.player, f.computer, f.selection(), null).startsWith("Recall requested"), "Recall onto the pad starts");
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (ShipStorage.active(f.surface.getServer()) || ++wait[0] < 5)
                 return;

@@ -128,12 +128,15 @@ def gem_cluster():
     return image
 
 
-def fluid(frames, size, phase, alpha, stretch):
-    """Slow rolling swells: sums of waves with whole wavelengths, so the tile joins at every edge and the loop is seamless."""
+def fluid(frames, size, phase, alpha, stretch, downstream=False):
+    """Slow rolling swells: sums of waves with whole wavelengths, so the tile joins at every edge and the loop is seamless.
+
+    Each wave's pattern moves toward the top of the tile as time runs. Minecraft draws flowing fluid with the top of its texture
+    upstream, so the flow texture runs time backwards (downstream) to carry the swells with the current, not against it."""
     image = Image.new('RGBA', (size, size * frames), (0, 0, 0, 0))
     px = image.load()
     for f in range(frames):
-        t = 2 * math.pi * f / frames
+        t = (-1 if downstream else 1) * 2 * math.pi * f / frames
         for y in range(size):
             for x in range(size):
                 u, v = 2 * math.pi * x / size, 2 * math.pi * y / size
@@ -171,7 +174,7 @@ def main():
     save(gem_block(), 'block/green_gem_block.png')
     save(gem_cluster(), 'block/green_gem_cluster.png')
     save(fluid(16, 16, 0.0, 200, 1), 'block/green_fluid_still.png')
-    save(fluid(16, 16, 1.7, 215, 2), 'block/green_fluid_flow.png')
+    save(fluid(16, 16, 1.7, 215, 2, downstream=True), 'block/green_fluid_flow.png')
     for name, ticks in (('green_fluid_still', 12), ('green_fluid_flow', 8)):
         write_json(ASSETS / f'textures/block/{name}.png.mcmeta', {'animation': {'frametime': ticks, 'interpolate': True}})
 

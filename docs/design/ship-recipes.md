@@ -112,13 +112,15 @@ Use shaped armor-like patterns with copper fittings, a glass visor, and a contro
 | Space boots | `I.I / C.C / ...` | 2 iron + 2 copper |
 | **Full set** | | **19 iron + 5 copper + 1 glass + 1 board** |
 
-All four pieces are still required for suit protection (plain and armored pieces can be mixed). Suit pieces hold no air themselves: a suited player outside a breathable room breathes from a carried **Air Canister** if there is one, and otherwise from the ship tether, which holds the oxygen meter at a floor of 20 (see below).
+In vacuum a suit flies at about 5 blocks a second, half of creative flight, and half as fast again sprinting ([`LifeSupport.SUIT_FLYING_SPEED`](../../src/main/java/com/nullandkale/nullspace/gameplay/crew/LifeSupport.java), since the playtest of November 25 found looting a derelict by flying in and out too easy). Our suited crews drift after a player they can see through vacuum at about 4 blocks a second ([`VacuumPursuit`](../../src/main/java/com/nullandkale/nullspace/content/entity/VacuumPursuit.java)); repair bots already fly.
+
+All four pieces are still required for suit protection (plain and armored pieces can be mixed). Suit pieces hold no air themselves: a suited player outside a breathable room breathes from a carried **Air Canister** if there is one, and otherwise, in space, from the ship tether, which holds the oxygen meter at a floor of 90. The tether is the player's own ship's (the one they came from when they boarded another vessel, never the boarded vessel's), works only in space, not inside another ship or station, and not at all while their ship is docked (the owner, November 26, after a boarded freighter's line ran dry under a player). Running out of air reads "ran out of air".
 
 **Armored suit.** Each piece has a second recipe that wraps the plain piece in more iron, giving it better protection. It protects against vacuum in the same way. Helmet `III / IHI`, chestplate `IHI / III / III`, leggings `III / IHI / I.I`, boots `IHI / II.` with `H` the plain piece of the same kind.
 
 ### Air Canister
 
-`.I. / IGI / III`: iron and glass. A canister gives two minutes of full suit air outside a breathable room ([`LifeSupport.CANISTER_TICKS`](../../src/main/java/com/nullandkale/nullspace/gameplay/crew/LifeSupport.java)), drawn from the emptiest canister first, and is shown as a percentage of one canister. Refill it by using it on a powered Air Supply. An Air Supply with no power refuses. Canisters make short EVA possible away from the tether (the tether range is 72 blocks, and a station measures it from its build area).
+`.I. / IGI / III`: iron and glass. A canister gives two minutes of full suit air outside a breathable room ([`LifeSupport.CANISTER_TICKS`](../../src/main/java/com/nullandkale/nullspace/gameplay/crew/LifeSupport.java)), drawn from the emptiest canister first, and is shown as a percentage of one canister. Every canister starts empty. Use it on an Air Supply (or put it in the slot on the supply's screen) and leave it there: it fills in 30 seconds while the supply has power, then take it out. Canisters are the only air outside on a planet without air, and make short EVA possible away from the tether in space (the tether range is 72 blocks, and a station measures it from its build area).
 
 ## Building materials
 

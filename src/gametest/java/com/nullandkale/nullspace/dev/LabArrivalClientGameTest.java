@@ -26,8 +26,7 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext context)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         String previous = System.getProperty("nullspace.playtest");
         System.setProperty("nullspace.playtest", "true");
@@ -35,7 +34,7 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
         {
             TestWorldSave save;
             UUID playerId;
-            try (var world = context.worldBuilder().adjustSettings(settings -> settings.setName("NullSpace-Lab")).create())
+            try (var world = ClientWaits.world(context, builder -> builder.adjustSettings(settings -> settings.setName("NullSpace-Lab"))))
             {
                 save = world.getWorldSave();
                 if (!save.getSaveDirectory().getFileName().toString().equals("NullSpace-Lab"))

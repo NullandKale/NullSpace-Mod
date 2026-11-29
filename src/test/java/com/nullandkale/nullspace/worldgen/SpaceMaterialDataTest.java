@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** What the planet data says: where the geodes and the scaled ores are, and that every name resolves to a file. */
 class SpaceMaterialDataTest
 {
-    private static final List<String> AIRLESS = List.of("barren_stony_peaks", "barren_stony_shore", "desert_badlands", "desert_desert", "desert_eroded_badlands", "desert_wooded_badlands", "ice_frozen_ocean", "ice_frozen_peaks", "ice_ice_spikes", "ice_snowy_slopes", "lava_basalt_deltas", "lava_soul_sand_valley");
+    private static final List<String> AIRLESS = List.of("barren_stony_peaks", "barren_stony_shore", "desert_badlands", "desert_desert", "desert_eroded_badlands", "desert_wooded_badlands", "ice_frozen_ocean", "ice_frozen_peaks", "ice_ice_spikes", "ice_snowy_slopes", "lava_basalt_deltas", "lava_soul_sand_valley", "toxic_swamp", "toxic_mangrove_swamp", "toxic_dripstone_caves");
     private static final List<String> WITH_AIR = List.of("ocean_deep_ocean", "ocean_mushroom_fields", "ocean_warm_ocean", "jungle_bamboo_jungle", "jungle_jungle", "jungle_swamp");
     private static final List<String> LAVA = List.of("lava_basalt_deltas", "lava_soul_sand_valley");
 
@@ -58,6 +58,12 @@ class SpaceMaterialDataTest
         }
     }
 
+    /** A planet has an ore as the plain scaled copy, or as its signature copy whose veins grow with the planet's score. */
+    private static boolean has(List<String> features, String ore)
+    {
+        return features.contains(ore) || features.contains(ore.replace("nullspace:", "nullspace:signature/"));
+    }
+
     @Test
     void lavaWorldsHaveOrdinaryOresAndTheDebrisAndNoOtherWorldHasDebris()
     {
@@ -65,8 +71,8 @@ class SpaceMaterialDataTest
         {
             var list = features(biome);
             for (var ore : List.of("nullspace:ore_coal_upper", "nullspace:ore_iron_upper", "nullspace:ore_copper", "nullspace:ore_diamond", "nullspace:ore_redstone", "nullspace:ore_lapis", "nullspace:ore_gold"))
-                assertTrue(list.contains(ore), biome + " has " + ore);
-            assertTrue(list.contains("minecraft:ore_ancient_debris_large") || list.contains("minecraft:ore_debris_small"), biome + " has ancient debris");
+                assertTrue(has(list, ore), biome + " has " + ore);
+            assertTrue(list.stream().anyMatch(f -> f.contains("ore_ancient_debris_large") || f.contains("ore_debris_small")), biome + " has ancient debris");
         }
         for (var biome : AIRLESS.stream().filter(b -> !LAVA.contains(b)).toList())
             for (var feature : features(biome))
@@ -83,7 +89,7 @@ class SpaceMaterialDataTest
             for (var feature : features(biome))
                 assertFalse(List.of("minecraft:ore_iron_upper", "minecraft:ore_coal_upper", "minecraft:ore_diamond", "minecraft:ore_copper", "minecraft:ore_lapis", "minecraft:ore_redstone", "minecraft:ore_gold").contains(feature), biome + " lists " + feature);
         for (var biome : WITH_AIR)
-            assertTrue(features(biome).contains("nullspace:ore_iron_upper"), biome + " scales its iron too");
+            assertTrue(has(features(biome), "nullspace:ore_iron_upper"), biome + " scales its iron too");
     }
 
     @Test
@@ -101,14 +107,17 @@ class SpaceMaterialDataTest
             var types = new ArrayList<String>();
             for (var modifier : placed.getAsJsonArray("placement"))
                 types.add(modifier.getAsJsonObject().get("type").getAsString());
-            if (name.startsWith("ore_"))
+            if (name.replaceFirst("^signature/", "").startsWith("ore_"))
             {
                 assertTrue(types.contains("nullspace:richness"), name + " scales with distance");
                 assertEquals("minecraft:biome", types.getLast(), name + " keeps the biome filter last");
                 assertTrue(types.indexOf("nullspace:richness") > types.indexOf("minecraft:height_range"), name + " scales after its height is chosen");
             }
-            else
+            else if (placed.get("feature").getAsString().startsWith("nullspace:"))
                 read("worldgen/feature/" + placed.get("feature").getAsString().substring("nullspace:".length()));
+            else
+                // A placement of a vanilla feature, such as jungle worlds' extra dungeons.
+                assertTrue(placed.get("feature").getAsString().startsWith("minecraft:"), name + " places a vanilla or a NullSpace feature");
         }
     }
 

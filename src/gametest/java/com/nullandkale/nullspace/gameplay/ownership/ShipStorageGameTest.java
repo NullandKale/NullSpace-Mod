@@ -69,7 +69,7 @@ public final class ShipStorageGameTest
     {
         var f = new Fixture(ctx, 6);
         int[] ticks = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++ticks[0] < 20)
                 return;
@@ -195,7 +195,7 @@ public final class ShipStorageGameTest
         f.space.setBlock(controller, Blocks.AIR.defaultBlockState(), 18);
         var origin = f.player.position();
         int[] ticks = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++ticks[0] < 20)
                 return;
@@ -224,7 +224,7 @@ public final class ShipStorageGameTest
         f.surface.setBlock(obstacle, Blocks.COBBLESTONE.defaultBlockState(), 18);
         int fuel = FuelSystem.available(f.space, f.ship());
         int[] ticks = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++ticks[0] < 20)
                 return;
@@ -288,7 +288,7 @@ public final class ShipStorageGameTest
         ctx.assertTrue(!ShipStorage.candidates(f.player, f.computer).isEmpty(), "The respawned player still has recovery rights");
         String notice = ShipStorage.request(f.player, f.computer, f.selection(), null);
         ctx.assertTrue(notice.startsWith("Recall requested"), notice);
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (ShipStorage.active(f.surface.getServer()))
                 return;

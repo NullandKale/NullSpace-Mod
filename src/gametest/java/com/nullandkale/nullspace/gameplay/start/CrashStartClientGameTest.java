@@ -46,8 +46,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         var failure = new AtomicReference<Throwable>();
         // Offer what players are offered (the other client tests get the plain start), and only for this screen.
@@ -72,6 +71,8 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                 throw new AssertionError("The Start button shows the crash landing");
         });
         c.takeScreenshot("nullspace-crash-start-options");
+        // Opened a second time in one client, world creation can still be loading its data packs behind a message screen: wait until it is back.
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen, 1200);
         c.runOnClient(mc -> click(mc.gui.screen(), "Create New World"));
         ClientWaits.waitFor(c, mc ->
         {
@@ -150,6 +151,12 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                         var look = frame.position();
                         list.add(new Shot("nullspace-crash-frames", look.add(frame.getDirection().getStepX() * 2.2, 0, frame.getDirection().getStepZ() * 2.2), look));
                     }
+                    // The suit on its stand by the helm, seen from where the player wakes (docs/design/first-hour.md).
+                    var helm = controller.relative(level.getBlockState(controller).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));
+                    var suit = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, new net.minecraft.world.phys.AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1)).stream().filter(a -> a.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).is(com.nullandkale.nullspace.content.ModBlocks.HELMET)).findFirst();
+                    if (suit.isEmpty())
+                        throw new AssertionError("The suit stands on an armor stand by the helm");
+                    list.add(new Shot("nullspace-crash-suit", Vec3.atBottomCenterOf(helm).add(0, 1.62, 0), suit.get().position().add(0, 1, 0)));
                     shots.set(list);
                     done.set(true);
                 }
@@ -172,6 +179,11 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
         ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && mc.level != null && mc.player != null && mc.level.dimension().equals(Level.OVERWORLD) && !mc.level.getBlockState(mc.player.blockPosition().below()).isAir(), 1200);
         c.waitTicks(60);
         c.takeScreenshot("nullspace-crash-cabin");
+        // The air view in the wrecked cabin: grey fog, thinning toward the breaches (docs/design/ship-systems-and-viewports.md, seeing the air).
+        c.runOnClient(mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.set(true));
+        c.waitTicks(40);
+        c.takeScreenshot("nullspace-crash-air-view");
+        c.runOnClient(mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.set(false));
         c.runOnClient(mc ->
         {
             if (!mc.gui.hud.isHidden())

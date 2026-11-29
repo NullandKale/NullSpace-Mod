@@ -130,6 +130,65 @@ public final class ShipRespawns
         }
     }
 
+    /** Respawning aboard: the player rejoins the ship's crew at the spot, then arrives there. */
+    private static TeleportTransition aboard(ServerPlayer player, CompoundTag ship, ServerLevel level, Vec3 spot, float yaw, TeleportTransition.PostTeleportTransition post)
+    {
+        var server = level.getServer();
+        var member = new CompoundTag();
+        member.putString("id", player.getUUID().toString());
+        var base = WorldStore.pos(ship, "base");
+        member.putDouble("x", spot.x - base.getX());
+        member.putDouble("y", spot.y - base.getY());
+        member.putDouble("z", spot.z - base.getZ());
+        var crew = ship.getListOrEmpty("crew");
+        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "respawn-crew", () ->
+        {
+            crew.removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString()));
+            crew.add(member);
+            ship.put("crew", crew);
+            return null;
+        });
+        WorldStore.get(server).requestSave();
+        return new TeleportTransition(level, spot, Vec3.ZERO, yaw, 0, post);
+    }
+
+    /**
+     * A start's respawn point (docs/design/first-hour.md, the spawn point): the bed nearest the helm, within eight blocks, as if the player had slept
+     * in it, or else the spot in front of the helm. Set without a message, so a player who dies before finding a bed comes back to the ship, not to
+     * the world spawn (which after a crash may be in another star system). Sleeping in another ship bed replaces it, as usual.
+     */
+    public static void bindStart(ServerPlayer player, CompoundTag ship)
+    {
+        var level = player.level();
+        var server = level.getServer();
+        var store = WorldStore.get(server);
+        var controller = WorldStore.pos(ship, "controller");
+        var helm = controller.relative(level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING));
+        var base = WorldStore.pos(ship, "base");
+        var bed = ShipSystems.connected(level, ship).stream().filter(p -> level.getBlockState(p).getBlock() instanceof AbstractBedBlock && level.getBlockState(p).getValue(AbstractBedBlock.PART) == BedPart.HEAD && p.distManhattan(helm) <= 8).min(Comparator.comparingDouble((BlockPos p) -> p.distSqr(helm)).thenComparingLong(BlockPos::asLong));
+        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "bind-start", () ->
+        {
+            var binding = new CompoundTag();
+            binding.putString("ship", ship.getStringOr("id", ""));
+            if (bed.isPresent())
+            {
+                var local = bed.get().subtract(base);
+                String identity = key(ship.getStringOr("id", ""), local);
+                var placements = store.section("bedPlacements");
+                if (!placements.contains(identity))
+                    placements.putString(identity, UUID.randomUUID().toString());
+                binding.putLong("bed", local.asLong());
+                binding.putString("placement", placements.getStringOr(identity, ""));
+            }
+            else
+                binding.putLong("spot", helm.subtract(base).asLong());
+            binding.putFloat("yaw", player.getYRot());
+            store.section("vesselBeds").put(player.getUUID().toString(), binding);
+            return null;
+        });
+        store.requestSave();
+    }
+
     public static TeleportTransition resolve(ServerPlayer player, TeleportTransition.PostTeleportTransition post)
     {
         var server = player.level().getServer();
@@ -147,7 +206,17 @@ public final class ShipRespawns
             reason = "Your ship is between locations";
         else if (!StationAccess.allowed(player, ship))
             reason = "You no longer have access to your ship";
-        if (ship != null && !ship.getBooleanOr("stored", false) && !TransferLocks.inTransit(server, ship) && StationAccess.allowed(player, ship))
+        if (ship != null && !ship.getBooleanOr("stored", false) && !TransferLocks.inTransit(server, ship) && StationAccess.allowed(player, ship) && binding.contains("spot"))
+        {
+            // A start's binding with no bed by the helm: the spot in front of the helm, while it is clear and has air.
+            var level = WorldStore.level(server, ship.getStringOr("dimension", ""));
+            var at = WorldStore.pos(ship, "base").offset(WorldStore.pos(binding, "spot"));
+            level.getChunk(at);
+            if (level.getBlockState(at).getCollisionShape(level, at).isEmpty() && level.getBlockState(at.above()).getCollisionShape(level, at.above()).isEmpty() && (PlanetSurfaces.breathable(level) || ShipAir.breathable(level, ship, at.above())))
+                return aboard(player, ship, level, new Vec3(at.getX() + .5, at.getY(), at.getZ() + .5), binding.getFloatOr("yaw", 0), post);
+            reason = "The spot by your ship's helm is blocked or has no air";
+        }
+        else if (ship != null && !ship.getBooleanOr("stored", false) && !TransferLocks.inTransit(server, ship) && StationAccess.allowed(player, ship))
         {
             var level = WorldStore.level(server, ship.getStringOr("dimension", ""));
             var local = WorldStore.pos(binding, "bed");
@@ -158,24 +227,7 @@ public final class ShipRespawns
             {
                 var spot = AbstractBedBlock.findStandUpPosition(EntityTypes.PLAYER, level, at, state.getValue(AbstractBedBlock.FACING), binding.getFloatOr("yaw", 0));
                 if (spot.isPresent() && (PlanetSurfaces.breathable(level) || ShipAir.breathable(level, ship, BlockPos.containing(spot.get().add(0, 1.6, 0)))))
-                {
-                    var member = new CompoundTag();
-                    member.putString("id", player.getUUID().toString());
-                    var base = WorldStore.pos(ship, "base");
-                    member.putDouble("x", spot.get().x - base.getX());
-                    member.putDouble("y", spot.get().y - base.getY());
-                    member.putDouble("z", spot.get().z - base.getZ());
-                    var crew = ship.getListOrEmpty("crew");
-                    com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "respawn-crew", () ->
-                    {
-                        crew.removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString()));
-                        crew.add(member);
-                        ship.put("crew", crew);
-                        return null;
-                    });
-                    store.requestSave();
-                    return new TeleportTransition(level, spot.get(), Vec3.ZERO, binding.getFloatOr("yaw", 0), 0, post);
-                }
+                    return aboard(player, ship, level, spot.get(), binding.getFloatOr("yaw", 0), post);
             }
         }
         var spot = TerraHarbor.arrival(server);

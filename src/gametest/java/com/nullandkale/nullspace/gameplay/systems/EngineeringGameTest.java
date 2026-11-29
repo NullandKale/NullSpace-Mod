@@ -155,7 +155,9 @@ public final class EngineeringGameTest
             SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "profile emergency");
             ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS) == 0 && ShipSystems.power(level, f.ship, PowerBus.System.ENGINES) == 0 && ShipSystems.power(level, f.ship, PowerBus.System.AIR) == 0, "Emergency cuts optional loads and cannot re-enable disabled air hardware");
             EquipmentPanel.equipmentAction(p, f.base.offset(4, 3, 6), ComputerTerminal.Action.DEVICE_ENABLE);
-            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == SpatialAir.MAX_SUPPLY_POWER, "Emergency overdrives the one re-enabled Air Supply to its 8-power cap: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == com.nullandkale.nullspace.model.power.MachinePower.Kind.AIR.normal, "The re-enabled Air Supply runs at its own normal level under the emergency ceiling: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
+            EquipmentPanel.allocatePower(p, f.base.offset(4, 3, 6), 8);
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == SpatialAir.MAX_SUPPLY_POWER, "Emergency lets the one re-enabled Air Supply overclock to its 8-power cap once it is set to 8: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
             EquipmentPanel.equipmentAction(p, f.base.offset(1, 3, 6), ComputerTerminal.Action.DEVICE_DISABLE);
             EquipmentPanel.equipmentAction(p, f.base.offset(2, 3, 6), ComputerTerminal.Action.DEVICE_DISABLE);
             ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.CONTROLS) == 0, "Removing both physical supplies must invalidate grants before the next tick");

@@ -70,7 +70,8 @@ final class RoomsTestbed
     }
 
     /**
-     * The pen: one fenced pen with a gate toward the path, hay and a water trough, and inside it six chickens, two cows, two sheep and two pigs.
+     * The pen: one fenced pen with a gate toward the path, hay and a water trough just outside its back fence, and inside it six chickens,
+     * two cows, two sheep and two pigs. Nothing else is inside the fence, since animals jump onto any block and over the fence from it.
      * A chest of food is by the door.
      */
     static void pen(RoomKit k)
@@ -84,8 +85,9 @@ final class RoomsTestbed
                 if (u == u0 || u == u1 || v == v0 || v == v1)
                     k.put(u, v, 0, k.fence.defaultBlockState());
         k.put(c, v0, 0, k.gate.defaultBlockState().setValue(FenceGateBlock.FACING, k.fwd));
-        k.put(u1 - 1, v1 - 1, 0, Blocks.HAY_BLOCK.defaultBlockState());
-        k.put(u0 + 1, v1 - 1, 0, Fx.waterCauldron().get(k.fwd));
+        // Hay and trough stand behind the back fence, outside it: animals jump onto any block, and one inside the fence is a step over it.
+        k.put(u1 - 1, v1 + 1, 0, Blocks.HAY_BLOCK.defaultBlockState());
+        k.put(u0 + 1, v1 + 1, 0, Fx.waterCauldron().get(k.fwd));
         String[] kinds = {"chicken", "chicken", "chicken", "chicken", "chicken", "chicken", "cow", "cow", "sheep", "sheep", "pig", "pig"};
         int i = 0;
         for (int v = v0 + 1; v < v1 - 1 && i < kinds.length; v++)

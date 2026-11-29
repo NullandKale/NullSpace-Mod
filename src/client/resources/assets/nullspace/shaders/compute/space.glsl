@@ -80,11 +80,6 @@ float densityFbm(vec3 p)
     return densityNoise(p) * .7 + densityNoise(p * 2.03 + 7.1) * .3;
 }
 
-float fbm(vec3 p) 
-{
-    return noise(p) * .57 + noise(p * 2.03 + 7.1) * .28 + noise(p * 4.13 + 13.7) * .15;
-}
-
 vec3 rayAt(vec2 uv) 
 {
     vec4 p = InvView * vec4(uv * 2. - 1., 1., 1.);
@@ -234,7 +229,8 @@ float surfaceSunHeight()
 #include "stars.glsl"
 float atmosphereStarVisibility();
 
-vec3 sky(vec3 d) 
+// The sky's own stars: sparse points on a cube-face lattice, drawn for a pixel of angular size pixel.
+vec3 fieldStars(vec3 d, float pixel)
 {
     float dominant = max(max(abs(d.x), abs(d.y)), abs(d.z));
     vec3 p = d / dominant;
@@ -243,13 +239,11 @@ vec3 sky(vec3 d)
                                                    : (d.x > 0. ? 4 : 5);
     vec2 uv = face < 2 ? p.xy : face < 4 ? p.xz : p.yz;
     vec2 grid = uv * 450., cell = floor(grid);
-    vec3 sum = vec3(.0008, .0014, .003);
-    vec3 a = rayAt(vec2(.5)), b = rayAt(vec2(.5) + vec2(0, 1. / float(ViewSize.y)));
-    float footprint = max(.02, length(a - b) * 450. / dominant);
-
+    float footprint = max(.02, pixel * 450. / dominant);
+    vec3 sum = vec3(0);
     for (int y = -1; y <= 1; y++)
     {
-        for (int x = -1; x <= 1; x++) 
+        for (int x = -1; x <= 1; x++)
         {
             vec2 c = cell + vec2(x, y);
             float random = densityHash(vec3(c, float(face)));
@@ -268,15 +262,39 @@ vec3 sky(vec3 d)
             sum += vec3(.6, .75, 1.) * star * (.6 + pow(magnitude, 6.) * 7.);
         }
     }
+    return sum;
+}
+
+vec3 sky(vec3 d)
+{
+    vec3 sum = vec3(.0008, .0014, .003);
+    vec3 a = rayAt(vec2(.5)), b = rayAt(vec2(.5) + vec2(0, 1. / float(ViewSize.y)));
+    float angularPixel = length(a - b);
+    // One sky of stars (the live session of November 27): in FTL the distant stars fade out and the nearby stars, the same ones the ship drifts past at
+    // normal speed, stream past as it flies through them (nearbyStars).
+    float rush = smoothstep(.2, .85, StarFtl);
+    if (rush < .999)
+        sum += fieldStars(d, angularPixel) * (1. - rush);
+    if (StarParallax > .001)
+        sum += nearbyStars(d, angularPixel) * StarParallax;
     // Extinction alone leaves high-radiance stars visible over the daytime sky. Fade their
     // visibility across twilight on atmospheric surfaces; space and airless moons keep them.
-    float angularPixel = length(a - b);
-    sum *= 1. - StarFtl * .85;
-    if (StarParallax > .001 && StarFtl < .999)
-        sum += nearbyStars(d, angularPixel) * StarParallax * (1. - StarFtl);
-    if (StarFtl > .001)
-        sum += ftlStars(d, angularPixel) * StarFtl;
     return sum * atmosphereStarVisibility();
+}
+
+#include "ground_maps.glsl"
+
+// Relief on a planet seen from space: tilts the normal by the slope of the planet map's heights around a world point.
+vec3 planetRelief(vec3 n, vec4 rotation, int layer, vec2 world, float strength)
+{
+    float span = 2. * GROUND_PI * BLOCK_RADIUS / float(PLANET_SIZE);
+    float h = planetMapTexel(layer, planetMapUv(world)).a;
+    float hx = planetMapTexel(layer, planetMapUv(world + vec2(span, 0))).a - h;
+    float hz = planetMapTexel(layer, planetMapUv(world + vec2(0, span))).a - h;
+    vec3 local = rotateAxis(n, rotation);
+    vec3 tx = planetWorldNormal(world + vec2(span, 0)) - local, tz = planetWorldNormal(world + vec2(0, span)) - local;
+    vec3 tilted = normalize(local - (normalize(tx) * hx + normalize(tz) * hz) / span * strength);
+    return rotateAxis(tilted, vec4(rotation.xyz, -rotation.w));
 }
 
 vec3 surface(vec3 d, vec2 hit) 
@@ -304,17 +322,38 @@ vec3 surface(vec3 d, vec2 hit)
     vec4 rotation = BodyData[id * 5 + 4];
     rotation.w = -rotation.w;
     vec3 localNormal = rotateAxis(n, rotation);
-    float detail = fbm(localNormal * 12. + meta.y);
+    // Shapes at many sizes: a few big continents bent by a warp, then smaller and smaller detail on top, so no single size of blob
+    // repeats across the planet.
+    vec3 q = localNormal * 1.6 + meta.y;
+    vec3 warp = vec3(fbmMany(q + 3.1, 4), fbmMany(q + 7.7, 4), fbmMany(q + 12.4, 4)) - .5;
+    float continents = fbmMany(q + warp * 1.4, 7);
+    float detail = fbmMany(localNormal * 24. + meta.y * 1.37, 5);
+    float fine = fbmMany(localNormal * 140. + meta.y * .71, 3);
 
     if (kind == 1) 
     {
-        float land = smoothstep(.46, .53, detail);
-        albedo = mix(albedo, vec3(.07, .23, .055), land);
-        albedo = mix(albedo, vec3(.8), smoothstep(.83, .96, abs(localNormal.y)));
+        float land = smoothstep(.48, .52, continents + (detail - .5) * .16);
+        vec3 ground = mix(vec3(.07, .23, .055), vec3(.30, .26, .14), smoothstep(.55, .75, detail));
+        albedo = mix(albedo * (.85 + fine * .3), ground * (.8 + fine * .4), land);
+        albedo = mix(albedo, vec3(.8), smoothstep(.83, .96, abs(localNormal.y) + (detail - .5) * .1));
     } 
     else if (kind >= 2)
     {
-        albedo *= .65 + detail * .65;
+        albedo *= .45 + continents * .55 + (detail - .5) * .5 + (fine - .5) * .25;
+    }
+
+    // A planet whose world has a surface is coloured by that world's own biomes (its planet map); towards the map's antipode, where
+    // the map is squeezed into a point, the shapes above take over.
+    int layer = kind == 1 || kind == 2 ? planetMapLayerOf(id) : -1;
+    if (layer >= 0)
+    {
+        vec2 world = planetNormalWorld(localNormal);
+        float far = smoothstep(.72, .92, planetMapReach(world));
+        // Each texel is one biome; bending the lookup by about a texel at two sizes turns their square edges into coastlines.
+        vec2 bent = world + (vec2(noise(vec3(world / 700., 1.3)), noise(vec3(world / 700., 7.9))) - .5) * 300. + (vec2(noise(vec3(world / 160., 4.1)), noise(vec3(world / 160., 9.6))) - .5) * 110.;
+        vec3 mapped = max(planetMapTexel(layer, planetMapUv(bent)).rgb, vec3(0)) * (.82 + detail * .22 + fine * .14);
+        albedo = mix(mapped, albedo, far);
+        n = normalize(mix(planetRelief(n, rotation, layer, world, 2.), n, far));
     }
 
     if (color.w > 0.)
@@ -340,7 +379,10 @@ vec3 surface(vec3 d, vec2 hit)
             float visible = block.y < 0. ? 1. : 0.;
             float irradiance =
                 min(3., BodyData[i * 5 + 1].w * sun.w * sun.w / max(distance * distance, 1.) * 40.);
-            result += albedo * pow(BodyData[i * 5 + 1].rgb, vec3(2.2)) * ndl * visible * irradiance;
+            // The star's light as the air takes it (atmoSunEnergy): the catalog colour is the look of its disk, so its light is mostly white with a
+            // little of that colour. Lit by the raw colour (Sol's is orange), green and blue ground got a fifth of the light and planets looked unlit
+            // (the live session of November 27, plain once a second copy of the air no longer brightened them).
+            result += albedo * mix(vec3(1), pow(BodyData[i * 5 + 1].rgb, vec3(2.2)), .15) * ndl * visible * irradiance;
         }
     }
     return result;
@@ -406,7 +448,56 @@ float sliceDistance(int i) {
     return i == 0 ? 0. : .05 * pow(FAR / .05, float(i) / float(SLICES - 1));
 }
 
+// The air of every planet but the one whose air is integrated in full (an air volume, kind 1: a shell whose density falls away with height above the
+// planet), lit and thinned exactly as the volume pass lit it, but per pixel here: in the quarter-resolution volume pass a distant planet's air was coarse
+// and flickered while the camera turned (the live session of November 27). The planet's own shadow darkens its night side. Rays stop at the planet or at
+// limit.
+vec3 otherAir(vec3 d, vec3 color, float limit) {
+    for (int i = 0; i < VolumeCount; i++) {
+        vec4 c = scene(i * 5);
+        if (int(c.w) != 1)
+            continue;
+        vec2 span = volumeInterval(d, i);
+        float inner = scene(i * 5 + 4).x, start = max(0., span.x), end = min(span.y, limit);
+        vec2 ground = sphereInterval(vec3(0), d, c.xyz, inner);
+        if (ground.x > start && ground.x < end)
+            end = ground.x;
+        if (end <= start)
+            continue;
+        vec4 tint = scene(i * 5 + 2), glow = scene(i * 5 + 3);
+        const int STEPS = 16;
+        float ds = (end - start) / float(STEPS);
+        vec3 L = vec3(0);
+        float T = 1.;
+        for (int k = 0; k < STEPS; k++) {
+            vec3 p = d * (start + (float(k) + .5) * ds);
+            float extinction = volumeDensity(p, i) * tint.w;
+            if (extinction <= 0.)
+                continue;
+            vec3 light = vec3(.015);
+            for (int li = 0; li < LightCount; li++) {
+                int j = Lights[li];
+                vec3 toSun = BodyData[j * 5].xyz - p;
+                float dd = dot(toSun, toSun);
+                vec3 dir = toSun * inversesqrt(max(dd, 1e-12));
+                vec2 shade = sphereInterval(p, dir, c.xyz, inner);
+                float visible = shade.x > 0. && shade.y > shade.x ? 0. : 1.;
+                float g = glow.w, cosine = dot(dir, -d);
+                float phase = (1. - g * g) / max(.05, pow(1. + g * g - 2. * g * cosine, 1.5));
+                light += pow(BodyData[j * 5 + 1].rgb, vec3(2.2)) * visible * min(4., BodyData[j * 5 + 1].w * BodyData[j * 5].w * BodyData[j * 5].w / max(1., dd) * 20.) * phase;
+            }
+            vec3 source = extinction * (pow(tint.rgb, vec3(2.2)) * light + glow.rgb);
+            float attenuation = exp(-extinction * ds);
+            L += T * (source / extinction) * (1. - attenuation);
+            T *= attenuation;
+        }
+        color = color * T + L;
+    }
+    return color;
+}
+
 #include "atmosphere.glsl"
+#include "ground.glsl"
 
 float atmosphereStarVisibility() 
 {
@@ -428,12 +519,54 @@ vec3 surfaceAtmosphere(vec3 d, vec3 color, vec2 hit)
         // Outside the atmosphere its silhouette can be smaller than a sky-LUT texel.
         // Integrate only rays hitting that bounded shell, preserving the planet's crisp edge.
         L = vec3(0); T = vec3(1);
+        // The air is lit by the sky's sun energy, about ten times the light a planet's surface gets in this pass, which washed the
+        // land white from space. Far outside, the clear air is scaled to the surface's light (the clouds are not: scaled, they went grey
+        // against the land); it returns to full strength approaching the top of the air, so the sky does not jump when a ship flies into it.
+        if (LightCount > 0)
+        {
+            vec4 star = BodyData[Lights[0] * 5];
+            float emission = BodyData[Lights[0] * 5 + 1].w;
+            vec3 toStar = star.xyz - AtmoCenter;
+            float surfaceLight = min(3., emission * star.w * star.w / max(dot(toStar, toStar), 1.) * 40.);
+            float scale = clamp(surfaceLight / max(20. * emission / 12., 1e-3), 0., 1.);
+            AirLightScale = mix(1., scale, smoothstep(AtmoRadius + AtmoHeight, AtmoRadius + AtmoHeight * 4., length(AtmoCenter)));
+        }
         atmoIntegrate(d, 0., hit.y >= 0. ? hit.x / AtmoDistanceScale : FAR, 24, CloudSteps, L, T);
+        AirLightScale = 1.;
     } 
-    else 
+    else if (hit.y >= 0.)
+    {
+        // A body seen from inside the air, above all the planet below a ship coming down to land. The sky table carries no light through the ground
+        // (it drew the surface as nothing but haze) and at a degree and a half a texel it showed as blocks and a jagged edge close up; only on worlds
+        // with air (the live session of November 27). Those rays integrate the air to the body here, as they do from outside it.
+        L = vec3(0); T = vec3(1);
+        float limit = hit.x / AtmoDistanceScale;
+        // A body beyond the ground (the sun or a moon below the horizon) is behind the planet: the air is integrated to the ground and none of the body
+        // comes through. The planet itself meets the ground sphere where it is hit, so it is not behind it.
+        vec2 groundSpan = atmoSphere(-AtmoCenter, d, AtmoRadius) / AtmoDistanceScale;
+        bool behind = groundSpan.x > .0001 && groundSpan.y > groundSpan.x && groundSpan.x < limit * .995;
+        atmoIntegrate(d, 0., behind ? groundSpan.x : limit, 24, CloudSteps, L, T);
+        if (behind)
+            T = vec3(0);
+    }
+    else
     {
         L = skyLutRead(SkyRadianceLut, d).rgb;
         T = skyLutRead(SkyTransmissionLut, d).rgb;
+        if (hit.y < -1.5)
+        {
+            // The ground past the terrain (hit -2). The sky table carries no light through the ground, so it gets its own
+            // transmittance. From the cloud base up, its rays cross the clouds, which the table holds too coarsely (they smear into
+            // streaks), so those rays are marched here instead.
+            if (CloudsEnabled != 0 && length(AtmoCenter) - AtmoRadius > AtmoHeight * .2)
+            {
+                L = vec3(0);
+                T = vec3(1);
+                atmoIntegrate(d, 0., hit.x / AtmoDistanceScale, 8, max(8, CloudSteps / 2), L, T);
+            }
+            else
+                T = groundTransmittance(d, hit.x);
+        }
     }
     // Match the exposed sky's solar radiance without changing airless/celestial emission.
     if (hit.y >= 0. && BodyData[int(hit.y) * 5 + 1].w > 0.)

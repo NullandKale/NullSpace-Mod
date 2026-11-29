@@ -122,9 +122,14 @@ public final class HullScan
         }
         Bounds bounds = new Bounds(new BlockPos(x0, y0, z0), new BlockPos(x1, y1, z1));
         // Approval covers exact loose pieces, never a block in the hull's vertical launch path.
-        Map<Long, Integer> columns = new HashMap<>();
+        Map<Long, Integer> columns = new HashMap<>(), tops = new HashMap<>();
         for (BlockPos p : blocks)
+        {
             columns.merge(BlockPos.asLong(p.getX(), 0, p.getZ()), p.getY(), Math::min);
+            tops.merge(BlockPos.asLong(p.getX(), 0, p.getZ()), p.getY(), Math::max);
+        }
+        // A loose block with hull above and below it (a block set down inside the cabin that touches nothing) is aboard: it travels with the ship.
+        var enclosed = new HashSet<BlockPos>();
         for (int x = pad.minX(); x <= pad.maxX(); x++)
             for (int z = pad.minZ(); z <= pad.maxZ(); z++)
                 for (int y = pad.y() + 1; y <= (sky ? level.getMaxY() : pad.y() + 32); y++)
@@ -133,13 +138,21 @@ public final class HullScan
                     var state = level.getBlockState(p);
                     if (!state.isAir() && !cover(state) && !blocks.contains(p) && !docking.contains(p))
                     {
-                        if (sky && columns.getOrDefault(BlockPos.asLong(x, 0, z), Integer.MAX_VALUE) < y)
+                        long column = BlockPos.asLong(x, 0, z);
+                        if (columns.getOrDefault(column, Integer.MAX_VALUE) < y && tops.getOrDefault(column, Integer.MIN_VALUE) > y)
+                        {
+                            BlockSupport.validate(level, p);
+                            enclosed.add(p);
+                            continue;
+                        }
+                        if (sky && columns.getOrDefault(column, Integer.MAX_VALUE) < y)
                             fail(level, "Launch path obstruction: clear this block above the connected hull before" + " launching.", p);
                         if (reviewing || approvedDetached.contains(p))
                             continue;
                         fail(level, "This block is disconnected from the ship. Reconnect it, remove it, or use" + " Review loose blocks at the controller to leave it behind.", p);
                     }
                 }
+        blocks.addAll(enclosed);
         Pressure pressure = pressure(level, bounds, blocks);
         var facing = level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING);
         BlockPos boarding = controller.relative(facing);

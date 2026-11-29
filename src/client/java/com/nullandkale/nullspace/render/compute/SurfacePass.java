@@ -42,6 +42,7 @@ final class SurfacePass
         o.currentTime = scene.getDoubleOr("simulationTime", 0) + Math.min(2, Math.max(0, (System.nanoTime() - scene.getLongOr("receivedNanos", System.nanoTime())) / 1e9));
         o.starParallax = !scene.getBooleanOr("planetSky", false) && scene.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()) ? 1 : 0;
         o.starFtl = 0;
+        o.starTravel = 0;
         for (var tag : scene.getListOrEmpty("subjects"))
         {
             var subject = (CompoundTag) tag;
@@ -54,7 +55,10 @@ final class SurfacePass
             if (subject.getBooleanOr("ftl", false))
             {
                 double extra = Math.clamp(o.currentTime - scene.getDoubleOr("simulationTime", o.currentTime), 0, 2);
-                o.starFtl = (float) TravelVisuals.streaks(subject.getDoubleOr("ftlElapsed", 0) + extra, subject.getDoubleOr("ftlDuration", 0));
+                double elapsed = subject.getDoubleOr("ftlElapsed", 0) + extra, duration = subject.getDoubleOr("ftlDuration", 0);
+                o.starFtl = (float) TravelVisuals.streaks(elapsed, duration);
+                // How far the ship has gone, so the nearby stars it flies through stream past at the jump's speed.
+                o.starTravel = TravelVisuals.travel(elapsed, duration);
             }
             break;
         }

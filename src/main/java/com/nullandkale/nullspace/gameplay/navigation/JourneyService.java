@@ -165,6 +165,20 @@ public final class JourneyService
         }
     }
 
+    /**
+     * Seconds until a cruising journey arrives, to the tick: the journey counts whole seconds and arrives when the count reaches its length, so the time since
+     * the last count comes off what is left (at most a second, while it waits for its crew). The FTL schedule ends on it: the stars and the jolt into the
+     * slow-down (SceneService, TravelSounds).
+     */
+    public static double secondsLeft(MinecraftServer server, CompoundTag ship)
+    {
+        var journey = ship.getCompoundOrEmpty("journey");
+        double now = server.overworld().getGameTime() / 20.0;
+        double elapsed = journey.getIntOr("elapsed", 0) / 20.0;
+        double sinceCount = Math.max(0, now - journey.getLongOr("countedAt", (long) (journey.getDoubleOr("visualStarted", now) * 20)) / 20.0);
+        return Math.max(0, journey.getIntOr("duration", 0) / 20.0 - elapsed - Math.min(1, sinceCount));
+    }
+
     public static boolean contact(CompoundTag ship)
     {
         var j = ship.getCompoundOrEmpty("journey");
@@ -236,6 +250,8 @@ public final class JourneyService
             {
                 int elapsed = Math.min(j.getIntOr("duration", 0), j.getIntOr("elapsed", 0) + 20);
                 j.putInt("elapsed", elapsed);
+                // When it last counted a second, so the stars can end the journey on the tick the ship arrives (see SceneService).
+                j.putLong("countedAt", server.overworld().getGameTime());
                 Piloting.stop(ship);
                 if (contact(ship) && !j.getBooleanOr("announced", false))
                 {

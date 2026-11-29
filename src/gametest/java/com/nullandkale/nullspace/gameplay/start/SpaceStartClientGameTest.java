@@ -27,8 +27,7 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         boolean preparing = Boolean.getBoolean("nullspace.dev.prepare");
         var preset = ShipBlueprints.get(System.getProperty("nullspace.dev.startShip", preparing ? "halcyon_swift" : "halcyon_wisp"));
@@ -58,7 +57,9 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
                 throw new AssertionError("Create New World offers the tiny starter crash-landed on Terra first: " + access.nullspace$start());
             var tabs = screen.children().stream().filter(MenuTabBar.class::isInstance).map(MenuTabBar.class::cast).findFirst().orElseThrow();
             tabs.selectTab(3, false);
+            // Crash-landed, aboard a derelict, on a planet, then aboard a ship.
             click(screen, "Start: Crash-landed");
+            click(screen, "Start: Aboard a derelict");
             click(screen, "Start: On a planet");
             if (!access.nullspace$start().space() || access.nullspace$start().crash())
                 throw new AssertionError("Start button did not select a start in orbit");
@@ -71,20 +72,25 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
             click(screen, "Starting ship: " + ShipBlueprints.get(WorldStartSettings.DEFAULT.ship()).name());
         });
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof StartingShipScreen, 100);
+        // The picker lists the ships by size; choosing one in the list shows it on the right, and Choose takes it.
         c.runOnClient(mc ->
         {
-            for (int page = 0; page < 15; page++)
+            for (int step = 0; step < 60; step++)
             {
                 var screen = mc.gui.screen();
-                if (screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast).anyMatch(b -> b.getMessage().getString().equals(preset.name() + " | " + preset.role())))
+                var entry = screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast).filter(b -> b.getMessage().getString().equals(preset.name()) || b.getMessage().getString().equals("> " + preset.name())).findFirst();
+                if (entry.isPresent())
                 {
-                    click(screen, preset.name() + " | " + preset.role());
+                    click(screen, entry.get().getMessage().getString());
                     return;
                 }
-                click(screen, "Next");
+                screen.mouseScrolled(0, 0, 0, -1);
             }
             throw new AssertionError("Starting ship is missing from the picker: " + preset.name());
         });
+        c.waitTicks(40);
+        c.takeScreenshot("nullspace-ship-picker");
+        c.runOnClient(mc -> click(mc.gui.screen(), "Choose"));
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen, 100);
         c.runOnClient(mc ->
         {
@@ -96,7 +102,8 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
                 throw new AssertionError("Starting ship button must show the chosen design");
         });
         c.takeScreenshot("nullspace-world-start-options");
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen, 200);
+        // Opened a second time in one client, world creation can still be loading its data packs behind a message screen: wait until it is back.
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen, 1200);
         c.runOnClient(mc -> click(mc.gui.screen(), "Create New World"));
         ClientWaits.waitFor(c, mc ->
         {

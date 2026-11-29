@@ -24,10 +24,9 @@ public final class SpaceMaterialsClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             ClientWaits.chunksRendered(world.getConnection());
             var origin = new BlockPos[1];
@@ -67,8 +66,8 @@ public final class SpaceMaterialsClientGameTest implements FabricClientGameTest
             p.setNoGravity(true);
             p.teleportTo((ServerLevel) p.level(), origin.getX() + x, origin.getY() + y, origin.getZ() + z, Set.of(), yaw, pitch, true);
         });
-        c.waitTicks(160);
-        ClientWaits.chunksRendered(world.getConnection());
+        ClientWaits.arrived(c, world);
+        c.waitTicks(20);
         c.takeScreenshot(name);
     }
 }

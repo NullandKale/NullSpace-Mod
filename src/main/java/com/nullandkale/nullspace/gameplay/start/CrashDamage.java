@@ -241,6 +241,8 @@ public final class CrashDamage
                     stripped++;
                 }
             }
+        // A double chest that lost a half to the crash is a single chest again.
+        com.nullandkale.nullspace.worldgen.blueprint.ChestPairs.settle(level, WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max());
         return new Report(e, g, a, centers.size(), removed.size(), stripped, List.copyOf(wrecks), List.copyOf(centers));
     }
 
@@ -270,7 +272,7 @@ public final class CrashDamage
     }
 
     /** A furnishing worth salvaging: a container, a furnace, a workstation. Machines, doors and beds are not. */
-    private static boolean fixture(BlockState state)
+    static boolean fixture(BlockState state)
     {
         if (state.isAir() || BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("nullspace") || state.getBlock() instanceof DoorBlock || state.getBlock() instanceof BedBlock)
             return false;

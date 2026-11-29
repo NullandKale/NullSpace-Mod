@@ -64,12 +64,15 @@ public final class EngineSounds
         return hum(at, ship.getDoubleOr("thrustShare", Math.min(1, ship.getIntOr("thrustDemand", 0) / 8.0)), ship.getDoubleOr("speedShare", 0));
     }
 
-    /** The hum at {@code at} for a thrust and a speed, each 0 to 1 (also the sound gallery's engine stands). */
+    /**
+     * The hum at {@code at} for a thrust and a speed, each 0 to 1 (also the sound gallery's engine stands): harder thrust is louder and higher, as an engine
+     * revs; speed adds a little loudness. It never brightens: the engines' rumble stays the cue's own (the live session of November 27).
+     */
     public static Hum hum(Vec3 at, double thrust, double speed)
     {
         thrust = Math.clamp(thrust, 0, 1);
         speed = Math.clamp(speed, 0, 1);
-        return new Hum(at, (float) (.4 + .6 * thrust), (float) (.85 + .4 * thrust), (float) (.25 * speed));
+        return new Hum(at, (float) (.4 + .6 * thrust + .1 * speed), (float) (.85 + .4 * thrust), 0);
     }
 
     private EngineSounds()

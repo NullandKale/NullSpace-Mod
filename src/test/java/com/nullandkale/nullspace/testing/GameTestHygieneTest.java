@@ -305,6 +305,48 @@ class GameTestHygieneTest
         return n;
     }
 
+    /**
+     * A graphical test's world made with the builder's own {@code create}. Fabric gives a new world a fixed minute to load and then fails the test, and on a
+     * busy machine the player's first chunks take longer; {@code ClientWaits.world} keeps waiting for the world Fabric made. A dedicated server is exempt.
+     */
+    static List<String> directWorlds(Source source)
+    {
+        if (source.name().equals("ClientWaits"))
+            return List.of();
+        var out = new ArrayList<String>();
+        var call = Pattern.compile("\\.worldBuilder\\(\\)(?![^;]*\\.createServer\\()").matcher(source.text());
+        while (call.find())
+            out.add(source.name() + ": makes a world with worldBuilder() (at character " + call.start() + "); use ClientWaits.world or ClientWaits.generatedWorld");
+        return out;
+    }
+
+    /**
+     * A test that delivers a ship without waiting for the pad to load. The delivery needs the area's creatures and items, which load on other threads and are
+     * only taken up between ticks: a delivery at a fixed tick, or one that retried within the tick, failed on a busy machine.
+     */
+    static List<String> deliveriesWithoutLoading(Source source)
+    {
+        if (!source.text().contains("@GameTest") || !source.text().contains("ShipYardService.deliver(") || source.text().contains("TestWaits.until(") || source.text().contains("TestWaits.afterLoaded("))
+            return List.of();
+        return List.of(source.name() + ": delivers ships without waiting for the pad to load; wait with TestWaits.until(ctx, () -> TestWaits.areaLoaded(level, pad), ...)");
+    }
+
+    /**
+     * A per-tick loop that does not pace itself to real time. A server that has fallen behind runs its ticks back to back, and a loop that counts its budget in
+     * ticks burned it while the work it watched still took real time: a journey test spent its 1,600 ticks in 32 seconds and stopped one phase short. Use
+     * {@code TestWaits.eachTick}. The performance test, which measures tick times, is exempt.
+     */
+    static List<String> unpacedTickLoops(Source source)
+    {
+        if (source.name().equals("TestWaits") || source.name().equals("PerformanceGameTest"))
+            return List.of();
+        var out = new ArrayList<String>();
+        var call = Pattern.compile("\\.onEachTick\\(").matcher(source.text());
+        while (call.find())
+            out.add(source.name() + ": a per-tick loop with onEachTick (at character " + call.start() + "); use TestWaits.eachTick, which never runs faster than real time");
+        return out;
+    }
+
     /** A wait whose condition is real time passing: it is a different length on every machine. Wait for the thing itself, or for game ticks. */
     static List<String> wallClockWaits(Source source)
     {
@@ -405,6 +447,24 @@ class GameTestHygieneTest
     }
 
     @Test
+    void graphicalTestsMakeWorldsThroughClientWaits() throws IOException
+    {
+        none(sources().stream().flatMap(s -> directWorlds(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void testsThatDeliverShipsWaitForThePad() throws IOException
+    {
+        none(sources().stream().flatMap(s -> deliveriesWithoutLoading(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void perTickLoopsArePacedToRealTime() throws IOException
+    {
+        none(sources().stream().flatMap(s -> unpacedTickLoops(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
     void noTestWaitsForRealTimeToPass() throws IOException
     {
         none(sources().stream().flatMap(s -> wallClockWaits(s).stream()).collect(Collectors.toList()));
@@ -497,6 +557,15 @@ class GameTestHygieneTest
         String untilBudget = "@GameTest(maxTicks = 100)\npublic void waits(GameTestHelper ctx)\n{\n    TestWaits.until(ctx, () -> ready, () -> {});\n}";
         assertEquals(1, tightBudgets(new Source("SomeGameTest", withoutComments(untilBudget))).size());
         assertEquals(0, tightBudgets(new Source("SomeGameTest", withoutComments(untilBudget.replace("maxTicks = 100", "maxTicks = 300")))).size());
+
+        assertEquals(1, directWorlds(new Source("SomeClientGameTest", withoutComments("void f() {\n    try (var world = c.worldBuilder().create())\n    {\n    }\n}"))).size());
+        assertEquals(0, directWorlds(new Source("SomeClientGameTest", withoutComments("void f() {\n    try (var world = ClientWaits.world(c))\n    {\n    }\n}"))).size());
+        assertEquals(0, directWorlds(new Source("SomeClientGameTest", withoutComments("void f() {\n    try (var server = c.worldBuilder().createServer(properties))\n    {\n    }\n}"))).size());
+        String delivery = "@GameTest(maxTicks = 300)\npublic void delivers(GameTestHelper ctx)\n{\n    ctx.runAtTickTime(25, () -> ShipYardService.deliver(player, beacon, \"rivet_bolt\"));\n}";
+        assertEquals(1, deliveriesWithoutLoading(new Source("SomeGameTest", withoutComments(delivery))).size());
+        assertEquals(0, deliveriesWithoutLoading(new Source("SomeGameTest", withoutComments(delivery.replace("ctx.runAtTickTime(25, () ->", "TestWaits.until(ctx, () -> TestWaits.areaLoaded(level, pad), () ->")))).size());
+        assertEquals(1, unpacedTickLoops(new Source("SomeGameTest", withoutComments("void f() {\n    ctx.onEachTick(() -> step());\n}"))).size());
+        assertEquals(0, unpacedTickLoops(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.eachTick(ctx, () -> step());\n}"))).size());
     }
 
     @Test

@@ -91,6 +91,28 @@ public final class DerelictDamageGameTest
     }
 
     @GameTest(maxTicks = 200)
+    public void aDoubleChestThatLostAHalfIsASingleChest(GameTestHelper ctx)
+    {
+        int pairs = 0;
+        for (var v : vessels(SEEDS))
+            for (int danger = 0; danger <= 3; danger++)
+            {
+                var blocks = wreck(v, danger).plan().blocks();
+                for (var e : blocks.entrySet())
+                {
+                    var s = e.getValue();
+                    if (!(s.getBlock() instanceof ChestBlock) || s.getValue(ChestBlock.TYPE) == net.minecraft.world.level.block.state.properties.ChestType.SINGLE)
+                        continue;
+                    pairs++;
+                    var partner = at(blocks, e.getKey().relative(ChestBlock.getConnectedDirection(s)));
+                    ctx.assertTrue(partner.getBlock() == s.getBlock() && partner.getValue(ChestBlock.FACING) == s.getValue(ChestBlock.FACING) && partner.getValue(ChestBlock.TYPE) == s.getValue(ChestBlock.TYPE).getOpposite(), "kind " + v.kind() + " seed " + v.seed() + " danger " + danger + ": a half chest at " + e.getKey() + " has no other half (" + partner + ")");
+                }
+            }
+        ctx.assertTrue(pairs > 0, "The vessels have double chests to check");
+        ctx.succeed();
+    }
+
+    @GameTest(maxTicks = 200)
     public void dangerSetsTheShareOfRoomsThatAreDamagedAndTheWreckGrowsWithIt(GameTestHelper ctx)
     {
         var all = vessels(SEEDS);

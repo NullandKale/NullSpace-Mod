@@ -1,0 +1,70 @@
+package com.nullandkale.nullspace.worldgen;
+
+import java.util.List;
+import java.util.Map;
+
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+/**
+ * A visit to each planet type's terrain (docs/design/planet-resources.md): the airless types grow no plants at all, the breathable types keep
+ * theirs, and each type's signature ores are there. Generates a patch of every type's template surface.
+ */
+public final class PlanetTypesGameTest
+{
+    private static final Map<String, List<Block>> SIGNATURE = Map.of("desert", List.of(Blocks.GOLD_ORE, Blocks.DEEPSLATE_GOLD_ORE, Blocks.COPPER_ORE, Blocks.DEEPSLATE_COPPER_ORE), "ice", List.of(Blocks.DIAMOND_ORE, Blocks.DEEPSLATE_DIAMOND_ORE, Blocks.LAPIS_ORE, Blocks.DEEPSLATE_LAPIS_ORE), "lava", List.of(Blocks.ANCIENT_DEBRIS, Blocks.NETHER_QUARTZ_ORE, Blocks.NETHER_GOLD_ORE, Blocks.GOLD_ORE, Blocks.DEEPSLATE_GOLD_ORE), "ocean", List.of(Blocks.COPPER_ORE, Blocks.DEEPSLATE_COPPER_ORE), "jungle", List.of(Blocks.IRON_ORE, Blocks.DEEPSLATE_IRON_ORE), "barren", List.of(Blocks.REDSTONE_ORE, Blocks.DEEPSLATE_REDSTONE_ORE, Blocks.EMERALD_ORE, Blocks.DEEPSLATE_EMERALD_ORE), "toxic", List.of(Blocks.COPPER_ORE, Blocks.DEEPSLATE_COPPER_ORE, Blocks.LAPIS_ORE, Blocks.DEEPSLATE_LAPIS_ORE));
+
+    private static final List<String> BREATHABLE = List.of("ocean", "jungle");
+
+    /** A growing thing: flowers, grass, crops, saplings, mushrooms, cactus, cane, vines, kelp, leaves and logs. */
+    private static boolean plant(BlockState state)
+    {
+        var block = state.getBlock();
+        return block instanceof VegetationBlock || block instanceof CactusBlock || block instanceof SugarCaneBlock || block instanceof VineBlock || block instanceof GrowingPlantBlock || block instanceof GlowLichenBlock || state.is(BlockTags.LEAVES) || state.is(BlockTags.LOGS);
+    }
+
+    @GameTest(maxTicks = 100)
+    public void airlessTypesGrowNothingAndEveryTypeHasItsSignatureOres(GameTestHelper ctx)
+    {
+        var server = ctx.getLevel().getServer();
+        var report = new StringBuilder();
+        for (var type : SIGNATURE.keySet())
+        {
+            var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse("nullspace:surface_" + type + "_a")));
+            ctx.assertTrue(level != null, "The " + type + " template surface exists");
+            int plants = 0, signature = 0;
+            for (int cx = 0; cx < 4; cx++)
+                for (int cz = 0; cz < 4; cz++)
+                    level.getChunk(cx, cz);
+            for (int x = 0; x < 64; x++)
+                for (int z = 0; z < 64; z++)
+                {
+                    int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+                    for (int y = level.getMinY(); y <= top; y++)
+                    {
+                        var state = level.getBlockState(new BlockPos(x, y, z));
+                        if (plant(state))
+                            plants++;
+                        else if (SIGNATURE.get(type).contains(state.getBlock()))
+                            signature++;
+                    }
+                }
+            report.append(type).append(": plants ").append(plants).append(", signature ore blocks ").append(signature).append("; ");
+            if (BREATHABLE.contains(type))
+                ctx.assertTrue(plants > 0, type + " has air and keeps its plants: " + report);
+            else
+                ctx.assertTrue(plants == 0, type + " has no air and grows no plants: " + report);
+            ctx.assertTrue(signature > 0, type + " has its signature ores: " + report);
+        }
+        com.nullandkale.nullspace.NullSpace.LOGGER.info("Planet types: {}", report);
+        ctx.succeed();
+    }
+}

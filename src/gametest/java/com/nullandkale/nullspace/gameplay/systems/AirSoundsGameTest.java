@@ -42,6 +42,52 @@ public final class AirSoundsGameTest
             player.setItemSlot(slots[i], on ? new net.minecraft.world.item.ItemStack(parts[i]) : net.minecraft.world.item.ItemStack.EMPTY);
     }
 
+    /**
+     * The live session of November 27: a fully built ship hissed from the first moment of a new game, with nothing broken. A space start aboard the dev script's
+     * ship, left to run its air, must be quiet: no breach, no filling once its rooms are full.
+     */
+    @GameTest(environment = "nullspace:air_sounds_start", maxTicks = 1200)
+    public void aFreshlyStartedShipInSpaceIsQuiet(GameTestHelper ctx)
+    {
+        var server = ctx.getLevel().getServer();
+        var player = ctx.makeMockServerPlayerInLevel();
+        var ship = com.nullandkale.nullspace.gameplay.start.SpaceStart.start(player, new com.nullandkale.nullspace.gameplay.start.WorldStartSettings(true, "halcyon_horizon"));
+        ctx.assertTrue(ship != null, "The space start builds its ship");
+        var level = (net.minecraft.server.level.ServerLevel) player.level();
+        var state = new String[]{"starting"};
+        var done = new boolean[1];
+        ctx.runAfterDelay(1150, () ->
+        {
+            if (!done[0])
+                ctx.fail("Timed out: " + state[0]);
+        });
+        TestWaits.until(ctx, () ->
+        {
+            var r = ShipSystems.runtime(level, ship);
+            state[0] = "player in " + player.level().dimension().identifier() + " at " + player.blockPosition() + ", air steps " + r.airStep;
+            return r.airStep >= 80;
+        }, () ->
+        {
+            var r = ShipSystems.runtime(level, ship);
+            var noisy = loops(server).stream().filter(l -> l.key().startsWith("air.")).toList();
+            var leaking = new ArrayList<String>();
+            for (int i = 0; i < r.rooms.size(); i++)
+            {
+                var room = r.rooms.get(i);
+                if (room.leaks() > 0)
+                {
+                    var grid = ShipSystems.grid(ship);
+                    int cell = room.cells()[0];
+                    leaking.add("room " + i + " of " + room.cells().length + " cells, " + room.leaks() + " open faces, " + ShipAir.roomPercent(r, cell) + "% air, first cell " + WorldStore.pos(ship, "base").offset(grid.x(cell), grid.y(cell), grid.z(cell)).toShortString());
+                }
+            }
+            var exterior = r.flows.stream().filter(f -> f.exterior()).limit(6).map(f -> "cell " + f.cell() + " amount " + f.amount()).toList();
+            ctx.assertTrue(noisy.isEmpty() && leaking.isEmpty(), "A freshly started ship with nothing broken is quiet and sealed: sounds " + noisy.stream().map(l -> l.key() + " " + l.cue() + " at " + l.at()).toList() + ", leaking rooms " + leaking + ", exterior flows " + exterior + " of " + r.flows.stream().filter(f -> f.exterior()).count());
+            done[0] = true;
+            ctx.succeed();
+        });
+    }
+
     @GameTest(environment = "nullspace:air_sounds", maxTicks = 2400)
     public void aBreachHissesSuitAirChimesAndOnlySuffocatingSoundsTheAlarm(GameTestHelper ctx) throws Exception
     {
@@ -86,12 +132,80 @@ public final class AirSoundsGameTest
                     {
                         ctx.assertTrue(com.nullandkale.nullspace.gameplay.crew.LifeSupport.oxygen(crew).orElse(100) < AirSounds.DYING, "The alarm waits until the player is suffocating: " + com.nullandkale.nullspace.gameplay.crew.LifeSupport.oxygen(crew));
                         ctx.assertTrue(loops(server).stream().noneMatch(l -> l.key().equals("air.suit:" + crew.getUUID())), "Without a suit there is no suit chime");
-                        server.getPlayerList().remove(crew);
-                        WorldStore.get(server).ships().remove(ship);
-                        ctx.succeed();
+                        // Once the cabin has emptied the hiss stops (the live session of November 27): what the Air Supply trickles in slips out unheard.
+                        TestWaits.until(ctx, () -> ShipAir.roomPercent(ShipSystems.runtime(luna, ship), ShipSystems.local(ship, ear)) < AirSounds.AUDIBLE_AIR - 2, () ->
+                        {
+                            ctx.assertTrue(loops(server).stream().noneMatch(l -> l.key().startsWith("air.breach:") || l.key().startsWith("air.refill:")), "An emptied room is silent: " + loops(server).stream().map(ShipSounds.Loop::key).toList());
+                            server.getPlayerList().remove(crew);
+                            WorldStore.get(server).ships().remove(ship);
+                            ctx.succeed();
+                        });
                     });
                 });
             });
         });
+    }
+
+    @GameTest(environment = "nullspace:air_sounds_supply", maxTicks = 2400)
+    public void anAirSupplyIsHeardOnlyWhileItPushesAir(GameTestHelper ctx) throws Exception
+    {
+        var server = ctx.getLevel().getServer();
+        var luna = server.getLevel(PlanetSurfaces.dimension(server, "sol_luna"));
+        var base = new BlockPos(23000, 150, 23000);
+        var helm = ShipTestFixture.build(luna, base);
+        TestPads.register(luna, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Air supply sound test");
+        var ship = ShipTopology.resolve(luna, helm);
+        SystemsUpgrade.upgrade(luna, ship);
+        String refill = "air.refill:" + ship.getStringOr("id", "") + ":";
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "air-listener"), false);
+        var crew = new ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, crew, cookie);
+        crew.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        crew.getAbilities().invulnerable = true;
+        crew.onUpdateAbilities();
+        crew.teleportTo(luna, base.getX() + 3.5, base.getY() + 3, base.getZ() + 2.5, Set.of(), 0, 0, true);
+        // A wait that never finishes says what it saw instead of timing out silently.
+        var state = new String[]{"starting"};
+        var done = new boolean[1];
+        ctx.runAfterDelay(2350, () ->
+        {
+            if (!done[0])
+                ctx.fail("Timed out: " + state[0]);
+        });
+        var supplies = ShipSystems.connected(luna, ship).stream().filter(p -> luna.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.AIR_SUPPLY)).toList();
+        // The fixture's cabin starts full: empty it, so the supply has a room to fill.
+        ShipSystems.tick(luna, ship);
+        java.util.Arrays.fill(ShipSystems.runtime(luna, ship).air, 0);
+        // Filling the empty cabin, the supply is heard; switched off, it is silent though the room's air still settles around its outlet.
+        TestWaits.until(ctx, () ->
+        {
+            var r = ShipSystems.runtime(luna, ship);
+            state[0] = "cabin air " + ShipAir.oxygen(luna, ship, BlockPos.containing(crew.getEyePosition())) + "%, supplies " + supplies.stream().map(p -> p.toShortString() + " output " + ShipSystems.supplyOutput(luna, ship, p) + " room " + ShipAir.roomPercent(r, ShipSystems.local(ship, p.relative(luna.getBlockState(p).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING)))) + "%").toList() + ", loops " + loops(server).stream().map(ShipSounds.Loop::key).toList();
+            return loops(server).stream().anyMatch(l -> l.key().startsWith(refill) && l.cue().equals("air.refill") && l.volume() > 0);
+        }, () ->
+        {
+            for (var supply : supplies)
+                ShipSystems.setEnabled(luna, ship, supply, false);
+            TestWaits.until(ctx, () ->
+            {
+                state[0] = "switched off, loops " + loops(server).stream().map(ShipSounds.Loop::key).toList();
+                return loops(server).stream().noneMatch(l -> l.key().startsWith(refill));
+            }, () ->
+            {
+                ctx.assertTrue(AirSounds.outputLoudness(SpatialAirOutput.LOW) < AirSounds.outputLoudness(SpatialAirOutput.NORMAL) && AirSounds.outputLoudness(SpatialAirOutput.NORMAL) < AirSounds.outputLoudness(SpatialAirOutput.HIGH), "A supply sounds louder the more it puts out");
+                server.getPlayerList().remove(crew);
+                WorldStore.get(server).ships().remove(ship);
+                done[0] = true;
+                ctx.succeed();
+            });
+        });
+    }
+
+    /** Air Supply outputs at levels 1, 4 and 8. */
+    private static final class SpatialAirOutput
+    {
+        static final int LOW = com.nullandkale.nullspace.model.air.SpatialAir.output(1), NORMAL = com.nullandkale.nullspace.model.air.SpatialAir.output(4), HIGH = com.nullandkale.nullspace.model.air.SpatialAir.output(8);
     }
 }

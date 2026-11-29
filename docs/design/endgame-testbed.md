@@ -9,7 +9,7 @@ A one-deck Rivet spine ship, 32 blocks at most each way like every ship: the bri
 | Room | What is in it |
 | --- | --- |
 | Farm | Wheat and carrots in beds with water, cocoa pods ripe on a wall of jungle logs, sugar cane on sand beside water, composters and a chest of seeds ([`RoomsTestbed.farm`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/RoomsTestbed.java)) |
-| Pen | One fenced pen with a gate, hay and a trough: six chickens, two cows, two sheep and two pigs, and a chest of food |
+| Pen | One fenced pen with a gate, hay and a trough just outside its back fence (a block inside is a step over the fence): six chickens, two cows, two sheep and two pigs, and a chest of food |
 | Lava farm | Three columns, each a source of lava over dripstone with a pointed dripstone hanging over a cauldron, walled in stone. The dripstone fills the cauldron with lava, and a bucket of lava burns in a generator for a hundred items' worth. A chest of buckets, lava and coal blocks |
 | Vault | An enchanting table with bookshelves, smithing, anvil, grindstone, stonecutter, two brewing stands, and chests of gear, magic, materials, food, this mod's space items and treasure from the loot tables |
 | Engineering | The usual generators (a stack of coal in each), air supplies and engines |

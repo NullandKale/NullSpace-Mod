@@ -7,7 +7,7 @@
         "spawns_by_category": {
           "monster": [
             {
-              "type": "minecraft:zombie",
+              "type": "nullspace:suited_zombie",
               "count": {
                 "type": "minecraft:uniform",
                 "min_inclusive": 2,
@@ -16,7 +16,7 @@
               "weight": 100
             },
             {
-              "type": "minecraft:skeleton",
+              "type": "nullspace:suited_skeleton",
               "count": {
                 "type": "minecraft:uniform",
                 "min_inclusive": 1,
@@ -25,7 +25,7 @@
               "weight": 50
             },
             {
-              "type": "minecraft:stray",
+              "type": "nullspace:suited_stray",
               "count": {
                 "type": "minecraft:uniform",
                 "min_inclusive": 1,
@@ -34,12 +34,12 @@
               "weight": 30
             },
             {
-              "type": "minecraft:zombie_villager",
+              "type": "nullspace:suited_zombie_villager",
               "count": 1,
               "weight": 8
             },
             {
-              "type": "minecraft:wither_skeleton",
+              "type": "nullspace:suited_wither_skeleton",
               "count": 1,
               "weight": 10
             },
@@ -94,8 +94,7 @@
         }
       }
     },
-    "minecraft:visual/sky_color": "#101420",
-    "minecraft:visual/fog_color": "#2a2f3a"
+    "minecraft:visual/sky_color": "#7fa1ff"
   },
   "carvers": [
     "minecraft:cave",
@@ -145,12 +144,12 @@
       "nullspace:ore_gold_lower",
       "nullspace:ore_redstone",
       "nullspace:ore_redstone_lower",
-      "nullspace:ore_diamond",
-      "nullspace:ore_diamond_medium",
-      "nullspace:ore_diamond_large",
-      "nullspace:ore_diamond_buried",
-      "nullspace:ore_lapis",
-      "nullspace:ore_lapis_buried",
+      "nullspace:signature/ore_diamond",
+      "nullspace:signature/ore_diamond_medium",
+      "nullspace:signature/ore_diamond_large",
+      "nullspace:signature/ore_diamond_buried",
+      "nullspace:signature/ore_lapis",
+      "nullspace:signature/ore_lapis_buried",
       "nullspace:ore_copper",
       "minecraft:underwater_magma",
       "minecraft:disk_sand",
@@ -162,17 +161,7 @@
       "minecraft:spring_water",
       "minecraft:spring_lava"
     ],
-    [
-      "minecraft:glow_lichen",
-      "minecraft:trees_water",
-      "minecraft:flower_default",
-      "minecraft:patch_grass_badlands",
-      "minecraft:brown_mushroom_normal",
-      "minecraft:red_mushroom_normal",
-      "minecraft:patch_pumpkin",
-      "minecraft:patch_sugar_cane",
-      "minecraft:patch_firefly_bush_near_water"
-    ],
+    [],
     [
       "minecraft:freeze_top_layer"
     ]

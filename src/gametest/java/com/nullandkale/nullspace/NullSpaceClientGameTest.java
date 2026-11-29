@@ -69,7 +69,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
             LocalMultiplayerTest.run(context);
             return;
         }
-        try (TestSingleplayerContext singleplayer = context.worldBuilder().create())
+        try (TestSingleplayerContext singleplayer = ClientWaits.world(context))
         {
             ClientWaits.chunksRendered(singleplayer.getConnection());
             ClientWaits.withoutOverlay(context);

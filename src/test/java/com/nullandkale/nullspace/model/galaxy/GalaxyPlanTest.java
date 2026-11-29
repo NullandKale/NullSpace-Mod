@@ -201,7 +201,7 @@ class GalaxyPlanTest
     }
 
     @Test
-    void dangerGrowsWithDistanceAndPeaksAtBlackHolesAndPulsars()
+    void theScoreIsTypePointsPlusHopsAndDangerIsTheScoreCappedAtThree()
     {
         var levels = new int[4];
         for (long seed = 0; seed < 500; seed++)
@@ -209,22 +209,26 @@ class GalaxyPlanTest
             var galaxy = GalaxyPlan.generate(seed);
             for (var zone : galaxy.zones())
             {
-                int danger = GalaxyPlan.danger(galaxy, zone);
-                assertTrue(danger >= 0 && danger <= 3);
-                levels[danger]++;
                 var place = galaxy.placeOfZone(zone);
-                if (place.id().equals(GalaxyPlan.HOME))
-                    assertEquals(0, danger, "Sol is safe");
-                else
-                    assertTrue(danger >= 1, "Everywhere outside Sol has some danger");
-                if (place instanceof Feature f && (f.type() == FeatureType.BLACK_HOLE || f.type() == FeatureType.PULSAR))
-                    assertEquals(3, danger, "Black holes and pulsars are the most dangerous");
+                int hops = GalaxyPlan.hops(galaxy, place), score = GalaxyPlan.score(galaxy, zone), danger = GalaxyPlan.danger(galaxy, zone);
+                if (place instanceof StarSystem system)
+                {
+                    var body = system.bodies().stream().filter(b -> b.id().equals(zone)).findFirst().orElseThrow();
+                    assertEquals(GalaxyPlan.typePoints(body) + hops, score, "A body scores its type's points plus the hops to its system");
+                    if (place.id().equals(GalaxyPlan.HOME))
+                        assertEquals(0, hops, "Sol is no hops away");
+                }
+                else if (place instanceof Feature f)
+                {
+                    boolean extra = f.type() == FeatureType.NEBULA || f.type() == FeatureType.PULSAR || f.type() == FeatureType.BLACK_HOLE;
+                    assertEquals(score, hops, "Away from planets the score is the hops");
+                    assertTrue(!extra || hops >= 2, "A nebula, pulsar or black hole counts as one more hop than the jumps to it");
+                }
+                assertEquals(Math.min(3, score), danger, "Danger is the score, capped at 3");
+                levels[danger]++;
             }
-            var sol = galaxy.place(GalaxyPlan.HOME);
-            for (var a : galaxy.systems())
-                for (var b : galaxy.systems())
-                    if (GalaxyPlan.distance(sol, a) < GalaxyPlan.distance(sol, b))
-                        assertTrue(GalaxyPlan.danger(galaxy, a.bodies().getFirst().id()) <= GalaxyPlan.danger(galaxy, b.bodies().getFirst().id()), "Further systems are never safer");
+            assertEquals(0, GalaxyPlan.score(galaxy, LocalSpaces.HOME), "Terra scores 0");
+            assertEquals(2, GalaxyPlan.score(galaxy, "sol_ares"), "Ares, a desert in Sol, scores an airless type's 2");
         }
         for (int d = 0; d < 4; d++)
             assertTrue(levels[d] > 0, "Danger " + d + " occurs");
@@ -237,5 +241,18 @@ class GalaxyPlanTest
         assertEquals(GalaxyPlan.HOME, galaxy.placeOfZone("sol_luna").id());
         var feature = galaxy.features().getFirst();
         assertSame(feature, galaxy.placeOfZone(feature.id()));
+    }
+
+    @org.junit.jupiter.api.Test
+    void theSpaceWithersNestIsAtLeastThreeJumpsFromSolWheneverTheChartReachesThatFar()
+    {
+        for (long seed = 0; seed < 200; seed++)
+        {
+            var galaxy = GalaxyPlan.generate(seed);
+            var nest = galaxy.features().stream().filter(f -> f.type() == GalaxyPlan.FeatureType.PULSAR || f.type() == GalaxyPlan.FeatureType.BLACK_HOLE).findFirst().orElseThrow();
+            int farthest = galaxy.features().stream().mapToInt(f -> GalaxyPlan.jumps(galaxy, f)).max().orElse(0);
+            int jumps = GalaxyPlan.jumps(galaxy, nest);
+            org.junit.jupiter.api.Assertions.assertTrue(jumps >= GalaxyPlan.NEST_JUMPS || jumps == farthest, "seed " + seed + ": the nest is " + jumps + " jumps from Sol, the farthest feature " + farthest);
+        }
     }
 }

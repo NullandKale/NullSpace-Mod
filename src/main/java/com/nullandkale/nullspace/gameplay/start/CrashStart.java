@@ -132,9 +132,18 @@ public final class CrashStart
         boolean first = !ship.getStringOr("owner", "").isEmpty() && ship.getStringOr("owner", "").equals(key) || single && ship.getStringOr("owner", "").equals(key);
         var focus = report != null ? report : null;
         place(player, level, store, ship, site, vacuum, first, focus);
-        SpaceStart.giveCrashSupplies(player);
-        if (vacuum)
-            player.getInventory().add(new ItemStack(ModBlocks.AIR_CANISTER));
+        if (!player.entityTags().contains(SpaceStart.SUPPLIES))
+        {
+            if (!StartSupplies.stow(player, level, ship, false, vacuum))
+            {
+                // No air where this survivor stands: the suit on and the supplies in hand.
+                SpaceStart.giveCrashSupplies(player);
+                if (vacuum)
+                    player.getInventory().add(new ItemStack(ModBlocks.AIR_CANISTER));
+            }
+            player.addTag(SpaceStart.SUPPLIES);
+        }
+        com.nullandkale.nullspace.gameplay.crew.ShipRespawns.bindStart(player, ship);
         unlockRecipes(player);
         player.setAirSupply(player.getMaxAirSupply());
         server.getPlayerList().saveAll();
@@ -142,7 +151,7 @@ public final class CrashStart
         record(store, key).putBoolean("completed", true);
         store.requestSave();
         RecordJournal.commit(server, "complete-crash-start", beforeCompletion);
-        player.sendSystemMessage(Component.literal("Your ship crash-landed on " + LocalSpaces.get(server, planet).name() + ". Replace its burnt-out machines; the recipes are in your recipe book."));
+        player.sendSystemMessage(Component.literal("Your ship crashed on " + LocalSpaces.get(server, planet).name() + ". Rebuild its burnt-out machines (recipes are in your recipe book), then fly from the Ship Controller."));
         return store.repository().find(shipId);
     }
 
@@ -193,7 +202,7 @@ public final class CrashStart
             }
             for (var entry : plan.entrySet())
                 if (entry.getValue().is(ModBlocks.GENERATOR))
-                    FuelSystem.provision(level, base.offset(entry.getKey()), 32);
+                    FuelSystem.provision(level, base.offset(entry.getKey()), FuelSystem.STARTING_COAL);
             if (preset.planned())
             {
                 allocated.putBoolean("generatedRooms", true);
@@ -201,7 +210,7 @@ public final class CrashStart
                 allocated.putBoolean("roomEntities", true);
             }
             SystemsUpgrade.upgrade(level, allocated);
-            allocated.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
+            allocated.getCompoundOrEmpty("systems").putIntArray("requests", com.nullandkale.nullspace.gameplay.systems.ShipSystems.defaultRequests());
             CrewRelease.authorize(allocated, player);
             allocated.remove("buildJournal");
             store.requestSave();
@@ -303,6 +312,12 @@ public final class CrashStart
      * stone and wood to start with, whatever its ground is made of (a lava world is basalt, an ice world is ice). Whatever the cabin
      * has no wall for is dropped at the helm instead.
      */
+    /** The kit by the helm, in its order along the wall: water and lava make cobblestone, the sapling in the dirt makes wood. */
+    public static List<net.minecraft.world.item.Item> kit()
+    {
+        return List.of(net.minecraft.world.item.Items.WATER_BUCKET, net.minecraft.world.item.Items.LAVA_BUCKET, net.minecraft.world.item.Items.OAK_SAPLING, net.minecraft.world.item.Items.DIRT);
+    }
+
     /** Marks the kit's frames among the ship's own furnishings (a farm room has frames of dirt and water too). */
     public static final String KIT_FRAME = "nullspace_crash_kit";
 
@@ -310,40 +325,10 @@ public final class CrashStart
     {
         var controller = WorldStore.pos(ship, "controller");
         var helm = controller.relative(level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING));
-        var bounds = WorldStore.bounds(ship);
-        var seen = new HashSet<BlockPos>();
-        var queue = new ArrayDeque<BlockPos>();
-        var spots = new ArrayList<BlockPos>();
-        var faces = new HashMap<BlockPos, net.minecraft.core.Direction>();
-        seen.add(helm);
-        queue.add(helm);
-        while (!queue.isEmpty() && seen.size() < 1500)
-        {
-            var at = queue.poll();
-            for (var side : net.minecraft.core.Direction.values())
-            {
-                var next = at.relative(side);
-                if (bounds.contains(next) && level.getBlockState(next).isAir() && seen.add(next))
-                    queue.add(next);
-            }
-            // Eye height: the second block above a floor you can stand on, against a wall that can hold the frame.
-            if (!level.getBlockState(at.below()).isAir() && level.getBlockState(at.above()).isAir() && level.getBlockState(at).isAir() && !nearWay(level, at.above()) && ShipAir.breathable(level, ship, at.above()))
-            {
-                var frameCell = at.above();
-                for (var wall : net.minecraft.core.Direction.Plane.HORIZONTAL)
-                {
-                    var behind = frameCell.relative(wall);
-                    if (level.getBlockState(behind).isFaceSturdy(level, behind, wall.getOpposite()) && level.getEntitiesOfClass(net.minecraft.world.entity.decoration.HangingEntity.class, new net.minecraft.world.phys.AABB(frameCell)).isEmpty())
-                    {
-                        spots.add(frameCell);
-                        faces.put(frameCell, wall.getOpposite());
-                        break;
-                    }
-                }
-            }
-        }
-        spots.sort(Comparator.comparingDouble((BlockPos p) -> p.distSqr(helm)).thenComparingLong(BlockPos::asLong));
-        var items = List.of(new ItemStack(net.minecraft.world.item.Items.WATER_BUCKET), new ItemStack(net.minecraft.world.item.Items.LAVA_BUCKET), new ItemStack(net.minecraft.world.item.Items.OAK_SAPLING), new ItemStack(net.minecraft.world.item.Items.DIRT));
+        var wall = StartSupplies.wallSpots(level, ship, helm);
+        var spots = wall.cells();
+        var faces = wall.faces();
+        var items = kit().stream().map(ItemStack::new).toList();
         // A row along one wall if there is room: start at the nearest spot and add spots next to the ones chosen, then fill from the nearest.
         var chosen = new ArrayList<BlockPos>();
         if (!spots.isEmpty())
@@ -376,18 +361,6 @@ public final class CrashStart
             frame.addTag(KIT_FRAME);
             level.addFreshEntity(frame);
         }
-    }
-
-    /** True when a door or a docking base is within a block of the cell sideways, or at its height: a frame there would be in the way. */
-    private static boolean nearWay(ServerLevel level, BlockPos cell)
-    {
-        for (var near : BlockPos.betweenClosed(cell.offset(-1, -2, -1), cell.offset(1, 1, 1)))
-        {
-            var state = level.getBlockState(near);
-            if (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock || state.is(com.nullandkale.nullspace.content.ModBlocks.DOCKING_BASE) || state.getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock)
-                return true;
-        }
-        return false;
     }
 
     /** Every NullSpace recipe is in the player's recipe book, so the repairs can be crafted from the start. */

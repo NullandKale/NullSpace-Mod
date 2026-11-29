@@ -37,7 +37,7 @@ public final class OreSurveyGameTest
             ctx.assertTrue(one.contains("iron: 1 block") && one.contains("diamond: 1 block") && one.contains("coal: 1 block"), "Tier I lists the kinds within 32: " + one);
             ctx.assertTrue(!one.contains("copper") && !one.contains("debris") && !one.contains("nearest") && !one.contains("Richness"), "Tier I does not reach the copper 40 blocks away and finds no debris, no directions: " + one);
             var two = String.join("\n", OreSurvey.report(level, center, 2, 3));
-            ctx.assertTrue(two.contains("Richness 3") && two.contains("ore x3.0") && two.contains("48 blocks nearer the surface"), "Tier II gives the richness: " + two);
+            ctx.assertTrue(two.contains("Richness 3") && two.contains("signature veins x1.75") && two.contains("24 blocks nearer the surface"), "Tier II gives the richness: " + two);
             ctx.assertTrue(two.contains("iron: 1 block, nearest 5 blocks east") && two.contains("diamond: 1 block, nearest 6 blocks below"), "Tier II gives the way to the nearest vein: " + two);
             ctx.assertTrue(!two.contains("debris") && two.contains("copper: 1 block, nearest 40 blocks east"), "Tier II looks 48 blocks, reaches the copper and does not find debris: " + two);
             var three = String.join("\n", OreSurvey.report(level, center, 3, 0));

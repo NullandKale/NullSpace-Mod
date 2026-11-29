@@ -45,7 +45,7 @@ public final class SpaceStart
     /** How long a start waits for the client to take the cover before building anyway. */
     private static final int COVER_WAIT = 100;
     private static final ServerContext.Key<Map<UUID, Integer>> FAILURES = new ServerContext.Key<>();
-    private static final String SUPPLIES = "nullspace_start_supplies";
+    static final String SUPPLIES = "nullspace_start_supplies";
 
     public static void initialize()
     {
@@ -185,6 +185,7 @@ public final class SpaceStart
             record.putString("ship", UUID.randomUUID().toString());
             record.putString("preset", settings.ship());
             record.putString("planet", orbitPlanet(server, player.getUUID(), settings));
+            record.putBoolean("derelict", settings.derelict());
             starts.put(key, record);
             store.requestSave();
             com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(server, "prepare-space-start", before);
@@ -252,24 +253,33 @@ public final class SpaceStart
         var controller = WorldStore.pos(ship, "controller");
         var facing = level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING);
         player.teleportTo(level, at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), facing.getOpposite().toYRot(), 0, true);
-        giveSupplies(player);
+        boolean derelict = record.getBooleanOr("derelict", false);
+        if (derelict)
+            DerelictStart.strip(level, ship, server.overworld().getSeed() ^ ship.getStringOr("id", "").hashCode());
+        if (!player.entityTags().contains(SUPPLIES))
+        {
+            // One empty canister by the main exit, as for a crash on a planet with no air: space is vacuum too.
+            if (!(derelict ? DerelictStart.stow(player, level, ship) : StartSupplies.stow(player, level, ship, true, true)))
+                giveSupplies(player);
+            player.addTag(SUPPLIES);
+        }
+        com.nullandkale.nullspace.gameplay.crew.ShipRespawns.bindStart(player, ship);
         player.setAirSupply(player.getMaxAirSupply());
         server.getPlayerList().saveAll();
         var beforeCompletion = store.snapshot();
         record.putBoolean("completed", true);
         store.requestSave();
         com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(server, "complete-space-start", beforeCompletion);
-        player.sendSystemMessage(Component.literal("Welcome aboard " + preset.name() + ". You are above " + LocalSpaces.get(server, LocalSpaces.address(ship)).name() + ". Use the Ship Controller to explore. Fuel is in the generator; food is in your" + " inventory."));
+        player.sendSystemMessage(Component.literal(derelict ? "You are aboard the " + preset.name() + ", a derelict above " + LocalSpaces.get(server, LocalSpaces.address(ship)).name() + ". It still flies; your suit, a canister and an axe are on board. Fly from the Ship Controller." : "You are aboard the " + preset.name() + ", above " + LocalSpaces.get(server, LocalSpaces.address(ship)).name() + ". Your suit and supplies are on board; fly from the Ship Controller."));
         return ship;
     }
 
-    /** The starting supplies, once: a tag stops a second grant. */
+    /** The orbit start's supplies in hand, once (a tag stops a second grant): only when they cannot be placed in the ship. No coal. */
     public static void giveSupplies(ServerPlayer player)
     {
         if (!player.entityTags().contains(SUPPLIES))
         {
             player.getInventory().add(new ItemStack(Items.BREAD, 16));
-            player.getInventory().add(new ItemStack(Items.COAL, 16));
             player.getInventory().add(new ItemStack(Items.IRON_PICKAXE));
             player.getInventory().add(new ItemStack(Items.IRON_AXE));
             player.getInventory().add(new ItemStack(Items.COBBLESTONE, 32));
@@ -326,7 +336,7 @@ public final class SpaceStart
         }
         for (var entry : plan.entrySet())
             if (entry.getValue().is(ModBlocks.GENERATOR))
-                FuelSystem.provision(level, base.offset(entry.getKey()), 32);
+                FuelSystem.provision(level, base.offset(entry.getKey()), FuelSystem.STARTING_COAL);
         if (preset.planned())
         {
             ship.putBoolean("generatedRooms", true);
@@ -337,7 +347,7 @@ public final class SpaceStart
             }
         }
         SystemsUpgrade.upgrade(level, ship);
-        ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
+        ship.getCompoundOrEmpty("systems").putIntArray("requests", com.nullandkale.nullspace.gameplay.systems.ShipSystems.defaultRequests());
         var controller = WorldStore.pos(ship, "controller");
         var facing = level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING);
         var at = controller.relative(facing);

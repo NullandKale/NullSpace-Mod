@@ -31,10 +31,9 @@ public final class NavigationClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
-        try (var world = c.worldBuilder().create())
+        try (var world = ClientWaits.world(c))
         {
             final net.minecraft.core.BlockPos[] launchHelm = new net.minecraft.core.BlockPos[1];
             ClientWaits.chunksRendered(world.getConnection());
@@ -202,6 +201,23 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 c.runOnClient(mc -> mc.gui.setScreen(null));
                 c.waitTicks(3);
                 c.takeScreenshot("nullspace-ftl-walkable-cabin");
+                // The FTL sky through the nearest window: the sky's own stars streaming away from the bow (docs/design/flight-motion-and-transitions.md).
+                c.runOnClient(mc ->
+                {
+                    var eye = mc.player.getEyePosition();
+                    net.minecraft.core.BlockPos window = null;
+                    for (var p : net.minecraft.core.BlockPos.betweenClosed(mc.player.blockPosition().offset(-8, -3, -8), mc.player.blockPosition().offset(8, 4, 8)))
+                        if (net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(p).getBlock()).getPath().contains("glass") && (window == null || p.distToCenterSqr(eye) < window.distToCenterSqr(eye)))
+                            window = p.immutable();
+                    if (window != null)
+                    {
+                        var look = net.minecraft.world.phys.Vec3.atCenterOf(window).subtract(eye);
+                        mc.player.setYRot((float) Math.toDegrees(Math.atan2(-look.x, look.z)));
+                        mc.player.setXRot((float) -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z))));
+                    }
+                });
+                c.waitTicks(40);
+                c.takeScreenshot("nullspace-ftl-stars");
                 if (destination.equals("sol_luna"))
                 {
                     world.getServer().runOnServer(server ->
@@ -219,6 +235,13 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                     c.waitTicks(5);
                     c.takeScreenshot("nullspace-ftl-investigate");
                     ShipControlTestUi.action(c, ShipControl.Action.INVESTIGATE);
+                    // The approach, clamp and join run on server ticks, which a busy machine hands out slowly (stalls of half a minute were
+                    // seen): wait for them by the server's own count, then for the client's screen to follow.
+                    ClientWaits.waitFor(world.getServer(), server ->
+                    {
+                        var dock = SceneService.observer(world.getConnection().getServerPlayer()).getCompoundOrEmpty("dock");
+                        return dock.getStringOr("state", "").equals("CLAMPED") && (!dock.getBooleanOr("join", false) || dock.getBooleanOr("joined", false)) && !TransferLocks.busy(server, SceneService.observer(world.getConnection().getServerPlayer()));
+                    }, 2400);
                     ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && NullSpaceClient.definitions().scene().id().startsWith("nullspace:e_"), 300);
                     ClientWaits.waitFor(world.getServer(), server ->
                     {

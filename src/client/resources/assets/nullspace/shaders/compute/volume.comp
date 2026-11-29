@@ -24,15 +24,19 @@ void main() {
     vec2 spans[16];
     float integrationEnd = 0.;
     for (int i = 0; i < VolumeCount; i++) {
-        spans[i] = volumeInterval(d, i);
+        // Planets' air (kind 1) is drawn per pixel in the surface pass (otherAir), not here at a quarter of the resolution.
+        spans[i] = int(scene(i * 5).w) == 1 ? vec2(FAR, -FAR) : volumeInterval(d, i);
         if (spans[i].y > 0. && spans[i].x < stop)
             integrationEnd = max(integrationEnd, min(stop, spans[i].y));
     }
     // Sky/celestial pixels already contain full atmospheric transport in the HDR surface pass.
     // Native opaque geometry instead receives only the segment in front of its actual depth.
     vec2 celestial = trace(vec3(0), d, FAR);
+    // The opaque depth also holds the celestial bodies the surface pass drew, read back at the depth buffer's precision, which far off is a few tenths of a
+    // percent: a planet must not count as native geometry in front of itself. Within a hundredth of a percent it did, on bands of rows where the rounding fell
+    // short, and got its air a second time: bright lines across a planet with air, and its whole face greyed close up (the live session of November 27).
     bool aerial = HasAtmosphere != 0 && stop < FAR * .99 &&
-        (celestial.y < 0. || stop < celestial.x - max(.05, celestial.x * .0001));
+        (celestial.y < 0. || stop < celestial.x * .98 - .05);
     if (aerial) {
         vec2 atmosphere = atmoSpan(d, stop);
         if (atmosphere.y > atmosphere.x) integrationEnd = max(integrationEnd, atmosphere.y);
@@ -78,7 +82,7 @@ void main() {
                 }
             if (!cabin(p))
                 for (int i = 0; i < VolumeCount; i++) {
-                    float density = volumeDensity(p, i);
+                    float density = int(scene(i * 5).w) == 1 ? 0. : volumeDensity(p, i);
                     if (density <= 0.)
                         continue;
                     vec4 color = scene(i * 5 + 2), emission = scene(i * 5 + 3);

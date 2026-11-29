@@ -45,6 +45,15 @@ final class ShipRuntime
     /** The air's last step: where it moved, and the cells in front of the working Air Supplies (for AirSounds). */
     List<com.nullandkale.nullspace.model.air.SpatialAir.Flow> flows = List.of();
     List<net.minecraft.core.BlockPos> outlets = List.of();
+    /** What each outlet received from its Air Supplies at the last air step (0 for one whose supply is off, unpowered or filling a canister). */
+    Map<net.minecraft.core.BlockPos, Integer> outletOutput = Map.of();
+    /** Counts air steps, so the rooms' air percents (ShipAir.roomPercent) are worked out once per step, for the rooms they were worked out for. */
+    int airStep;
+    int[] roomPercents;
+    Object roomPercentsRooms;
+    int roomPercentsStep = -1;
+    /** What each Air Supply put into its room at the last air step: 0 while it is off, unpowered or filling a canister. */
+    Map<net.minecraft.core.BlockPos, Integer> supplyOutput = Map.of();
     int[] air;
     boolean[] seals;
     int revision;
@@ -52,6 +61,14 @@ final class ShipRuntime
     final Long2ObjectOpenHashMap<CompoundTag> devices = new Long2ObjectOpenHashMap<>();
     List<CompoundTag> batteryDevices = List.of();
     PowerBus.Result power;
+    /** The Air Supplies filling a room or a canister (their positions), and what the air's and the engines' machines allow. */
+    Set<Long> filling = Set.of();
+    int airAllowance, engineAllowance;
+    /** What each kind of machine drew at the last allocation, in the order of PowerBus.System. */
+    int[] demand = new int[6];
+    /** Suited players breathing from this vessel's tether in space, counted by the life support each tick, and the tick they were counted. */
+    int tetherUsers;
+    long tetherAt = Long.MIN_VALUE / 2;
     final ArrayDeque<BlockPos> doors = new ArrayDeque<>();
     boolean open;
     String result = "Ready";

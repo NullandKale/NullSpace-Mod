@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.dev.RecipeLab;
 import com.nullandkale.nullspace.gameplay.ownership.ShipStorageGameTest;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -26,8 +27,8 @@ public final class OxygenGameTest
         ctx.assertTrue(meter == 750, "Up 20 points a second, got " + meter / 10);
         for (int tick = 0; tick < 400; tick++)
             meter = LifeSupport.breathe(player, Math.max(0, LifeSupport.SUIT_TETHER_FLOOR), saved);
-        ctx.assertTrue(meter == LifeSupport.SUIT_TETHER_FLOOR * 10, "Suited and tethered in vacuum the meter rests at 20, got " + meter / 10);
-        ctx.assertTrue(player.getAirSupply() == player.getMaxAirSupply() / 5, "Air bubbles show the meter");
+        ctx.assertTrue(meter == LifeSupport.SUIT_TETHER_FLOOR * 10, "Suited and tethered in vacuum the meter rests at the tether floor (" + LifeSupport.SUIT_TETHER_FLOOR + "), got " + meter / 10);
+        ctx.assertTrue(player.getAirSupply() == player.getMaxAirSupply() * LifeSupport.SUIT_TETHER_FLOOR / 100, "Air bubbles show the meter");
         ctx.getLevel().getServer().getPlayerList().remove(player);
         ctx.succeed();
     }
@@ -40,29 +41,47 @@ public final class OxygenGameTest
         player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new net.minecraft.world.item.ItemStack(ModBlocks.BOOTS));
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 200)
-    public void aCanisterGivesASuitedPlayerTwoMinutesOfAirAndRefillsAtAPoweredAirSupply(GameTestHelper ctx) throws Exception
+    @GameTest(environment = "nullspace:ship_recall", maxTicks = 1200)
+    public void aCanisterStartsEmptyFillsInThirtySecondsInAnAirSupplyAndGivesTwoMinutesOfAir(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 223);
         var player = f.player;
         var canister = new net.minecraft.world.item.ItemStack(ModBlocks.AIR_CANISTER);
-        player.getInventory().add(canister);
-        ctx.assertTrue(LifeSupport.suitTarget(player, 0, false) == 0, "Without the full suit a canister cannot be used");
+        ctx.assertTrue(canister.getDamageValue() == canister.getMaxDamage(), "Every canister starts empty");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, canister);
         suit(player);
-        ctx.assertTrue(LifeSupport.suitTarget(player, 80, false) == 80 && canister.getDamageValue() == 0, "Breathable air is used first; the canister is not drawn");
-        int full = 0;
-        for (int tick = 0; tick < LifeSupport.CANISTER_TICKS; tick++)
-            if (LifeSupport.suitTarget(player, 0, false) == 100)
-                full++;
-        ctx.assertTrue(full == LifeSupport.CANISTER_TICKS, "A full canister gives exactly 2 minutes of full air, gave " + full / 20 + " s");
-        ctx.assertTrue(LifeSupport.suitTarget(player, 0, true) == LifeSupport.SUIT_TETHER_FLOOR, "With the canister empty, the tether floor remains");
+        ctx.assertTrue(LifeSupport.suitTarget(player, 0, false) == 0, "An empty canister gives no air");
         var supply = ShipSystems.connected(f.space, f.ship()).stream().filter(p -> f.space.getBlockState(p).is(ModBlocks.AIR_SUPPLY)).findFirst().orElseThrow();
         player.teleportTo(f.space, supply.getX() + .5, supply.getY(), supply.getZ() + 1.5, java.util.Set.of(), 0, 0, true);
-        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, canister);
-        LifeSupport.fillCanister(player, net.minecraft.world.InteractionHand.MAIN_HAND, supply);
-        ctx.assertTrue(canister.getDamageValue() == 0, "A powered Air Supply refills the canister");
-        f.close();
-        ctx.succeed();
+        LifeSupport.leaveCanister(player, net.minecraft.world.InteractionHand.MAIN_HAND, supply);
+        var machine = (com.nullandkale.nullspace.content.machine.MachineBlockEntity) f.space.getBlockEntity(supply);
+        ctx.assertTrue(player.getMainHandItem().isEmpty() && machine.getItem(com.nullandkale.nullspace.content.machine.MachineBlockEntity.CANISTER).is(ModBlocks.AIR_CANISTER), "Used on the Air Supply, the canister is left in it");
+        long started = ctx.getLevel().getServer().getTickCount();
+        // It fills from the supply's power, over 30 seconds of ticks, and takes all of the supply's output: the room gets none meanwhile.
+        var roomFed = new boolean[1];
+        com.nullandkale.nullspace.testing.TestWaits.until(ctx, () ->
+        {
+            // The air steps every fifth tick: judge only steps taken with the canister already in, not the one before it went in.
+            if (machine.canisterFilling() && ctx.getLevel().getServer().getTickCount() - started > 5 && com.nullandkale.nullspace.gameplay.systems.ShipSystems.supplyOutput(f.space, f.ship(), supply) > 0)
+                roomFed[0] = true;
+            return !machine.canisterFilling();
+        }, () ->
+        {
+            ctx.assertTrue(!roomFed[0], "While the canister fills, the Air Supply puts nothing into the room");
+            long took = ctx.getLevel().getServer().getTickCount() - started;
+            ctx.assertTrue(took >= 30 * 20 - 10, "Filling takes 30 seconds, took " + took + " ticks");
+            var full = machine.removeItem(com.nullandkale.nullspace.content.machine.MachineBlockEntity.CANISTER, 1);
+            ctx.assertTrue(full.getDamageValue() == 0, "The canister is full");
+            player.getInventory().add(full);
+            int breaths = 0;
+            for (int tick = 0; tick < LifeSupport.CANISTER_TICKS; tick++)
+                if (LifeSupport.suitTarget(player, 0, false) == 100)
+                    breaths++;
+            ctx.assertTrue(breaths == LifeSupport.CANISTER_TICKS, "A full canister gives exactly 2 minutes of full air, gave " + breaths / 20 + " s");
+            ctx.assertTrue(LifeSupport.suitTarget(player, 0, true) == LifeSupport.SUIT_TETHER_FLOOR, "With the canister empty, the tether floor remains");
+            f.close();
+            ctx.succeed();
+        });
     }
 
     /** Armor the equipped items grant (the player's own value only updates when it ticks). */
@@ -112,7 +131,7 @@ public final class OxygenGameTest
         player.setHealth(player.getMaxHealth());
         var saved = new CompoundTag();
         int[] ticks = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (!player.isAlive())
             {

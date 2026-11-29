@@ -65,6 +65,7 @@ public final class NullSpaceClient implements ClientModInitializer
         MachineScreen.clearReturn();
         TerminalScreen.clearReturn();
         AirFlowParticles.clear();
+        com.nullandkale.nullspace.render.compute.GroundTextures.clear();
     }
 
     @Override
@@ -148,6 +149,9 @@ public final class NullSpaceClient implements ClientModInitializer
             else if (context.client().gui.screen() instanceof ShipyardScreen yard)
                 yard.rejected(payload);
         }));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(com.nullandkale.nullspace.gameplay.scene.GroundMaps.Near.TYPE, (p, c) -> c.client().execute(() -> com.nullandkale.nullspace.render.compute.GroundTextures.acceptNear(p.data())));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(com.nullandkale.nullspace.gameplay.scene.GroundMaps.PlanetMap.TYPE, (p, c) -> c.client().execute(() -> com.nullandkale.nullspace.render.compute.GroundTextures.acceptPlanet(p.data())));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(com.nullandkale.nullspace.render.compute.GroundPalette::tick);
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(AirEffects.FlowPacket.TYPE, (packet, context) -> context.client().execute(() -> AirFlowParticles.accept(packet)));
         AirFlowParticles.initialize();
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(TerrainService.Section.TYPE, (p, c) -> c.client().execute(() ->
@@ -167,6 +171,7 @@ public final class NullSpaceClient implements ClientModInitializer
         com.nullandkale.nullspace.dev.TestBanner.initialize();
         com.nullandkale.nullspace.render.sound.ClientSounds.initialize();
         PreviewRenderer.initialize();
+        com.nullandkale.nullspace.render.effects.AirViewRenderer.initialize();
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(TerminalPackets.Update.TYPE, (payload, context) -> context.client().execute(() ->
         {
             if (context.client().gui.screen() instanceof TerminalScreen terminal)

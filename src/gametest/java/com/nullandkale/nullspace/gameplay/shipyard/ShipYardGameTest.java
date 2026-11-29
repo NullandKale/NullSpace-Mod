@@ -14,6 +14,7 @@ import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
@@ -124,12 +125,25 @@ public final class ShipYardGameTest
         String[] id = {null}, selection = {null};
         // Register once, before ticking: adding onEachTick tasks from a running task mutates
         // GameTestInfo's task map while it is being iterated and can repeat the delivery.
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (++tick[0] < 25)
                 return;
             if (phase[0] == -1)
             {
+                // The pad's creatures and items load on other threads, between ticks: wait for them, giving the loaders real time.
+                if (!padsLoaded(ctx))
+                {
+                    try
+                    {
+                        Thread.sleep(100);
+                    }
+                    catch (InterruptedException interrupted)
+                    {
+                        Thread.currentThread().interrupt();
+                    }
+                    return;
+                }
                 var ship = delivered(player, f.beacon(), "rivet_spark");
                 com.nullandkale.nullspace.gameplay.ownership.CrewRelease.authorize(ship, player);
                 id[0] = ship.getStringOr("id", "");
@@ -241,6 +255,7 @@ public final class ShipYardGameTest
         level.setBlock(beacon, ModBlocks.SHIP_BEACON.defaultBlockState(), 18);
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(level, base.getX() - 2.5, base.getY() + 1, base.getZ() + 1.5, Set.of(), 0, 0, true);
+        PADS.computeIfAbsent(ctx, ignored -> new ArrayList<>()).add(new HullScan.Bounds(base.offset(-1, 0, -1), base.offset(width, 64, depth)));
         return new Fixture(base, beacon, player);
     }
 
@@ -250,9 +265,21 @@ public final class ShipYardGameTest
         void run() throws Exception;
     }
 
+    /** Every pad a test has made, with the sky above it: the delivery area whose creatures and items must load first. */
+    private static final Map<GameTestHelper, List<HullScan.Bounds>> PADS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * True once every pad of this test has its creatures and items, keeping their chunks ticketed meanwhile. They load on other
+     * threads and are only taken up between ticks, so a delivery that waited inside one tick could never see them on a busy machine.
+     */
+    private static boolean padsLoaded(GameTestHelper ctx)
+    {
+        return List.copyOf(PADS.getOrDefault(ctx, List.of())).stream().allMatch(pad -> com.nullandkale.nullspace.testing.TestWaits.areaLoaded(ctx.getLevel(), pad));
+    }
+
     private static void later(GameTestHelper ctx, Checked action)
     {
-        ctx.runAtTickTime(25, () ->
+        ctx.runAtTickTime(25, () -> com.nullandkale.nullspace.testing.TestWaits.until(ctx, () -> padsLoaded(ctx), () ->
         {
             try
             {
@@ -262,7 +289,7 @@ public final class ShipYardGameTest
             {
                 throw new RuntimeException(error);
             }
-        });
+        }));
     }
 
     private static void rejects(GameTestHelper ctx, Runnable action, String text)

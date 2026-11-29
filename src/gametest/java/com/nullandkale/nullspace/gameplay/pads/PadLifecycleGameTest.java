@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.nio.file.*;
 import java.util.*;
@@ -201,7 +202,7 @@ public final class PadLifecycleGameTest
         for (var p : List.of(large, upper, other))
             ctx.assertTrue(PadRegistry.state(server, p).state() == PadRegistry.State.UNKNOWN, "New registered pads queue inspection");
         boolean[] awaitingInitialInspection = {true};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             // Keep advisory inspection jobs requested until they finish under the global read budget.
             // This environment isolates timed expiry/reload assertions from other registry writers.

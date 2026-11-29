@@ -200,7 +200,7 @@ Fit, clearance and occupants are checked again by the server. Closing the catalo
 
 Opens the programmable shell directly. No program-launcher menu is added. Ordinary ship operation does not require typing commands. A visible Close terminal and Shift+Escape close the screen; ordinary Escape still goes to the program. Saved work is preserved.
 
-Advanced equipment terminals remain scoped to their source. Power requests have explicit 0..8 choices and Left/Right keyboard adjustment. Server state identifies the current value; old cycle operations remain compatible with existing commands.
+Advanced equipment terminals remain scoped to their source. The helm's power levels (the most each machine of a kind may use, [the machine power model](ship-fuel-and-power-design.md#the-machine-power-model)) have explicit 0..8 choices and Left/Right keyboard adjustment. Server state identifies the current value; old cycle operations remain compatible with existing commands.
 
 **Notes:**
 

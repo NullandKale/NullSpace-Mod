@@ -86,8 +86,8 @@ public final class OreSurvey
         return out;
     }
 
-    /** The lines a Scanner of this tier reports for a surface of this richness band, or one line saying why not. */
-    public static List<String> report(ServerLevel level, BlockPos center, int tier, int band)
+    /** The lines a Scanner of this tier reports for a surface of this difficulty score, or one line saying why not. */
+    public static List<String> report(ServerLevel level, BlockPos center, int tier, int score)
     {
         int t = Math.min(tier, 3);
         if (t < 1)
@@ -97,7 +97,7 @@ public final class OreSurvey
         var lines = new ArrayList<String>();
         lines.add(String.format(Locale.ROOT, "Ore survey, tier %s, within %d blocks", roman(t), radius));
         if (t >= 2)
-            lines.add(String.format(Locale.ROOT, "Richness %d: ore x%.1f, veins up to %d blocks nearer the surface", band, OreRichness.COUNT[Math.clamp(band, 0, 3)], OreRichness.LIFT[Math.clamp(band, 0, 3)]));
+            lines.add(String.format(Locale.ROOT, "Richness %d: signature veins x%.2f, veins up to %d blocks nearer the surface", score, 1 + OreRichness.VEIN_PER_POINT * score, OreRichness.lift(score)));
         if (finds.isEmpty())
             lines.add("No ore in the generated ground nearby");
         for (var find : finds)
@@ -133,7 +133,7 @@ public final class OreSurvey
             return;
         }
         int tier = machine.tier();
-        for (var line : report(level, scanner, tier, PlanetDimensions.band(level)))
+        for (var line : report(level, scanner, tier, PlanetDimensions.score(level)))
             player.sendSystemMessage(Component.literal(line));
         if (tier >= 2)
             for (var find : scan(level, scanner, RADIUS[Math.min(tier, 3)], tier >= 3))

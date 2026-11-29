@@ -209,6 +209,39 @@ public final class ShipAir
         return List.copyOf(result);
     }
 
+    /**
+     * The air of the room a cell belongs to, as a percent of full (100 for a cell in no room: outside the hull or solid). The cell in front of an Air
+     * Supply holds more than full while the room around it fills, so whether a room still takes air is read from the whole room, never that cell.
+     */
+    /** A room at this percent of full air or more counts as full: its Air Supplies idle, and their idle output tops it up against breathing and seepage. */
+    static final int FULL_ENOUGH = 95;
+
+    static int roomPercent(ShipRuntime r, int cell)
+    {
+        if (r.atmosphere == null || r.air == null || cell < 0 || cell >= r.atmosphere.roomAt().length)
+            return 100;
+        int number = r.atmosphere.roomAt()[cell];
+        if (number < 0 || number >= r.rooms.size())
+            return 100;
+        // Every room at once, once per air step (the air only changes then), not once per supply per tick: a station has many of both.
+        if (r.roomPercents == null || r.roomPercentsRooms != r.rooms || r.roomPercentsStep != r.airStep)
+        {
+            var percents = new int[r.rooms.size()];
+            for (int i = 0; i < percents.length; i++)
+            {
+                var room = r.rooms.get(i);
+                long quantity = 0;
+                for (int c : room.cells())
+                    quantity += Math.max(0, r.air[c]);
+                percents[i] = room.cells().length == 0 ? 100 : (int) Math.min(100, quantity * 100 / (room.cells().length * (long) com.nullandkale.nullspace.model.air.Atmosphere.FULL));
+            }
+            r.roomPercents = percents;
+            r.roomPercentsRooms = r.rooms;
+            r.roomPercentsStep = r.airStep;
+        }
+        return r.roomPercents[number];
+    }
+
     /** Air Supplies that feed a room, in the order the air bus is shared between them. */
     static List<BlockPos> airOutlets(ServerLevel level, CompoundTag ship, ShipRuntime r)
     {
@@ -223,14 +256,18 @@ public final class ShipAir
         return outlets;
     }
 
-    /** Power one Air Supply receives from the air bus, which is shared evenly. */
+    /**
+     * Power one Air Supply receives: what it draws now (its level while it fills a room or a canister, its idle draw otherwise; see
+     * {@link com.nullandkale.nullspace.model.power.MachinePower}), scaled down when the bus grants the air less than its machines allow.
+     */
     static int supplyShare(ServerLevel level, CompoundTag ship, ShipRuntime r, BlockPos supply, int bus)
     {
-        var outlets = airOutlets(level, ship, r);
-        int i = outlets.indexOf(supply);
-        if (i < 0)
+        if (!airOutlets(level, ship, r).contains(supply) || r.airAllowance == 0)
             return 0;
-        return bus / outlets.size() + (i < bus % outlets.size() ? 1 : 0);
+        var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.AIR;
+        int[] requests = ShipSystems.state(ship).getIntArray("requests").orElse(ShipSystems.defaultRequests());
+        int draw = com.nullandkale.nullspace.model.power.MachinePower.draw(kind, PowerSystem.level(r, supply, kind), requests[kind.ordinal()], r.filling.contains(supply.asLong()));
+        return (int) Math.round(draw * Math.min(1.0, bus / (double) r.airAllowance));
     }
 
     /**

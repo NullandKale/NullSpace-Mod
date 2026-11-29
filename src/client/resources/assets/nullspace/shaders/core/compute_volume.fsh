@@ -7,10 +7,12 @@ layout(std140) uniform ComputeView {
     vec4 HistoryInfo;
     mat4 DepthInverse;
     vec4 FadeInfo;
+    vec4 FadeUp;
 };
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
 uniform sampler2D Sampler2;
+uniform sampler2D Sampler3;
 #include <nullspace:space_optics.glsl>
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
@@ -22,22 +24,17 @@ void main() {
     vec3 linear = pow(c.rgb, vec3(2.2));
     vec3 L = optical.rgb / (1. + optical.rgb);
     vec3 lit = L + linear * optical.a;
-    // Far terrain fades into the sky's own colour at the horizon, in place of vanilla's biome-coloured fog. The haze in front of far
-    // terrain is a different colour from the sky above the horizon, so the finished pixel is faded, not just the terrain under it.
-    // The sky colour is that of the nearest sky pixel straight above on the screen, which is the real, finished sky there. Real sky
-    // pixels (no terrain) are left alone.
+    // Far terrain fades into what the sky drew behind it at this same pixel (Sampler3, before the terrain covered it): the ground
+    // past the loaded terrain seen through the air, or the sky above the horizon. Distance is measured across the ground, as
+    // vanilla measures its fog, so terrain straight below a high camera is not faded. Sky pixels are left alone.
     if (FadeInfo.y > FadeInfo.x && FadeInfo.y < 1e6 && distance < 999999.) {
-        float fade = smoothstep(FadeInfo.x, FadeInfo.y, distance);
+        float z = texture(Sampler2, texCoord).r;
+        vec4 q = DepthInverse * vec4(texCoord * 2. - 1., ViewInfo.z > .5 ? z : z * 2. - 1., 1.);
+        vec3 position = q.xyz / q.w;
+        float fade = smoothstep(FadeInfo.x, FadeInfo.y, length(position - FadeUp.xyz * dot(position, FadeUp.xyz)));
         if (fade > 0.) {
-            float pixel = 1. / ViewInfo.y;
-            for (int i = 1; i <= 64; i++) {
-                vec2 above = vec2(texCoord.x, texCoord.y + float(i) * pixel);
-                if (above.y >= 1.) break;
-                if (spaceOpaqueDistance(Sampler2, DepthInverse, above, ViewInfo.z > .5) > 999999.) {
-                    lit = mix(lit, pow(texture(Sampler0, above).rgb, vec3(2.2)), fade);
-                    break;
-                }
-            }
+            vec3 behind = max(texture(Sampler3, texCoord).rgb, vec3(0));
+            lit = mix(lit, behind / (1. + behind), fade);
         }
     }
     fragColor = vec4(pow(max(vec3(0), lit), vec3(1. / 2.2)), c.a);

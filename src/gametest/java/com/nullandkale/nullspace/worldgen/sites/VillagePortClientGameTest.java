@@ -22,11 +22,10 @@ public final class VillagePortClientGameTest implements FabricClientGameTest
     @Override
     public void runTest(ClientGameTestContext c)
     {
-        ClientTestEvidence.started(getClass());
-        if (System.getProperty("nullspace.local.role") != null)
+        if (!ClientTestEvidence.begin(getClass()))
             return;
         // Real terrain and villages: the default preset with a fixed seed.
-        try (var world = c.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed("nullspace-village-ports")).create())
+        try (var world = ClientWaits.generatedWorld(c, "nullspace-village-ports"))
         {
             ClientWaits.chunksRendered(world.getConnection());
             // Find a village whose start chunk is chosen for a port.

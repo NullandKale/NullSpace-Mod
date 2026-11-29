@@ -180,6 +180,18 @@ public final class ShipRepository
         return new ScenePose(new Vec3(ship.getDoubleOr("simX", WorldStore.pos(ship, "base").getX() / (double) TravelService.SPACE_SPACING * 180), ship.getDoubleOr("simY", 0), ship.getDoubleOr("simZ", 0)), new Quaterniond().rotationYXZ(Math.toRadians(ship.getDoubleOr("simYaw", 0)), Math.toRadians(ship.getDoubleOr("simPitch", 0)), Math.toRadians(ship.getDoubleOr("simRoll", 0))));
     }
 
+    /** Saves a vessel's place and turn in the simulation, as {@link #pose} reads them. */
+    public static void setPose(CompoundTag ship, ScenePose pose)
+    {
+        var angles = pose.orientation().getEulerAnglesYXZ(new org.joml.Vector3d());
+        ship.putDouble("simX", pose.position().x);
+        ship.putDouble("simY", pose.position().y);
+        ship.putDouble("simZ", pose.position().z);
+        ship.putDouble("simYaw", Math.toDegrees(angles.y));
+        ship.putDouble("simPitch", Math.toDegrees(angles.x));
+        ship.putDouble("simRoll", Math.toDegrees(angles.z));
+    }
+
     CompoundTag encoded()
     {
         return root;

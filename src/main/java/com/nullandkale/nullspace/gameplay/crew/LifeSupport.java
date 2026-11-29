@@ -94,10 +94,19 @@ public final class LifeSupport
     }
 
     /** Suited and tethered, the meter never falls below this (player's spec). */
-    public static final int SUIT_TETHER_FLOOR = 20;
+    public static final int SUIT_TETHER_FLOOR = 90;
+
+    /** Running out of air: "ran out of air" rather than vanilla's "drowned". */
+    public static final net.minecraft.resources.ResourceKey<net.minecraft.world.damagesource.DamageType> VACUUM = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE, net.minecraft.resources.Identifier.parse("nullspace:vacuum"));
 
     /** Ticks of full suit air in one Air Canister (2 minutes). */
     public static final int CANISTER_TICKS = 2 * 60 * 20;
+
+    /** A suited player's flying speed in vacuum: about 5 blocks a second, half of creative flight (docs/history/playtest-2026-11-25.md). */
+    public static final float SUIT_FLYING_SPEED = .025f;
+
+    /** Vanilla's flying speed, which creative players keep and everyone gets back when they land. */
+    public static final float VANILLA_FLYING_SPEED = .05f;
 
     /** Uses one tick from the emptiest canister that still holds air; false if none do. */
     static boolean drawCanister(ServerPlayer player)
@@ -148,30 +157,58 @@ public final class LifeSupport
     }
 
     /**
-     * Standing inside a found wreck other than the player's own ship. The ship's air line does not reach through a wreck's
-     * hull, so the tether floor does not hold there: a breached room is dangerous, and only a canister helps.
+     * The ship whose tether a player breathes from: the one they came from, recorded when they boarded another vessel, otherwise the vessel they are
+     * crew of. Boarding a derelict or a station never moves the tether to it (the playtest of November 26: a boarded freighter's air line held a
+     * player's suit until it ran dry).
      */
-    static boolean insideWreck(WorldStore store, ServerPlayer player, CompoundTag own)
+    static CompoundTag home(WorldStore store, ServerPlayer player, CompoundTag vessel)
     {
-        var here = store.at(player.level(), player.blockPosition());
-        return here != null && !here.getStringOr("id", "").equals(own.getStringOr("id", "")) && com.nullandkale.nullspace.gameplay.ownership.Claims.derelict(here);
+        for (var tag : vessel.getListOrEmpty("crew"))
+        {
+            var member = (CompoundTag) tag;
+            if (member.getStringOr("id", "").equals(player.getUUID().toString()) && member.contains("returnShip"))
+            {
+                var back = store.repository().find(member.getStringOr("returnShip", ""));
+                if (back != null)
+                    return back;
+            }
+        }
+        return vessel;
     }
 
-    /** Refills a held canister from a powered Air Supply. */
-    public static net.minecraft.world.InteractionResult fillCanister(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos at)
+    /** True while a ship is clamped at a port or holds docking links: its tether is off. */
+    static boolean docked(CompoundTag ship)
+    {
+        return ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED") || !ship.getCompoundOrEmpty("dockLinks").isEmpty();
+    }
+
+    /**
+     * Standing inside a vessel other than the player's own: a docked ship or station, a wreck, anything. The ship's air line does not reach through
+     * another hull, so the tether floor does not hold there: a breached room is dangerous, and only a canister helps (otherwise the tether would make
+     * canisters pointless aboard stations and docked ships).
+     */
+    static boolean insideOther(WorldStore store, ServerPlayer player, CompoundTag own)
+    {
+        var here = store.at(player.level(), player.blockPosition());
+        return here != null && !here.getStringOr("id", "").equals(own.getStringOr("id", ""));
+    }
+
+    /**
+     * A canister used on an Air Supply goes into it and fills there, over 30 seconds while the supply has power ({@code MachineBlockEntity.fillCanister});
+     * take it out of the supply's screen. A supply that already holds one keeps it.
+     */
+    public static net.minecraft.world.InteractionResult leaveCanister(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos at)
     {
         var stack = player.getItemInHand(hand);
-        if (!stack.is(ModBlocks.AIR_CANISTER) || !player.level().getBlockState(at).is(ModBlocks.AIR_SUPPLY))
+        if (!stack.is(ModBlocks.AIR_CANISTER) || !player.level().getBlockState(at).is(ModBlocks.AIR_SUPPLY) || !(player.level().getBlockEntity(at) instanceof com.nullandkale.nullspace.content.machine.MachineBlockEntity machine))
             return net.minecraft.world.InteractionResult.PASS;
-        var ship = WorldStore.get(player.level().getServer()).at(player.level(), at);
-        boolean powered = ship != null && ShipSystems.enabled(ship) && ShipSystems.active(ship, at) && ShipSystems.power(player.level(), ship, PowerBus.System.AIR) > 0;
-        if (!powered)
+        if (!machine.canPlaceItem(com.nullandkale.nullspace.content.machine.MachineBlockEntity.CANISTER, stack))
         {
-            player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This Air Supply needs power to fill a canister"));
+            player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This Air Supply already holds a canister"));
             return net.minecraft.world.InteractionResult.SUCCESS;
         }
-        stack.setDamageValue(0);
-        player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Air canister filled"));
+        machine.setItem(com.nullandkale.nullspace.content.machine.MachineBlockEntity.CANISTER, stack.split(1));
+        player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Canister left in the Air Supply: it fills in 30 seconds while the supply has power"));
         return net.minecraft.world.InteractionResult.SUCCESS;
     }
 
@@ -193,7 +230,7 @@ public final class LifeSupport
             return meter; // vanilla owns air bubbles underwater
         player.setAirSupply(meter * player.getMaxAirSupply() / 1000);
         if (meter == 0 && player.level().getServer().getTickCount() % 20 == 0)
-            player.hurtServer(player.level(), player.damageSources().drown(), 2);
+            player.hurtServer(player.level(), player.damageSources().source(VACUUM), 2);
         return meter;
     }
 
@@ -211,12 +248,10 @@ public final class LifeSupport
             return;
         var ship = store.at(player.level(), player.blockPosition());
         boolean cabin = false, source = false;
-        // A ship whose systems are not set up (no generator and Air Supply) has no air to give.
+        // A ship whose systems are not set up (no generator and Air Supply) has no air to give. The tether works only in space: on a planet a suited
+        // player out of breathable air, even in a vented room of the ship, breathes from a canister.
         if (ship != null && ShipSystems.enabled(ship))
-        {
             cabin = ShipAir.breathable(player.level(), ship, BlockPos.containing(player.getEyePosition()));
-            source = !cabin && suited(player) && ShipAir.tether(player.level(), ship);
-        }
         int local = localOxygen(player, ship);
         int meter = breathe(player, suitTarget(player, local, source), savedAir);
         if (player.level().getServer().getTickCount() % 20 == 0)
@@ -242,7 +277,7 @@ public final class LifeSupport
 
     public static void initialize()
     {
-        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> player instanceof ServerPlayer p ? fillCanister(p, hand, hit.getBlockPos()) : net.minecraft.world.InteractionResult.PASS);
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> player instanceof ServerPlayer p ? leaveCanister(p, hand, hit.getBlockPos()) : net.minecraft.world.InteractionResult.PASS);
         ServerContext.tick(ServerContext.Phase.SURVIVAL, server ->
         {
             var store = WorldStore.get(server);
@@ -263,6 +298,7 @@ public final class LifeSupport
                     {
                         player.getAbilities().mayfly = false;
                         player.getAbilities().flying = false;
+                        player.getAbilities().setFlyingSpeed(VANILLA_FLYING_SPEED);
                         player.onUpdateAbilities();
                     }
                     last(player.level().getServer()).remove(player.getUUID());
@@ -316,7 +352,13 @@ public final class LifeSupport
                 if (ShipSystems.enabled(vessel))
                 {
                     cabin = ShipAir.breathable(player.level(), vessel, BlockPos.containing(player.getEyePosition()));
-                    source = !cabin && suited(player) && !insideWreck(store, player, vessel) && ShipAir.tether(player.level(), vessel);
+                    // The tether is the player's own ship's (the one they came from when they boarded another vessel), only while that ship is not
+                    // docked and the player is not inside another vessel.
+                    var home = home(store, player, vessel);
+                    source = !cabin && suited(player) && !docked(home) && !insideOther(store, player, home) && ShipSystems.enabled(home) && ShipAir.tether(player.level(), home);
+                    // Breathing from the tether is a load on the ship's air.
+                    if (source)
+                        ShipSystems.tetherUsers(player.level(), home, 1);
                 }
                 boolean construction = StationConstruction.constructionAir(player, vessel) || arm;
                 cabin |= arm;
@@ -327,10 +369,14 @@ public final class LifeSupport
                     // instead of forcing flight back on and sending corrections every tick.
                     boolean flight = vacuumFlight && !player.onGround();
                     boolean allowed = player.isCreative() || vacuumFlight;
-                    if (player.getAbilities().mayfly != allowed || player.getAbilities().flying != flight)
+                    // A suit flies at about half creative speed, 5 blocks a second, and half as fast again sprinting (vanilla doubles a sprint, so the
+                    // sprinting speed is three quarters of the base). Creative players keep vanilla's speed.
+                    float speed = vacuumFlight && !player.isCreative() ? (player.isSprinting() ? SUIT_FLYING_SPEED * .75f : SUIT_FLYING_SPEED) : VANILLA_FLYING_SPEED;
+                    if (player.getAbilities().mayfly != allowed || player.getAbilities().flying != flight || player.getAbilities().getFlyingSpeed() != speed)
                     {
                         player.getAbilities().mayfly = allowed;
                         player.getAbilities().flying = flight;
+                        player.getAbilities().setFlyingSpeed(speed);
                         player.onUpdateAbilities();
                     }
                 }
@@ -436,6 +482,7 @@ public final class LifeSupport
             {
                 player.getAbilities().mayfly = false;
                 player.getAbilities().flying = false;
+                player.getAbilities().setFlyingSpeed(VANILLA_FLYING_SPEED);
                 player.onUpdateAbilities();
             }
         });

@@ -76,9 +76,9 @@ public final class MachineMenu extends AbstractContainerMenu
                 public boolean isActive()
                 {
                     if (machine instanceof MachineBlockEntity e)
-                        return slot < 3 ? e.upgrades() : e.generator();
+                        return slot == MachineBlockEntity.CANISTER && e.airSupply() || (slot < 3 ? e.upgrades() : e.generator());
                     String mode = reading.getStringOr("mode", "");
-                    return slot < 3 ? Set.of("generator", "engine", "battery", "local_scanner").contains(mode) : mode.equals("generator");
+                    return slot == MachineBlockEntity.CANISTER && mode.equals("air_supply") || (slot < 3 ? Set.of("generator", "engine", "battery", "local_scanner").contains(mode) : mode.equals("generator"));
                 }
 
                 @Override
@@ -86,6 +86,8 @@ public final class MachineMenu extends AbstractContainerMenu
                 {
                     if (machine instanceof MachineBlockEntity)
                         return machine.canPlaceItem(slot, stack);
+                    if (slot == MachineBlockEntity.CANISTER && reading.getStringOr("mode", "").equals("air_supply"))
+                        return isActive() && stack.is(ModBlocks.AIR_CANISTER) && !hasItem();
                     return isActive() && (slot < 3 ? ModBlocks.upgradeRank(stack) > 0 : slot < 9 && stack.has(net.minecraft.core.component.DataComponents.COOKING_FUEL));
                 }
 
@@ -103,7 +105,7 @@ public final class MachineMenu extends AbstractContainerMenu
             });
         }
         // Same 36 player slots as addStandardInventorySlots, but hidden on machines with no item
-        // slots of their own (Air Supply, Camera, Monitor, Docking Base), where they are only noise.
+        // slots of their own (Camera, Monitor, Docking Base), where they are only noise.
         for (int row = 0; row < 4; row++)
             for (int column = 0; column < 9; column++)
             {
@@ -119,12 +121,12 @@ public final class MachineMenu extends AbstractContainerMenu
             }
     }
 
-    /** Whether this machine has upgrade or fuel slots, and so needs the player inventory. */
+    /** Whether this machine has upgrade, fuel or canister slots, and so needs the player inventory. */
     public boolean machineHasSlots()
     {
         if (machine instanceof MachineBlockEntity e)
-            return e.upgrades() || e.generator();
-        return Set.of("generator", "engine", "battery", "local_scanner").contains(reading.getStringOr("mode", ""));
+            return e.upgrades() || e.generator() || e.airSupply();
+        return Set.of("generator", "engine", "battery", "local_scanner", "air_supply").contains(reading.getStringOr("mode", ""));
     }
 
     @Override
@@ -197,6 +199,7 @@ public final class MachineMenu extends AbstractContainerMenu
         data.putBoolean("enabled", ship == null || ShipSystems.active(ship, at));
         data.putBoolean("canConfigure", ship == null || StationAccess.builder(p, ship));
         data.putInt("allocation", EquipmentPanel.requestedAllocation(p.level(), at));
+        data.putInt("ceiling", EquipmentPanel.helmLevel(p.level(), at));
         data.putString("status", ship == null ? "Connect this block to a ship controller on a registered pad" : EquipmentPanel.equipmentStatus(p.level(), at));
         if (ship != null)
         {
@@ -248,6 +251,9 @@ public final class MachineMenu extends AbstractContainerMenu
                 var supply = ShipAir.airSupplyReading(p.level(), ship, at);
                 data.putInt("supplyOutput", supply[0]);
                 data.putInt("leakCovered", supply[1]);
+                // The canister left in it, as a percent of full air, or -1 with none.
+                var canister = entity.getItem(MachineBlockEntity.CANISTER);
+                data.putInt("canister", canister.is(ModBlocks.AIR_CANISTER) ? (canister.getMaxDamage() - canister.getDamageValue()) * 100 / Math.max(1, canister.getMaxDamage()) : -1);
                 data.putBoolean("breathable", oxygen >= Atmosphere.BREATHABLE * 100 / Atmosphere.FULL);
                 boolean sealed = new HullScan.LivePressure(p.level(), WorldStore.bounds(ship)).breathable(outlet);
                 if (state.equals("Ready"))

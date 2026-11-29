@@ -14,6 +14,7 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.model.space.VisualSnapshot;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -58,7 +59,7 @@ public final class OwnershipGameTest
                 level.setChunkForced(x, z, true);
         boolean[] completed = {false};
         int[] polls = {0};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (completed[0])
                 return;

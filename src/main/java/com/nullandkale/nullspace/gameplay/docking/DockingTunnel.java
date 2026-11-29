@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.docking;
 
+import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.scene.SceneVolumes;
@@ -39,7 +40,8 @@ public final class DockingTunnel
     {
         var result = new CompoundTag();
         result.putString("id", UUID.randomUUID().toString());
-        var blocks = new ListTag();
+        var cells = new LinkedHashMap<Long, CompoundTag>();
+        var footprint = new HashSet<BlockPos>();
         var walk = new ArrayList<Long>();
         var forward = port.facing();
         var right = forward.getClockWise();
@@ -48,21 +50,60 @@ public final class DockingTunnel
                 for (int y = -1; y <= 2; y++)
                 {
                     boolean stop = stops && depth == length + 1;
+                    var at = port.outer().relative(forward, depth).relative(right, side).offset(0, y, 0);
+                    if (!stop || side == 0 && y >= 0 && y <= 1)
+                        footprint.add(at);
                     if (!stop && side == 0 && y >= 0 && y <= 1)
-                        walk.add(port.outer().relative(forward, depth).offset(0, y, 0).asLong());
+                        walk.add(at.asLong());
                     if (stop ? side != 0 || y < 0 || y > 1 : side == 0 && y >= 0 && y <= 1)
                         continue;
-                    var at = port.outer().relative(forward, depth).relative(right, side).offset(0, y, 0);
                     if (!level.getBlockState(at).isAir())
                         continue;
                     var block = new CompoundTag();
                     block.putLong("at", at.asLong());
                     block.putString("kind", stop ? "stop" : y == 2 ? "light" : y < 0 ? "floor" : "window");
-                    blocks.add(block);
+                    cells.put(at.asLong(), block);
                 }
+        aroundCameras(level, footprint, cells);
+        var blocks = new ListTag();
+        blocks.addAll(cells.values());
         result.put("blocks", blocks);
         result.putLongArray("walk", walk.stream().mapToLong(Long::longValue).toArray());
         return result;
+    }
+
+    /**
+     * Ships and stations have a camera on the hull over the docking door, looking out, standing in the arm's roof. It fills only a little of
+     * its space, so the arm left a hole round it, and the arm's lantern in front of the lens blinded it. Close the camera's open sides in
+     * glass, and make the arm's blocks in front of the lens glass, so the arm is sealed and the camera still sees out along it.
+     */
+    private static void aroundCameras(ServerLevel level, Set<BlockPos> footprint, Map<Long, CompoundTag> cells)
+    {
+        for (var at : List.copyOf(footprint))
+        {
+            var state = level.getBlockState(at);
+            if (!state.is(ModBlocks.CAMERA))
+                continue;
+            for (var side : Direction.values())
+            {
+                var next = at.relative(side);
+                if (footprint.contains(next) || cells.containsKey(next.asLong()) || !level.getBlockState(next).isAir())
+                    continue;
+                var seal = new CompoundTag();
+                seal.putLong("at", next.asLong());
+                seal.putString("kind", "window");
+                cells.put(next.asLong(), seal);
+            }
+            var facing = state.getOptionalValue(HorizontalDirectionalBlock.FACING).orElse(null);
+            if (facing == null)
+                continue;
+            for (var ahead = at.relative(facing); footprint.contains(ahead); ahead = ahead.relative(facing))
+            {
+                var cell = cells.get(ahead.asLong());
+                if (cell != null && !cell.getStringOr("kind", "").equals("stop"))
+                    cell.putString("kind", "window");
+            }
+        }
     }
 
     public static void ensure(MinecraftServer server, CompoundTag dock, DockingPorts.Port source, DockingPorts.Port target)
@@ -86,7 +127,16 @@ public final class DockingTunnel
         var planned = tunnel;
         boolean missing = List.of("source", "target").stream().flatMap(side -> planned.getCompoundOrEmpty(side).getListOrEmpty("blocks").stream()).anyMatch(t -> level.getBlockState(WorldStore.pos((CompoundTag) t, "at")).isAir());
         if (!missing)
+        {
+            // Nothing to build: the arm is already standing, or the hulls meet flush and it has no blocks at all. Record it anyway, so
+            // the dock reads as connected; without this a flush berth never did, and whatever waited for the arm waited for ever.
+            if (!dock.contains("tunnel"))
+            {
+                dock.put("tunnel", planned);
+                dock.remove("tunnelRetracted");
+            }
             return;
+        }
         collarBuild(server, dock, planned, "docking-tunnel", () ->
         {
             dock.put("tunnel", planned);
@@ -186,8 +236,12 @@ public final class DockingTunnel
             if (!positions.isEmpty())
                 footprints.add(positions);
         }
+        // An arm with no blocks has nothing to journal: apply it at once, so it is still recorded and still retracted.
         if (footprints.isEmpty())
+        {
+            edit.get();
             return;
+        }
         com.nullandkale.nullspace.gameplay.travel.BuildJournal.runRegions(level, operation, List.of(dock.getStringOr("source", ""), dock.getStringOr("target", "")), footprints, edit);
     }
 

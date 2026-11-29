@@ -123,7 +123,8 @@ public final class NavigationService
             return Math.min(8, engines);
         if (ShipSystems.power(level, s, PowerBus.System.CONTROLS) == 0)
             return 0;
-        return Math.min(8, Math.min(engines * 2, ShipSystems.power(level, s, PowerBus.System.ENGINES)));
+        // Each engine gives (1 + its tier) x 2 at its normal level and up to half as much again overclocked (MachinePower), within what the bus grants.
+        return Math.min(8, Math.min(engines * 3, (int) Math.floor(ShipSystems.engineThrust(level, s) + 1e-9)));
     }
 
     public static UUID open(ServerPlayer player, BlockPos at, boolean pilot)
@@ -440,6 +441,9 @@ public final class NavigationService
                     var s = ship(server, j.ship);
                     if (s == null || SceneService.observer(pilot) != s)
                         throw new IllegalArgumentException("Pilot is no longer aboard this ship");
+                    // Into FTL the ship first turns to its heading and gathers speed; out of it, it simply arrives.
+                    if ((j.mode == Mode.START || j.mode == Mode.RESUME) && !JumpSpool.step(server, j, s))
+                        continue;
                     if (j.mode == Mode.START)
                         Jumps.jumpInspection(pilot, j.helm);
                     else if (!crewAboard(pilot.level(), s))
@@ -474,7 +478,13 @@ public final class NavigationService
                         s.putString("localSpace", j.destination);
                         Piloting.stop(s);
                         if (j.mode == Mode.ARRIVE || j.mode == Mode.INVESTIGATE)
+                        {
                             Jumps.randomizeArrival(server, s);
+                            // The warp bubble closes now, with the jolt and the flash; the stars slow to a stop after it in the sky the ship arrives in (SceneService).
+                            s.putDouble(SceneService.BUBBLE_CLOSED, server.overworld().getGameTime() / 20.0);
+                        }
+                        else
+                            s.remove(SceneService.BUBBLE_CLOSED);
                         var arrival = Jumps.arrivalOrigin(server, s);
                         s.putDouble("simX", arrival.x);
                         s.putDouble("simY", arrival.y);

@@ -663,7 +663,7 @@ public final class LocalMultiplayerTest
                     var terminal = (TerminalScreen) c.gui.screen();
                     ClientPlayNetworking.send(new TerminalPackets.Request(terminal.sessionId(), ComputerTerminal.Action.CONFIGURE, "power cameras 2", "", terminal.revision()));
                 });
-                waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("CAMERAS requested 2"), 6000);
+                waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("CAMERAS limit 2 per machine"), 6000);
                 signal("systems-edited");
                 await(ctx, "crew-stale-rejected");
                 dedicated.runOnServer(s ->

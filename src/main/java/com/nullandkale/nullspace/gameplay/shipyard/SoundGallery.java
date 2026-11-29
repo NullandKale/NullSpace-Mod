@@ -95,7 +95,8 @@ public final class SoundGallery
         out.add(new Stand("COMBAT", DyeColor.MAGENTA, "weapon.fire", "ship's weapon", new Cue("weapon.fire")));
         out.add(new Stand("COMBAT", DyeColor.MAGENTA, "turret.fire", "turret shot", new Cue("turret.fire")));
         out.add(new Stand("COMBAT", DyeColor.MAGENTA, "hull.impact", "hit on the hull", new Cue("hull.impact")));
-        out.add(new Stand("AMBIENCE", DyeColor.LIGHT_GRAY, "ship.hum", "aboard in space", cue("ship.hum", ShipAmbience.VOLUME, 1, 0, 1, 0)));
+        out.add(new Stand("AMBIENCE", DyeColor.LIGHT_GRAY, "ship.hum", "aboard in space", cue("ship.hum", ShipAmbience.VOLUME, 1, ShipAmbience.BRIGHTNESS, 1, 0)));
+        out.add(new Stand("AMBIENCE", DyeColor.LIGHT_GRAY, "fuel.low", "under 10 minutes of fuel", cue("fuel.low", ShipAmbience.FUEL_CHIME_VOLUME, 1, ShipAmbience.BRIGHTNESS, 1, 0)));
         // Minecraft's sounds that the game chooses for its own things, played as the game plays them.
         out.add(new Stand("BORROWED", DyeColor.GREEN, "ship door", "iron, opening", recording("minecraft:block.iron_trapdoor.open", 1, 1, 0)));
         out.add(new Stand("BORROWED", DyeColor.GREEN, "ship door", "iron, closing", recording("minecraft:block.iron_trapdoor.close", 1, 1, 0)));

@@ -109,7 +109,7 @@ public final class FirstShipGameTest
             }
         int[] ticks = {0};
         boolean[] started = {false};
-        ctx.onEachTick(() ->
+        TestWaits.eachTick(ctx, () ->
         {
             if (started[0] || ++ticks[0] < 20 || !HullEntities.loaded(level, ground) || !HullEntities.loaded(space, orbit))
                 return;
