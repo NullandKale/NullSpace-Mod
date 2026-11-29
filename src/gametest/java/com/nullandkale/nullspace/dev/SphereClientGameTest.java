@@ -153,11 +153,19 @@ public final class SphereClientGameTest implements FabricClientGameTest
         context.getInput().holdKey(InputConstants.KEY_W);
         try
         {
-            ClientWaits.waitFor(context, c -> Math.hypot(c.player.getX() - targetX, c.player.getZ() - targetZ) < .4, 240);
+            // The last two blocks are walked sneaking: slow enough not to step past the mark when the client lags (on a loaded machine it walked on past
+            // it and off through an opening, the release check of November 28), and a sneaking player does not walk off an edge.
+            ClientWaits.waitFor(context, c ->
+            {
+                double left = Math.hypot(c.player.getX() - targetX, c.player.getZ() - targetZ);
+                c.options.keyShift.setDown(left < 2);
+                return left < .4;
+            }, 240);
         }
         finally
         {
             context.getInput().releaseKey(InputConstants.KEY_W);
+            context.runOnClient(c -> c.options.keyShift.setDown(false));
         }
         context.waitTicks(2);
     }

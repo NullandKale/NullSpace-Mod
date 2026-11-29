@@ -38,19 +38,23 @@ public final class DockingTargets
     public static List<Choice> destinations(ServerPlayer p, CompoundTag own, boolean remoteStations)
     {
         var out = new ArrayList<Choice>();
+        var here = new HashSet<String>();
         var level = remoteStations ? p.level().getServer().getLevel(TravelService.SPACE) : p.level();
         if (level == null)
             return List.of();
+        // Every berth is gathered before the list is cut to its size, those in the ship's own region first: cut while gathering, in save order, a world
+        // with many stations (one in every orbit) left out the newest, a signal's station among them, and dropping out at the signal chose no dock
+        // (the release check of November 28).
         for (var tag : WorldStore.get(level.getServer()).ships())
         {
-            if (out.size() >= (remoteStations ? 384 : 64))
-                break;
             var s = (CompoundTag) tag;
             if (s == own || !s.getStringOr("dimension", "").equals(level.dimension().identifier().toString()) || !LocalSpaces.together(s, own) && !(remoteStations && StationAccess.station(s)) || !StationAccess.ready(s) || !StationAccess.allowed(p, s) || s.contains("dock"))
                 continue;
             // Contacts expose bounded registered ports, not arbitrary remote inventories or terrain.
             if (!StationAccess.station(s) && SceneService.pose(s).position().distanceTo(SceneService.pose(own).position()) > 4096)
                 continue;
+            if (LocalSpaces.together(s, own))
+                here.add(DockingService.id(s));
             if (remoteStations)
             {
                 var bounds = WorldStore.bounds(s);
@@ -84,8 +88,8 @@ public final class DockingTargets
                 out.add(new Choice(DockingService.id(s), offset, label, status));
             }
         }
-        out.sort(Comparator.comparing(Choice::label));
-        return out.subList(0, Math.min(remoteStations ? 384 : 64, out.size()));
+        out.sort(Comparator.comparing((Choice c) -> !here.contains(c.vessel())).thenComparing(Choice::label));
+        return List.copyOf(out.subList(0, Math.min(remoteStations ? 384 : 64, out.size())));
     }
 
     static String portLabel(CompoundTag ship, BlockPos local)

@@ -32,6 +32,7 @@
       "com.nullandkale.nullspace.gameplay.station.StationRegenerationGameTest",
       "com.nullandkale.nullspace.gameplay.docking.DockingPresetGameTest",
       "com.nullandkale.nullspace.gameplay.docking.DockingArmGameTest",
+      "com.nullandkale.nullspace.gameplay.docking.DockingTargetsGameTest",
       "com.nullandkale.nullspace.gameplay.docking.DockingRecoveryGameTest",
       "com.nullandkale.nullspace.gameplay.station.StationExpansionGameTest",
       "com.nullandkale.nullspace.worldgen.ships.ManufacturerRoleGameTest",

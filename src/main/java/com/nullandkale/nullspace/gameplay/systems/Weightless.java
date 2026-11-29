@@ -36,7 +36,7 @@ public final class Weightless
         // out is left to the next tick; entities loaded with their chunk keep the state they were saved with.
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) ->
         {
-            if (level.dimension() != TravelService.SPACE || entity instanceof ServerPlayer)
+            if (level.dimension() != TravelService.SPACE || entity instanceof ServerPlayer || !pulled(entity))
                 return;
             var floating = known(level, BlockPos.containing(entity.getEyePosition()));
             if (floating != null)
@@ -44,18 +44,33 @@ public final class Weightless
         });
     }
 
-    /** As {@link #at(ServerLevel, BlockPos)}, without working a vessel's air out again: null when its air is not yet known. */
+    /** Each entity is looked at every this many ticks, the entities spread over them; something new is looked at as it appears. */
+    static final int EVERY = 4;
+
+    /**
+     * What gravity moves: players and mobs, dropped items, experience, projectiles, falling blocks, lit TNT and vehicles. Item frames, paintings and armor
+     * stands are left alone: they do not fall, and looking at each of them every tick in every ship slowed the server (the release check of November 28).
+     */
+    static boolean pulled(Entity entity)
+    {
+        return entity instanceof net.minecraft.world.entity.LivingEntity && !(entity instanceof net.minecraft.world.entity.decoration.ArmorStand) || entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb || entity instanceof net.minecraft.world.entity.projectile.Projectile || entity instanceof net.minecraft.world.entity.item.FallingBlockEntity || entity instanceof net.minecraft.world.entity.item.PrimedTnt || entity instanceof net.minecraft.world.entity.vehicle.VehicleEntity;
+    }
+
+    /**
+     * As {@link #at(ServerLevel, BlockPos)}, without working a vessel's air out again: null when its air is not yet known (looked at again later). Working
+     * it out for a ship nobody is aboard, for every entity in it, was most of the cost.
+     */
     static Boolean known(ServerLevel level, BlockPos pos)
     {
+        if (DockingTunnel.walkway(level, pos))
+            return false;
         var vessel = WorldStore.get(level.getServer()).at(level, pos);
-        if (vessel == null)
-            return true;
-        if (!ShipSystems.enabled(vessel))
+        if (vessel == null || !ShipSystems.enabled(vessel))
             return true;
         var r = ShipSystems.runtime(level, vessel);
         if (r.dirty || r.air == null)
             return null;
-        return at(level, pos);
+        return !ShipAir.breathable(level, vessel, pos);
     }
 
     /** True where there is no gravity: in space, out of every vessel's breathable air. */
@@ -77,13 +92,21 @@ public final class Weightless
 
     static void tick(ServerLevel level)
     {
+        long tick = level.getServer().getTickCount();
         for (var entity : level.getAllEntities())
         {
-            if (entity == null || entity.isRemoved())
+            if (entity == null || entity.isRemoved() || !pulled(entity) || (tick + entity.getId()) % EVERY != 0)
                 continue;
             // A flying suit (or creative flight) is its own way of moving: those players are left to LifeSupport.
             boolean flies = entity instanceof ServerPlayer player && (player.isSpectator() || player.isCreative() || LifeSupport.suited(player));
-            update(entity, !flies && at(level, entity));
+            if (flies)
+            {
+                update(entity, false);
+                continue;
+            }
+            var floating = known(level, BlockPos.containing(entity.getEyePosition()));
+            if (floating != null)
+                update(entity, floating);
         }
     }
 

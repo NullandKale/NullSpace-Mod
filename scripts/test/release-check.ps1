@@ -65,7 +65,9 @@ $finished = @()
 $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
 try {
     Save-Receipt
-    $main = Start-Part 'parallel' ("& '$scripts/parallel-test.ps1' -Graphics -ServerWorkers $ServerWorkers -GraphicsWorkers $GraphicsWorkers -ReadyFile '$ready'")
+    # The parallel lanes share the machine with the crash lanes here: the slowest server lane took about 31 minutes twice, over parallel-test's
+    # standalone 30 (the release checks of November 28), and a timeout says nothing about the tests. Its own log still shows each lane's time.
+    $main = Start-Part 'parallel' ("& '$scripts/parallel-test.ps1' -Graphics -ServerWorkers $ServerWorkers -GraphicsWorkers $GraphicsWorkers -TimeoutSeconds 2700 -ReadyFile '$ready'")
     $running += $main
     # The optional scripts reuse the launch files that the parallel run exports, so they wait for its build.
     while (-not (Test-Path -LiteralPath $ready) -and -not $main.process.HasExited) {
