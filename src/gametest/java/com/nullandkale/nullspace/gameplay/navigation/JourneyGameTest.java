@@ -410,6 +410,29 @@ public final class JourneyGameTest
         journeyFlow(ctx, com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id, 44);
     }
 
+    /**
+     * What keeps a visited signal's site from fading (EncounterSites.vanish): a journey that still names it, a ship still in its region, its vessel owned or
+     * not ready, or a station being built anywhere (the check waits for that). For a flow stuck waiting on the fade (the release check of November 28).
+     */
+    private static String whyNotFaded(net.minecraft.server.MinecraftServer server, String site)
+    {
+        var store = WorldStore.get(server);
+        var referenced = new ArrayList<String>();
+        var present = new ArrayList<String>();
+        for (var tag : store.ships())
+        {
+            var s = (CompoundTag) tag;
+            var j = s.getCompoundOrEmpty("journey");
+            if (site.equals(j.getStringOr("encounter", "")) || site.equals(j.getStringOr("corridor", "")))
+                referenced.add(s.getStringOr("id", "") + "/" + s.getStringOr("home", ""));
+            if (site.equals(LocalSpaces.address(s)))
+                present.add(s.getStringOr("id", "") + "/" + s.getStringOr("home", "") + "/" + s.getStringOr("kind", ""));
+        }
+        var record = store.section("encounters").getCompoundOrEmpty(site);
+        var vessel = store.repository().find(record.getStringOr("vessel", ""));
+        return "fade: site=" + site + " stillSaved=" + store.section("encounters").contains(site) + " referencedBy=" + referenced + " inRegion=" + present + " vessel=" + (vessel == null ? "none" : record.getStringOr("vessel", "") + " owner='" + vessel.getStringOr("owner", "") + "' ready=" + StationAccess.ready(vessel)) + " stationBuilding=" + StationAccess.building(server);
+    }
+
     private static void journeyFlow(GameTestHelper ctx, int encounterKind, int fixture) throws Exception
     {
         var c = ConcurrentShipActionsGameTest.client(ctx, fixture);
@@ -431,7 +454,7 @@ public final class JourneyGameTest
                 previous[0] = phase[0];
             }
             if (++ticks[0] == 1590)
-                ctx.assertTrue(false, "Journey stuck at phase " + phase[0] + " dock=" + ship.getCompoundOrEmpty("dock") + " journey=" + ship.getCompoundOrEmpty("journey"));
+                ctx.assertTrue(false, "Journey stuck at phase " + phase[0] + " dock=" + ship.getCompoundOrEmpty("dock") + " journey=" + ship.getCompoundOrEmpty("journey") + (phase[0] == 8 ? " " + whyNotFaded(server, siteId[0]) : ""));
             if (phase[0] == 0 && JourneyService.cruising(ship) && !NavigationService.pending(server, c.fixture().id))
             {
                 ctx.assertTrue(!TransferLocks.locked(level, WorldStore.pos(ship, "controller")), "Cruise releases physical block interaction locks");
