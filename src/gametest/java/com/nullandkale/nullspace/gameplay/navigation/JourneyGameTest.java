@@ -474,6 +474,11 @@ public final class JourneyGameTest
                 ship.putDouble("simY", 0);
                 ship.putDouble("simZ", 460);
                 ctx.assertTrue(!JourneyService.cruising(ship) && LocalSpaces.address(ship).equals(siteId[0]), "Dropout enters the saved encounter and pauses travel");
+                // This flow is about boarding, fuel and resuming, not the site's crew: a suited crewman drifting through vacuum after the player can float
+                // into the space the joining ship needs, and the join then falls back to a tunnel (the release check of November 28). Clear them first.
+                var site = WorldStore.get(server).repository().find(vesselId[0]);
+                if (site != null)
+                    level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, WorldStore.bounds(site).box().inflate(48)).forEach(net.minecraft.world.entity.Entity::discard);
                 var selectedDock = ShipDestination.selected(ship);
                 ctx.assertTrue(selectedDock != null && selectedDock.kind() == ShipDestination.Kind.PORT && selectedDock.reference().equals(vesselId[0]), "Investigate selects the encountered vessel's dock without another destination" + " search");
                 var journey = ship.getCompoundOrEmpty("journey");

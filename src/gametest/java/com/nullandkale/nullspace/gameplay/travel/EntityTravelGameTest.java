@@ -261,6 +261,26 @@ public final class EntityTravelGameTest
                 if (tag.contains(key) && !(key.equals("Health") && entity.getType().getDescriptionId().matches(".*(slime|magma_cube|sulfur_cube)")))
                     traits.put(key, tag.get(key));
         }
+        // Weightlessness is the place's, not the entity's (Weightless): in space, out of air, the world takes an entity's gravity away and marks it, and
+        // gives it back in air. An entity that travels keeps everything of its own; whether it floats where it is now is not a change it carried.
+        if (traits.get("Tags") instanceof net.minecraft.nbt.ListTag tags)
+        {
+            var kept = new net.minecraft.nbt.ListTag();
+            boolean weightless = false;
+            for (var t : tags)
+                if (t.asString().orElse("").equals("nullspace_weightless"))
+                    weightless = true;
+                else
+                    kept.add(t);
+            if (weightless)
+            {
+                traits.remove("NoGravity");
+                if (kept.isEmpty())
+                    traits.remove("Tags");
+                else
+                    traits.put("Tags", kept);
+            }
+        }
         return traits;
     }
 
