@@ -76,6 +76,32 @@ public final class TransferLocks
         for (var occupied : occupancy(server).areas())
             if (area.intersects(occupied))
                 return false;
+        // The records say the slot is free; its blocks must agree. A hull left behind without a record (an interrupted operation, a removed record) made
+        // every launch into the first "free" slot fail with "The destination area is occupied" until someone cleared it by hand.
+        return space == null || physicallyClear(space, base);
+    }
+
+    /** Whether a ship-sized region (32 blocks each way from {@code base}) holds no blocks; empty chunk sections are passed without looking inside. */
+    static boolean physicallyClear(ServerLevel level, BlockPos base)
+    {
+        var max = base.offset(31, 31, 31);
+        for (int chunkX = base.getX() >> 4; chunkX <= max.getX() >> 4; chunkX++)
+            for (int chunkZ = base.getZ() >> 4; chunkZ <= max.getZ() >> 4; chunkZ++)
+            {
+                var chunk = level.getChunk(chunkX, chunkZ);
+                for (int sectionY = base.getY() >> 4; sectionY <= max.getY() >> 4; sectionY++)
+                {
+                    int index = level.getSectionIndexFromSectionY(sectionY);
+                    if (index < 0 || index >= chunk.getSections().length || chunk.getSections()[index].hasOnlyAir())
+                        continue;
+                    int fromX = Math.max(base.getX(), chunkX << 4), toX = Math.min(max.getX(), (chunkX << 4) + 15);
+                    int fromZ = Math.max(base.getZ(), chunkZ << 4), toZ = Math.min(max.getZ(), (chunkZ << 4) + 15);
+                    int fromY = Math.max(base.getY(), sectionY << 4), toY = Math.min(max.getY(), (sectionY << 4) + 15);
+                    for (var at : BlockPos.betweenClosed(fromX, fromY, fromZ, toX, toY, toZ))
+                        if (!chunk.getBlockState(at).isAir())
+                            return false;
+                }
+            }
         return true;
     }
 

@@ -30,7 +30,7 @@ import org.joml.Vector3d;
 /** Reproduces the November 4 remote playtest's construction-room and demolished-port traps. */
 public final class DockingRecoveryGameTest
 {
-    private static CompoundTag courier(ServerLevel level, BlockPos base)
+    private static CompoundTag courier(GameTestHelper ctx, ServerLevel level, BlockPos base)
     {
         var preset = ShipBlueprints.get("halcyon_courier");
         var ship = new CompoundTag();
@@ -53,7 +53,8 @@ public final class DockingRecoveryGameTest
         SystemsUpgrade.upgrade(level, ship);
         ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
         ShipSystems.tick(level, ship);
-        return ship;
+        // In this test's lane of the shared space, beside its station (StationGameTest.lane).
+        return StationGameTest.lane(ctx, ship);
     }
 
     private static void escape(CompoundTag dock, ScenePose goal, CompoundTag station, Direction facing)
@@ -101,15 +102,15 @@ public final class DockingRecoveryGameTest
         ctx.assertTrue(!ship.contains("dock") && station.getCompoundOrEmpty("dockLinks").isEmpty(), "Departure completes and releases the station reservation: " + ship.getStringOr("flightStatus", ""));
     }
 
-    @GameTest(environment = "nullspace:docking_presets", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void normalUndockSurvivesDemolishedPortsAndLiveCollars(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
         for (int damage = 0; damage < 3; damage++)
         {
-            var ship = courier(level, new BlockPos(2300000 + damage * 4096, 96, 2300000));
-            var station = StationGameTest.fixture(level, new BlockPos(2301024 + damage * 4096, 96, 2300000), false);
+            var ship = courier(ctx, level, new BlockPos(2300000 + damage * 4096, 96, 2300000));
+            var station = StationGameTest.fixture(ctx, level, new BlockPos(2301024 + damage * 4096, 96, 2300000), false);
             var player = board(ctx, level, ship);
             try
             {
@@ -141,7 +142,9 @@ public final class DockingRecoveryGameTest
                 var result = ShipControl.input(player, new ControllerPackets.Input(controller.session(), ShipControl.Action.UNDOCK, ""));
                 ctx.assertTrue(dock.getStringOr("state", "").equals("UNDOCKING"), "The ordinary controller can undock with either or both damaged ports: " + result);
                 finishDeparture(ctx, level, ship, station);
-                ctx.assertTrue(DockingTunnel.positions(level).isEmpty(), "No collar blocks remain after release");
+                // Only this dock's collar: other tests dock in the same space at the same time.
+                var around = WorldStore.bounds(ship).box().minmax(WorldStore.bounds(station).box()).inflate(16);
+                ctx.assertTrue(DockingTunnel.positions(level).stream().noneMatch(p -> around.contains(Vec3.atCenterOf(p))), "No collar blocks remain after release");
             }
             finally
             {
@@ -153,13 +156,13 @@ public final class DockingRecoveryGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:docking_presets", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void finishedConstructionRoomRealignsARecessedCourierBeforePublishingItsDock(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = courier(level, new BlockPos(2320000, 96, 2300000));
-        var station = StationGameTest.fixture(level, new BlockPos(2321024, 96, 2300000), false);
+        var ship = courier(ctx, level, new BlockPos(2320000, 96, 2300000));
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(2321024, 96, 2300000), false);
         var player = board(ctx, level, ship);
         try
         {
@@ -189,13 +192,13 @@ public final class DockingRecoveryGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:docking_presets", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void anOldPlatformOverlapCanRetreatAlongItsSavedPathAfterStationPortDemolition(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = courier(level, new BlockPos(2330000, 96, 2300000));
-        var station = StationGameTest.fixture(level, new BlockPos(2331024, 96, 2300000), false);
+        var ship = courier(ctx, level, new BlockPos(2330000, 96, 2300000));
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(2331024, 96, 2300000), false);
         var player = board(ctx, level, ship);
         try
         {
@@ -257,13 +260,13 @@ public final class DockingRecoveryGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:docking_presets")
+    @GameTest
     public void plannedRoomsCannotCoverAClampedShipsDepartureAndBlockedDoorsNameTheirBlock(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = courier(level, new BlockPos(2340000, 96, 2300000));
-        var station = StationGameTest.fixture(level, new BlockPos(2341024, 96, 2300000), false);
+        var ship = courier(ctx, level, new BlockPos(2340000, 96, 2300000));
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(2341024, 96, 2300000), false);
         var player = board(ctx, level, ship);
         try
         {

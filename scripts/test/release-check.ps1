@@ -7,7 +7,7 @@
   names the source fingerprint it certified; Publish-Release.ps1 refuses to tag sources that differ from it.
 #>
 param(
-    # Four, because the release CI runs the native tests as four shards and each server worker is exactly one of them (see parallel-test.ps1).
+    # Server JVMs pulling from the shared test queue (see parallel-test.ps1).
     [ValidateRange(1, 8)] [int] $ServerWorkers = 4,
     [ValidateRange(1, 8)] [int] $GraphicsWorkers = 4,
     # Concurrent JVM pairs inside crash-test.ps1 and shipyard-crash-test.ps1.

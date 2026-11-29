@@ -44,7 +44,7 @@ public final class ShipIntegrityGameTest
         return UnresolvedJournals.all(server).stream().filter(e -> e.kind().equals(ShipIntegrity.CHECK) && e.min().getX() >= 8192 && e.min().getX() < 8300 && e.min().getZ() >= 9000 && e.min().getZ() < 9400).toList();
     }
 
-    @GameTest(environment = "nullspace:ship_integrity")
+    @GameTest
     public void controllersAreStampedAndRealDisagreementsLockTheShipUntilAnOperatorAccepts(GameTestHelper ctx) throws java.io.IOException
     {
         var server = ctx.getLevel().getServer();

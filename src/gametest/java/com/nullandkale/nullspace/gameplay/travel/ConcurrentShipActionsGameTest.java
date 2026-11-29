@@ -139,7 +139,7 @@ public final class ConcurrentShipActionsGameTest
             TestWaits.afterLoaded(ctx, 2, () -> waitUntil(ctx, condition, ticks - 2, then));
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 900)
+    @GameTest(maxTicks = 900)
     public void simultaneousLaunchesReserveDistinctSpaceSlotsBeforeEitherShipMoves(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 30);
@@ -192,7 +192,7 @@ public final class ConcurrentShipActionsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 320)
+    @GameTest(maxTicks = 320)
     public void recoveryOfALaterTransferKeepsAnEarlierShipCommit(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 34);
@@ -231,7 +231,7 @@ public final class ConcurrentShipActionsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void separateLandingsKeepTheirTokensLocksAndMetadataWhileSharingNoServerBarrier(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 20);
@@ -297,7 +297,7 @@ public final class ConcurrentShipActionsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 700)
+    @GameTest(maxTicks = 700)
     public void independentJumpsCommitWithoutWaitingForAnyClientWhilePhysicalTravelWaitsForItsOwn(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 23);
@@ -334,7 +334,7 @@ public final class ConcurrentShipActionsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 320)
+    @GameTest(maxTicks = 320)
     public void separateRecallsCanBeCancelledAndCompletedAlongsideAnotherShipsTravel(GameTestHelper ctx) throws Exception
     {
         var a = client(ctx, 26);

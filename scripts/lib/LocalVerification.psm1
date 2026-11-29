@@ -83,7 +83,8 @@ function Get-VerificationDurations([string] $Root) {
         foreach($job in @($state.jobs)) {
             if($job.name -notmatch '^graphics-\d+$'){continue}
             $directory = if ($job.PSObject.Properties['workDirectory']) { [string]$job.workDirectory } else { [string]$job.name }
-            if ($directory -cne $job.name -and $directory -cne ($job.name + '-retry')) { continue }
+            # A worker's own folder, or a later JVM of the same worker (graphics-2-r1; graphics-2-retry in runs before the queue).
+            if ($directory -cne $job.name -and -not $directory.StartsWith($job.name + '-')) { continue }
             $evidence=Join-Path $run.FullName ($directory+'/nullspace-test-evidence.json')
             if(-not(Test-Path -LiteralPath $evidence)){continue}
             try {$data=Get-Content -LiteralPath $evidence -Raw|ConvertFrom-Json}catch{continue}

@@ -24,7 +24,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
  */
 public final class OrbitalStationGameTest
 {
-    @GameTest(environment = "nullspace:space_population", maxTicks = 6000)
+    @GameTest(maxTicks = 6000)
     public void arrivingInAZoneWithAnOrbitalStationBuildsItFurnished(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

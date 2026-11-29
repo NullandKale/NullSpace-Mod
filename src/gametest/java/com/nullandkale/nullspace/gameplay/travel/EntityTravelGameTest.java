@@ -93,10 +93,7 @@ public final class EntityTravelGameTest
 
     public static int firstFreeSlot(net.minecraft.server.MinecraftServer server)
     {
-        int slot = 0;
-        while (!TransferLocks.spaceSlotFree(server, slot))
-            slot++;
-        return slot;
+        return TestWaits.firstFreeSlot(server);
     }
 
     /** Holds the orbit area of the next few free ship slots loaded, so a launch never waits for entities there; the test's waits load them first. */
@@ -138,7 +135,8 @@ public final class EntityTravelGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = ctx.absolutePos(new BlockPos(20480 + slot * 64, 64, 20480));
+        // A fixed place for each slot, as catalogBed has: placed from the test's plot, two slots eight apart met on the same blocks once plots were 512 apart.
+        var base = new BlockPos(330000 + slot * 64, 64, 340000);
         var helm = ShipTestFixture.build(level, base);
         String name = "EntityTravel " + UUID.randomUUID().toString().substring(0, 6);
         registerPad(ctx, base, name);
@@ -369,9 +367,8 @@ public final class EntityTravelGameTest
         for (var entity : aboard)
             if (!(entity instanceof LeashFenceKnotEntity))
                 seen.add(see(entity, WorldStore.pos(before, "base"), snapping.contains(entity.getUUID())));
-        int slot = 0;
-        while (!TransferLocks.spaceSlotFree(server, slot))
-            slot++;
+        // Picked and launched in the same tick, so no other test can take the slot in between.
+        int slot = TestWaits.firstFreeSlot(server);
         hold(ctx, bed.space(), slot * TravelService.SPACE_SPACING - 2, slot * TravelService.SPACE_SPACING + 33, -17, 49);
         refuel(bed.level(), before);
         var launched = TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(bed.level(), bed.helm()));
@@ -573,6 +570,7 @@ public final class EntityTravelGameTest
         var level = bed.level();
         var server = level.getServer();
         String stage = stages.get(index);
+        TravelService.Result result = null;
         TravelService.failureInjector = at ->
         {
             if (at.equals(stage))
@@ -580,13 +578,7 @@ public final class EntityTravelGameTest
         };
         try
         {
-            var result = TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(level, bed.helm()));
-            if (result.outcome() == TravelService.Outcome.WAITING)
-            {
-                TestWaits.afterLoaded(ctx, 2, () -> rollBack(ctx, bed, fence, seen, stages, index, problems));
-                return;
-            }
-            problems.add("The injected failure at " + stage + " did not stop the launch: " + result.outcome() + " " + result.message());
+            result = TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(level, bed.helm()));
         }
         catch (IllegalStateException expected)
         {
@@ -597,6 +589,13 @@ public final class EntityTravelGameTest
             TravelService.failureInjector = at ->
             {};
         }
+        if (result != null && result.outcome() == TravelService.Outcome.WAITING)
+        {
+            TestWaits.afterLoaded(ctx, 2, () -> rollBack(ctx, bed, fence, seen, stages, index, problems));
+            return;
+        }
+        if (result != null)
+            problems.add("The injected failure at " + stage + " did not stop the launch: " + result.outcome() + " " + result.message());
         TestWaits.afterLoaded(ctx, 2, () ->
         {
             problems.addAll(compare("After a failure at " + stage, level, bed.space(), bed.ship(), seen, 0));
@@ -611,7 +610,7 @@ public final class EntityTravelGameTest
      * design in one tick to the first free orbit slot, so it runs in its own environment, alone: another test launching at the
      * same time would take that slot, and the next one has not loaded its entities.
      */
-    @GameTest(environment = "nullspace:entity_travel_animals", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void animalsOnAFencePostTravelOnEveryShipyardDesign(GameTestHelper ctx)
     {
         var sites = new LinkedHashMap<String, java.util.function.Supplier<Bed>>();

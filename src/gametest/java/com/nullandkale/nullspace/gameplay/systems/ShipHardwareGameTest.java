@@ -30,12 +30,12 @@ import net.minecraft.world.level.block.entity.*;
 
 public final class ShipHardwareGameTest
 {
-    @GameTest(environment = "nullspace:ship_hardware")
+    @GameTest
     public void equipmentReadingsSeparateUnmetDemandAndRoomAverageAndAuthorizePowerButtons(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var original = StationGameTest.fixture(level, new BlockPos(780000, 96, 780000), true);
+        var original = StationGameTest.fixture(ctx, level, new BlockPos(780000, 96, 780000), true);
         var ship = original.copy();
         var air = ship.getCompoundOrEmpty("systems").getIntArray("air").orElseThrow();
         for (int i = 0; i < air.length; i++)
@@ -87,7 +87,7 @@ public final class ShipHardwareGameTest
         }
     }
 
-    @GameTest(environment = "nullspace:ship_hardware")
+    @GameTest
     public void modulesImproveRealOutputAndThrustWithoutFreeChargeOrInspectionFuelUse(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -127,7 +127,7 @@ public final class ShipHardwareGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_hardware")
+    @GameTest
     public void batteryModulesChangeCapacityWithoutCreatingChargeOrDiscardingIt(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -155,7 +155,7 @@ public final class ShipHardwareGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_hardware")
+    @GameTest
     public void rectangularMonitorsShareStableCameraIdentityAndOldTilesKeepHullSeals(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -181,7 +181,7 @@ public final class ShipHardwareGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_hardware")
+    @GameTest
     public void furnaceFuelReservesItsContainerAndQueriesSpendNothing(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -207,7 +207,7 @@ public final class ShipHardwareGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_hardware", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void standardHoppersInsertFuelAndExtractReturns(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -237,7 +237,7 @@ public final class ShipHardwareGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_hardware")
+    @GameTest
     public void machineInventoryBurnAndUpgradeSlotsSurviveStructureTransfer(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -257,7 +257,7 @@ public final class ShipHardwareGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_hardware")
+    @GameTest
     public void compactWoodenAndIronPortsUseOneBaseAndKeepMatedCabinsSealed(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();

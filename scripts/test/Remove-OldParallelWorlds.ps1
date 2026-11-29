@@ -32,8 +32,11 @@ foreach ($group in @('passing','failed')) {
             if ($job.name -notmatch '^(server(?:-\d+)?|graphics-\d+)$') { continue }
             $leaf = if ($job.name.StartsWith('server')) {'world'} else {'saves'}
             $ids = if ($job.PSObject.Properties['pid']) { @([int]$job.pid) } else { @() }
-            # Both attempts belong to this job. Derive bounded names instead of trusting a receipt path.
-            foreach ($directory in @($job.name, ($job.name + '-retry'))) {
+            # Every JVM of this worker belongs to it (server-2, server-2-r1, graphics-1-retry before the queue). Only a folder name of that bounded form is
+            # taken from the receipt, never a path.
+            $directories = @($job.name, ($job.name + '-retry'))
+            if ($job.PSObject.Properties['workDirectory'] -and ([string]$job.workDirectory) -match ('^' + [regex]::Escape($job.name) + '-r\d+$')) { $directories += [string]$job.workDirectory }
+            foreach ($directory in @($directories | Select-Object -Unique)) {
                 $jobRoot = Join-Path $run.path $directory
                 if (Test-Path -LiteralPath $jobRoot) { Remove-TestWorlds -Workspace $workspacePath -WorkRoot $jobRoot -Leaves $leaf -ProcessIds $ids }
             }

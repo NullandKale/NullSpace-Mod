@@ -194,7 +194,7 @@ public final class ShipGameTests
                 TestWaits.hold(ctx, level, x, z);
     }
 
-    @GameTest(environment = "nullspace:ship_readiness", maxTicks = 800)
+    @GameTest(maxTicks = 800)
     public void readinessTimeoutsPreserveSourceAndQuarantineArrival(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -202,17 +202,6 @@ public final class ShipGameTests
         var base = ctx.absolutePos(new BlockPos(1024, 64, 1024));
         var controller = ShipTestFixture.build(level, base);
         keepFixtureLoaded(ctx, level, base);
-        var space = server.getLevel(TravelService.SPACE);
-        int free = 0;
-        for (int slot = 0; free < 3; slot++)
-        {
-            final int x = slot * TravelService.SPACE_SPACING;
-            if (TransferLocks.spaceSlotFree(server, slot))
-            {
-                TestWaits.hold(ctx, space, x >> 4, 0);
-                free++;
-            }
-        }
         var registered = PadComputers.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Readiness " + java.util.UUID.randomUUID().toString().substring(0, 8));
         ctx.assertTrue(registered.startsWith("Registered "), "Readiness fixture must register: " + registered);
         // Allow the fixture chunks and their initial entity data to finish loading.
@@ -228,7 +217,8 @@ public final class ShipGameTests
             SystemsUpgrade.upgrade(level, ShipTopology.resolve(level, controller));
             TravelService.request(player, controller, "", ShipService.preflight(level, controller));
             TravelService.ready(player, new TravelPackets.Ready(java.util.UUID.randomUUID(), false));
-            TestWaits.afterTicks(ctx, 205, () ->
+            // The request that will launch reserves the first free orbit slot: hold it and let it load first.
+            TestWaits.afterTicks(ctx, 205, () -> TestWaits.launchSlot(ctx, 1, slot ->
             {
                 ctx.assertTrue(!TransferLocks.busy(player) && level.getBlockState(controller).is(ModBlocks.COMPUTER), "Missing/wrong preparation ACK must time out without moving the source");
                 TravelService.request(player, controller, "", ShipService.preflight(level, controller));
@@ -255,11 +245,11 @@ public final class ShipGameTests
                         ctx.succeed();
                     });
                 });
-            });
+            }));
         });
     }
 
-    @GameTest
+    @GameTest(maxTicks = 400)
     public void sensorsValidateCargoAndTraceLeaks(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -289,7 +279,7 @@ public final class ShipGameTests
         });
     }
 
-    @GameTest
+    @GameTest(maxTicks = 400)
     public void padStatesSeparateUnknownInvalidAndOccupied(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -528,7 +518,7 @@ public final class ShipGameTests
      * Picks the first free orbit slot, holds its chunk and launches ten ticks later, so it runs in its own environment, alone:
      * another test launching at the same time would take the slot, and the next one has not loaded its entities.
      */
-    @GameTest(environment = "nullspace:ship_round_trip", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void transferRoundTripAndInterruptedTransfers(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -598,17 +588,8 @@ public final class ShipGameTests
         for (int x = (base.getX() >> 4); x <= ((base.getX() + 7) >> 4); x++)
             for (int z = (base.getZ() >> 4); z <= ((base.getZ() + 7) >> 4); z++)
                 TestWaits.hold(ctx, level, x, z);
-        int slot = 0;
-        while (true)
-        {
-            final int candidate = slot * TravelService.SPACE_SPACING;
-            if (TransferLocks.spaceSlotFree(server, slot))
-                break;
-            slot++;
-        }
-        TestWaits.hold(ctx, server.getLevel(TravelService.SPACE), (slot * TravelService.SPACE_SPACING) >> 4, 0);
         // Waits until the chunks this test holds, here and in space, have their entities (see TestWaits), not for a fixed number of ticks.
-        TestWaits.afterLoaded(ctx, 10, () ->
+        TestWaits.launchSlot(ctx, 10, slot ->
         {
             for (var entity : java.util.List.of(creeper, cow, item))
                 ctx.assertTrue(level.getEntity(entity.getUUID()) != null, "Fixture entities must be loaded before transfer");

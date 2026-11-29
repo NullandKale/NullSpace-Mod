@@ -32,7 +32,7 @@ public final class PlayerRescueGameTest
     private record MinecraftServerAccess(net.minecraft.server.MinecraftServer server)
     {}
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void rescueMovesOnlyThePlayerKeepsTheirInventoryAndLeavesTheShipBehind(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 201);
@@ -59,7 +59,7 @@ public final class PlayerRescueGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void cancellingRescueLeavesThePlayerWhereTheyAre(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 202);
@@ -80,7 +80,7 @@ public final class PlayerRescueGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void rescueNeedsNoShipPowerFuelOrDestination(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -96,7 +96,7 @@ public final class PlayerRescueGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void harborIsReservedOnceProtectedAndHasASafeArrivalFloor(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -136,7 +136,7 @@ public final class PlayerRescueGameTest
         return null;
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void aBedAboardTheShipRespawnsThePlayerThereUntilItIsLostOrTheShipIsStored(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 204);
@@ -167,7 +167,7 @@ public final class PlayerRescueGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void shipBedsUseVanillaSleepWhereTheWorldAllowsItAndShipRespawnInSpace(GameTestHelper ctx)
     {
         var surface = ctx.getLevel();
@@ -184,7 +184,7 @@ public final class PlayerRescueGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void playersWithoutAShipBedKeepVanillaRespawn(GameTestHelper ctx)
     {
         var player = ShipStorageGameTest.player(ctx, 205);

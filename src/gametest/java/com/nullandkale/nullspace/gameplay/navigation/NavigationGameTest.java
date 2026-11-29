@@ -66,7 +66,7 @@ public final class NavigationGameTest
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", helm.asLong());
         ship.putDouble("simX", -2500);
-        ship.putDouble("simY", 0);
+        ship.putDouble("simY", com.nullandkale.nullspace.testing.QueuedServerTests.laneHeight(ctx)); // This test's lane of the shared space
         ship.putDouble("simZ", -2500);
         WorldStore.get(server).ships().add(ship);
         var p = ctx.makeMockServerPlayerInLevel();

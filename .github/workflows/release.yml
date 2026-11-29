@@ -1,8 +1,9 @@
 name: Release
 
 # Builds, runs the full test suite and publishes a GitHub release when a version tag is pushed.
-# The native server tests are split into four jobs that run side by side (-PgametestShard=N/4, see build.gradle); the unit tests,
-# asset check and JAR build run in a fifth; the release is published only when all five pass.
+# The native server tests are split into four jobs that run side by side (-PgametestShard=N/4, see build.gradle), each running its quarter
+# through the same test queue as a local worker (all of its tests in one shared world); the unit tests, asset check and JAR build run in a
+# fifth; the release is published only when all five pass.
 #   vN.N.N             full release, marked Latest (N.N.N must equal mod_version)
 #   vN.N.N_<anything>  prerelease, for example v0.1.0_rc1 (N.N.N must equal mod_version)
 # A tag moved to a new commit replaces its release (same version, new JAR and notes). See docs/release/release-policy.md.

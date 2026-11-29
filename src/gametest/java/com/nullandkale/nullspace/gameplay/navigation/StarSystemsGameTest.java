@@ -20,7 +20,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class StarSystemsGameTest
 {
-    @GameTest(environment = "nullspace:star_chart_repair")
+    @GameTest
     public void loadingASavedChartRepairsMissingLandingsWithoutChangingItsPlaces(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -54,7 +54,7 @@ public final class StarSystemsGameTest
         }
     }
 
-    @GameTest(environment = "nullspace:star_chart", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void startupCreatesAWorldChartAndAllScenesBeforeAnyNavigationMenu(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -83,7 +83,7 @@ public final class StarSystemsGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:star_surfaces", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void landableBodiesHaveIndependentSurfacesAndOrbitOnlyBodiesHaveNone(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -130,7 +130,7 @@ public final class StarSystemsGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:star_chart_reload", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void reloadingPreservesTheChartEditedScenesAndSelectedGeneratedDestinations(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -144,7 +144,7 @@ public final class StarSystemsGameTest
         var selected = new ShipDestination(ShipDestination.Kind.REGION, region.id(), BlockPos.ZERO, region.id(), region.name(), "Orbit");
         ship.put("destination", selected.save());
         store.save();
-        WorldStore.forget(server);
+        WorldStore.get(server).reload();
         var loaded = WorldStore.get(server);
         ctx.assertTrue(loaded.section("galaxy").equals(chart), "Chart is read from the world save, not rerolled");
         ctx.assertTrue(LocalSpaces.get(server, region.id()).equals(region), "Per-world cache refreshes after reload");

@@ -232,7 +232,7 @@ A journal that failed or was quarantined still holds the ship: hull, entities an
 
 ## Testing
 
-Tests that change global state or launch into the first free orbit slot run in their own environment, so their own batch (see the `test_environment` files under `src/gametest/resources`). The journal, integrity, pad registry and save tests do; so do the animals and the interrupted-transfer tests, which race for the first free slot with any other test launching at the same time.
+The journal, integrity, pad registry and save tests share one world with every other test ([test hygiene](../development/test-hygiene.md)): a failure hook is set only around a transfer within one tick, a launch's orbit slot comes from `TestWaits.launchSlot`, and a restart is simulated with `WorldStore.reload`, which reads the saved copy back into the running store.
 
 - **Unit:** slot selection by save number, damaged newest copy, both copies damaged, record differences, replay order, the deletion rule, version 1 journals.
 - **Native server:** a damaged newest copy is replayed back to the world on restart; a waiting journal locks its areas; a journal for a missing dimension stays locked and does not stop the server; quarantine and the recovery command; `/save-off` leaves the store untouched; a chunk-load mismatch marks the ship.

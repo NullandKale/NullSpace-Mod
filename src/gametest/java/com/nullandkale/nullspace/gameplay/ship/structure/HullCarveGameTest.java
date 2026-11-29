@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class HullCarveGameTest
 {
-    @GameTest(environment = "nullspace:hull_carve", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void cornerCarvingsKeepFaceConnectedBlocksAndTravelWhileAirGapsStayDisconnected(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();

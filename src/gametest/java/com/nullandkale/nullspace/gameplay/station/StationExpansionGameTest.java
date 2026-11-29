@@ -85,7 +85,7 @@ public final class StationExpansionGameTest
         return (int) StationBlueprint.build(layout).blocks().values().stream().filter(s -> s.is(ModBlocks.AIR_SUPPLY)).count();
     }
 
-    @GameTest(environment = "nullspace:station_expansion", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void fullRingHasSuppliedRoomsFarPortsCompleteGeometryAndCollision(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -127,12 +127,12 @@ public final class StationExpansionGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:station_expansion", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void expansionPreservesIdentityAirFuelAndBlocksAndRejectsObstruction(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
         var base = new BlockPos(1710000, 80, 1710000);
-        var station = StationGameTest.fixture(level, base, false);
+        var station = StationGameTest.fixture(ctx, level, base, false);
         var player = ctx.makeMockServerPlayerInLevel();
         station.putString("owner", player.getUUID().toString());
         player.teleportTo(base.getX() + 8.5, base.getY() + 3, base.getZ() + 8.5);

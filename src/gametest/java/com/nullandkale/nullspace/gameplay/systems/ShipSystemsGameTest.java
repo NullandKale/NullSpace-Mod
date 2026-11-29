@@ -7,7 +7,6 @@ import com.nullandkale.nullspace.dev.SystemsLab;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
-import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
@@ -244,7 +243,7 @@ public final class ShipSystemsGameTest
 
     // Recovery tests replace the global repository and deliberately cancel all queued door work.
     // Keep this asynchronous door/transfer sequence outside their concurrent batch.
-    @GameTest(environment = "nullspace:systems_transfer", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void separateControllersPowerDoorsAndJournaledResources(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -273,19 +272,7 @@ public final class ShipSystemsGameTest
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 31) >> 4; z++)
                 TestWaits.hold(ctx, level, x, z);
         var space = server.getLevel(TravelService.SPACE);
-        int free = 0;
-        for (int slot = 0; free < 3; slot++)
-        {
-            int x = slot * TravelService.SPACE_SPACING;
-            if (TransferLocks.spaceSlotFree(server, slot))
-            {
-                for (int dx = 0; dx <= 1; dx++)
-                    for (int dz = 0; dz <= 1; dz++)
-                        TestWaits.hold(ctx, space, (x >> 4) + dx, dz);
-                free++;
-            }
-        }
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.launchSlot(ctx, 20, slot ->
         {
             var before = WorldStore.get(server).at(level, helm);
             var systems = before.getCompoundOrEmpty("systems").copy();
@@ -324,7 +311,7 @@ public final class ShipSystemsGameTest
             TestWaits.afterLoaded(ctx, 16, () ->
             {
                 var doors = ShipTopology.discover(level, WorldStore.get(server).at(level, helm)).stream().filter(p -> level.getBlockState(p).getBlock() instanceof DoorBlock && level.getBlockState(p).getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER).toList();
-                ctx.assertTrue(doors.size() == 12 && doors.stream().allMatch(p -> level.getBlockState(p).getValue(DoorBlock.OPEN)), "Powered controller must open ten room doors and both airlock doors");
+                ctx.assertTrue(doors.size() == 12 && doors.stream().allMatch(p -> level.getBlockState(p).getValue(DoorBlock.OPEN)), "Powered controller must open ten room doors and both airlock doors: " + doors.size() + " doors, closed at " + doors.stream().filter(p -> !level.getBlockState(p).getValue(DoorBlock.OPEN)).map(BlockPos::toShortString).toList());
                 SystemsConsole.action(player, console, ComputerTerminal.Action.CLOSE_DOORS);
                 TestWaits.afterLoaded(ctx, 16, () ->
                 {

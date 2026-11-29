@@ -133,6 +133,30 @@ public final class WorldStore
         ServerContext.get(server).remove(KEY);
     }
 
+    /**
+     * Reads the saved store back from disk into this running store, as a restart would, with the journals committed since replayed: for tests of what survives
+     * one. The store object stays the same, so code that holds it (the tests running beside the one that reloads) keeps working; the records are replaced as a
+     * recovery replaces them. {@link #forget} would leave every holder writing to a store nothing reads.
+     */
+    public synchronized void reload()
+    {
+        try
+        {
+            var loaded = StoreSlots.load(directory);
+            JournalReplay.replay(directory, loaded.root(), loaded.saveNumber());
+            loaded.root().putInt("version", 1);
+            slot = loaded.slot();
+            newest = loaded.saveNumber();
+            older = loaded.olderNumber();
+            repository.replace(loaded.root(), ShipRepository.Mutation.RECOVERY);
+            lastSaved = repository.snapshot();
+        }
+        catch (Exception e)
+        {
+            throw new IllegalStateException("Cannot reload ship metadata: " + e.getMessage(), e);
+        }
+    }
+
     public ShipRepository repository()
     {
         return repository;

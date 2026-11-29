@@ -33,7 +33,7 @@ import com.google.gson.*;
  */
 public final class LiveStationSurveyGameTest
 {
-    @GameTest(environment = "nullspace:station_building", maxTicks = 200000)
+    @GameTest(maxTicks = 200000)
     public void liveStationLoot(GameTestHelper ctx)
     {
         // A tool, not a check: the sweep runs it as an empty pass unless a survey is asked for.

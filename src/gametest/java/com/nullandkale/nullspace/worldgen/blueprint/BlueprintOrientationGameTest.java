@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 /** P2: every generated ship, station and encounter has settled facing and connections. */
 public final class BlueprintOrientationGameTest
 {
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 40)
+    @GameTest(maxTicks = 40)
     public void everyGeneratedBlueprintFacesItsRoomAndConnectsItsPanes(GameTestHelper ctx)
     {
         var plans = new LinkedHashMap<String, Map<BlockPos, BlockState>>();

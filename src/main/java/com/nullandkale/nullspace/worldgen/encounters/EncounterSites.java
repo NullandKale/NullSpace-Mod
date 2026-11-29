@@ -251,20 +251,34 @@ public final class EncounterSites
 
     public static void tick(MinecraftServer server)
     {
-        if (server.getTickCount() % 20 != 0 || StationAccess.building(server))
+        if (server.getTickCount() % 20 != 0)
             return;
+        // Fading is never held up by a build elsewhere: vanish already leaves a site whose own vessel is still building. Only placing a new site waits
+        // for the builds in progress, so two large builds never run at once.
         vanish(server);
+        if (StationAccess.worldBuilding(server))
+            return;
+        // One site is placed at a time: the first journey in contact with a planned site.
+        for (var tag : List.copyOf(WorldStore.get(server).ships()))
+            if (place(server, (CompoundTag) tag))
+                return;
+    }
+
+    /**
+     * Places the planned site one ship's journey has reached, if it has; true when it acted (placed it, failed, or found no room). Saving failure is kept
+     * from retrying every tick: the site waits 60 seconds.
+     */
+    public static boolean place(MinecraftServer server, CompoundTag traveller)
+    {
         var store = WorldStore.get(server);
         var retry = ServerContext.get(server).service(RETRY, HashMap::new);
-        for (var tag : List.copyOf(store.ships()))
         {
-            var traveller = (CompoundTag) tag;
             if (!JourneyService.contact(traveller))
-                continue;
+                return false;
             String address = traveller.getCompoundOrEmpty("journey").getStringOr("encounter", "");
             var site = store.section("encounters").getCompoundOrEmpty(address);
             if (!site.getStringOr("state", "").equals("planned") || retry.getOrDefault(address, 0) > server.getTickCount())
-                continue;
+                return false;
             try
             {
                 String id = UUID.nameUUIDFromBytes(("nullspace:" + address).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
@@ -299,7 +313,7 @@ public final class EncounterSites
                 {
                     retry.put(address, server.getTickCount() + 1200);
                     NullSpace.LOGGER.warn("No clear storage for encounter {}; retrying in 60 seconds", address);
-                    return;
+                    return true;
                 }
                 site.putString("vessel", id);
                 site.putString("state", "placed");
@@ -310,7 +324,7 @@ public final class EncounterSites
                 retry.put(address, server.getTickCount() + 1200);
                 NullSpace.LOGGER.error("Encounter construction failed for {}; saved plan retained, retrying in 60 seconds", address, failure);
             }
-            return;
+            return true;
         }
     }
 

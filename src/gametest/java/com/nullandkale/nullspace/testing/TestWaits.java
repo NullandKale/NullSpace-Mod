@@ -55,6 +55,28 @@ public final class TestWaits
         }
     }
 
+    /** Lets go of every chunk held by a test that is done, except those another running test also holds (called by the test queue each tick). */
+    public static void releaseFinished()
+    {
+        synchronized (HELD)
+        {
+            var done = new ArrayList<Held>();
+            for (var iterator = HELD.entrySet().iterator(); iterator.hasNext();)
+            {
+                var entry = iterator.next();
+                var info = ((com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor) entry.getKey()).nullspace$testInfo();
+                if (info != null && info.isDone())
+                {
+                    done.addAll(entry.getValue());
+                    iterator.remove();
+                }
+            }
+            for (var chunk : done)
+                if (HELD.values().stream().noneMatch(others -> others.contains(chunk)))
+                    chunk.level().setChunkForced(ChunkPos.getX(chunk.chunk()), ChunkPos.getZ(chunk.chunk()), false);
+        }
+    }
+
     /**
      * Runs {@code then} once at least {@code minTicks} have passed and every chunk this test holds has its entities. With none held it is a plain delay. The
      * test's own tick limit ends a wait that never finishes.
@@ -78,15 +100,9 @@ public final class TestWaits
             return;
         }
         // Ticks do not pass at the speed of loading: a test server spins through them while the threads that load are starved by a busy machine, and a test's
-        // tick limit would run out in a few seconds. Give the loading a tick's worth of real time (a real server's tick is 50 ms) each time.
-        try
-        {
-            Thread.sleep(PAUSE_MILLIS);
-        }
-        catch (InterruptedException interrupted)
-        {
-            Thread.currentThread().interrupt();
-        }
+        // tick limit would run out in a few seconds. Give the loading some real time each tick, once per server tick for every wait together: each wait
+        // pausing on its own added up to seconds a tick with two dozen tests waiting side by side, and a server fell 23 minutes behind.
+        pauseForLoading(ctx.getLevel().getServer().getTickCount());
         // A new callback each time, never this one again: the framework keeps its scheduled callbacks in a map keyed by the Runnable and removes the entry of
         // the one it has just run, so a callback that schedules itself is dropped and the test waits out its tick limit.
         ctx.runAfterDelay(1, () -> until(ctx, ready, then));
@@ -110,7 +126,22 @@ public final class TestWaits
     /** A real server tick: a test's per-tick loop never runs faster than this. */
     private static final long TICK_NANOS = 50_000_000L;
 
-    private static long pacedTick = Long.MIN_VALUE, pacedAt;
+    private static long pacedTick = Long.MIN_VALUE, pacedAt, pausedTick = Long.MIN_VALUE;
+
+    private static synchronized void pauseForLoading(long tick)
+    {
+        if (tick == pausedTick)
+            return;
+        pausedTick = tick;
+        try
+        {
+            Thread.sleep(PAUSE_MILLIS);
+        }
+        catch (InterruptedException interrupted)
+        {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     /**
      * Runs {@code body} every tick, as {@code ctx.onEachTick} does, but never faster than real time. A server that has fallen behind runs its ticks back to back to
@@ -147,6 +178,44 @@ public final class TestWaits
         }
         pacedTick = tick;
         pacedAt = now;
+    }
+
+    /**
+     * Holds the orbit slot the next launch takes, waits as {@link #afterLoaded} does, and runs {@code launch} with that slot while it is still the first free
+     * one. Tests share the server, and another test's launch can take the slot during the wait: then the next free slot is held and waited for instead. Launch
+     * inside {@code launch}, in the same tick, so that no other test can launch in between. The held area is a 32-block ship's at the slot, with two blocks
+     * around it.
+     */
+    public static void launchSlot(GameTestHelper ctx, int minTicks, java.util.function.IntConsumer launch)
+    {
+        var server = ctx.getLevel().getServer();
+        var space = server.getLevel(com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE);
+        int slot = firstFreeSlot(server);
+        int x = slot * com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE_SPACING;
+        for (int chunkX = (x - 2) >> 4; chunkX <= (x + 33) >> 4; chunkX++)
+            for (int chunkZ = -1; chunkZ <= 2; chunkZ++)
+                hold(ctx, space, chunkX, chunkZ);
+        afterLoaded(ctx, minTicks, () ->
+        {
+            if (firstFreeSlot(server) == slot)
+            {
+                launch.accept(slot);
+                return;
+            }
+            for (int chunkX = (x - 2) >> 4; chunkX <= (x + 33) >> 4; chunkX++)
+                for (int chunkZ = -1; chunkZ <= 2; chunkZ++)
+                    release(ctx, space, chunkX, chunkZ);
+            launchSlot(ctx, 1, launch);
+        });
+    }
+
+    /** The orbit slot the next launch into space takes. */
+    public static int firstFreeSlot(net.minecraft.server.MinecraftServer server)
+    {
+        int slot = 0;
+        while (!com.nullandkale.nullspace.gameplay.travel.TransferLocks.spaceSlotFree(server, slot))
+            slot++;
+        return slot;
     }
 
     /**

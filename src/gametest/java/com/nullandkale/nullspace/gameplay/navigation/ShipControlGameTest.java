@@ -23,13 +23,13 @@ import net.minecraft.nbt.CompoundTag;
 
 public final class ShipControlGameTest
 {
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 120)
+    @GameTest(maxTicks = 120)
     public void movingDestinationAndDisconnectedPilotPauseBeforeStartingMovement(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 47);
         client.board();
         var server = ctx.getLevel().getServer();
-        var target = StationGameTest.fixture(client.player().level(), new BlockPos(360000, 96, 350000), false);
+        var target = StationGameTest.fixture(ctx, client.player().level(), new BlockPos(360000, 96, 350000), false);
         String ownId = client.fixture().id;
         var destination = ShipDestination.navigationCatalog(client.player(), client.fixture().ship()).stream().filter(d -> d.kind() == ShipDestination.Kind.VESSEL && d.reference().equals(target.getStringOr("id", ""))).findFirst().orElseThrow();
         ctx.assertTrue(CourseService.engage(client.player(), client.fixture().ship(), destination).startsWith("Course engaged"), "Course accepted before the target moves");
@@ -58,13 +58,13 @@ public final class ShipControlGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void stockScannerUnlocksInterstellarButLocalTravelNeedsNoScannerAndStationsAreGrouped(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var own = StationGameTest.fixture(level, new BlockPos(358000, 96, 350000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(359000, 96, 350000), false);
+        var own = StationGameTest.fixture(ctx, level, new BlockPos(358000, 96, 350000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(359000, 96, 350000), false);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, own);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -99,12 +99,12 @@ public final class ShipControlGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void theScannerListsAPlacesStationsBeforeAnyoneHasBeenThereAndChoosingOneSetsACourseToItsRegion(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(349000, 96, 350000), true);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(349000, 96, 350000), true);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -116,7 +116,8 @@ public final class ShipControlGameTest
             var catalog = ShipDestination.navigationCatalog(player, ship);
             for (var site : planned)
                 ctx.assertTrue(catalog.stream().anyMatch(d -> d.kind() == ShipDestination.Kind.VESSEL && d.region().equals(region.id()) && d.name().equals(site.name()) && d.state().startsWith(site.role().equals("orbital") ? "Station" : "Ship")), "The catalog charts " + site.name() + " in " + region.id() + " before anyone has been there");
-            var station = catalog.stream().filter(d -> d.kind() == ShipDestination.Kind.VESSEL && d.region().equals(region.id()) && d.state().startsWith("Station")).findFirst().orElseThrow();
+            // One of the planned stations: other tests' built stations share the region.
+            var station = catalog.stream().filter(d -> d.kind() == ShipDestination.Kind.VESSEL && d.region().equals(region.id()) && d.state().startsWith("Station") && planned.stream().anyMatch(site -> site.name().equals(d.name()))).findFirst().orElseThrow();
             int index = catalog.indexOf(station);
             ctx.assertTrue(index < 512, "A charted station is within the 512 entries a terminal lists and accepts: it is entry " + index + " of " + catalog.size());
             var view = ShipControl.open(player, WorldStore.pos(ship, "controller"), "Ready");
@@ -132,12 +133,12 @@ public final class ShipControlGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void theScannerChartsLandingPadsNotBuiltYetAndChoosingOneBuildsItAsTheDestination(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(348000, 96, 350000), true);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(348000, 96, 350000), true);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -168,12 +169,12 @@ public final class ShipControlGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void destinationAcknowledgementDoesNotThrottleTheNextControl(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(357000, 96, 350000), true);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(357000, 96, 350000), true);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -187,7 +188,7 @@ public final class ShipControlGameTest
             var explain = new ControllerPackets.Input(view.session(), ShipControl.Action.EXPLAIN, "JUMP");
             ctx.assertTrue(ShipControl.input(player, explain).startsWith("Jump is ready"), "The next control works in the same server tick as destination selection");
             ctx.assertTrue(ShipControl.input(player, explain).contains("Wait a moment"), "Repeated controls remain throttled independently");
-            ctx.assertTrue(!NavigationService.pending(server), "Explaining readiness starts no travel");
+            ctx.assertTrue(!NavigationService.pending(server, ship.getStringOr("id", "")), "Explaining readiness starts no travel");
         }
         finally
         {
@@ -196,13 +197,13 @@ public final class ShipControlGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void activeJourneyKeepsItsDestinationAndRemoteEncounterPortsStayOutOfTheChart(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(355000, 96, 350000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(356000, 96, 350000), false);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(355000, 96, 350000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(356000, 96, 350000), false);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -238,13 +239,13 @@ public final class ShipControlGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void occupiedDocksRemainDiscoverableAndExplainWhyDockIsDisabled(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var own = StationGameTest.fixture(level, new BlockPos(353000, 96, 350000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(354000, 96, 350000), false);
+        var own = StationGameTest.fixture(ctx, level, new BlockPos(353000, 96, 350000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(354000, 96, 350000), false);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, own);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -281,7 +282,7 @@ public final class ShipControlGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void listingRegisteredRemotePortsDoesNotLoadTheirTerrain(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -321,12 +322,12 @@ public final class ShipControlGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void scannerSelectsControllerDestinationAndRejectsStolenSessions(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(350000, 96, 350000), true);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(350000, 96, 350000), true);
         var helm = WorldStore.pos(ship, "controller");
         var scanner = helm.above();
         level.setBlock(scanner, ModBlocks.LOCAL_SCANNER.defaultBlockState(), 18);
@@ -356,7 +357,7 @@ public final class ShipControlGameTest
             ctx.assertTrue(forged.contains("Choose a destination") && before.equals(ship), "Forged destination changes no ship state or resources");
             var scannerAgain = ShipControl.open(player, scanner, "Scanner test");
             var travel = ShipControl.input(player, new ControllerPackets.Input(scannerAgain.session(), ShipControl.Action.JUMP, ""));
-            ctx.assertTrue(travel.contains("Use the ship controller") && !NavigationService.pending(server), "A scanner session cannot initiate travel");
+            ctx.assertTrue(travel.contains("Use the ship controller") && !NavigationService.pending(server, ship.getStringOr("id", "")), "A scanner session cannot initiate travel");
             player.teleportTo(at.x + 30, at.y, at.z);
             var distant = ShipControl.input(player, new ControllerPackets.Input(scannerAgain.session(), ShipControl.Action.SELECT, target.id()));
             ctx.assertTrue(distant.contains("out of range"), "Moving away invalidates equipment authority");
@@ -370,13 +371,13 @@ public final class ShipControlGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void finalPortRetainsItsRegionAndDoesNotFallBackWhenReserved(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(351000, 96, 350000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(352000, 96, 350000), false);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(351000, 96, 350000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(352000, 96, 350000), false);
         station.putString("localSpace", "sol_luna");
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
@@ -417,13 +418,13 @@ public final class ShipControlGameTest
      * The helm lists only this place: its pads and the stations and ships here, never another planet's, and its orbit only when docked or landed. The
      * Scanner lists those same rows first, then the rest of the system, then everything farther.
      */
-    @GameTest(environment = "nullspace:ship_control")
+    @GameTest
     public void theHelmListsOnlyThisPlaceAndTheScannerListsTheSameRowsFirst(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var own = StationGameTest.fixture(level, new BlockPos(357000, 96, 350000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(356000, 96, 350000), false);
+        var own = StationGameTest.fixture(ctx, level, new BlockPos(357000, 96, 350000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(356000, 96, 350000), false);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, own);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);

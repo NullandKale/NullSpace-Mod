@@ -14,7 +14,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
  */
 public final class AirViewGameTest
 {
-    @GameTest(environment = "nullspace:air_view", maxTicks = 1200)
+    @GameTest(maxTicks = 1200)
     public void theAirViewSendsTheAirOfTheVesselAroundThePlayer(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 251);

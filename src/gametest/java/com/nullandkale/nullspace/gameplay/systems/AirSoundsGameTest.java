@@ -27,10 +27,16 @@ import net.minecraft.world.level.block.Blocks;
  */
 public final class AirSoundsGameTest
 {
-    private static List<ShipSounds.Loop> loops(MinecraftServer server)
+    /** The loops this test's player hears: other tests' ships play theirs on the same server. */
+    private static List<ShipSounds.Loop> loops(MinecraftServer server, ServerPlayer listener)
     {
         var out = new ArrayList<ShipSounds.Loop>();
-        AirSounds.loops(server, out::add);
+        AirSounds.loops(server, loop ->
+        {
+            // A loop without a listener list is heard by whoever is near it.
+            if (loop.listeners() != null ? loop.listeners().contains(listener) : loop.level() == listener.level() && loop.at().distanceTo(listener.position()) < 64)
+                out.add(loop);
+        });
         return out;
     }
 
@@ -46,7 +52,7 @@ public final class AirSoundsGameTest
      * The live session of November 27: a fully built ship hissed from the first moment of a new game, with nothing broken. A space start aboard the dev script's
      * ship, left to run its air, must be quiet: no breach, no filling once its rooms are full.
      */
-    @GameTest(environment = "nullspace:air_sounds_start", maxTicks = 1200)
+    @GameTest(maxTicks = 1200)
     public void aFreshlyStartedShipInSpaceIsQuiet(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -69,7 +75,7 @@ public final class AirSoundsGameTest
         }, () ->
         {
             var r = ShipSystems.runtime(level, ship);
-            var noisy = loops(server).stream().filter(l -> l.key().startsWith("air.")).toList();
+            var noisy = loops(server, player).stream().filter(l -> l.key().startsWith("air.")).toList();
             var leaking = new ArrayList<String>();
             for (int i = 0; i < r.rooms.size(); i++)
             {
@@ -88,7 +94,7 @@ public final class AirSoundsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:air_sounds", maxTicks = 2400)
+    @GameTest(maxTicks = 2400)
     public void aBreachHissesSuitAirChimesAndOnlySuffocatingSoundsTheAlarm(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -112,30 +118,30 @@ public final class AirSoundsGameTest
         // Once the cabin holds air, open a hole in its wall.
         TestWaits.until(ctx, () -> ShipAir.oxygen(luna, ship, ear) >= 60, () ->
         {
-            ctx.assertTrue(loops(server).stream().noneMatch(l -> l.key().startsWith("air.breach:") || l.key().startsWith("alarm.") || l.key().startsWith("air.suit:")), "A sealed cabin full of air is quiet: " + loops(server).stream().map(ShipSounds.Loop::key).toList());
+            ctx.assertTrue(loops(server, crew).stream().noneMatch(l -> l.key().startsWith("air.breach:") || l.key().startsWith("alarm.") || l.key().startsWith("air.suit:")), "A sealed cabin full of air is quiet: " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList());
             // A suit with a canister of air: whatever the ship's air line does, the suit keeps them breathing.
             suit(crew, true);
             crew.getInventory().add(new net.minecraft.world.item.ItemStack(com.nullandkale.nullspace.content.ModBlocks.AIR_CANISTER));
             luna.setBlock(base.offset(6, 4, 2), Blocks.AIR.defaultBlockState(), 3);
-            TestWaits.until(ctx, () -> loops(server).stream().anyMatch(l -> l.key().startsWith("air.breach:") && (l.cue().equals("air.hiss") || l.cue().equals("air.leak")) && l.at() != null), () ->
+            TestWaits.until(ctx, () -> loops(server, crew).stream().anyMatch(l -> l.key().startsWith("air.breach:") && (l.cue().equals("air.hiss") || l.cue().equals("air.leak")) && l.at() != null), () ->
             {
-                ctx.assertTrue(loops(server).stream().noneMatch(l -> l.key().startsWith("alarm.")), "A breach sounds no alarm of its own: " + loops(server).stream().map(ShipSounds.Loop::key).toList());
-                var breach = loops(server).stream().filter(l -> l.key().startsWith("air.breach:")).findFirst().orElseThrow();
+                ctx.assertTrue(loops(server, crew).stream().noneMatch(l -> l.key().startsWith("alarm.")), "A breach sounds no alarm of its own: " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList());
+                var breach = loops(server, crew).stream().filter(l -> l.key().startsWith("air.breach:")).findFirst().orElseThrow();
                 ctx.assertTrue(breach.at().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(base.offset(6, 4, 2))) < 2, "The hiss comes from the breach: " + breach.at());
                 // Once the room air is too thin to breathe, the suited crew member breathes from the suit and hears its quiet chime, alone.
-                TestWaits.until(ctx, () -> loops(server).stream().anyMatch(l -> l.key().equals("air.suit:" + crew.getUUID()) && l.listeners().equals(List.of(crew)) && l.at() == null), () ->
+                TestWaits.until(ctx, () -> loops(server, crew).stream().anyMatch(l -> l.key().equals("air.suit:" + crew.getUUID()) && l.listeners().equals(List.of(crew)) && l.at() == null), () ->
                 {
-                    ctx.assertTrue(loops(server).stream().noneMatch(l -> l.key().startsWith("alarm.lowair:")), "Suit air is not an alarm: " + loops(server).stream().map(ShipSounds.Loop::key).toList());
+                    ctx.assertTrue(loops(server, crew).stream().noneMatch(l -> l.key().startsWith("alarm.lowair:")), "Suit air is not an alarm: " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList());
                     // Without the suit their air runs out: only then does the alarm sound, in place of the chime.
                     suit(crew, false);
-                    TestWaits.until(ctx, () -> loops(server).stream().anyMatch(l -> l.key().equals("alarm.lowair:" + crew.getUUID()) && l.listeners().equals(List.of(crew)) && l.at() == null), () ->
+                    TestWaits.until(ctx, () -> loops(server, crew).stream().anyMatch(l -> l.key().equals("alarm.lowair:" + crew.getUUID()) && l.listeners().equals(List.of(crew)) && l.at() == null), () ->
                     {
                         ctx.assertTrue(com.nullandkale.nullspace.gameplay.crew.LifeSupport.oxygen(crew).orElse(100) < AirSounds.DYING, "The alarm waits until the player is suffocating: " + com.nullandkale.nullspace.gameplay.crew.LifeSupport.oxygen(crew));
-                        ctx.assertTrue(loops(server).stream().noneMatch(l -> l.key().equals("air.suit:" + crew.getUUID())), "Without a suit there is no suit chime");
+                        ctx.assertTrue(loops(server, crew).stream().noneMatch(l -> l.key().equals("air.suit:" + crew.getUUID())), "Without a suit there is no suit chime");
                         // Once the cabin has emptied the hiss stops (the live session of November 27): what the Air Supply trickles in slips out unheard.
                         TestWaits.until(ctx, () -> ShipAir.roomPercent(ShipSystems.runtime(luna, ship), ShipSystems.local(ship, ear)) < AirSounds.AUDIBLE_AIR - 2, () ->
                         {
-                            ctx.assertTrue(loops(server).stream().noneMatch(l -> l.key().startsWith("air.breach:") || l.key().startsWith("air.refill:")), "An emptied room is silent: " + loops(server).stream().map(ShipSounds.Loop::key).toList());
+                            ctx.assertTrue(loops(server, crew).stream().noneMatch(l -> l.key().startsWith("air.breach:") || l.key().startsWith("air.refill:")), "An emptied room is silent: " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList());
                             server.getPlayerList().remove(crew);
                             WorldStore.get(server).ships().remove(ship);
                             ctx.succeed();
@@ -146,7 +152,7 @@ public final class AirSoundsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:air_sounds_supply", maxTicks = 2400)
+    @GameTest(maxTicks = 2400)
     public void anAirSupplyIsHeardOnlyWhileItPushesAir(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -182,16 +188,16 @@ public final class AirSoundsGameTest
         TestWaits.until(ctx, () ->
         {
             var r = ShipSystems.runtime(luna, ship);
-            state[0] = "cabin air " + ShipAir.oxygen(luna, ship, BlockPos.containing(crew.getEyePosition())) + "%, supplies " + supplies.stream().map(p -> p.toShortString() + " output " + ShipSystems.supplyOutput(luna, ship, p) + " room " + ShipAir.roomPercent(r, ShipSystems.local(ship, p.relative(luna.getBlockState(p).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING)))) + "%").toList() + ", loops " + loops(server).stream().map(ShipSounds.Loop::key).toList();
-            return loops(server).stream().anyMatch(l -> l.key().startsWith(refill) && l.cue().equals("air.refill") && l.volume() > 0);
+            state[0] = "cabin air " + ShipAir.oxygen(luna, ship, BlockPos.containing(crew.getEyePosition())) + "%, supplies " + supplies.stream().map(p -> p.toShortString() + " output " + ShipSystems.supplyOutput(luna, ship, p) + " room " + ShipAir.roomPercent(r, ShipSystems.local(ship, p.relative(luna.getBlockState(p).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING)))) + "%").toList() + ", loops " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList();
+            return loops(server, crew).stream().anyMatch(l -> l.key().startsWith(refill) && l.cue().equals("air.refill") && l.volume() > 0);
         }, () ->
         {
             for (var supply : supplies)
                 ShipSystems.setEnabled(luna, ship, supply, false);
             TestWaits.until(ctx, () ->
             {
-                state[0] = "switched off, loops " + loops(server).stream().map(ShipSounds.Loop::key).toList();
-                return loops(server).stream().noneMatch(l -> l.key().startsWith(refill));
+                state[0] = "switched off, loops " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList();
+                return loops(server, crew).stream().noneMatch(l -> l.key().startsWith(refill));
             }, () ->
             {
                 ctx.assertTrue(AirSounds.outputLoudness(SpatialAirOutput.LOW) < AirSounds.outputLoudness(SpatialAirOutput.NORMAL) && AirSounds.outputLoudness(SpatialAirOutput.NORMAL) < AirSounds.outputLoudness(SpatialAirOutput.HIGH), "A supply sounds louder the more it puts out");

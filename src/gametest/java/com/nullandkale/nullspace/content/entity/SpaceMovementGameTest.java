@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class SpaceMovementGameTest
 {
-    @GameTest(environment = "nullspace:space_movement", maxTicks = 1200)
+    @GameTest(maxTicks = 1200)
     public void aSuitFliesAtHalfCreativeSpeedAndSuitedCrewsDriftAfterThePlayer(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 241);
@@ -83,7 +83,7 @@ public final class SpaceMovementGameTest
      * One gravity for everything (the live session of November 27, "items don't float when the player floats"): an item dropped outside the hull hangs where
      * it is, without gravity, and one dropped in the ship's air falls to the deck.
      */
-    @GameTest(environment = "nullspace:weightless_items", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void anItemFloatsInVacuumAndFallsInTheShipsAir(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 242);

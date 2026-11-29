@@ -34,7 +34,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class JourneyGameTest
 {
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 800)
+    @GameTest(maxTicks = 800)
     public void investigateStartsDockingWithoutEngageAndDisengageKeepsItCancelled(GameTestHelper ctx) throws Exception
     {
         var c = ConcurrentShipActionsGameTest.client(ctx, 48);
@@ -93,7 +93,7 @@ public final class JourneyGameTest
     }
 
     /** A creative Scanner starts real FTL to a temporary signal made with every chosen setting, and the ship goes to it by itself. */
-    @GameTest(environment = "nullspace:creative_journey", maxTicks = 2400)
+    @GameTest(maxTicks = 2400)
     public void aCreativeJourneyGoesToATemporarySignalMadeWithEveryChosenSetting(GameTestHelper ctx) throws Exception
     {
         var c = ConcurrentShipActionsGameTest.client(ctx, 60);
@@ -145,7 +145,7 @@ public final class JourneyGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:encounter_retry", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void encounterSaveFailureKeepsThePlanAndBacksOffWithoutCrashingTheServer(GameTestHelper ctx) throws Exception
     {
         var c = ConcurrentShipActionsGameTest.client(ctx, 44);
@@ -158,7 +158,8 @@ public final class JourneyGameTest
         boolean[] done = {false};
         TestWaits.eachTick(ctx, () ->
         {
-            if (done[0] || server.getTickCount() % 20 != 0 || StationAccess.building(server))
+            // This ship's own site, placed directly: the server's tick places the first planned site of any ship, and other tests' journeys share it.
+            if (done[0])
                 return;
             done[0] = true;
             int[] calls = {0};
@@ -170,12 +171,12 @@ public final class JourneyGameTest
                     calls[0]++;
                     throw new IllegalStateException("Injected encounter save failure");
                 };
-                EncounterSites.tick(server);
+                EncounterSites.place(server, c.fixture().ship());
                 ctx.assertTrue(calls[0] > 0, "Encounter construction reached the durable registration write");
                 var site = WorldStore.get(server).section("encounters").getCompoundOrEmpty(j.getStringOr("encounter", ""));
                 ctx.assertTrue(site.getStringOr("state", "").equals("planned"), "Failed registration retains an unconsumed encounter plan");
                 int failures = calls[0];
-                EncounterSites.tick(server);
+                EncounterSites.place(server, c.fixture().ship());
                 ctx.assertTrue(calls[0] == failures, "A failed site does not retry every tick");
             }
             finally
@@ -189,7 +190,7 @@ public final class JourneyGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:journey_offline_reload", maxTicks = 320)
+    @GameTest(maxTicks = 320)
     public void twoCrewsMeetTheirOwnSignalsAndKeepIndependentSavedProgress(GameTestHelper ctx) throws Exception
     {
         var a = ConcurrentShipActionsGameTest.client(ctx, 41);
@@ -222,7 +223,7 @@ public final class JourneyGameTest
                 ctx.assertTrue(a.fixture().ship().getCompoundOrEmpty("journey").getIntOr("elapsed", -1) == elapsed[0], "Empty ships pause while their crew is offline");
                 ctx.assertTrue(b.fixture().ship().getCompoundOrEmpty("journey").getIntOr("elapsed", 0) > elapsed[0], "The other crew keeps travelling");
                 WorldStore.get(server).save();
-                WorldStore.forget(server);
+                WorldStore.get(server).reload();
                 ctx.assertTrue(a.fixture().ship().getCompoundOrEmpty("journey").getIntOr("elapsed", -1) == elapsed[0], "Disk reload retains the offline crew's exact checkpoint");
                 removeVessels(server, List.of(a.fixture().id, b.fixture().id));
                 b.close();
@@ -237,7 +238,7 @@ public final class JourneyGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:concurrent_ship_actions", maxTicks = 4800)
+    @GameTest(maxTicks = 4800)
     public void allEncounterTypesHaveSafeDocksAccessibleFiniteSuppliesAndRealCrops(GameTestHelper ctx) throws Exception
     {
         var c = ConcurrentShipActionsGameTest.client(ctx, 43);
@@ -398,16 +399,16 @@ public final class JourneyGameTest
         }
     }
 
-    @GameTest(environment = "nullspace:journey_restart_flow", maxTicks = 1600)
+    @GameTest(maxTicks = 3200)
     public void savedJourneyCanStopDockCollectFuelAndResumeWithoutPayingAgain(GameTestHelper ctx) throws Exception
     {
         journeyFlow(ctx, 1, 40);
     }
 
-    @GameTest(environment = "nullspace:journey_station_flow", maxTicks = 1600)
+    @GameTest(maxTicks = 3200)
     public void existingStationSignalCanBeBoardedAndResumedAfterReload(GameTestHelper ctx) throws Exception
     {
-        journeyFlow(ctx, com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id, 44);
+        journeyFlow(ctx, com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id, 45);
     }
 
     /**
@@ -453,7 +454,8 @@ public final class JourneyGameTest
                 NullSpace.LOGGER.info("Journey test phase {}", phase[0]);
                 previous[0] = phase[0];
             }
-            if (++ticks[0] == 1590)
+            // The station flow docks, boards, loots, undocks and resumes: about 2300 paced ticks (eachTick keeps each at 50 ms or more).
+            if (++ticks[0] == 3190)
                 ctx.assertTrue(false, "Journey stuck at phase " + phase[0] + " dock=" + ship.getCompoundOrEmpty("dock") + " journey=" + ship.getCompoundOrEmpty("journey") + (phase[0] == 8 ? " " + whyNotFaded(server, siteId[0]) : ""));
             if (phase[0] == 0 && JourneyService.cruising(ship) && !NavigationService.pending(server, c.fixture().id))
             {
@@ -468,7 +470,7 @@ public final class JourneyGameTest
                 j.putInt("duration", 4000);
                 j.remove("selection"); // Compatibility with the earliest saved journey records.
                 WorldStore.get(server).save();
-                WorldStore.forget(server);
+                WorldStore.get(server).reload();
                 ctx.assertTrue(JourneyService.cruising(c.fixture().ship()), "Disk reload retains cruise state and paid route");
                 phase[0] = 1;
             }
@@ -497,11 +499,6 @@ public final class JourneyGameTest
                 ship.putDouble("simY", 0);
                 ship.putDouble("simZ", 460);
                 ctx.assertTrue(!JourneyService.cruising(ship) && LocalSpaces.address(ship).equals(siteId[0]), "Dropout enters the saved encounter and pauses travel");
-                // This flow is about boarding, fuel and resuming, not the site's crew: a suited crewman drifting through vacuum after the player can float
-                // into the space the joining ship needs, and the join then falls back to a tunnel (the release check of November 28). Clear them first.
-                var site = WorldStore.get(server).repository().find(vesselId[0]);
-                if (site != null)
-                    level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, WorldStore.bounds(site).box().inflate(48)).forEach(net.minecraft.world.entity.Entity::discard);
                 var selectedDock = ShipDestination.selected(ship);
                 ctx.assertTrue(selectedDock != null && selectedDock.kind() == ShipDestination.Kind.PORT && selectedDock.reference().equals(vesselId[0]), "Investigate selects the encountered vessel's dock without another destination" + " search");
                 var journey = ship.getCompoundOrEmpty("journey");

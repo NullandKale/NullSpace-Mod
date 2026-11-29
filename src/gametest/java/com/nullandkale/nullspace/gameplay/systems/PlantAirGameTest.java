@@ -56,7 +56,7 @@ public final class PlantAirGameTest
         level.setBlock(at, Blocks.WHEAT.defaultBlockState(), 18);
     }
 
-    @GameTest(environment = "nullspace:plant_air", maxTicks = 2400)
+    @GameTest(maxTicks = 2400)
     public void plantsGrowOnlyWhereThereIsAir(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();

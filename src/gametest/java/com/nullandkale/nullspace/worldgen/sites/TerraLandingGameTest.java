@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class TerraLandingGameTest
 {
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void raisedPadStairsReachTerrainAndFoundationsLeaveNoOpenCavity(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -36,7 +36,7 @@ public final class TerraLandingGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 180)
+    @GameTest(maxTicks = 180)
     public void freshWorldHasAReadyTerraPadAndAnOrbitingShipCanActuallyLandThere(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();

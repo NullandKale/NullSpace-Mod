@@ -64,7 +64,7 @@ public final class SpacePopulation
             }
         }
         resetAbandoned(server, regions);
-        if (StationAccess.building(server))
+        if (StationAccess.worldBuilding(server))
             return;
         var ledger = WorldStore.get(server).section("spacePopulation");
         // Finish saved regions after their explorer leaves, but queue at most one place at a time.

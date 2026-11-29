@@ -81,7 +81,7 @@ public final class LandingRotationGameTest
     {
         var source = EntityTravelGameTest.referenceBed(ctx, slot);
         var destination = pad(ctx, new BlockPos(370000 + slot * 64, 80, 360000), 8, 8, side, "Rotate " + side);
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.launchSlot(ctx, 20, orbit ->
         {
             var bed = source.get();
             var ship = bed.ship();
@@ -152,12 +152,12 @@ public final class LandingRotationGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:landing_rotation_recovery", maxTicks = 500)
+    @GameTest(maxTicks = 500)
     public void interruptedRotatedLandingCanBeRestoredWithoutLeavingItsStagedHull(GameTestHelper ctx) throws Exception
     {
         var fixture = EntityTravelGameTest.referenceBed(ctx, 176);
         var target = pad(ctx, new BlockPos(398000, 80, 360000), 8, 8, Direction.EAST, "Rotated rescue target");
-        TestWaits.afterLoaded(ctx, 20, () -> whenPassengersLoaded(ctx, fixture.get(), false, () ->
+        TestWaits.afterLoaded(ctx, 20, () -> whenPassengersLoaded(ctx, fixture.get(), false, () -> TestWaits.launchSlot(ctx, 1, orbit ->
         {
             var bed = fixture.get();
             var server = bed.level().getServer();
@@ -165,7 +165,7 @@ public final class LandingRotationGameTest
             completed(ctx, TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(bed.level(), bed.helm())));
             EntityTravelGameTest.holdOrbit(ctx, bed.space(), WorldStore.pos(bed.ship(), "base").getX() / TravelService.SPACE_SPACING);
             TestWaits.afterLoaded(ctx, 10, () -> whenPassengersLoaded(ctx, bed, true, () -> restoreLanding(ctx, bed, target)));
-        }));
+        })));
     }
 
     /** A ship's chunks load their entities a few ticks after a move, or after the fixture; on a busy server a fixed delay is not enough. Waits until the ship can be scanned. */
@@ -246,14 +246,14 @@ public final class LandingRotationGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:landing_fit", maxTicks = 500)
+    @GameTest(maxTicks = 500)
     public void rectangularHullFitsAfterTurningAndWrongOrientationRefusesBeforeMutation(GameTestHelper ctx) throws Exception
     {
         var fixture = EntityTravelGameTest.catalogBed(ctx, 175, "rivet_bolt");
         var preset = ShipBlueprints.get("rivet_bolt");
         var wrong = pad(ctx, new BlockPos(390000, 80, 360000), preset.depth(), preset.width(), Direction.NORTH, "Wrong rotation footprint");
         var right = pad(ctx, new BlockPos(390128, 80, 360000), preset.depth(), preset.width(), Direction.EAST, "Swapped rotation footprint");
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.launchSlot(ctx, 20, orbit ->
         {
             var bed = fixture.get();
             var stand = bed.floor().getFirst();

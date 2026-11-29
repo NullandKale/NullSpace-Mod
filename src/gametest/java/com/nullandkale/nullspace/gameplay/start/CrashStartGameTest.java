@@ -67,7 +67,7 @@ public final class CrashStartGameTest
         store.section("crashSites").remove(PLANET);
     }
 
-    @GameTest(environment = "nullspace:crash_single", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void aSingleCrashWrecksOneShipWithABrokenPadComputerAndLaterPlayersWakeInIt(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -131,7 +131,7 @@ public final class CrashStartGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:crash_multi", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void everyPlayerInAMultiCrashCrashesOnTheirOwnSiteNearTheSpawnSpotWithoutNewPads(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -164,7 +164,7 @@ public final class CrashStartGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:crash_large", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void aLargeShipBreaksMoreLosesFurnishingsAndStillKeepsItsCabinAir(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

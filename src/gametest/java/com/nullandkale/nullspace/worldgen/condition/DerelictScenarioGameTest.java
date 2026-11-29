@@ -186,7 +186,7 @@ public final class DerelictScenarioGameTest
         return new HullScan.Bounds(base, base.offset(x, y, z));
     }
 
-    @GameTest(environment = "nullspace:derelict_scenarios", maxTicks = 2000)
+    @GameTest(maxTicks = 2000)
     public void roomsTheWreckLeftWholeKeepTheirAirAndTornRoomsVent(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

@@ -20,7 +20,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class SpaceStartGameTest
 {
-    @GameTest(environment = "nullspace:space_start", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void tinyStartsHaveTwoBreathableCompartmentsAndKeepTheirIdentity(GameTestHelper ctx)
     {
         for (var preset : com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.PRESETS.stream().filter(com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.Preset::tiny).toList())
@@ -40,7 +40,7 @@ public final class SpaceStartGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:space_start")
+    @GameTest
     public void nativePlayerDataAndBackupsNeverAwardAnotherStartingShip(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -57,7 +57,7 @@ public final class SpaceStartGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:space_start", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void existingPlayerBackupsArePreservedAndInterruptedStartsResumeTheirShip(GameTestHelper ctx) throws Exception
     {
         var existing = ctx.makeMockServerPlayerInLevel();
@@ -84,7 +84,7 @@ public final class SpaceStartGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:space_start", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void firstJoinHasAWorkingShipAndRepeatJoinsNeverReplaceIt(GameTestHelper ctx)
     {
         var player = ctx.makeMockServerPlayerInLevel();
@@ -117,7 +117,7 @@ public final class SpaceStartGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:space_start", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void separatePlayersGetSeparateSelectedShipsAndPlanetsVary(GameTestHelper ctx)
     {
         var first = ctx.makeMockServerPlayerInLevel();
@@ -135,7 +135,7 @@ public final class SpaceStartGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:space_start", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void vanillaStartsDoNotBuildOrMoveAnything(GameTestHelper ctx)
     {
         var player = ctx.makeMockServerPlayerInLevel();
@@ -148,7 +148,7 @@ public final class SpaceStartGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:space_start", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void aDerelictStartStillFliesButIsStrippedWithACanisterAndAnAxeOnTheBridge(GameTestHelper ctx)
     {
         var player = ctx.makeMockServerPlayerInLevel();

@@ -120,7 +120,7 @@ public final class SoundGameTest
         return join(ctx, name).player();
     }
 
-    @GameTest(environment = "nullspace:sound", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void roomsMuffleByTheirDoorsAHullMufflesOnAWorldWithAirAndNothingCarriesInVacuum(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
@@ -147,7 +147,7 @@ public final class SoundGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:sound", maxTicks = 900)
+    @GameTest(maxTicks = 900)
     public void aSynthIsProgrammedFromATerminalPlaysItsLoopThroughTheDoorAndRedstonePlaysIt(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
@@ -196,7 +196,7 @@ public final class SoundGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:sound", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void minecraftSoundsAreQuieterThroughADoorAndAnExplosionInVacuumMakesNoSound(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
@@ -237,7 +237,7 @@ public final class SoundGameTest
      * The warp bubble (the live session of November 27): the jolt and the flash come as it opens and as it closes, so the stars a crew is sent run at full speed
      * right up to arrival and slow to a stop only after the bubble closes, in the sky the ship arrived in.
      */
-    @GameTest(environment = "nullspace:ftl_jolt", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void theStarsRunUntilTheWarpBubbleClosesAndSlowAfterIt(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -282,7 +282,7 @@ public final class SoundGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:sound", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void aHullInSpaceHumsForEveryoneInsideItAndNotForSomeoneOnEva(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -327,7 +327,7 @@ public final class SoundGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:sound", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void theEnginesHumThroughTheDoorWhileTheyThrustAndABlowOnTheHullReachesItsCrew(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();

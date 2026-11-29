@@ -9,7 +9,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 /** What the Scanner's tiers find in the ground: kinds, richness, the way to the nearest vein, and ancient debris only at the top. */
 public final class OreSurveyGameTest
 {
-    @GameTest(environment = "nullspace:space_boss", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void eachScannerTierFindsMoreOreFartherOffAndOnlyTheTopTierFindsDebris(GameTestHelper ctx)
     {
         var level = ctx.getLevel();

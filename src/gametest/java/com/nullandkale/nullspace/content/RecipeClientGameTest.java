@@ -104,12 +104,27 @@ public final class RecipeClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(context, c -> c.player.containerMenu.getSlot(0).getItem().is(ModBlocks.CIRCUIT_BOARD), 200);
             context.takeScreenshot("nullspace-shaped-crafting");
             context.runOnClient(c -> c.gameMode.handleContainerInput(c.player.containerMenu.containerId, 0, 0, ContainerInput.QUICK_MOVE, c.player));
-            context.waitTicks(5);
+            // Wait for the server to have made the craft, not for ticks or for the client's own view of it: on a busy machine five ticks were not enough,
+            // and the client showed the boards before the server had them.
+            String crafted = "";
+            for (int tick = 0; tick < 200; tick++)
+            {
+                crafted = world.getServer().computeOnServer(server ->
+                {
+                    var p = world.getConnection().getServerPlayer();
+                    boolean done = p.getInventory().countItem(ModBlocks.CIRCUIT_BOARD) == 4 && !p.containerMenu.getSlot(0).hasItem();
+                    return (done ? "done: " : "") + p.getInventory().countItem(ModBlocks.CIRCUIT_BOARD) + " boards, output " + p.containerMenu.getSlot(0).getItem();
+                });
+                if (crafted.startsWith("done: "))
+                    break;
+                context.waitTick();
+            }
+            String seen = crafted;
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
                 if (p.getInventory().countItem(ModBlocks.CIRCUIT_BOARD) != 4 || p.containerMenu.getSlot(0).hasItem())
-                    throw new AssertionError("Real survival click must craft exactly four boards and consume ingredients");
+                    throw new AssertionError("Real survival click must craft exactly four boards and consume ingredients: " + seen);
                 p.closeContainer();
             });
             ClientWaits.waitFor(context, c -> c.gui.screen() == null, 200);

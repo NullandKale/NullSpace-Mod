@@ -338,7 +338,17 @@ final class ShipTransfer
         for (var entity : found)
             if (entity instanceof net.minecraft.world.entity.decoration.HangingEntity hanging && !hanging.survives())
                 hanging.discard();
-        var blockers = found.stream().filter(e -> !e.isRemoved() && (landing == null || !(e instanceof net.minecraft.world.entity.item.ItemEntity))).toList();
+        // A ship joining a dock moves into open space, where a creature drifting in vacuum (a station's suited crew following a player out) would otherwise
+        // refuse the join for as long as it floats there: it is nudged out of the way, just outside the space the ship takes. A player is never moved.
+        var nudged = new java.util.HashSet<net.minecraft.world.entity.Entity>();
+        if (dock != null)
+            for (var entity : found)
+                if (!entity.isRemoved() && entity instanceof net.minecraft.world.entity.Mob)
+                {
+                    nudgeClear(entity, targetMin, targetMax);
+                    nudged.add(entity);
+                }
+        var blockers = found.stream().filter(e -> !e.isRemoved() && !nudged.contains(e) && (landing == null || !(e instanceof net.minecraft.world.entity.item.ItemEntity))).toList();
         if (!blockers.isEmpty())
         {
             var blocker = blockers.getFirst();
@@ -346,6 +356,27 @@ final class ShipTransfer
             return Result.rejected("The destination is occupied. Move this occupant clear or choose another landing pad." + "\nOccupant: " + ShipMessages.entity(blocker) + "\nLocation: " + blocker.blockPosition().toShortString());
         }
         return null;
+    }
+
+    /** Moves an entity straight out through the nearest side of the box min..max, to two blocks beyond it. */
+    static void nudgeClear(net.minecraft.world.entity.Entity entity, BlockPos min, BlockPos max)
+    {
+        double x = entity.getX(), y = entity.getY(), z = entity.getZ();
+        double halfWidth = entity.getBbWidth() / 2, height = entity.getBbHeight();
+        double[] out = {min.getX() - 2 - halfWidth, max.getX() + 3 + halfWidth, min.getY() - 2 - height, max.getY() + 3, min.getZ() - 2 - halfWidth, max.getZ() + 3 + halfWidth};
+        double[] distance = {x - min.getX(), max.getX() + 1 - x, y - min.getY(), max.getY() + 1 - y, z - min.getZ(), max.getZ() + 1 - z};
+        int side = 0;
+        for (int i = 1; i < 6; i++)
+            if (distance[i] < distance[side])
+                side = i;
+        if (side < 2)
+            x = out[side];
+        else if (side < 4)
+            y = out[side];
+        else
+            z = out[side];
+        entity.teleportTo(x, y, z);
+        NullSpace.LOGGER.info("Moved {} {} clear of a docking ship to {}", entity.getType(), entity.getUUID(), entity.blockPosition().toShortString());
     }
 
     private boolean arrivalClear(net.minecraft.world.level.block.state.BlockState state)

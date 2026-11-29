@@ -29,7 +29,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
 public final class ShipStorageGameTest
 {
-    @GameTest(environment = "nullspace:ship_recall")
+    @GameTest
     public void unclaimedShipsAreNotListedForAnyone(GameTestHelper ctx) throws Exception
     {
         var f = new Fixture(ctx, 7);
@@ -40,7 +40,7 @@ public final class ShipStorageGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_recall")
+    @GameTest
     public void deathAboardAVisitedMobileVesselPreservesHomeRecallWithoutClaimingTheVisitedShip(GameTestHelper ctx) throws Exception
     {
         var f = new Fixture(ctx, 5);
@@ -64,7 +64,7 @@ public final class ShipStorageGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_recall_rollback", maxTicks = 160)
+    @GameTest(maxTicks = 160)
     public void interruptedRecallRollsBackWithoutDuplicatingShipOrTeleportingRequester(GameTestHelper ctx) throws Exception
     {
         var f = new Fixture(ctx, 6);
@@ -137,7 +137,8 @@ public final class ShipStorageGameTest
                 for (int z = -1; z <= 32; z++)
                     surface.setBlock(padBase.offset(x, 0, z), (x == -1 || z == -1 || x == 26 || z == 32 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
             surface.setBlock(computer, PadComputers.BLOCK.defaultBlockState(), 18);
-            TestPads.register(surface, computer, new PadScanner.Pad(padBase.getX(), padBase.getX() + 25, padBase.getY(), padBase.getZ(), padBase.getZ() + 31), "Recall " + index);
+            TestPads.register(surface, computer, new PadScanner.Pad(padBase.getX(), padBase.getX() + 25, padBase.getY(), padBase.getZ(), padBase.getZ() + 31), "Recall " + index + " " + java.util.UUID.randomUUID().toString().substring(0, 6));
+            // Its place in space comes from its index (simX below), apart from every other fixture; it takes no lane.
             var ship = StationGameTest.fixture(space, base, true);
             ship.putDouble("simX", 10000000 + index * 1000);
             ship.putDouble("simZ", 10000000);
@@ -175,7 +176,7 @@ public final class ShipStorageGameTest
         }
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 180)
+    @GameTest(maxTicks = 180)
     public void damagedFuelEmptyShipReturnsWithCargoModulesAndIdentityWhilePlayerStaysOnPlanet(GameTestHelper ctx) throws Exception
     {
         var f = new Fixture(ctx, 1);
@@ -216,7 +217,7 @@ public final class ShipStorageGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 120)
+    @GameTest(maxTicks = 120)
     public void blockedPadAndOtherPlayersShipAreRefusedWithoutSpendingOrReplacingAnything(GameTestHelper ctx) throws Exception
     {
         var f = new Fixture(ctx, 2);
@@ -241,7 +242,7 @@ public final class ShipStorageGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 120)
+    @GameTest(maxTicks = 120)
     public void onlineAndDockedCrewBlockRecallAndOfflineCrewAreReleasedToTheHarbor(GameTestHelper ctx) throws Exception
     {
         var f = new Fixture(ctx, 3);
@@ -263,7 +264,7 @@ public final class ShipStorageGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 180)
+    @GameTest(maxTicks = 180)
     public void actualDeathAndRespawnKeepRecallRightsButNeverReboardTheDeadPlayer(GameTestHelper ctx) throws Exception
     {
         var f = new Fixture(ctx, 4);

@@ -80,7 +80,7 @@ public final class JournalGameTest
         return false;
     }
 
-    @GameTest(environment = "nullspace:journals_prune", maxTicks = 900)
+    @GameTest(maxTicks = 900)
     public void finishedJournalsArePrunedOnceBothStoreCopiesIncludeThem(GameTestHelper ctx) throws java.io.IOException
     {
         var server = ctx.getLevel().getServer();
@@ -150,7 +150,7 @@ public final class JournalGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:journals_rollback", maxTicks = 900)
+    @GameTest(maxTicks = 900)
     public void aRollbackKeepsEveryChangeTheMoveDidNotMake(GameTestHelper ctx) throws java.io.IOException
     {
         var server = ctx.getLevel().getServer();
@@ -245,7 +245,7 @@ public final class JournalGameTest
         return journal;
     }
 
-    @GameTest(environment = "nullspace:journals_set_aside", maxTicks = 900)
+    @GameTest(maxTicks = 900)
     public void journalsThatCannotBeRecoveredAreSetAsideLockedAndListed(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -327,7 +327,7 @@ public final class JournalGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:journals_build", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void buildJournalsCommitOrRollBackBlocksAndRecordsTogether(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -452,7 +452,7 @@ public final class JournalGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:journals_record")
+    @GameTest
     public void recordEditsReplayWithoutAWorldSaveAndNestedEditsShareOneJournal(GameTestHelper ctx) throws Exception
     {
         var store = WorldStore.get(ctx.getLevel().getServer());
@@ -505,13 +505,13 @@ public final class JournalGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:journals_restore", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void operatorRestorePreservesObstructionsAndRollsBackEntitiesBeforeACleanRetry(GameTestHelper ctx) throws Exception
     {
         operatorRestore(ctx, false);
     }
 
-    @GameTest(environment = "nullspace:journals_restore_space", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void operatorRestoreToSpaceSkipsOccupiedSlotsAndMovesPassengerAuthority(GameTestHelper ctx) throws Exception
     {
         operatorRestore(ctx, true);
@@ -521,8 +521,9 @@ public final class JournalGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
-        var sourceFloor = new BlockPos(11264, 96, 11264);
-        var controller = ship(ctx, sourceFloor, "Restore Source");
+        // A place for each of the two tests, which run side by side.
+        var sourceFloor = new BlockPos(toSpace ? 11776 : 11264, 96, 11264);
+        var controller = ship(ctx, sourceFloor, toSpace ? "Restore Source to space" : "Restore Source");
         var store = WorldStore.get(server);
         var record = store.at(level, controller);
         String id = record.getStringOr("id", "");
@@ -578,7 +579,8 @@ public final class JournalGameTest
         TransferRecovery.checkpoint(file, journal, "SOURCE_CLEARED");
         TransferRecovery.setAside(server, file, new IllegalStateException("operator rescue fixture"));
         var targetFloor = sourceFloor.offset(128, 0, 0);
-        com.nullandkale.nullspace.gameplay.shipyard.ShipYard.buildPad(level, targetFloor, 8, 8, "Restore Target");
+        String targetName = toSpace ? "Restore Target to space" : "Restore Target";
+        com.nullandkale.nullspace.gameplay.shipyard.ShipYard.buildPad(level, targetFloor, 8, 8, targetName);
         var targetBase = targetFloor.above();
         var blocked = targetBase.offset(min.subtract(WorldStore.pos(record, "base")));
         level.setBlock(blocked, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
@@ -586,7 +588,7 @@ public final class JournalGameTest
         boolean refused = false;
         try
         {
-            JournalRestore.restore(server, entry, "Restore Target");
+            JournalRestore.restore(server, entry, targetName);
         }
         catch (IllegalArgumentException expected)
         {
@@ -595,8 +597,9 @@ public final class JournalGameTest
         ctx.assertTrue(refused && level.getBlockState(blocked).is(Blocks.DIAMOND_BLOCK) && UnresolvedJournals.get(server, entry.id()) != null, "An occupied rescue pad is preserved and the original stays locked");
         level.setBlock(blocked, Blocks.AIR.defaultBlockState(), 18);
         var rescueLevel = toSpace ? server.getLevel(TravelService.SPACE) : level;
-        String destination = toSpace ? "space" : "Restore Target";
-        var occupiedSlot = new BlockPos(0, 96, 0);
+        String destination = toSpace ? "space" : targetName;
+        // The slot a rescue to space would take now: other tests' ships hold the slots before it.
+        var occupiedSlot = new BlockPos(com.nullandkale.nullspace.testing.TestWaits.firstFreeSlot(server) * TravelService.SPACE_SPACING, 96, 0);
         var occupiedBlock = occupiedSlot.offset(min.subtract(WorldStore.pos(record, "base")));
         if (toSpace)
             rescueLevel.setBlock(occupiedBlock, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);

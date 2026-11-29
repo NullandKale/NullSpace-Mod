@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.LeverBlock;
  */
 public final class SoundGalleryGameTest
 {
-    @GameTest(environment = "nullspace:sound_gallery", maxTicks = 900)
+    @GameTest(maxTicks = 900)
     public void everyCueHasAStandAndItsLeverOrButtonPlaysItAsTheGameDoes(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

@@ -20,7 +20,7 @@ import net.minecraft.nbt.StringTag;
  */
 public final class SaveCoordinatorGameTest
 {
-    @GameTest(environment = "nullspace:save_batch", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void readyBuildsShareAFlushedSaveAndStayLockedUntilItCompletes(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -123,7 +123,7 @@ public final class SaveCoordinatorGameTest
         return WorldStore.read(store.storeFile()).getStringOr("saveCoordinatorProbe", "");
     }
 
-    @GameTest(environment = "nullspace:save_with_world")
+    @GameTest
     public void theStoreIsWrittenWithTheWorldNotOnItsOwnSchedule(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -160,7 +160,7 @@ public final class SaveCoordinatorGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:save_two_copies")
+    @GameTest
     public void twoCopiesAlternateAndTheNewestIsNeverTheOneBeingWritten(GameTestHelper ctx) throws Exception
     {
         var store = WorldStore.get(ctx.getLevel().getServer());
@@ -187,7 +187,7 @@ public final class SaveCoordinatorGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:save_failed_writes")
+    @GameTest
     public void failedWritesKeepTheLastGoodCopyAndRetry(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -236,7 +236,7 @@ public final class SaveCoordinatorGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:save_off")
+    @GameTest
     public void saveOffKeepsTheStoreWithTheWorld(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -266,7 +266,7 @@ public final class SaveCoordinatorGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:save_concurrent")
+    @GameTest
     public void concurrentSavesNeverShareAFile(GameTestHelper ctx) throws Exception
     {
         var store = WorldStore.get(ctx.getLevel().getServer());

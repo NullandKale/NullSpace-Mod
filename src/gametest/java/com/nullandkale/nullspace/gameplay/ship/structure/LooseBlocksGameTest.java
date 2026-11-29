@@ -31,7 +31,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
 public final class LooseBlocksGameTest
 {
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void debrisChangedDuringLoadingCancelsNormallyBeforeAnyWorldMutation(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 94);
@@ -80,7 +80,7 @@ public final class LooseBlocksGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 180)
+    @GameTest(maxTicks = 180)
     public void surfaceLaunchLeavesAcknowledgedContainersButStillRejectsNewDebrisAndSkyObstructions(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 93);
@@ -172,7 +172,7 @@ public final class LooseBlocksGameTest
         return latest.id();
     }
 
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 180)
+    @GameTest(maxTicks = 180)
     public void confirmedDebrisSurvivesEveryJournalBoundaryAndStaysBehindAfterRealBoarding(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 90);
@@ -270,7 +270,7 @@ public final class LooseBlocksGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void staleOrForgedConfirmationDoesNotAuthorizeNewDebrisOrRepairAnUnsafeHull(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 91);
@@ -340,7 +340,7 @@ public final class LooseBlocksGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_control", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void aLooseBlockInsideTheCabinTravelsWithTheShip(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 95);

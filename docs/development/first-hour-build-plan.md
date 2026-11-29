@@ -146,7 +146,7 @@ Claude's proposals. Each stands and gets built unless the owner changes it, now 
 
 - **Ground colours from orbit follow what the player has seen.** The client learns each biome's colour from the top blocks loaded near the player, so a jungle planet first visited on a beach paints one of its jungle biomes sand-coloured from orbit. This belongs to the ground colour work ([atmosphere and cloud renderer](../design/atmosphere-and-cloud-renderer.md)), not to this plan.
 
-- **Floating crews can block a dock join** (the release check of November 28). An airless wreck's suited crew drifts through vacuum after the player, and one can float into the space a joining ship needs; the join is refused three times and docking falls back to a boarding tunnel, which works. To decide with the owner: whether a join pushes mobs aside instead.
+- **Floating crews can block a dock join** (the release check of November 28). An airless wreck's suited crew drifts through vacuum after the player, and one can float into the space a joining ship needs; the join is refused three times and docking falls back to a boarding tunnel, which works. **Done (owner's decision, November 28):** a dock join now moves any mob in its way to just outside the space the ship takes ([`ShipTransfer`](../../src/main/java/com/nullandkale/nullspace/gameplay/travel/ShipTransfer.java)); players are never moved.
 
 ## Decided, not in this plan
 

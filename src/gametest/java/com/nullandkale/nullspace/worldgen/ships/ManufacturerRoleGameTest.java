@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.*;
 
 public final class ManufacturerRoleGameTest
 {
-    @GameTest(environment = "nullspace:manufacturer_roles", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void roleFleetHasAccessibleSuppliedRoomsRealCargoAndConnectedStairs(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();

@@ -30,7 +30,7 @@ public final class MachinePowerGameTest
         return ShipSystems.state(ship).getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getLongOr("position", Long.MIN_VALUE) == local).findFirst().orElseThrow();
     }
 
-    @GameTest(environment = "nullspace:machine_power", maxTicks = 1200)
+    @GameTest(maxTicks = 1200)
     public void machinesIdleCheaplyDrawTheirLevelInUseAndTheHelmCapsThem(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 231);

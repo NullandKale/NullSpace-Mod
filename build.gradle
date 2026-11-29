@@ -175,7 +175,6 @@ test {
     // GameTestHygieneTest scans the GameTest sources. They are not on the test classpath, so without these inputs Gradle would call an unchanged test class up to
     // date after a GameTest changed, and the scan would not run again.
     inputs.dir('src/gametest/java').withPropertyName('gametestSources').withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir('src/gametest/resources/data/nullspace/test_environment').withPropertyName('gametestEnvironments').withPathSensitivity(PathSensitivity.RELATIVE)
     // Instrument only when requested; normal game and test launches keep their usual cost.
     jacoco {
         enabled = providers.gradleProperty('coverage').getOrElse('false').toBoolean()
@@ -326,6 +325,8 @@ tasks.named('runClientGameTest', JavaExec).configure {
 
 // CI splits the native tests across jobs: -PgametestShard=2/4 keeps the second of four slices of the registered classes, balanced by
 // declared case count. The slices partition the list, so every class runs in exactly one job. Without the property nothing changes.
+// Each job's server runs its slice through the same queue as a local worker (testing/QueuedServerTests): all of its tests share one world, side by
+// side, with no batches. Which classes share a world differs from a local run, and that is fine: a test must pass in any grouping.
 def gametestShard = providers.gradleProperty('gametestShard')
 def gametestSources = layout.projectDirectory.dir('src/gametest/java').asFile
 tasks.named('processGametestResources', ProcessResources).configure {

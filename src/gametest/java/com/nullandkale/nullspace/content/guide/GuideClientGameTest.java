@@ -120,7 +120,8 @@ public final class GuideClientGameTest implements FabricClientGameTest
                 LecternBlock.tryPlaceBook(p, level, pos, level.getBlockState(pos), guide);
                 p.openMenu((LecternBlockEntity) level.getBlockEntity(pos));
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof LecternScreen, 100);
+            // The screen opens before the lectern's book reaches the client: wait for the book itself.
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof LecternScreen lectern && BookViewScreen.BookAccess.fromItem(lectern.getMenu().getBook()) != null, 100);
             c.runOnClient(mc ->
             {
                 var screen = (LecternScreen) mc.gui.screen();

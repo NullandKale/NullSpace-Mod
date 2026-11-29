@@ -39,7 +39,7 @@ public final class ManufacturerTemplateGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:manufacturer_save", maxTicks = 80)
+    @GameTest(maxTicks = 80)
     public void savingUsesAFrozenDocumentAndRetainsChangesMadeDuringTheWrite(GameTestHelper ctx) throws Exception
     {
         var store = WorldStore.get(ctx.getLevel().getServer());
@@ -79,7 +79,7 @@ public final class ManufacturerTemplateGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:manufacturer_templates", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void manufacturerScoutsHaveDistinctHullProfilesAndReachableSealedRooms(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();

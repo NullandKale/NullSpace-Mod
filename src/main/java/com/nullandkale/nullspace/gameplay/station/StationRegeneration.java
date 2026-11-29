@@ -69,10 +69,11 @@ public final class StationRegeneration
         var backup = Path.of(request.get("backup").getAsString()).resolve("nullspace").resolve(source.getFileName().toString());
         if (!expected.matches("[a-f0-9]{64}") || !sha(source).equals(expected) || !Files.exists(backup) || !sha(backup).equals(expected))
             throw new IllegalArgumentException("World or backup changed since regeneration was requested; no rebuild was queued");
-        if (TransferLocks.active(server) || NavigationService.pending(server))
-            throw new IllegalArgumentException("Finish travel before station regeneration");
         for (var s : stations)
         {
+            // Travel at the stations themselves, not anywhere on the server: one player's launch across the galaxy must not hold up an operator's repair.
+            if (TransferLocks.areaBusy(WorldStore.level(server, s.getStringOr("dimension", "")), WorldStore.bounds(s)) || NavigationService.pending(server, s.getStringOr("id", "")))
+                throw new IllegalArgumentException("Finish the travel at " + s.getStringOr("home", "the station") + " before regenerating it");
             if (!StationAccess.ready(s) || !s.getListOrEmpty("crew").isEmpty() || !s.getCompoundOrEmpty("dockLinks").isEmpty() || s.contains("dock"))
                 throw new IllegalArgumentException("Return crew and undock visiting ships before regenerating " + s.getStringOr("home", "station"));
             for (var tag : store.ships())

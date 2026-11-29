@@ -73,7 +73,7 @@ public final class CreativeSpawnsGameTest
         }
     }
 
-    @GameTest(environment = "nullspace:space_population", maxTicks = 6000)
+    @GameTest(maxTicks = 6000)
     public void spawningAnEncounterMakesADestinationThatBuildsItsSiteAtTheChosenDanger(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

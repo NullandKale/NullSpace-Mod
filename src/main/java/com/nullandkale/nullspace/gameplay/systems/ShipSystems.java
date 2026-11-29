@@ -48,8 +48,17 @@ public final class ShipSystems
     public static void replaced(MinecraftServer server)
     {
         var runtimes = ServerContext.get(server).existing(KEY);
-        if (runtimes != null)
-            for (var r : runtimes.values())
+        if (runtimes == null)
+            return;
+        // Only the vessels the replacement changed start over. A record the replacement left alone keeps its object (ShipRepository.replace), and
+        // resetting every vessel at every launch anywhere dropped other ships' door commands and controller state mid-operation.
+        var current = new java.util.IdentityHashMap<CompoundTag, Boolean>();
+        var store = com.nullandkale.nullspace.core.save.WorldStore.existing(server);
+        if (store != null)
+            for (Tag t : store.ships())
+                current.put((CompoundTag) t, Boolean.TRUE);
+        for (var r : runtimes.values())
+            if (r.source == null || !current.containsKey(r.source))
             {
                 r.doors.clear();
                 r.commander = null;

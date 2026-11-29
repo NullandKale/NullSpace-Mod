@@ -17,14 +17,14 @@ import com.google.gson.*;
 
 public final class StationRegenerationGameTest
 {
-    @GameTest(environment = "nullspace:station_regeneration", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void backedUpRebuildRestoresMissingDocksPreservesShipsAndDoesNotRepeat(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
         var server = level.getServer();
         var store = WorldStore.get(server);
         var base = new BlockPos(1830000, 80, 1830000);
-        var old = StationGameTest.fixture(level, base, false);
+        var old = StationGameTest.fixture(ctx, level, base, false);
         var id = old.getStringOr("id", "");
         for (var port : DockingPorts.ports(level, old))
             level.setBlock(port.controller(), Blocks.QUARTZ_BLOCK.defaultBlockState(), 18);

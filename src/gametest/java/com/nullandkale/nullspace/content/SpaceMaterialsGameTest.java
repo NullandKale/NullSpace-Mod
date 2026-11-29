@@ -23,7 +23,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 /** The green gem's fluid, its geode, and how far a world's ore richness follows its distance from Terra. */
 public final class SpaceMaterialsGameTest
 {
-    @GameTest(environment = "nullspace:space_materials", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void theGreenFluidHurtsAnythingInItAndNeverMakesANewSource(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -57,7 +57,7 @@ public final class SpaceMaterialsGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:space_materials", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void everyGreenGeodeIsSmallFilledWithFluidAndHoldsAtLeastNineGems(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -122,7 +122,7 @@ public final class SpaceMaterialsGameTest
         }
     }
 
-    @GameTest(environment = "nullspace:space_materials", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void everyCreatedPlanetKnowsItsDistanceBandAndSolIsBandZero(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -152,7 +152,7 @@ public final class SpaceMaterialsGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:space_materials", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void theGreenGemsCraftBothWaysAndAClusterDropsGems(GameTestHelper ctx)
     {
         var level = ctx.getLevel();

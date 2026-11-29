@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class LandingClearanceGameTest
 {
-    @GameTest(environment = "nullspace:landing_rollback", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void interruptedArrivalRestoresDisplacedFluidAndTheOriginalShip(GameTestHelper ctx)
     {
         var fixture = EntityTravelGameTest.referenceBed(ctx, 91);
@@ -56,7 +56,7 @@ public final class LandingClearanceGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:landing_loot", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void droppedLootAndLavaPermitArrivalButRemainRealObjectsAndLaunchHazards(GameTestHelper ctx)
     {
         var fixture = EntityTravelGameTest.referenceBed(ctx, 90);

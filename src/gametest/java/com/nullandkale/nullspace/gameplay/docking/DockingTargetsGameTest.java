@@ -19,7 +19,7 @@ import net.minecraft.nbt.ListTag;
  */
 public final class DockingTargetsGameTest
 {
-    @GameTest(environment = "nullspace:docking_targets", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void aBerthHereIsListedHoweverManyStationsAreElsewhere(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

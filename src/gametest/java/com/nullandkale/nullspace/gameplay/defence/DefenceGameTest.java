@@ -107,7 +107,7 @@ public final class DefenceGameTest
         return mob;
     }
 
-    @GameTest(environment = "nullspace:defence", maxTicks = 500)
+    @GameTest(maxTicks = 500)
     public void aTurretShootsOnlyHostileMobsKeepsTheirDropsAndExperienceAndSpendsFuel(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -146,7 +146,7 @@ public final class DefenceGameTest
         }, () -> "Zombie alive=" + zombie.isAlive() + " health=" + zombie.getHealth() + "/" + zombie.getMaxHealth() + " ticks=" + zombie.tickCount + " at " + zombie.blockPosition() + " cooldown=" + zombie.damageCooldownTime + " target=" + Turrets.target(level, turret, at, WorldStore.bounds(ship)) + " lastShot=" + turret.lastShot() + " now=" + level.getGameTime() + " xp=" + turret.xp() + " items=" + turret.countItem(Items.IRON_INGOT) + " fuel=" + FuelSystem.available(level, ship) + " of " + fuel + " bystander ticks=" + bystander.tickCount);
     }
 
-    @GameTest(environment = "nullspace:defence", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void aSecurityTurretShootsPlayersAndNotMobsUntilItIsSwitchedOver(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -180,7 +180,7 @@ public final class DefenceGameTest
         }, () -> "Player health " + player.getHealth() + " of " + player.getMaxHealth() + " at " + player.blockPosition() + " creative=" + player.isCreative() + " target=" + Turrets.target(level, turret, at, WorldStore.bounds(ship)) + " lastShot=" + turret.lastShot() + " now=" + level.getGameTime() + " enabled=" + turret.enabled() + " hostile=" + turret.hostile() + " inBounds=" + WorldStore.bounds(ship).contains(player.blockPosition()) + " clip=" + level.clip(new net.minecraft.world.level.ClipContext(Vec3.atCenterOf(at).add(0, 0.7, 0), player.getEyePosition(), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty())).getType() + " turretAt=" + at);
     }
 
-    @GameTest(environment = "nullspace:defence", maxTicks = 800)
+    @GameTest(maxTicks = 800)
     public void aRepairBayMendsATreasuredToolWithItsEnchantmentsAndSpendsFuel(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -216,7 +216,7 @@ public final class DefenceGameTest
         }, () -> "Damage " + bay.getItem(0).getDamageValue() + ", status " + bay.status() + ", fuel " + FuelSystem.available(level, ship) + " of " + fuel + ", same block entity " + (level.getBlockEntity(at) == bay) + ", world has " + (level.getBlockEntity(at) instanceof RepairBayBlockEntity w ? w.getItem(0) + " status " + w.status() : "none") + ", state " + level.getBlockState(at) + ", forced " + level.getForceLoadedChunks().size());
     }
 
-    @GameTest(environment = "nullspace:defence", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void anExplosionInASealedRoomUsesUpTheAirAndACreeperOnlyDentsIt(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -243,7 +243,7 @@ public final class DefenceGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:defence", maxTicks = 500)
+    @GameTest(maxTicks = 500)
     public void aDefendedSiteHasSecurityTurretsLockedDoorsAndPoolsAndUsingTheCoreSecuresIt(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -300,7 +300,7 @@ public final class DefenceGameTest
         }, () -> "Player health " + player.getHealth() + " turrets " + turrets + " target=" + Turrets.target(level, true, turretAt, WorldStore.bounds(ship)));
     }
 
-    @GameTest(environment = "nullspace:defence", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void aDeepSiteWhoseSeedAllowsItHasOneRepairBayStandingAgainstAWall(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();

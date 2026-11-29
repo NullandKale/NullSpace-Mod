@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class NaturalHabGameTest
 {
-    @GameTest(environment = "nullspace:natural_habs", maxTicks = 600000)
+    @GameTest(maxTicks = 600000)
     public void terrainTicksBuildARealDungeonOnceAndPreserveLootedBlocksAfterReload(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -76,7 +76,7 @@ public final class NaturalHabGameTest
             ctx.assertTrue(!TransferLocks.locked(level, core), "Completed and durably saved habs are editable");
             level.setBlock(core, Blocks.AIR.defaultBlockState(), 18);
             WorldStore.get(server).save();
-            WorldStore.forget(server);
+            WorldStore.get(server).reload();
             NaturalHabs.consider(level, cell[0], 40);
             ctx.runAfterDelay(45, () ->
             {
@@ -96,7 +96,7 @@ public final class NaturalHabGameTest
         ctx.runAfterDelay(1, () -> poll[0].run());
     }
 
-    @GameTest(environment = "nullspace:natural_habs_occupied", maxTicks = 600000)
+    @GameTest(maxTicks = 600000)
     public void previouslyInhabitedTerrainIsNeverReplaced(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -134,7 +134,7 @@ public final class NaturalHabGameTest
         ctx.runAfterDelay(5, () -> poll[0].run());
     }
 
-    @GameTest(environment = "nullspace:natural_habs_resume", maxTicks = 600000)
+    @GameTest(maxTicks = 600000)
     public void aBuildThatStopsPartWayIsTakenUpAgainAndFinishesTheSameDungeon(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

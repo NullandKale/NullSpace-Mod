@@ -14,7 +14,7 @@ import net.minecraft.world.item.ItemStack;
 /** A thrusting ship's engines show an exhaust outside the hull; an idle ship's show none. Own environment: it uses a space slot. */
 public final class EngineEffectsGameTest
 {
-    @GameTest(environment = "nullspace:engine_effects", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void thrustingEnginesHaveExhaustsOutsideTheHullAndIdleOnesNone(GameTestHelper ctx)
     {
         var player = ctx.makeMockServerPlayerInLevel();

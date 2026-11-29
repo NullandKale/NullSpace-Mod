@@ -30,13 +30,13 @@ import org.joml.Vector3d;
 
 public final class DockingPresetGameTest
 {
-    @GameTest(environment = "nullspace:docking_presets")
+    @GameTest
     public void capturedTunnelKeepsBlackoutBoardingSafeAndPreservesExistingBlocks(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(2213000, 96, 2200000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(2214000, 96, 2200000), false);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(2213000, 96, 2200000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(2214000, 96, 2200000), false);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -128,13 +128,13 @@ public final class DockingPresetGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:docking_presets")
+    @GameTest
     public void compactDockAcceptsADoorPlacedFacingIntoTheCabin(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(2210000, 96, 2200000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(2211000, 96, 2200000), false);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(2210000, 96, 2200000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(2211000, 96, 2200000), false);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -186,12 +186,12 @@ public final class DockingPresetGameTest
         return "";
     }
 
-    @GameTest(environment = "nullspace:docking_join", maxTicks = 6000)
+    @GameTest(maxTicks = 6000)
     public void allDeliveredHullsClampJoinTheBerthAndBackAway(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var station = StationGameTest.fixture(level, new BlockPos(2200000, 96, 2200000), false);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(2200000, 96, 2200000), false);
         station.putDouble("simX", 3000);
         station.putDouble("simY", 1000);
         station.putDouble("simZ", -3000);

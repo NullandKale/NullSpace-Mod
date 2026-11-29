@@ -186,6 +186,9 @@
       "com.nullandkale.nullspace.gameplay.navigation.PlanetApproachReviewClientGameTest"
     ]
   },
+  "mixins": [
+    "nullspace-test.mixins.json"
+  ],
   "depends": {
     "nullspace": "*"
   }

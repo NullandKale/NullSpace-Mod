@@ -7,11 +7,8 @@ import com.nullandkale.nullspace.gameplay.navigation.ControllerChecks;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
-import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
-import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
-import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.testing.TestPads;
@@ -29,13 +26,13 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 /** The exact starter layouts described in docs/player/first-ship-walkthrough.md. */
 public final class FirstShipGameTest
 {
-    @GameTest(environment = "nullspace:first_ship_tiny", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void tinyCabinWorksWithoutBatterySuitScannerOrDockingBase(GameTestHelper ctx) throws Exception
     {
         verify(ctx, 3, 2100000);
     }
 
-    @GameTest(environment = "nullspace:first_ship_room", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void smallWalkableCabinWorksWithoutBatterySuitScannerOrDockingBase(GameTestHelper ctx) throws Exception
     {
         verify(ctx, 5, 2110000);
@@ -90,30 +87,16 @@ public final class FirstShipGameTest
         ctx.assertTrue(ShipAir.breathable(level, ship, player.blockPosition().above()), "Standing room has real supplied air");
         ctx.assertTrue(ShipSystems.power(level, ship, PowerBus.System.ENGINES) > 0, "One stock generator powers propulsion without a battery");
         ctx.assertTrue(ControllerChecks.reason(player, ship, null, ShipControl.Action.LAUNCH).isEmpty(), "Launch button is ready with the default settings");
-        int slot = 0;
-        while (!TransferLocks.spaceSlotFree(server, slot))
-            slot++;
-        var orbit = new HullScan.Bounds(new BlockPos(slot * TravelService.SPACE_SPACING, 96, 0), new BlockPos(slot * TravelService.SPACE_SPACING + 31, 127, 31));
         var ground = WorldStore.bounds(ship);
-        for (int x = (orbit.min().getX() - 2) >> 4; x <= (orbit.max().getX() + 2) >> 4; x++)
-            for (int z = -1; z <= 2; z++)
-            {
-                TestWaits.hold(ctx, space, x, z);
-                space.getChunk(x, z);
-            }
         for (int x = (ground.min().getX() - 2) >> 4; x <= (ground.max().getX() + 2) >> 4; x++)
             for (int z = (ground.min().getZ() - 2) >> 4; z <= (ground.max().getZ() + 2) >> 4; z++)
             {
                 TestWaits.hold(ctx, level, x, z);
                 level.getChunk(x, z);
             }
-        int[] ticks = {0};
-        boolean[] started = {false};
-        TestWaits.eachTick(ctx, () ->
+        // The slot's area and the ground are held and loaded before the launch, which takes the slot in the same tick.
+        TestWaits.launchSlot(ctx, 20, slot ->
         {
-            if (started[0] || ++ticks[0] < 20 || !HullEntities.loaded(level, ground) || !HullEntities.loaded(space, orbit))
-                return;
-            started[0] = true;
             var result = TravelService.transfer(player, helm, "", ShipService.preflight(level, helm));
             ctx.assertTrue(result.outcome() == TravelService.Outcome.COMPLETED, "Minimal ship launches: " + result.message());
             var inSpace = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
@@ -125,12 +108,14 @@ public final class FirstShipGameTest
             ctx.assertTrue(level.getBlockState(air).is(ModBlocks.AIR_SUPPLY), "Equipment survives round trip");
             server.getPlayerList().remove(player);
             WorldStore.get(server).ships().removeIf(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
-            for (int x = (orbit.min().getX() - 2) >> 4; x <= (orbit.max().getX() + 2) >> 4; x++)
+            // Let go only of what this test held: another test may still hold the same orbit chunks.
+            int orbitX = slot * TravelService.SPACE_SPACING;
+            for (int x = (orbitX - 2) >> 4; x <= (orbitX + 33) >> 4; x++)
                 for (int z = -1; z <= 2; z++)
-                    space.setChunkForced(x, z, false);
+                    TestWaits.release(ctx, space, x, z);
             for (int x = (ground.min().getX() - 2) >> 4; x <= (ground.max().getX() + 2) >> 4; x++)
                 for (int z = (ground.min().getZ() - 2) >> 4; z <= (ground.max().getZ() + 2) >> 4; z++)
-                    level.setChunkForced(x, z, false);
+                    TestWaits.release(ctx, level, x, z);
             ctx.succeed();
         });
     }

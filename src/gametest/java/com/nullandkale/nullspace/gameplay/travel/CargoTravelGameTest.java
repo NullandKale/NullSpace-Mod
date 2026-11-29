@@ -61,7 +61,7 @@ public final class CargoTravelGameTest
         return entity;
     }
 
-    @GameTest(environment = "nullspace:cargo_travel", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void leashedAnimalsRidersVehiclesDecorationsLiquidsAndClocksAllTravel(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -93,13 +93,9 @@ public final class CargoTravelGameTest
         level.setBlock(repeater, Blocks.REPEATER.defaultBlockState(), 18);
         level.scheduleTick(repeater, Blocks.REPEATER, 400);
 
-        int slot = 0;
-        while (!TransferLocks.spaceSlotFree(server, slot))
-            slot++;
-        TestWaits.hold(ctx, server.getLevel(TravelService.SPACE), (slot * TravelService.SPACE_SPACING) >> 4, 0);
         var occupants = List.of(trader, llama, cow, boat, pig, stand);
         var ids = occupants.stream().map(Entity::getUUID).toList();
-        TestWaits.afterLoaded(ctx, 10, () ->
+        TestWaits.launchSlot(ctx, 10, slot ->
         {
             var scan = ShipService.inspect(level, controller);
             var cargo = Occupants.inspect(level, scan.scan()).cargo();

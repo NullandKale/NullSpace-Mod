@@ -208,7 +208,7 @@ public final class GoldenTreeGameTest
         return ship;
     }
 
-    @GameTest(environment = "nullspace:defence", maxTicks = 1200)
+    @GameTest(maxTicks = 1200)
     public void aTreeGivesAShutRoomAirWithNoAirSupplyOn(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();

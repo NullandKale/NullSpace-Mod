@@ -73,9 +73,10 @@ public final class SceneCacheGameTest
             var outside = base.offset(-1, 8, 8);
             level.getChunk(outside);
             level.setBlock(outside, Blocks.SEA_LANTERN.defaultBlockState(), 18);
-            long blocksBeforeLight = SceneSnapshots.stats(level).blockReads();
             ctx.runAfterDelay(25, () ->
             {
+                // Counted around this capture only: the count is the level's, and other tests capture scenes in the same level meanwhile.
+                long blocksBeforeLight = SceneSnapshots.stats(level).blockReads();
                 var lit = SceneSnapshots.capture(level, base, bounds);
                 var light = SceneVolumes.decode(lit.geometry()).getByteArray("light").orElseThrow();
                 ctx.assertTrue(Byte.toUnsignedInt(light[Atmosphere.index(0, 8, 8)]) > 0, "Light from outside the captured block bounds must propagate into the feed");
@@ -160,7 +161,8 @@ public final class SceneCacheGameTest
         ctx.assertTrue(SceneSnapshots.stats(level).sources() <= SceneSnapshots.MAX_SOURCES && SceneSnapshots.stats(level).evictions() > oldEvictions, "Source variants must respect the per-level LRU budget");
         ctx.runAfterDelay(350, () ->
         {
-            ctx.assertTrue(SceneSnapshots.stats(level).sources() == 0, "Idle camera sources and their chunk subscriptions must expire without another camera" + " request");
+            // This camera's sources: other tests' cameras share the level's cache.
+            ctx.assertTrue(SceneSnapshots.sources(level, base) == 0, "Idle camera sources and their chunk subscriptions must expire without another camera" + " request");
             ctx.succeed();
         });
     }

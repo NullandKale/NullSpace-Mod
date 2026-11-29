@@ -247,6 +247,13 @@ public final class SceneSnapshots
         return c == null ? new Stats(0, 0, 0, 0, 0, 0, 0, 0) : new Stats(c.requests, c.blockCaptures, c.lightCaptures, c.reused, c.blockReads, c.lightReads, c.evictions, c.entries.size());
     }
 
+    /** The cached sources of one camera base: what a camera at {@code base} still keeps loaded. */
+    public static int sources(ServerLevel level, BlockPos base)
+    {
+        var c = caches(level.getServer()).get(level);
+        return c == null ? 0 : (int) c.entries.keySet().stream().filter(key -> key.base() == base.asLong()).count();
+    }
+
     public static void expire(MinecraftServer server)
     {
         for (var entry : caches(server).entrySet())

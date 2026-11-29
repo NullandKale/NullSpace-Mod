@@ -88,7 +88,7 @@ public final class PlanetApproachGameTest
         return BlockPos.betweenClosedStream(WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max()).filter(p -> level.getBlockState(p).is(block)).count();
     }
 
-    @GameTest(environment = "nullspace:planet_approach", maxTicks = 1600)
+    @GameTest(maxTicks = 1600)
     public void landingFliesCloseToThePlanetBurningFuelThenLandsOnThePad(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 62);
@@ -136,7 +136,7 @@ public final class PlanetApproachGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:planet_approach", maxTicks = 1600)
+    @GameTest(maxTicks = 1600)
     public void withNoFuelAnEmergencyLandingCrashesOnThePadAndTheBridgeKeepsItsAirMachines(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 63);

@@ -84,6 +84,9 @@ public final class ShipRepository
             throw new IllegalArgumentException("Root replacement requires a transaction boundary");
         if (root == snapshot)
             return;
+        // Every record the replacement leaves as it was keeps the object it had, so code that holds another ship's record across ticks (its systems, a
+        // player's screen, a waiting test) is not left with a stale copy each time any ship moves. Only what the transfer changed is new.
+        adopt(root, snapshot);
         root = snapshot;
         generation++;
         for (var listener : listeners)
@@ -102,6 +105,44 @@ public final class ShipRepository
         generation++;
         for (var listener : listeners)
             listener.accept(mutation);
+    }
+
+    /** Puts {@code old}'s objects into {@code next} wherever they are equal, going into compounds, and into lists of records matched by "id". */
+    static void adopt(CompoundTag old, CompoundTag next)
+    {
+        for (String key : List.copyOf(next.keySet()))
+        {
+            Tag before = old.get(key), after = next.get(key);
+            if (before == null || after == null || before == after)
+                continue;
+            if (before.equals(after))
+                next.put(key, before);
+            else if (before instanceof CompoundTag a && after instanceof CompoundTag b)
+                adopt(a, b);
+            else if (before instanceof ListTag a && after instanceof ListTag b)
+                adopt(a, b);
+        }
+    }
+
+    private static void adopt(ListTag old, ListTag next)
+    {
+        var byId = new HashMap<String, CompoundTag>();
+        for (Tag tag : old)
+            if (tag instanceof CompoundTag record && record.contains("id"))
+                byId.put(record.getStringOr("id", ""), record);
+        if (byId.isEmpty())
+            return;
+        for (int i = 0; i < next.size(); i++)
+            if (next.get(i) instanceof CompoundTag record && record.contains("id"))
+            {
+                var before = byId.get(record.getStringOr("id", ""));
+                if (before == null)
+                    continue;
+                if (before.equals(record))
+                    next.set(i, before);
+                else
+                    adopt(before, record);
+            }
     }
 
     public CompoundTag section(String name)

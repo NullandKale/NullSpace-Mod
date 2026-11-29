@@ -3,7 +3,6 @@ param(
     [switch] $ClientsOnly,
     [switch] $Coverage,
     [ValidateRange(1, 8)] [int] $GraphicsWorkers = 4,
-    # Four, because the release CI runs the native tests as four shards and each server worker here is exactly one of them.
     [ValidateRange(1, 8)] [int] $ServerWorkers = 4,
     [ValidateRange(0, 100)] [int] $KeepSuccessfulWorldRuns = 0,
     [ValidateRange(0, 100)] [int] $KeepFailedWorldRuns = 0,
@@ -11,7 +10,9 @@ param(
     [ValidateRange(1, 128)] [int] $MinimumFreeGiB = 4,
     [ValidateRange(60, 3600)] [int] $TimeoutSeconds = 1800,
     # Written once everything is compiled and the workers are about to start, so other runners may use the build outputs.
-    [string] $ReadyFile = ''
+    [string] $ReadyFile = '',
+    # Only these test classes go in the bags (server and graphical classes alike), to rerun what failed through the same queue. Empty: every class.
+    [string[]] $Classes = @()
 )
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ErrorActionPreference = 'Stop'
@@ -31,20 +32,10 @@ $manifest.clientsOnly = [bool]$ClientsOnly
 $manifest.diskAtStart = @{freeBytes=$availableBytes; requiredBytes=[long]$MinimumFreeGiB*1GB}
 $manifest.prunedWorlds = $prunedWorlds
 $manifest.preserveWorlds = [bool]$KeepWorlds
-$processes = @()
+$parts = [System.Collections.Generic.List[object]]::new()
 function Save-Manifest { Write-VerificationJson (Join-Path $runRoot 'result.json') $manifest }
-# Everything that fails is listed together at the end: a failed check or job never stops the others from running or from being reported.
+# Everything that fails is listed together at the end: a failed check or worker never stops the others from running or from being reported.
 $problems = [System.Collections.Generic.List[string]]::new()
-function Get-JobFailureSummary($item) {
-    $lines = @()
-    $log = Join-Path $item.work 'test.log'
-    if (Test-Path -LiteralPath $log) {
-        $lines += @(Select-String -LiteralPath $log -Pattern '\(Minecraft\)    - ' | ForEach-Object { $_.Line.Trim() })
-        if (-not $lines.Count) { $lines += @(Select-String -LiteralPath $log -Pattern 'AssertionError|Client gametests failed|STALLED' | Select-Object -First 3 | ForEach-Object { $_.Line.Trim() }) }
-    }
-    if ($lines.Count) { return "`n    " + (($lines | Select-Object -First 25 | ForEach-Object { if ($_.Length -gt 400) { $_.Substring(0, 400) } else { $_ } }) -join "`n    ") }
-    return ''
-}
 try {
     Save-Manifest
     Assert-VerificationNativeRegistration $root
@@ -92,275 +83,236 @@ try {
     $manifest.unit = $unit
     if ($reports.Count) { Copy-Item -LiteralPath "$root/build/test-results/test" -Destination (Join-Path $runRoot 'unit') -Recurse }
     $mod = Get-Content -LiteralPath "$root/src/gametest/resources/fabric.mod.json" -Raw | ConvertFrom-Json
-    $jobs = @()
-    # Server shards are balanced by the measured seconds of recent passing runs; a class without history costs the median, and with no history at all, its declared case count.
-    $nativeCosts = Get-VerificationNativeDurations (Join-Path $root 'build/parallel-verification') $root @($mod.entrypoints.'fabric-gametest')
-    if ($nativeCosts.Count -eq 0) {
-        foreach($class in @($mod.entrypoints.'fabric-gametest')) {
-            $source = Join-Path $root ('src/gametest/java/'+$class.Replace('.','/')+'.java')
-            $nativeCosts[$class] = [Math]::Max(1,[regex]::Matches([IO.File]::ReadAllText($source),'(?m)^\s*@GameTest(?:\([^)]*\))?').Count)
-        }
-    }
-    $manifest.nativeTimingEstimates = $nativeCosts
+
+    # THE QUEUE: every test class of a kind goes into one bag ($runRoot/queue/<kind>/order.txt, costliest first), and every worker of that kind
+    # registers every class and pulls the next class nobody has taken whenever it has room (testing/TestQueue, QueuedServerTests, QueuedClientTests).
+    # A server worker runs the classes it pulled side by side in its one long-lived world; a client runs them one after another in one long-lived
+    # client. No worker has a fixed list, so which tests share a world and in what order is different every run: a test that passes only in one
+    # grouping is a bad test or a game bug, never a reason for a separate batch (docs/development/test-hygiene.md). The release CI runs the same queue
+    # code over a quarter of the server classes in each of its four jobs.
+    $queueRoot = Join-Path $runRoot 'queue'
+    $kinds = [ordered]@{}
     if (-not $ClientsOnly) {
-    # WHY THE SERVER WORKERS ARE CI'S SHARDS: a test passes or fails with the tests that share its JVM and world (leftover entities, records, orbit
-    # slots), so a different grouping is a different test. The release CI runs `runGameTest -PgametestShard=N/4`, whose split build.gradle makes by
-    # declared case count: classes sorted by cost (descending, then name), each put in the cheapest group (the lowest index on a tie). This is that
-    # same split, so server-N here runs exactly the classes of CI's shard N/4 (with four workers). Do not balance by seconds again: it is faster
-    # and it is not the same tests.
-    $ciCosts = @{}
-    foreach ($class in @($mod.entrypoints.'fabric-gametest')) {
-        $source = Join-Path $root ('src/gametest/java/' + $class.Replace('.', '/') + '.java')
-        $ciCosts[$class] = [Math]::Max(1, [regex]::Matches([IO.File]::ReadAllText($source), '(?m)^\s*@GameTest\b').Count)
-    }
-    $ciBins = @(1..$ServerWorkers | ForEach-Object { [pscustomobject]@{index = $_; classes = @(); cost = 0} })
-    # (Names compare ordinally, as Gradle's do: Sort-Object would compare them by culture and ignoring case, and the groups would differ.)
-    $ciOrder = [System.Collections.Generic.List[object]]::new()
-    foreach ($entry in $ciCosts.GetEnumerator()) { $ciOrder.Add([pscustomobject]@{Key = $entry.Key; Value = $entry.Value}) }
-    $ciOrder.Sort([Comparison[object]]{ param($x, $y) if ($x.Value -ne $y.Value) { return $y.Value.CompareTo($x.Value) } return [string]::CompareOrdinal($x.Key, $y.Key) })
-    foreach ($entry in $ciOrder) {
-        $bin = $ciBins | Sort-Object cost, index | Select-Object -First 1
-        $bin.classes += $entry.Key
-        $bin.cost += $entry.Value
-    }
-    foreach ($shard in $ciBins) {
-        $jobs += [pscustomobject]@{name = "server-$($shard.index)"; kind = 'server'; expected = @($shard.classes | Sort-Object)}
-    }
+        $kindClasses = @($mod.entrypoints.'fabric-gametest')
+        $costs = Get-VerificationNativeDurations (Join-Path $root 'build/parallel-verification') $root $kindClasses
+        $manifest.nativeTimingEstimates = $costs
+        $kinds.server = [pscustomobject]@{kind='server'; classes=$kindClasses; costs=$costs; workers=$ServerWorkers; prefix='server'}
     }
     if ($Graphics) {
-        $expected = @($mod.entrypoints.'fabric-client-gametest')
-        $graphicsDurations = Get-VerificationDurations (Join-Path $root 'build/parallel-verification')
-        $manifest.graphicsTimingEstimates = $graphicsDurations
-        foreach ($shard in @(Get-VerificationShards $expected $GraphicsWorkers -Durations $graphicsDurations)) {
-            $jobs += [pscustomobject]@{name="graphics-$($shard.index)";kind='client';expected=@($shard.classes)}
+        $kindClasses = @($mod.entrypoints.'fabric-client-gametest')
+        $costs = Get-VerificationDurations (Join-Path $root 'build/parallel-verification')
+        $manifest.graphicsTimingEstimates = $costs
+        $kinds.client = [pscustomobject]@{kind='client'; classes=$kindClasses; costs=$costs; workers=$GraphicsWorkers; prefix='graphics'}
+    }
+    if ($Classes.Count) {
+        $known = @($kinds.Values | ForEach-Object { $_.classes })
+        $unknown = @($Classes | Where-Object { $known -notcontains $_ })
+        if ($unknown.Count) { throw ("Not registered test classes: " + ($unknown -join ', ')) }
+        foreach ($name in @($kinds.Keys)) {
+            $kinds[$name].classes = @($kinds[$name].classes | Where-Object { $Classes -contains $_ })
+            if (-not $kinds[$name].classes.Count) { $kinds.Remove($name) }
         }
-        $graphicsJobs = @($jobs | Where-Object kind -eq 'client')
-        $layout = Get-GraphicalWindowLayout -Count $graphicsJobs.Count -X $graphicsArea.x -Y $graphicsArea.y -Width $graphicsArea.width -Height $graphicsArea.height
-        for ($index = 0; $index -lt $graphicsJobs.Count; $index++) {
-            $graphicsJobs[$index] | Add-Member -NotePropertyName windowBounds -NotePropertyValue $layout.windows[$index]
-        }
+        $manifest.selectedClasses = $Classes
+    }
+    foreach ($entry in $kinds.Values) {
+        Assert-VerificationInventory $entry.classes $entry.classes
+        # Costliest first, so the long classes start early and the workers finish close together; a class with no history costs the median.
+        $known = @($entry.costs.Values | ForEach-Object { [double]$_ } | Sort-Object)
+        $fallback = if ($known.Count) { $known[[int][Math]::Floor(($known.Count - 1) / 2)] } else { 1.0 }
+        $ordered = @($entry.classes | Sort-Object @{Expression={ if ($entry.costs.ContainsKey($_)) { [double]$entry.costs[$_] } else { $fallback } }; Descending=$true}, @{Expression={$_}; Descending=$false})
+        $directory = Join-Path $queueRoot $entry.kind
+        $null = New-Item -ItemType Directory -Path (Join-Path $directory 'claims') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $directory 'done') -Force
+        [IO.File]::WriteAllLines((Join-Path $directory 'order.txt'), [string[]]$ordered)
+        $entry | Add-Member -NotePropertyName directory -NotePropertyValue $directory
+        $entry | Add-Member -NotePropertyName order -NotePropertyValue $ordered
+    }
+    $manifest.queue = $queueRoot
+
+    # One slot per worker; a slot whose JVM ended while its bag still has classes nobody took gets a new JVM (a part).
+    $slots = [System.Collections.Generic.List[object]]::new()
+    foreach ($entry in $kinds.Values) {
+        for ($i = 1; $i -le $entry.workers; $i++) { $slots.Add([pscustomobject]@{name="$($entry.prefix)-$i"; kind=$entry.kind; queue=$entry; restarts=0; part=$null; windowBounds=$null; finished=$false}) }
+    }
+    $clientSlots = @($slots | Where-Object kind -eq 'client')
+    if ($clientSlots.Count) {
+        $layout = Get-GraphicalWindowLayout -Count $clientSlots.Count -X $graphicsArea.x -Y $graphicsArea.y -Width $graphicsArea.width -Height $graphicsArea.height
+        for ($index = 0; $index -lt $clientSlots.Count; $index++) { $clientSlots[$index].windowBounds = $layout.windows[$index] }
         $manifest.windowGrid = @{area=$graphicsArea;columns=$layout.columns;rows=$layout.rows}
         Write-Host ("Graphical windows: {0} columns x {1} rows on the active monitor" -f $layout.columns,$layout.rows)
     }
     if ($ReadyFile) { [IO.File]::WriteAllText($ReadyFile, $runRoot) }
-    # WHY PARALLEL: every server and graphical worker is started now, side by side, and none waits for another or is stopped when another fails.
-    # Running them one after another would take the sum of their times and would invite stopping at the first red one; running them together takes the
-    # time of the slowest, and a failure in one worker cannot hide another's. Each worker is its own JVM with its own world, so they cannot disturb one
-    # another (see Run-FocusedTests.ps1). Clients are started 15 seconds apart because clients that load in the same seconds can freeze.
+
+    function Get-QueueState($entry) {
+        $claimed = @(Get-ChildItem -LiteralPath (Join-Path $entry.directory 'claims') -File | ForEach-Object Name)
+        $done = @{}
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $entry.directory 'done') -File) {
+            try { $lines = [IO.File]::ReadAllLines($file.FullName); $done[$file.Name] = [pscustomobject]@{result=$lines[0]; worker=$(if ($lines.Count -gt 1) { $lines[1] } else { '' })} } catch { }
+        }
+        return [pscustomobject]@{claimed=$claimed; done=$done; unclaimed=@($entry.order | Where-Object { $claimed -notcontains $_ })}
+    }
+    # WHY PARALLEL: every worker is started now, side by side, and none waits for another or is stopped when another fails. Each worker is its own JVM
+    # with its own world, so they cannot disturb one another. Clients are started 15 seconds apart because clients that load in the same seconds can freeze.
     $lastClientStart = $null
-    # Starts one worker JVM (its own folder, world and resources) and returns its process. $suffix names the folder of a second attempt.
-    function Start-Worker($job, [string] $suffix = '') {
-        $work = Join-Path $runRoot ($job.name + $suffix)
+    function Start-Part($slot) {
+        $partName = if ($slot.restarts) { "$($slot.name)-r$($slot.restarts)" } else { $slot.name }
+        $work = Join-Path $runRoot $partName
         $null = New-Item -ItemType Directory -Path $work
         [IO.File]::WriteAllText((Join-Path $work 'eula.txt'),"eula=true`n")
-        $spec = Get-Content -LiteralPath "$root/build/local-$($job.kind)-launch.json" -Raw | ConvertFrom-Json
+        $spec = Get-Content -LiteralPath "$root/build/local-$($slot.kind)-launch.json" -Raw | ConvertFrom-Json
         $classpath = $spec.classpath
         $config = [IO.File]::ReadAllText((Join-Path $root '.gradle/loom-cache/launch.cfg'))
         $resources = Join-Path $root 'build/resources/gametest'
         $copy = Join-Path $work 'resources'
+        # A copy per JVM, so that nothing a JVM reads changes under it; every worker registers every class.
         Copy-Item -LiteralPath $resources -Destination $copy -Recurse
-        $filtered = Get-Content -LiteralPath (Join-Path $copy 'fabric.mod.json') -Raw | ConvertFrom-Json
-        $entrypoint = if($job.kind -eq 'client'){'fabric-client-gametest'}else{'fabric-gametest'}
-        $filtered.entrypoints.$entrypoint = @($job.expected)
-        Write-VerificationJson (Join-Path $copy 'fabric.mod.json') $filtered
         $config = $config.Replace($resources,$copy)
         $classpath = $classpath.Replace($resources.Replace('\','\\'),$copy.Replace('\','\\')).Replace($resources,$copy)
         $launchConfig = Join-Path $work 'launch.cfg'
         [IO.File]::WriteAllText($launchConfig,$config,[Text.UTF8Encoding]::new($false))
         $arguments = @($spec.jvmArgs | Where-Object { -not $_.StartsWith('@') -and -not $_.StartsWith('-Dfabric.dli.config=') })
-        # The number of workers is fixed (4 server and 4 graphics by default) and each has the machine's memory to itself: the server workers run the
-        # big hab and station tests, the graphics ones the client.
-        $arguments += @('-Xmx4G',"-Dfabric.dli.config=$launchConfig")
+        # The world is thrown away afterwards, so a server that is done stops without saving it (GameTestServerStopMixin).
+        # Servers 5 GB: two of them ran out of 4 GB beside the large hab gallery. Clients 4 GB.
+        $heap = if ($slot.kind -eq 'server') { '-Xmx5G' } else { '-Xmx4G' }
+        $arguments += @($heap,"-Dfabric.dli.config=$launchConfig","-Dnullspace.test.queue=$queueRoot","-Dnullspace.test.worker=$partName",'-Dnullspace.test.discardWorld=true')
         if ($Coverage) {
             $agent = Join-Path $root 'build/coverage-agent/jacocoagent.jar'
             if (-not (Test-Path -LiteralPath $agent)) { throw 'Missing exported coverage agent' }
             $arguments += "-javaagent:${agent}=destfile=$work/coverage.exec,append=false,includes=com.nullandkale.nullspace.*"
         }
-        if($job.kind -eq 'server'){$arguments += "-Dfabric-api.gametest.report-file=$work/native-tests.xml"}
+        if ($slot.kind -eq 'server') { $arguments += "-Dfabric-api.gametest.report-file=$work/native-tests.xml" }
         $arguments += @('-cp',$classpath,$spec.mainClass)
         $arguments += @($spec.args)
-        if ($job.kind -eq 'client') { $arguments += @('--gameDir',$work,'--width','1280','--height','720') }
+        if ($slot.kind -eq 'client') { $arguments += @('--gameDir',$work,'--width','1280','--height','720') }
         else { $arguments += @('--universe',$work) }
         $argFile = Join-Path $work 'launch.args'
         Write-JavaArguments $argFile $arguments
-        if ($job.kind -eq 'client' -and $null -ne $lastClientStart) {
-            $remaining = 15000 - ([DateTime]::UtcNow - $lastClientStart).TotalMilliseconds
+        if ($slot.kind -eq 'client' -and $null -ne $script:lastClientStart) {
+            $remaining = 15000 - ([DateTime]::UtcNow - $script:lastClientStart).TotalMilliseconds
             if ($remaining -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Ceiling($remaining)) }
         }
         $process = Start-Process -FilePath $spec.executable -ArgumentList ('@"'+$argFile+'"') -WorkingDirectory $work -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $work 'test.log') -RedirectStandardError (Join-Path $work 'test.err.log')
-        if ($job.kind -eq 'client') { $script:lastClientStart = [DateTime]::UtcNow }
+        if ($slot.kind -eq 'client') { $script:lastClientStart = [DateTime]::UtcNow }
         $null = $process.Handle
-        return [pscustomobject]@{process = $process; work = $work}
+        $part = [pscustomobject]@{name=$partName; slot=$slot; kind=$slot.kind; process=$process; work=$work; startedAt=[DateTime]::UtcNow; windowHandle=0L; state=$null}
+        $part.state = [ordered]@{name=$slot.name; workDirectory=$partName; kind=$slot.kind; pid=$process.Id; startedUtc=[DateTime]::UtcNow.ToString('o'); status='running'}
+        if ($slot.windowBounds) { $part.state.windowBounds = $slot.windowBounds }
+        $manifest.jobs += $part.state
+        $slot.part = $part
+        $parts.Add($part)
+        Write-Host ("Started {0} (PID {1})" -f $partName, $process.Id)
+        Save-Manifest
     }
-    # A client worker is stalled when it has run for minutes without completing a test and its log has gone quiet: that is a freeze in the
-    # client test framework's start-up handshake (the test thread never runs), not a failing test, and waiting does not end it.
-    function Test-WorkerStalled($item, $jobState, [DateTime] $now) {
-        if ($item.job.kind -ne 'client' -or $item.restarts -ge 1 -or $item.process.HasExited) { return $false }
-        if (($now - $item.startedAt).TotalMinutes -lt 5) { return $false }
-        if ($jobState.Contains('completed') -and $jobState.completed -gt 0) { return $false }
-        if ($jobState.Contains('runningCase') -and $jobState.runningCase) { return $false }
-        $log = Join-Path $item.work 'logs/latest.log'
-        $last = if (Test-Path -LiteralPath $log) { (Get-Item -LiteralPath $log).LastWriteTimeUtc } else { $item.startedAt }
+    function Complete-Part($part) {
+        $part.process.WaitForExit()
+        $part.state.finishedUtc = [DateTime]::UtcNow.ToString('o')
+        $part.state.elapsedSeconds = ([DateTimeOffset]::UtcNow - [DateTimeOffset]::Parse($part.state.startedUtc)).TotalSeconds
+        $part.state.exitCode = $part.process.ExitCode
+        $part.state.status = if ($part.process.ExitCode) { 'failed' } else { 'process-completed' }
+        Write-Host ("Finished {0}: exit {1}, {2:N1}s" -f $part.name, $part.process.ExitCode, $part.state.elapsedSeconds)
+    }
+    # A client is stalled when it has run for minutes without taking a class and its log has gone quiet: that is a freeze in the client test
+    # framework's start-up handshake (the test thread never runs), not a failing test, and waiting does not end it.
+    function Test-PartStalled($part, [DateTime] $now) {
+        if ($part.kind -ne 'client' -or $part.process.HasExited) { return $false }
+        if (($now - $part.startedAt).TotalMinutes -lt 5) { return $false }
+        if ([regex]::IsMatch((Get-Content -LiteralPath (Join-Path $part.work 'test.log') -Raw -ErrorAction SilentlyContinue) + '', 'NULLSPACE_CLASS_STARTED')) { return $false }
+        $log = Join-Path $part.work 'logs/latest.log'
+        $last = if (Test-Path -LiteralPath $log) { (Get-Item -LiteralPath $log).LastWriteTimeUtc } else { $part.startedAt }
         return (($now - $last).TotalMinutes -ge 3)
     }
-    # The classes of a client job that a client has finished, by the evidence each of its parts left.
-    function Get-ClientDone($item) {
-        $done = @($item.done)
-        foreach ($part in @($item.parts)) {
-            $path = Join-Path $part 'nullspace-test-evidence.json'
-            if (Test-Path -LiteralPath $path) {
-                try { foreach ($name in @((Read-VerificationJson $path).completed)) { if ($done -notcontains $name) { $done += $name } } } catch { }
-            }
-        }
-        return ,$done
-    }
-    # After a client part exits with a failure: the class it was running failed (its evidence names it), and a new client runs the classes that
-    # come after it. A part that never started a test failed in start-up, not in a test: that is reported as is and nothing is continued.
-    function Start-Continuation($item, $jobState) {
-        $path = Join-Path $item.work 'nullspace-test-evidence.json'
-        $live = $null
-        if (Test-Path -LiteralPath $path) { try { $live = Read-VerificationJson $path } catch { } }
-        if (-not $live -or (-not @($live.completed).Count -and -not $live.running)) { return $false }
-        $item.done = Get-ClientDone $item
-        $failedClass = if ($live.running) { [string]$live.running } else { @($item.current.expected | Where-Object { $item.done -notcontains $_ })[0] }
-        if ($failedClass -and $item.failed -notcontains $failedClass) { $item.failed += $failedClass }
-        $rest = @($item.job.expected | Where-Object { $item.done -notcontains $_ -and $item.failed -notcontains $_ })
-        $jobState.failedCases = @($item.failed)
-        if (-not $rest.Count) { return $false }
-        $item.continuations++
-        $item.current = [pscustomobject]@{name=$item.job.name; kind='client'; expected=$rest; windowBounds=$item.job.windowBounds}
-        Write-Warning ("Worker {0}: {1} failed; starting a client for the {2} class(es) after it" -f $item.job.name, $failedClass, $rest.Count)
-        $started = Start-Worker $item.current ('-after' + $item.continuations)
-        $item.process = $started.process; $item.work = $started.work; $item.parts += $started.work
-        $item.startedAt = [DateTime]::UtcNow; $item.restarts = 0; $item.windowHandle = 0L
-        $jobState.pid = $started.process.Id; $jobState.continuations = $item.continuations; $jobState.workDirectory = Split-Path -Leaf $started.work
-        Save-Manifest
-        return $true
-    }
-    foreach ($job in $jobs) {
-        $started = Start-Worker $job
-        $process = $started.process; $work = $started.work
-        $processes += [pscustomobject]@{job=$job;current=$job;process=$process;work=$work;parts=@($work);done=@();failed=@();continuations=0;windowHandle=0L;startedAt=[DateTime]::UtcNow;restarts=0}
-        $manifest.jobs += [ordered]@{name=$job.name;workDirectory=$job.name;kind=$job.kind;pid=$process.Id;startedUtc=[DateTime]::UtcNow.ToString('o');expected=@($job.expected);status='running'}
-        if ($job.kind -eq 'client') { $manifest.jobs[-1].windowBounds = $job.windowBounds }
-        Write-Host ("Started {0}: {1} test classes, PID {2}" -f $job.name,$job.expected.Count,$process.Id)
-        Save-Manifest
-    }
+    $maxRestarts = 5
+    foreach ($slot in $slots) { Start-Part $slot }
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    # Wait for ALL workers. A worker that exits with a failure is only noted (see the warning below): the others are left to finish, because the whole
-    # list of failures is the result this script exists to produce.
-    # Until every worker has exited AND been handled: the last client to fail may exit after the final look, and its continuation must still start.
-    while (@(0..($processes.Count - 1) | Where-Object { -not $processes[$_].process.HasExited -or -not $manifest.jobs[$_].Contains('finishedUtc') }).Count -gt 0) {
+    # Wait for EVERY slot. A worker that exits with a failure is only noted: the others are left to finish, because the whole list of failures is the
+    # result this script exists to produce. A slot whose bag still has untaken classes gets a new JVM, so a crash costs only the class it was running.
+    while (@($slots | Where-Object { -not $_.finished }).Count -gt 0) {
         if ((Get-Date) -gt $deadline) { throw "Parallel tests timed out. Logs: $runRoot" }
-        for($i=0;$i -lt $processes.Count;$i++) {
-            $item=$processes[$i];$jobState=$manifest.jobs[$i]
-            if($item.process.HasExited) {
-                $item.process.WaitForExit()
-                # CONTINUATION: a failed client test ends its JVM and Fabric runs none of the classes after it, so the classes that did not run get a
-                # client of their own; every graphical failure is then found in this run, not one per worker per run.
-                if ($item.job.kind -eq 'client' -and $item.process.ExitCode -ne 0 -and -not $jobState.Contains('finishedUtc') -and (Start-Continuation $item $jobState)) { continue }
-                if(-not $jobState.Contains('finishedUtc')) {
-                    $jobState.finishedUtc=[DateTime]::UtcNow.ToString('o')
-                    $jobState.elapsedSeconds=([DateTimeOffset]::UtcNow-[DateTimeOffset]::Parse($jobState.startedUtc)).TotalSeconds
-                    $jobState.exitCode=$item.process.ExitCode
-                    $jobState.status=if($item.process.ExitCode){'failed'}else{'process-completed'}
-                    Write-Host ("Finished {0}: exit {1}, {2:N1}s" -f $item.job.name,$item.process.ExitCode,$jobState.elapsedSeconds)
-                    if ($item.process.ExitCode -ne 0) { Write-Warning "Worker $($item.job.name) failed; other isolated workers will finish before verification reports failure." }
-                }
-            } elseif($item.job.kind -eq 'client') {
-                # WATCHDOG: a client that froze while starting is killed and started once more (see Test-WorkerStalled).
-                if (Test-WorkerStalled $item $jobState ([DateTime]::UtcNow)) {
-                    Write-Warning "Worker $($item.job.name) has done nothing for minutes (a start-up freeze): restarting it once."
-                    Stop-Process -Id $item.process.Id -Force -ErrorAction SilentlyContinue
-                    $null = $item.process.WaitForExit(15000)
-                    $suffix = if ($item.continuations) { "-after$($item.continuations)-retry" } else { '-retry' }
-                    $restarted = Start-Worker $item.current $suffix
-                    $item.parts = @($item.parts | Where-Object { $_ -ne $item.work }) + @($restarted.work)
-                    $item.process = $restarted.process; $item.work = $restarted.work; $item.startedAt = [DateTime]::UtcNow; $item.restarts = 1; $item.windowHandle = 0L
-                    $jobState.pid = $restarted.process.Id; $jobState.restartedUtc = [DateTime]::UtcNow.ToString('o'); $jobState.restarts = 1
-                    $jobState.workDirectory = Split-Path -Leaf $restarted.work
-                    Save-Manifest
+        foreach ($slot in $slots) {
+            if ($slot.finished) { continue }
+            $part = $slot.part
+            if ($part.process.HasExited) {
+                Complete-Part $part
+                $state = Get-QueueState $slot.queue
+                if ($state.unclaimed.Count -and $slot.restarts -lt $maxRestarts) {
+                    $slot.restarts++
+                    Write-Warning ("{0} ended with {1} class(es) still untaken in its bag; starting a new JVM for it" -f $part.name, $state.unclaimed.Count)
+                    Start-Part $slot
+                } else { $slot.finished = $true }
+                Save-Manifest
+                continue
+            }
+            if ($slot.kind -eq 'client') {
+                # WATCHDOG: a client that froze while starting is killed and started again.
+                if ((Test-PartStalled $part ([DateTime]::UtcNow)) -and $slot.restarts -lt $maxRestarts) {
+                    Write-Warning "$($part.name) has done nothing for minutes (a start-up freeze): restarting it."
+                    Stop-Process -Id $part.process.Id -Force -ErrorAction SilentlyContinue
+                    $null = $part.process.WaitForExit(15000)
+                    Complete-Part $part
+                    $part.state.status = 'stalled'
+                    $slot.restarts++
+                    Start-Part $slot
                     continue
                 }
-                $item.windowHandle = Set-GraphicalTestWindow -ProcessId $item.process.Id -PreviousWindow $item.windowHandle -Name $item.job.name -Bounds $item.job.windowBounds
-                $jobState.windowArranged = $item.windowHandle -ne 0
-                $evidencePath=Join-Path $item.work 'nullspace-test-evidence.json'
-                if(Test-Path -LiteralPath $evidencePath) {
-                    try {
-                        $live=Read-VerificationJson $evidencePath
-                        $jobState.completed=@($live.completed).Count
-                        if($live.PSObject.Properties['running']){$jobState.runningCase=$live.running}
-                    } catch { } # The final validation below always requires a complete valid receipt.
-                }
+                $part.windowHandle = Set-GraphicalTestWindow -ProcessId $part.process.Id -PreviousWindow $part.windowHandle -Name $part.name -Bounds $slot.windowBounds
+                $part.state.windowArranged = $part.windowHandle -ne 0
             }
+        }
+        foreach ($entry in $kinds.Values) {
+            $state = Get-QueueState $entry
+            $manifest["$($entry.kind)Progress"] = @{classes=$entry.order.Count; claimed=$state.claimed.Count; done=$state.done.Count}
         }
         Save-Manifest
         Start-Sleep -Seconds 1
     }
-    $actualGraphics = @(); $actualNativeClasses = @(); $nativeCases = 0
-    for ($i=0; $i -lt $processes.Count; $i++) {
-        # Each job is checked on its own, and a job that failed is recorded in $problems (with its failing test names) before the next one is looked at.
-        # The `throw`s inside only leave this job's own check; the catch below turns them into entries in the list instead of ending the run.
-        $item = $processes[$i]; $item.process.WaitForExit()
-        try {
-        if ($item.job.kind -eq 'client' -and @($item.failed).Count) {
-            $item.done = Get-ClientDone $item
-            $notRun = @($item.job.expected | Where-Object { $item.done -notcontains $_ -and $item.failed -notcontains $_ })
-            throw ("Graphical test(s) failed in {0}: {1}{2}. Logs: {3}" -f $item.job.name, (@($item.failed) -join ', '), $(if ($notRun.Count) { "; not run: " + ($notRun -join ', ') } else { '' }), (@($item.parts) -join ', '))
-        }
-        if ($item.process.ExitCode -ne 0) { throw "Test job $($item.job.name) failed (exit $($item.process.ExitCode))" }
-        $manifest.jobs[$i].exitCode = $item.process.ExitCode
-        if(-not $manifest.jobs[$i].Contains('finishedUtc')) {
-            $manifest.jobs[$i].finishedUtc=[DateTime]::UtcNow.ToString('o')
-            $manifest.jobs[$i].elapsedSeconds=([DateTimeOffset]::UtcNow-[DateTimeOffset]::Parse($manifest.jobs[$i].startedUtc)).TotalSeconds
-        }
-        if ($item.job.kind -eq 'client') {
-            $done = Get-ClientDone $item
-            Assert-VerificationInventory @($item.job.expected) @($done)
-            $actualGraphics += @($done)
-            $manifest.jobs[$i].tests = @($done).Count
-            $manifest.jobs[$i].completed = @($done).Count
-            $manifest.jobs[$i].runningCase = ''
-        } else {
-            $native = Get-Content -LiteralPath (Join-Path $item.work 'test.log') -Raw
-            if ($native -notmatch 'All (\d+) required tests passed') { throw 'Missing server completion marker' }
-            $passed = [int]$Matches[1]; $declared = 1
-            foreach ($class in @($item.job.expected)) {
-                $source = Join-Path $root ('src/gametest/java/'+$class.Replace('.','/')+'.java')
-                $declared += [regex]::Matches([IO.File]::ReadAllText($source),'(?m)^\s*@GameTest(?:\([^)]*\))?').Count
+
+    # RESULTS, per kind, from the bag itself: every class must have been taken, finished and passed. A class taken but never finished was running
+    # when its JVM died. The server reports then account for every declared test case.
+    foreach ($entry in $kinds.Values) {
+        $state = Get-QueueState $entry
+        $failed = @($entry.order | Where-Object { $state.done.ContainsKey($_) -and $state.done[$_].result -ne 'passed' } | ForEach-Object { "$_ (in $($state.done[$_].worker))" })
+        $crashed = @($entry.order | Where-Object { $state.claimed -contains $_ -and -not $state.done.ContainsKey($_) } | ForEach-Object { "$_ (claimed by $(try { [IO.File]::ReadAllText((Join-Path $entry.directory "claims/$_")).Trim() } catch { '?' }))" })
+        $notRun = @($state.unclaimed)
+        $manifest["$($entry.kind)Results"] = [ordered]@{classes=$entry.order.Count; passed=@($entry.order | Where-Object { $state.done.ContainsKey($_) -and $state.done[$_].result -eq 'passed' }).Count; failed=$failed; crashed=$crashed; notRun=$notRun}
+        $label = if ($entry.kind -eq 'server') { 'Server' } else { 'Graphical' }
+        if ($failed.Count) { $problems.Add("$label test classes failed ($($failed.Count)):`n    " + ($failed -join "`n    ")) }
+        if ($crashed.Count) { $problems.Add("$label test classes were running when their JVM ended ($($crashed.Count)):`n    " + ($crashed -join "`n    ")) }
+        if ($notRun.Count) { $problems.Add("$label test classes never ran ($($notRun.Count)): " + ($notRun -join ', ')) }
+    }
+    if ($kinds.Contains('server')) {
+        $cases = [System.Collections.Generic.List[object]]::new()
+        foreach ($part in @($parts | Where-Object kind -eq 'server')) {
+            $xmlPath = Join-Path $part.work 'native-tests.xml'
+            if (-not (Test-Path -LiteralPath $xmlPath)) {
+                # The report is written only at the end; the queue logs each failure as it happens, so a worker that never got there still names them.
+                $named = @(Select-String -LiteralPath (Join-Path $part.work 'test.log') -Pattern 'NULLSPACE_TEST_FAILED (.*)' -ErrorAction SilentlyContinue | ForEach-Object { $m = $_.Matches[0].Groups[1].Value; if ($m.Length -gt 400) { $m.Substring(0, 400) } else { $m } })
+                $problems.Add("$($part.name) wrote no test report (exit $($part.process.ExitCode)). Logs: $($part.work)" + $(if ($named.Count) { "`n    Failures it logged:`n    " + ($named -join "`n    ") } else { '' }))
+                continue
             }
-            if ($passed -ne $declared -or $native -match '\d+ optional tests failed') { throw 'Server test inventory mismatch' }
-            $manifest.jobs[$i].tests = $passed
-            $actualNativeClasses += @($item.job.expected)
-            $nativeCases += $passed
-            [xml]$nativeXml=Get-Content -LiteralPath (Join-Path $item.work 'native-tests.xml') -Raw
-            $cases=@($nativeXml.SelectNodes('//testcase'))
-            if($cases.Count -ne $passed -or @($nativeXml.SelectNodes('//failure|//error')).Count){throw 'Native XML inventory or outcome mismatch'}
-            $expectedNative=@(Get-VerificationNativeInventory $root @($item.job.expected))+@('minecraft:always_pass')
-            Assert-VerificationInventory $expectedNative @($cases|ForEach-Object{[string]$_.name})
-            $manifest.jobs[$i].nativeCases = @($cases | ForEach-Object { [ordered]@{name=$_.name;class=$_.classname;seconds=$_.time} })
+            try { [xml]$nativeXml = Get-Content -LiteralPath $xmlPath -Raw } catch { $problems.Add("$($part.name) wrote an unreadable test report. Logs: $($part.work)"); continue }
+            $partCases = @($nativeXml.SelectNodes('//testcase'))
+            $part.state.tests = $partCases.Count
+            $part.state.nativeCases = @($partCases | ForEach-Object { [ordered]@{name=$_.name;class=$_.classname;seconds=$_.time} })
+            foreach ($case in $partCases) { $cases.Add([pscustomobject]@{name=[string]$case.name; failure=$case.SelectSingleNode('failure|error'); part=$part.name}) }
         }
-        $manifest.jobs[$i].status = 'passed'
+        $failedCases = @($cases | Where-Object { $_.failure } | ForEach-Object { $message = [string]$_.failure.GetAttribute('message'); if (-not $message) { $message = $_.failure.InnerText }; $message = ($message -split "`n")[0]; if ($message.Length -gt 400) { $message = $message.Substring(0, 400) }; "$($_.name) [$($_.part)]: $message" })
+        if ($failedCases.Count) { $problems.Add("Server test cases failed ($($failedCases.Count)):`n    " + (($failedCases | Select-Object -First 60) -join "`n    ")) }
+        $expectedCases = @(Get-VerificationNativeInventory $root @($kinds.server.classes))
+        $ran = @($cases | Where-Object { $_.name -ne 'minecraft:always_pass' } | ForEach-Object name)
+        $missing = @($expectedCases | Where-Object { $ran -notcontains $_ })
+        $repeated = @($ran | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name)
+        if ($missing.Count) { $problems.Add("Server test cases with no result ($($missing.Count)):`n    " + (($missing | Select-Object -First 60) -join "`n    ")) }
+        if ($repeated.Count) { $problems.Add("Server test cases that ran more than once: " + ($repeated -join ', ')) }
+        $manifest.nativeModTests = $ran.Count
+    }
+    foreach ($part in $parts) {
+        if ($part.state.status -in @('running','process-completed','failed')) { $part.state.status = if ($part.process.ExitCode) { 'failed' } else { 'passed' } }
         if ($Coverage) {
-            $executionData = Join-Path $item.work 'coverage.exec'
-            if (-not (Test-Path -LiteralPath $executionData) -or (Get-Item -LiteralPath $executionData).Length -eq 0) {
-                throw "Missing coverage data for $($item.job.name)"
-            }
-            $manifest.jobs[$i].coverage = $executionData
-        }
-        } catch {
-            $manifest.jobs[$i].status = 'failed'
-            $problems.Add("$($item.job.name): $($_.Exception.Message)" + (Get-JobFailureSummary $item))
+            $executionData = Join-Path $part.work 'coverage.exec'
+            if (-not (Test-Path -LiteralPath $executionData) -or (Get-Item -LiteralPath $executionData).Length -eq 0) { $problems.Add("Missing coverage data for $($part.name)") }
+            else { $part.state.coverage = $executionData }
         }
     }
-    # The whole inventory can only be complete when every job was: with a failed job it would only repeat that failure.
-    if (-not $problems.Count) {
-    if ($Graphics) { Assert-VerificationInventory @($mod.entrypoints.'fabric-client-gametest') $actualGraphics }
-    if (-not $ClientsOnly) { Assert-VerificationInventory @($mod.entrypoints.'fabric-gametest') $actualNativeClasses }
-    }
-    $nativeWorkers=@($processes|Where-Object{$_.job.kind -eq 'server'}).Count
-    $manifest.nativeModTests = $nativeCases - $nativeWorkers
-    $manifest.nativeSmokeTests = $nativeWorkers
     try { Assert-VerificationFingerprint $root $fingerprint } catch { $problems.Add($_.Exception.Message) }
     if ($Coverage -and -not $problems.Count) {
         & "$root/scripts/build/Invoke-Gradle.ps1" combinedCoverageReport "-PcoverageRun=$runRoot" *> (Join-Path $runRoot 'coverage-report.log')
@@ -375,15 +327,14 @@ try {
     $manifest.status = 'failed'; $manifest.error = $_.Exception.Message
     throw
 } finally {
-    for ($i=0; $i -lt $processes.Count; $i++) {
-        $item = $processes[$i]
-        if (-not $item.process.HasExited) {
-            Stop-Process -Id $item.process.Id -ErrorAction SilentlyContinue
-            if (-not $item.process.WaitForExit(10000)) { Write-Warning "Worker $($item.job.name) has not exited; its worlds will be retained" }
-            $manifest.jobs[$i].status = 'cancelled'
-        } elseif ($manifest.jobs[$i].status -eq 'running') {
-            $manifest.jobs[$i].exitCode = $item.process.ExitCode
-            $manifest.jobs[$i].status = if ($item.process.ExitCode) {'failed'} else {'completed-unverified'}
+    foreach ($part in $parts) {
+        if (-not $part.process.HasExited) {
+            Stop-Process -Id $part.process.Id -ErrorAction SilentlyContinue
+            if (-not $part.process.WaitForExit(10000)) { Write-Warning "Worker $($part.name) has not exited; its worlds will be retained" }
+            $part.state.status = 'cancelled'
+        } elseif ($part.state.status -eq 'running') {
+            $part.state.exitCode = $part.process.ExitCode
+            $part.state.status = if ($part.process.ExitCode) {'failed'} else {'completed-unverified'}
         }
     }
     if ($manifest.status -eq 'running') {

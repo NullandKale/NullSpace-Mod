@@ -25,7 +25,7 @@ import net.minecraft.world.phys.AABB;
 @SuppressWarnings("removal")
 public final class SpaceBossGameTest
 {
-    @GameTest(environment = "nullspace:space_boss", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void aSpaceWitherIsAWitherThatDropsABlackHoleAndNotANetherStarAndStartsTheDay(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -52,7 +52,7 @@ public final class SpaceBossGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:space_boss", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void theNestIsAtTheChartsOneOddity(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -63,7 +63,7 @@ public final class SpaceBossGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:space_boss", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void theBeaconHelmetGivesABeaconsEffectsCyclesThemAndKeepsItsWearerBreathing(GameTestHelper ctx)
     {
         var level = ctx.getLevel();

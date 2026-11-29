@@ -20,13 +20,13 @@ public final class DockingArmGameTest
      * Hulls joined flush at a berth need an arm of no blocks. It must still be recorded, or the dock never reads as connected and
      * everything waiting on the arm waits for ever (the navigation test hung that way at the Abandoned station), and it must retract.
      */
-    @GameTest(environment = "nullspace:docking_presets")
+    @GameTest
     public void aFlushBerthRecordsItsEmptyArmAndRetractsIt(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(2217000, 96, 2200000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(2218000, 96, 2200000), false);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(2217000, 96, 2200000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(2218000, 96, 2200000), false);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -60,13 +60,13 @@ public final class DockingArmGameTest
      * The camera over a docking door stands in the arm's roof. The arm closes the camera's open sides in glass, so it is sealed round it,
      * and its blocks in front of the lens are glass, not the roof lanterns that blinded the camera; undocking takes them away again.
      */
-    @GameTest(environment = "nullspace:docking_presets")
+    @GameTest
     public void anArmSealsRoundTheCameraOverTheDoorAndLetsItSee(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(level, new BlockPos(2219000, 96, 2200000), true);
-        var station = StationGameTest.fixture(level, new BlockPos(2220000, 96, 2200000), false);
+        var ship = StationGameTest.fixture(ctx, level, new BlockPos(2219000, 96, 2200000), true);
+        var station = StationGameTest.fixture(ctx, level, new BlockPos(2220000, 96, 2200000), false);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {

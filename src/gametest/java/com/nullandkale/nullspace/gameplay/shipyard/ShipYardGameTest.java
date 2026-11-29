@@ -114,7 +114,7 @@ public final class ShipYardGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void tinyShipStorageReturnsCargoAndConsumesItsTitleOnACompactPad(GameTestHelper ctx)
     {
         var f = fixture(ctx, 123, 16, 16);
@@ -177,7 +177,7 @@ public final class ShipYardGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:yard_dismantling", maxTicks = 300)
+    @GameTest(maxTicks = 300)
     public void dismantlingShipAndReplacingBeaconFreesPadWithoutReusingItsSavedIdentity(GameTestHelper ctx)
     {
         var f = fixture(ctx, 19, HAULER, 32);
@@ -456,7 +456,7 @@ public final class ShipYardGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:shipyard_interrupted_delivery", maxTicks = 500)
+    @GameTest(maxTicks = 500)
     public void interruptedDeliveryRollsBackItsHullAndRecordsWithoutDuplicateShips(GameTestHelper ctx) throws java.io.IOException
     {
         var f = fixture(ctx, 12, BOLT, 32);
@@ -563,7 +563,7 @@ public final class ShipYardGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:yard_failed_intent", maxTicks = 500)
+    @GameTest(maxTicks = 500)
     public void failedIntentSaveNeverStartsBuildingAndCanBeRetried(GameTestHelper ctx)
     {
         var f = fixture(ctx, 16, BOLT, 32);
@@ -605,7 +605,7 @@ public final class ShipYardGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:yard_failed_completion", maxTicks = 500)
+    @GameTest(maxTicks = 500)
     public void failedSharedSaveKeepsTheHullLockedUntilTheSameDeliveryCanCommit(GameTestHelper ctx)
     {
         var f = fixture(ctx, 17, BOLT, 32);

@@ -39,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class GeneratedStationGameTest
 {
-    @GameTest(environment = "nullspace:station_building", maxTicks = 900)
+    @GameTest(maxTicks = 900)
     public void aPlannedStationIsBuiltFurnishedAndItsDisplaysAppear(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -90,7 +90,7 @@ public final class GeneratedStationGameTest
     }
 
     /** A visiting ship asks to dock at a planned, operational station: its ports have power and the capture completes. */
-    @GameTest(environment = "nullspace:station_building", maxTicks = 3000)
+    @GameTest(maxTicks = 3000)
     public void aShipCanDockAtAPlannedStation(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -101,9 +101,9 @@ public final class GeneratedStationGameTest
         metadata.putBoolean("generatedRooms", true);
         metadata.putBoolean("worldGenerated", true);
         metadata.put("stationSpec", spec.save());
-        var station = StationBuilds.queue(server, UUID.randomUUID().toString(), "Dock station", "sol_terra", new Vec3(-3000, 0, -2800), "", blueprint, false, metadata);
+        var station = StationBuilds.queue(server, UUID.randomUUID().toString(), "Dock station", "sol_terra", new Vec3(-3000, StationGameTest.lane(ctx, new CompoundTag()).getDoubleOr("simY", 0), -2800), "", blueprint, false, metadata);
         ctx.assertTrue(station != null, "Space is reserved for the planned station");
-        var ship = StationGameTest.fixture(space, new BlockPos(1600000, 96, 1600000), true);
+        var ship = StationGameTest.fixture(ctx, space, new BlockPos(1600000, 96, 1600000), true);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(space, ship);
         player.teleportTo(space, at.x, at.y, at.z, Set.of(), 0, 0, true);

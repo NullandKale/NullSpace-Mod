@@ -7,7 +7,6 @@ import com.nullandkale.nullspace.gameplay.pads.BuildPreviews;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
-import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
@@ -233,7 +232,7 @@ public final class BlockSupportGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:block_support_travel", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void workshopCargoAndStoredBeesSurviveJournalRecoveryAndTravel(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
@@ -264,13 +263,9 @@ public final class BlockSupportGameTest
         for (int x = base.getX() >> 4; x <= (base.getX() + 7) >> 4; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 7) >> 4; z++)
                 TestWaits.hold(ctx, level, x, z);
-        int slot = 0;
-        while (!TransferLocks.spaceSlotFree(server, slot))
-            slot++;
-        TestWaits.hold(ctx, server.getLevel(TravelService.SPACE), (slot * TravelService.SPACE_SPACING) >> 4, 0);
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
-        TestWaits.afterLoaded(ctx, 10, () ->
+        TestWaits.launchSlot(ctx, 10, slot ->
         {
             var previous = TravelService.failureInjector;
             try

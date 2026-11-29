@@ -2,7 +2,7 @@
 
 ## When CI builds and tests
 
-- **Release tags** run the full build and test suite ([`.github/workflows/release.yml`](../../.github/workflows/release.yml)). The native server tests run as four parallel jobs (`-PgametestShard=N/4`, see [`build.gradle`](../../build.gradle)), the unit tests, asset check and JAR build as a fifth, and the release is published only when all five pass:
+- **Release tags** run the full build and test suite ([`.github/workflows/release.yml`](../../.github/workflows/release.yml)). The native server tests run as four parallel jobs (`-PgametestShard=N/4`, see [`build.gradle`](../../build.gradle)), each running its quarter of the classes through the same test queue as a local run, the unit tests, asset check and JAR build as a fifth, and the release is published only when all five pass:
   - `vN.N.N` publishes a **full release**, marked Latest. `N.N.N` must equal `mod_version` in [`gradle.properties`](../../gradle.properties).
   - `vN.N.N_<label>`, for example `v0.1.0_rc1`, publishes a **prerelease** (not Latest). Its `N.N.N` must also equal `mod_version`; the asset is named after the whole tag (`nullspace-0.1.0_rc1.jar`).
   - Any other tag fails. A tag whose release already exists replaces that release once the tests pass: the old release is deleted and published again from the tag's new commit, with the same version.

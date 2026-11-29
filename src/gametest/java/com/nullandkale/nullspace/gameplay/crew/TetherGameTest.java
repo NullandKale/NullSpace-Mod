@@ -23,7 +23,7 @@ public final class TetherGameTest
         return ship;
     }
 
-    @GameTest(environment = "nullspace:tether")
+    @GameTest
     public void theTetherIsTheOwnShipsAndOffWhileItIsDocked(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

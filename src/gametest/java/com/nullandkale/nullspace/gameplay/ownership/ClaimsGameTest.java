@@ -27,7 +27,7 @@ public final class ClaimsGameTest
         return total;
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 3000)
+    @GameTest(maxTicks = 3000)
     public void aPlayerAboardAnUnclaimedDerelictClaimsTheSameShipWithItsSuppliesAsFound(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 216);

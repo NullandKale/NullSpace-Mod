@@ -56,7 +56,10 @@ public final class SiteLootGameTest
         ctx.assertTrue(SiteLoot.treasure(server, LocalSpaces.HOME).equals("treasure_0"), "Sol's derelicts hold everyday treasure");
         for (var f : galaxy.features())
         {
-            String expected = f.type() == GalaxyPlan.FeatureType.BLACK_HOLE || f.type() == GalaxyPlan.FeatureType.PULSAR ? "treasure_singularity" : "treasure_" + GalaxyPlan.danger(galaxy, f.id());
+            // A signal spawned in creative (another test may have added one to the shared chart) keeps the danger it was spawned at.
+            var spawned = com.nullandkale.nullspace.core.save.WorldStore.get(server).section("creativeSites").getCompoundOrEmpty(f.id());
+            int danger = spawned.contains("danger") ? spawned.getIntOr("danger", 0) : GalaxyPlan.danger(galaxy, f.id());
+            String expected = f.type() == GalaxyPlan.FeatureType.BLACK_HOLE || f.type() == GalaxyPlan.FeatureType.PULSAR ? "treasure_singularity" : "treasure_" + danger;
             ctx.assertTrue(SiteLoot.treasure(server, f.id()).equals(expected), "Treasure follows danger at " + f.id());
         }
         ctx.succeed();

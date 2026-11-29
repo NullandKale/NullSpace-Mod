@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "com.nullandkale.nullspace.testing.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "GameTestServerQueueMixin",
+    "GameTestServerStopMixin",
+    "GameTestHelperAccessor"
+  ],
+  "client": [
+    "ClientGameTestQueueMixin",
+    "DedicatedServerStartMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

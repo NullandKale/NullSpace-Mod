@@ -21,7 +21,7 @@ public final class FlightPhysicsGameTest
         return Math.sqrt(Math.pow(ship.getDoubleOr("simVX", 0), 2) + Math.pow(ship.getDoubleOr("simVY", 0), 2) + Math.pow(ship.getDoubleOr("simVZ", 0), 2));
     }
 
-    @GameTest(environment = "nullspace:flight_physics", maxTicks = 160)
+    @GameTest(maxTicks = 160)
     public void aPilotedShipKeepsItsMomentumAssistBrakesItOverTimeAndWithoutAssistItDrifts(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -36,7 +36,7 @@ public final class FlightPhysicsGameTest
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", helm.asLong());
         ship.putDouble("simX", -2500);
-        ship.putDouble("simY", 0);
+        ship.putDouble("simY", com.nullandkale.nullspace.testing.QueuedServerTests.laneHeight(ctx)); // This test's lane of the shared space
         ship.putDouble("simZ", -2500);
         WorldStore.get(server).ships().add(ship);
         var p = ctx.makeMockServerPlayerInLevel();
@@ -94,7 +94,7 @@ public final class FlightPhysicsGameTest
     }
 
     /** A ship nobody flies, made of nothing: no engines and no fuel, so no power. It must keep drifting at the speed it had. */
-    @GameTest(environment = "nullspace:flight_physics", maxTicks = 80)
+    @GameTest(maxTicks = 80)
     public void anUnpilotedShipWithNoPowerDriftsOnAtItsSpeedAndMovesThroughSpace(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -106,7 +106,7 @@ public final class FlightPhysicsGameTest
         ship.putLong("base", new BlockPos(anchor.getX(), 96, anchor.getZ()).asLong());
         ship.putLong("controller", new BlockPos(anchor.getX(), 96, anchor.getZ()).asLong());
         ship.putDouble("simX", 4000);
-        ship.putDouble("simY", 0);
+        ship.putDouble("simY", com.nullandkale.nullspace.testing.QueuedServerTests.laneHeight(ctx)); // This test's lane of the shared space
         ship.putDouble("simZ", 4000);
         ship.putDouble("simVX", 6);
         ship.putDouble("simSpinYaw", 20);
@@ -130,7 +130,7 @@ public final class FlightPhysicsGameTest
     }
 
     /** A real ship with engines and fuel, left moving with nobody at the helm: the computer brakes it under assist. */
-    @GameTest(environment = "nullspace:flight_physics", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void anUnpilotedShipWithPowerBrakesItselfToRestOverSeconds(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -145,7 +145,7 @@ public final class FlightPhysicsGameTest
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", helm.asLong());
         ship.putDouble("simX", -5000);
-        ship.putDouble("simY", 0);
+        ship.putDouble("simY", com.nullandkale.nullspace.testing.QueuedServerTests.laneHeight(ctx)); // This test's lane of the shared space
         ship.putDouble("simZ", 5000);
         ship.putDouble("simVX", 3);
         ship.putDouble("simSpinYaw", 15);

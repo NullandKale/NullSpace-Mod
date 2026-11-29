@@ -19,7 +19,7 @@ public final class PadRegistryRecoveryGameTest
         return new PadRegistry.Pad(id, "Recovery " + id, "minecraft:overworld", new BlockPos(x, 64, 700000), new PadScanner.Pad(x, x + 7, 63, 700000, 700007));
     }
 
-    @GameTest(environment = "nullspace:pad_registry_recovery")
+    @GameTest
     public void aDamagedRegistryFallsBackToThePreviousCopyAndIsKept(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();

@@ -23,7 +23,7 @@ import net.minecraft.world.item.Items;
 /** A hab in the gallery is a registered station, its Station Core is the real controller, and its systems see the hab and not the rock round it. */
 public final class HabVesselGameTest
 {
-    @GameTest(environment = "nullspace:hab_vessel", maxTicks = 600000)
+    @GameTest(maxTicks = 600000)
     public void aGalleryHabIsARegisteredStationAndItsStationCoreShowsItsPowerAirAndDoors(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -78,7 +78,7 @@ public final class HabVesselGameTest
     }
 
     /** What a large hab costs the server tick while it runs, and what one block change costs: measured, since a player in one noticed lag. */
-    @GameTest(environment = "nullspace:hab_vessel", maxTicks = 600000)
+    @GameTest(maxTicks = 600000)
     public void aLargeHabCostsLittleOfTheServerTickWhileItRunsAndWhenABlockInItChanges(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

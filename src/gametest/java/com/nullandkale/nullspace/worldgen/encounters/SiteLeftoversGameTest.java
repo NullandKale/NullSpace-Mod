@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class SiteLeftoversGameTest
 {
-    @GameTest(environment = "nullspace:site_leftovers", maxTicks = 2400)
+    @GameTest(maxTicks = 2400)
     public void aPlaceBuiltWhereAnEarlierOneStoodClearsWhatThatOneLeftBehind(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();

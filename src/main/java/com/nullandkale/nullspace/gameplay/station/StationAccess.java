@@ -33,9 +33,22 @@ public final class StationAccess
         return !s.contains("stationBuild");
     }
 
+    /**
+     * Whether a station build is under way anywhere: one that is placing blocks. An unpaid build waits for its owner and places nothing (StationBuilds skips
+     * it), so it must not hold up the rest of the server; one left unpaid would otherwise stop new signals for everyone until the next restart.
+     */
     public static boolean building(MinecraftServer server)
     {
-        return WorldStore.get(server).ships().stream().anyMatch(t -> ((CompoundTag) t).contains("stationBuild"));
+        return WorldStore.get(server).ships().stream().map(t -> (CompoundTag) t).anyMatch(s -> s.contains("stationBuild") && s.getBooleanOr("buildPaid", true));
+    }
+
+    /**
+     * Whether the world itself is building a place (a signal's site or an orbital place) that is placing blocks: the world builds one at a time. A player's
+     * own construction does not count; it made every other player's signal wait at contact for as long as it took (a journey stood still for 17 minutes).
+     */
+    public static boolean worldBuilding(MinecraftServer server)
+    {
+        return WorldStore.get(server).ships().stream().map(t -> (CompoundTag) t).anyMatch(s -> s.contains("stationBuild") && s.getBooleanOr("buildPaid", true) && s.getBooleanOr("worldGenerated", false));
     }
 
     /** Aggregate status for administrative maintenance, never a lock on unrelated player ships. */

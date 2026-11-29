@@ -44,7 +44,7 @@ public final class ShipTitleGameTest
      * instead of blocking, anyone may clear an abandoned ship off a pad, and Scrap ship needs a
      * second press and then removes the ship for good.
      */
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 900)
+    @GameTest(maxTicks = 900)
     public void abandonedShipsCanBeClearedOfflineCrewGoToTheHarborAndScrapIsPermanent(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 219);
@@ -108,7 +108,7 @@ public final class ShipTitleGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 600)
+    @GameTest(maxTicks = 600)
     public void storingClearsThePadAndOwnerDeploysTheSameShipWithoutATitle(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 211);
@@ -209,7 +209,7 @@ public final class ShipTitleGameTest
         });
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void handingOverASignedTitleTransfersTheSameShipAndRetiresEveryOlderCopy(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 214);
@@ -234,7 +234,7 @@ public final class ShipTitleGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 100)
+    @GameTest(maxTicks = 100)
     public void aShipInSpaceIsStoredWhereItIsAndOnlyItsOwnerCanStoreIt(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 212);

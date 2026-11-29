@@ -81,7 +81,7 @@ public final class FirstHourSurveyGameTest
         return Math.min(draw, 16 * generators);
     }
 
-    @GameTest(environment = "nullspace:first_hour_survey", maxTicks = 2400)
+    @GameTest(maxTicks = 2400)
     public void fuelEconomyAndASaplingInACrashedShip(GameTestHelper ctx) throws IOException
     {
         if (!wanted())
@@ -191,7 +191,7 @@ public final class FirstHourSurveyGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:first_hour_survey", maxTicks = 12000)
+    @GameTest(maxTicks = 12000)
     public void fuelNearEachPlanetTypesLanding(GameTestHelper ctx) throws IOException
     {
         if (!wanted())

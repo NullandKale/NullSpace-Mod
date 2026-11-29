@@ -70,7 +70,7 @@ public final class OurMobsGameTest
         return out;
     }
 
-    @GameTest(environment = "nullspace:our_mobs", maxTicks = 400)
+    @GameTest(maxTicks = 400)
     public void ourMobsWearTheSuitAndDropRawItemsWhereverTheyDie(GameTestHelper ctx)
     {
         var level = ctx.getLevel();

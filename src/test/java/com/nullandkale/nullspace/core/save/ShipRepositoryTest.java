@@ -33,6 +33,23 @@ class ShipRepositoryTest
         return new ShipRepository(root);
     }
 
+    @Test
+    void replacingTheStoreKeepsTheRecordsItLeavesAlone()
+    {
+        var repository = repository("a", "b");
+        var heldA = repository.find("a");
+        var heldB = repository.find("b");
+        var section = repository.section("encounters");
+        section.putString("x", "y");
+        var after = repository.snapshot();
+        ((CompoundTag) after.getListOrEmpty("ships").get(1)).putInt("width", 9);
+        repository.replace(after, ShipRepository.Mutation.TRANSFER);
+        assertSame(heldA, repository.find("a"), "A ship the transfer did not touch keeps its record");
+        assertNotSame(heldB, repository.find("b"), "The moved ship's record is the new one");
+        assertEquals(9, repository.find("b").getIntOr("width", 0));
+        assertSame(section, repository.section("encounters"), "An unchanged section keeps its object");
+    }
+
     private static List<ShipRepository.Change> changes(ShipRepository repository)
     {
         var events = new ArrayList<ShipRepository.Change>();

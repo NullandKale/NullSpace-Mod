@@ -186,7 +186,7 @@ public final class PadLifecycleGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:pad_lifecycle", maxTicks = 160)
+    @GameTest(maxTicks = 600)
     public void registeredPadsRefreshThroughEditsExpiryReloadAndMissingControllers(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
@@ -216,7 +216,8 @@ public final class PadLifecycleGameTest
             for (var p : List.of(large, upper, other))
                 PadRegistry.state(server, p);
         });
-        ctx.runAfterDelay(28, () ->
+        // Every wait for an inspection waits for the inspection itself: the read budget is the whole server's, and other tests' pads queue beside these.
+        TestWaits.until(ctx, () -> List.of(large, upper, other).stream().noneMatch(p -> PadRegistry.state(server, p).state() == PadRegistry.State.UNKNOWN), () ->
         {
             awaitingInitialInspection[0] = false;
             ctx.assertTrue(PadRegistry.state(server, large).state() == PadRegistry.State.OCCUPIED && PadRegistry.state(server, upper).state() == PadRegistry.State.READY && PadRegistry.state(server, other).state() == PadRegistry.State.READY, "Distinct pads and stacked launch columns inspect independently: " + PadRegistry.state(server, large) + " / " + PadRegistry.state(server, upper) + " / " + PadRegistry.state(server, other));
@@ -224,40 +225,32 @@ public final class PadLifecycleGameTest
             level.setBlock(obstruction, Blocks.GLASS.defaultBlockState(), 18);
             ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.UNKNOWN, "The real block-change hook invalidates a ready pad");
             ctx.assertTrue(PadRegistry.state(server, upper).state() == PadRegistry.State.READY, "Edits outside another pad cannot invalidate it");
-            ctx.runAfterDelay(8, () ->
+            inspected(ctx, server, other, PadRegistry.State.OCCUPIED, "Reinspection sees the new obstruction", () ->
             {
-                ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.OCCUPIED, "Reinspection sees the new obstruction");
                 level.setBlock(obstruction, Blocks.AIR.defaultBlockState(), 18);
-                PadRegistry.state(server, other);
-                ctx.runAfterDelay(8, () ->
+                inspected(ctx, server, other, PadRegistry.State.READY, "Removing the obstruction restores readiness", () -> ctx.runAfterDelay(42, () ->
                 {
-                    ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.READY, "Removing the obstruction restores readiness");
-                    ctx.runAfterDelay(42, () ->
+                    // Expiry is about time passing, so this one wait is a number of ticks.
+                    ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.UNKNOWN, "Expired advisory results must be inspected again");
+                    inspected(ctx, server, other, PadRegistry.State.READY, "Expired work eventually refreshes", () ->
                     {
-                        ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.UNKNOWN, "Expired advisory results must be inspected again");
-                        ctx.runAfterDelay(8, () ->
-                        {
-                            ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.READY, "Expired work eventually refreshes");
-                            try
-                            {
-                                repo.reload();
-                            }
-                            catch (RuntimeException failure)
-                            {
-                                throw failure;
-                            }
-                            ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.UNKNOWN, "Registry reload invalidates advisory snapshots");
-                            level.setBlock(other.computer(), Blocks.AIR.defaultBlockState(), 18);
-                            PadRegistry.state(server, other);
-                            ctx.runAfterDelay(8, () ->
-                            {
-                                ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.UNAVAILABLE, "Removed controllers cannot remain ready");
-                                ctx.succeed();
-                            });
-                        });
+                        repo.reload();
+                        ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.UNKNOWN, "Registry reload invalidates advisory snapshots");
+                        level.setBlock(other.computer(), Blocks.AIR.defaultBlockState(), 18);
+                        inspected(ctx, server, other, PadRegistry.State.UNAVAILABLE, "Removed controllers cannot remain ready", ctx::succeed);
                     });
-                });
+                }));
             });
+        });
+    }
+
+    /** Waits until a pad has been inspected again, asking for it at every look, then checks what the inspection found. */
+    private static void inspected(GameTestHelper ctx, net.minecraft.server.MinecraftServer server, PadRegistry.Pad pad, PadRegistry.State expected, String message, Runnable then)
+    {
+        TestWaits.until(ctx, () -> PadRegistry.state(server, pad).state() != PadRegistry.State.UNKNOWN, () ->
+        {
+            ctx.assertTrue(PadRegistry.state(server, pad).state() == expected, message + ": " + PadRegistry.state(server, pad));
+            then.run();
         });
     }
 

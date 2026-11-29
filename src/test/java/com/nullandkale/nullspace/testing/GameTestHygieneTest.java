@@ -11,16 +11,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Keeps the native GameTests from failing at random. The suite runs about ninety tests at once on one server in one world, and each of these patterns passes when a
- * test runs alone and fails now and then in the full run, which costs a whole release check to find, one failure at a time. Each rule scans the sources of
- * {@code src/gametest/java}; a failure here names the test and what to use instead. The rules and the helpers they point to are described in
- * {@code docs/development/test-hygiene.md}.
+ * Keeps the native GameTests from failing at random. Every test shares one long-lived server and world with whatever other tests the worker pulled from the queue
+ * (testing/QueuedServerTests), in any order and side by side, and each of these patterns passes when a test runs alone and fails now and then in the full run,
+ * which costs a whole release check to find, one failure at a time. Each rule scans the sources of {@code src/gametest/java}; a failure here names the test and
+ * what to use instead. The rules and the helpers they point to are described in {@code docs/development/test-hygiene.md}.
  *
  * <ul>
+ * <li>No test has an environment of its own: there are no separate batches, and a test that only passes alone, or leaves the world unfit for the next one,
+ * shows a game bug to fix.</li>
  * <li>A registered pad outlives its test, and {@code PadComputers.register} refuses, and says why only in the text it returns, when an earlier test's pad has the
  * name or overlaps the ring: use {@code TestPads.register}, which removes pads left by finished tests and throws on a refusal.</li>
- * <li>A test that launches or lands a ship takes the first free orbit slot, and one that sets the shared failure or write hooks, turns saving off or recovers every
- * journal changes what the tests beside it see: it needs its own environment ({@code @GameTest(environment = "nullspace:name")}), which runs it alone.</li>
+ * <li>The shared failure and write hooks and a level's saving switch are seen by every test: a test sets one only for a stretch of code that runs within its own
+ * tick, with no wait before it puts it back, so no other test's code runs while it is set.</li>
+ * <li>A launch takes the first free orbit slot, and another test's launch can take it while this one waits for loading: a test that holds the slot it expects
+ * gets it from {@code TestWaits.launchSlot}, which checks again just before the launch.</li>
  * <li>Entities and chunks load on other threads and a test server never sleeps between ticks, so a fixed number of ticks is a few milliseconds: a test file that
  * launches, lands or recovers ships waits with {@code TestWaits.afterLoaded}, which also waits for the chunks the test holds to have their entities, and holds
  * them with {@code TestWaits.hold} so that it knows which they are.</li>
@@ -29,7 +33,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class GameTestHygieneTest
 {
     private static final Path TESTS = Path.of("src/gametest/java");
-    private static final Path ENVIRONMENTS = Path.of("src/gametest/resources/data/nullspace/test_environment");
 
     /** Run alone in a crash and restart harness (a separate JVM for each stage): they return at once unless a crash mode is set. */
     private static final Set<String> CRASH_HARNESS = Set.of("CrashRecoveryGameTest", "ShipYardCrashGameTest");
@@ -37,21 +40,22 @@ class GameTestHygieneTest
     private static final Set<String> FIXTURES_AND_HELPERS = Set.of("PerfWorld", "DevStoryFixture", "TestPads");
     /** Ticks a test that waits for loading must have beyond its fixed waits (a wait for loading pauses 100 ms a tick, so this is about thirty seconds). */
     private static final int LOADING_TICKS = 300;
-    /** Calls and hooks that change what the tests running beside this one see. */
-    private static final List<String> SHARED = List.of("TravelService.transfer(", "TravelService.request(", "TravelService.ready(", "TransferRecovery.recover(", "failureInjector", "writeObserver", ".noSave");
     /** The calls that launch, land or recover a ship: a request and its ready acknowledgement end in a transfer a few ticks later. */
     private static final List<String> LAUNCHES = List.of("TravelService.transfer(", "TravelService.request(", "TravelService.ready(", "TransferRecovery.recover(");
-    /** A statement that sets a static field of a class, such as {@code ShipYardService.placementObserver = ...}. */
-    private static final Pattern STATIC_ASSIGNMENT = Pattern.compile("(?m)^\\s*([A-Z][A-Za-z0-9]*\\.[a-z][A-Za-z0-9]*)\\s*=[^=]");
-    /** Environments whose tests launch side by side on purpose, to test exactly that. */
-    private static final Set<String> SIDE_BY_SIDE_LAUNCHES = Set.of("concurrent_ship_actions");
+    /** Static hooks every test on the server sees, and a level's saving switch. */
+    private static final Pattern HOOK = Pattern.compile("(TravelService\\.failureInjector|WorldStore\\.writeObserver|ShipYardService\\.placementObserver|ShipYardService\\.deliveryObserver|\\b\\w+\\.noSave)\\s*=(?!=)\\s*([^;]*)");
+    /** What lets other tests' code run: a wait or a callback for later. */
+    private static final Pattern WAIT = Pattern.compile("runAfterDelay\\(|runAtTickTime\\(|succeedWhen\\(|succeedOnTickWhen\\(|TestWaits\\.|eachTick\\(|onEachTick\\(|whenLoaded\\(|whenPassengersLoaded\\(");
+    /** The one test that launches side by side on purpose and reads which slots the launches reserved. */
+    private static final Set<String> SLOT_READERS = Set.of("ConcurrentShipActionsGameTest", "TestWaits");
 
     static boolean launches(String text)
     {
         return LAUNCHES.stream().anyMatch(text::contains);
     }
 
-    private static final Pattern TEST = Pattern.compile("@GameTest\\(([^)]*)\\)\\s*(?:@\\w+(?:\\([^)]*\\))?\\s*)*public\\s+(?:static\\s+)?void\\s+(\\w+)\\s*\\(");
+    /** A test method: the annotation's arguments are optional ({@code @GameTest} alone takes every default). */
+    private static final Pattern TEST = Pattern.compile("@GameTest(?:\\(([^)]*)\\))?\\s*(?:@\\w+(?:\\([^)]*\\))?\\s*)*public\\s+(?:static\\s+)?void\\s+(\\w+)\\s*\\(");
 
     record Source(String name, String text)
     {}
@@ -93,7 +97,7 @@ class GameTestHygieneTest
                 else if (text.charAt(at) == '}' && --depth == 0)
                     break;
             }
-            out.add(new TestMethod(matcher.group(2), matcher.group(1), text.substring(open, Math.min(at + 1, text.length()))));
+            out.add(new TestMethod(matcher.group(2), matcher.group(1) == null ? "" : matcher.group(1), text.substring(open, Math.min(at + 1, text.length()))));
         }
         return out;
     }
@@ -110,29 +114,105 @@ class GameTestHygieneTest
         return out;
     }
 
-    /** A test in the shared environment that launches or lands a ship, sets a shared hook, turns saving off or recovers every journal. */
-    static List<String> sharedWithoutEnvironment(Source source)
+    /** A test that names an environment: every test shares the one world, so there is nothing to name. */
+    static List<String> declaredEnvironments(Source source)
     {
-        if (CRASH_HARNESS.contains(source.name()))
-            return List.of();
         var out = new ArrayList<String>();
         for (var test : tests(source.text()))
+            if (Pattern.compile("\\benvironment\\s*=").matcher(test.arguments()).find())
+                out.add(source.name() + "." + test.name() + ": names an environment; tests share one world, so remove it and make the test and the feature cope with what other tests leave");
+        return out;
+    }
+
+    /**
+     * A shared hook set for longer than the code that runs within the test's own tick. The server runs every test's code on one thread, so a hook set and put back
+     * with nothing in between that waits is seen by this test alone; a wait or a callback for later in that stretch lets other tests' code run while it is set.
+     * Graphical tests are exempt (each has a world of its own and runs alone in its client), as are the crash harness and the performance run (their own JVMs).
+     */
+    static List<String> hooksHeldAcrossWaits(Source source)
+    {
+        if (CRASH_HARNESS.contains(source.name()) || source.name().endsWith("ClientGameTest") || source.name().startsWith("Perf"))
+            return List.of();
+        var out = new ArrayList<String>();
+        var text = source.text();
+        var assignment = HOOK.matcher(text);
+        while (assignment.find())
         {
-            if (test.arguments().contains("environment"))
+            String value = assignment.group(2).trim();
+            // Putting a hook back: a saved value, or the empty hook.
+            boolean sets = value.equals("true") || (value.contains("->") && !value.matches("(?s)\\w+\\s*->\\s*\\{\\s*}"));
+            if (!sets)
                 continue;
-            boolean found = false;
-            for (var token : SHARED)
-                if (test.body().contains(token))
-                {
-                    out.add(source.name() + "." + test.name() + ": uses " + token + " without its own environment; add environment = \"nullspace:<name>\" and a file for it in test_environment");
-                    found = true;
-                    break;
-                }
-            // Any static field of a class set by a test is a hook every test beside it sees (an observer, a probe, a clock), whatever it is called.
-            var hook = STATIC_ASSIGNMENT.matcher(test.body());
-            if (!found && hook.find())
-                out.add(source.name() + "." + test.name() + ": sets the static field " + hook.group(1) + " without its own environment; add environment = \"nullspace:<name>\" and a file for it in test_environment");
+            String field = assignment.group(1);
+            var restore = Pattern.compile(Pattern.quote(field) + "\\s*=(?!=)").matcher(text);
+            int end = restore.find(assignment.end()) ? restore.start() : -1;
+            if (end < 0)
+            {
+                out.add(source.name() + ": sets " + field + " (at character " + assignment.start() + ") and never puts it back");
+                continue;
+            }
+            var wait = WAIT.matcher(text.substring(assignment.end(), end));
+            if (wait.find())
+                out.add(source.name() + ": sets " + field + " (at character " + assignment.start() + ") and waits (" + wait.group() + ") before putting it back; set it only around code that runs within the tick");
         }
+        return out;
+    }
+
+    /**
+     * A ship storage fixture index used by two tests. The index places the fixture's ship, pad and player, so two tests with one index build on the same
+     * ground and register the same pad when they run side by side (JourneyGameTest's encounter save test and station flow both used 44).
+     */
+    static List<String> sharedFixtureIndices(List<Source> all)
+    {
+        var users = new HashMap<Integer, List<String>>();
+        var call = Pattern.compile("(?:new\\s+(?:ShipStorageGameTest\\.)?Fixture|ConcurrentShipActionsGameTest\\.client|(?<![\\w.])client|journeyFlow)\\(ctx,\\s*(?:[^,()]+,\\s*)?(\\d+)\\)");
+        for (var source : all)
+        {
+            var matcher = call.matcher(source.text());
+            while (matcher.find())
+                users.computeIfAbsent(Integer.parseInt(matcher.group(1)), key -> new ArrayList<>()).add(source.name() + " (at character " + matcher.start() + ")");
+        }
+        var out = new ArrayList<String>();
+        users.forEach((index, places) ->
+        {
+            if (places.size() > 1)
+                out.add("fixture index " + index + " is used " + places.size() + " times: " + String.join(", ", places) + "; give each its own");
+        });
+        return out;
+    }
+
+    /**
+     * The first entry of a list the whole server shares, taken as this test's: other tests add to the same list meanwhile (a station test boarded with
+     * another test's boarding token and never moved). Find the entry that is this test's (its player, its ship).
+     */
+    static List<String> firstOfSharedLists(Source source)
+    {
+        var out = new ArrayList<String>();
+        var call = Pattern.compile("\\.list\\(\"\\w+\"\\)\\s*\\.(?:getFirst\\(\\)|get\\(0\\))").matcher(source.text());
+        while (call.find())
+            out.add(source.name() + ": takes the first entry of a shared store list (at character " + call.start() + "); find the entry that belongs to this test");
+        return out;
+    }
+
+    /** A test that drops the running store to simulate a restart: every test beside it keeps the dropped store and writes to it unread. */
+    static List<String> forgottenStores(Source source)
+    {
+        var out = new ArrayList<String>();
+        var call = Pattern.compile("WorldStore\\.forget\\(").matcher(source.text());
+        while (call.find())
+            out.add(source.name() + ": drops the running store with WorldStore.forget (at character " + call.start() + "); reload it in place with WorldStore.get(server).reload()");
+        return out;
+    }
+
+    /** A test that picks the free orbit slot itself and holds it: another test's launch can take it during the wait. */
+    static List<String> slotPickers(Source source)
+    {
+        if (SLOT_READERS.contains(source.name()) || CRASH_HARNESS.contains(source.name()))
+            return List.of();
+        var out = new ArrayList<String>();
+        var call = Pattern.compile("spaceSlotFree\\(").matcher(source.text());
+        while (call.find())
+            out.add(source.name() + ": picks a free orbit slot itself (at character " + call.start() + "); use TestWaits.launchSlot, which checks again just before the launch");
         return out;
     }
 
@@ -234,35 +314,6 @@ class GameTestHygieneTest
             if (Pattern.compile("runAfterDelay\\([^;]*,\\s*" + Pattern.quote(assignment.group(1)) + "\\[0\\]\\s*\\)").matcher(body).find())
                 out.add(source.name() + ": " + assignment.group(1) + "[0] schedules itself again; use runAfterDelay(n, () -> " + assignment.group(1) + "[0].run()), a new callback each time");
         }
-        return out;
-    }
-
-    /**
-     * A test that picks a free orbit slot itself ({@code spaceSlotFree}) and holds its chunk expects its launch to take that slot. Tests that share an environment
-     * run side by side, so another test's launch could take the slot first and this one would land in a slot whose chunk is not held: it needs its environment
-     * to itself, unless the environment exists to test launches side by side.
-     */
-    static List<String> slotPickersThatShare(List<Source> all)
-    {
-        var byEnvironment = new HashMap<String, Integer>();
-        var pickers = new ArrayList<String[]>();
-        for (var source : all)
-        {
-            if (CRASH_HARNESS.contains(source.name()) || FIXTURES_AND_HELPERS.contains(source.name()))
-                continue;
-            for (var test : tests(source.text()))
-            {
-                var named = Pattern.compile("environment\\s*=\\s*\"nullspace:([a-z0-9_]+)\"").matcher(test.arguments());
-                String environment = named.find() ? named.group(1) : "minecraft:default";
-                byEnvironment.merge(environment, 1, Integer::sum);
-                if (test.body().contains("spaceSlotFree("))
-                    pickers.add(new String[]{source.name() + "." + test.name(), environment});
-            }
-        }
-        var out = new ArrayList<String>();
-        for (var picker : pickers)
-            if (!SIDE_BY_SIDE_LAUNCHES.contains(picker[1]) && (picker[1].equals("minecraft:default") || byEnvironment.get(picker[1]) > 1))
-                out.add(picker[0] + ": picks a free orbit slot itself but shares the environment " + picker[1] + " with " + (byEnvironment.get(picker[1]) - 1) + " other test(s); give it an environment of its own");
         return out;
     }
 
@@ -370,17 +421,6 @@ class GameTestHygieneTest
         return out;
     }
 
-    /** An environment that a test names and that has no file: the test would not start. */
-    static List<String> missingEnvironments(Source source)
-    {
-        var out = new ArrayList<String>();
-        var matcher = Pattern.compile("environment\\s*=\\s*\"nullspace:([a-z0-9_]+)\"").matcher(source.text());
-        while (matcher.find())
-            if (!Files.exists(ENVIRONMENTS.resolve(matcher.group(1) + ".json")))
-                out.add(source.name() + ": the environment nullspace:" + matcher.group(1) + " has no file in test_environment");
-        return out;
-    }
-
     private static void none(List<String> problems)
     {
         assertTrue(problems.isEmpty(), () -> "\n" + String.join("\n", problems) + "\n(see docs/development/test-hygiene.md)");
@@ -393,9 +433,15 @@ class GameTestHygieneTest
     }
 
     @Test
-    void testsThatChangeWhatTheirNeighboursSeeRunInTheirOwnEnvironment() throws IOException
+    void noTestHasAnEnvironmentOfItsOwn() throws IOException
     {
-        none(sources().stream().flatMap(s -> sharedWithoutEnvironment(s).stream()).collect(Collectors.toList()));
+        none(sources().stream().flatMap(s -> declaredEnvironments(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void sharedHooksAreSetOnlyWithinOneTick() throws IOException
+    {
+        none(sources().stream().flatMap(s -> hooksHeldAcrossWaits(s).stream()).collect(Collectors.toList()));
     }
 
     @Test
@@ -429,9 +475,27 @@ class GameTestHygieneTest
     }
 
     @Test
-    void testsThatPickTheirOrbitSlotHaveTheirEnvironmentToThemselves() throws IOException
+    void everyShipStorageFixtureHasItsOwnIndex() throws IOException
     {
-        none(slotPickersThatShare(sources()));
+        none(sharedFixtureIndices(sources()));
+    }
+
+    @Test
+    void testsFindTheirOwnEntryInSharedLists() throws IOException
+    {
+        none(sources().stream().flatMap(s -> firstOfSharedLists(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void restartsReloadTheStoreInPlace() throws IOException
+    {
+        none(sources().stream().flatMap(s -> forgottenStores(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void testsGetTheirOrbitSlotFromTheHelper() throws IOException
+    {
+        none(sources().stream().flatMap(s -> slotPickers(s).stream()).collect(Collectors.toList()));
     }
 
     @Test
@@ -476,12 +540,6 @@ class GameTestHygieneTest
         none(sources().stream().flatMap(s -> sameTickWaits(s).stream()).collect(Collectors.toList()));
     }
 
-    @Test
-    void everyNamedEnvironmentHasItsFile() throws IOException
-    {
-        none(sources().stream().flatMap(s -> missingEnvironments(s).stream()).collect(Collectors.toList()));
-    }
-
     // The rules above are only worth their name while they find what they are for.
 
     @Test
@@ -495,14 +553,17 @@ class GameTestHygieneTest
         var helper = new Source("TestPads", withoutComments("PadComputers.register(level, at, pad, \"x\");"));
         assertEquals(0, droppedRegistrations(helper).size());
 
-        var shared = new Source("SomeGameTest", withoutComments("@GameTest(maxTicks = 100)\npublic void launches(GameTestHelper ctx)\n{\n    TravelService.transfer(a, b, c, d);\n}"));
-        assertEquals(1, sharedWithoutEnvironment(shared).size());
-        var isolated = new Source("SomeGameTest", withoutComments("@GameTest(environment = \"nullspace:x\", maxTicks = 100)\npublic void launches(GameTestHelper ctx)\n{\n    TravelService.transfer(a, b, c, d);\n}"));
-        assertEquals(0, sharedWithoutEnvironment(isolated).size());
-        var commented = new Source("SomeGameTest", withoutComments("@GameTest(maxTicks = 100)\npublic void quiet(GameTestHelper ctx)\n{\n    // TravelService.transfer(a, b, c, d) is not called here\n}"));
-        assertEquals(0, sharedWithoutEnvironment(commented).size());
-        var hooked = new Source("SomeGameTest", withoutComments("@GameTest(maxTicks = 100)\npublic void hooks(GameTestHelper ctx)\n{\n    TravelService.failureInjector = p -> {};\n}"));
-        assertEquals(1, sharedWithoutEnvironment(hooked).size());
+        assertEquals(1, declaredEnvironments(new Source("SomeGameTest", withoutComments("@GameTest(environment = \"nullspace:x\", maxTicks = 100)\npublic void alone(GameTestHelper ctx)\n{\n}"))).size());
+        assertEquals(0, declaredEnvironments(new Source("SomeGameTest", withoutComments("@GameTest\npublic void shares(GameTestHelper ctx)\n{\n}\n@GameTest(maxTicks = 100)\npublic void too(GameTestHelper ctx)\n{\n}"))).size());
+        assertEquals(2, tests(withoutComments("@GameTest\npublic void a(GameTestHelper ctx)\n{\n}\n@GameTest(maxTicks = 100)\npublic void b(GameTestHelper ctx)\n{\n}")).size());
+
+        String within = "void f() {\n    var previous = TravelService.failureInjector;\n    try\n    {\n        TravelService.failureInjector = stage -> { throw new TravelService.SimulatedCrash(); };\n        TravelService.transfer(a, b, c, d);\n    }\n    finally\n    {\n        TravelService.failureInjector = previous;\n    }\n}";
+        assertEquals(0, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments(within))).size());
+        assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments(within.replace("        TravelService.transfer(a, b, c, d);\n", "        TestWaits.afterLoaded(ctx, 2, () -> TravelService.transfer(a, b, c, d));\n")))).size());
+        assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    WorldStore.writeObserver = progress -> count[0]++;\n}"))).size());
+        assertEquals(0, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    TravelService.failureInjector = stage -> {};\n    ctx.runAfterDelay(5, () -> {});\n}"))).size());
+        assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    level.noSave = true;\n    ctx.runAfterDelay(5, () -> level.noSave = false);\n}"))).size());
+        assertEquals(0, hooksHeldAcrossWaits(new Source("SomeClientGameTest", withoutComments("void f() {\n    WorldStore.writeObserver = progress -> count[0]++;\n}"))).size());
 
         var waits = new Source("SomeGameTest", withoutComments("void f() {\n    TravelService.transfer(a, b, c, d);\n    ctx.runAfterDelay(10, () -> {});\n}"));
         assertEquals(1, fixedWaits(waits).size());
@@ -522,7 +583,7 @@ class GameTestHygieneTest
         String tight = "@GameTest(maxTicks = 100)\npublic void waits(GameTestHelper ctx)\n{\n    TestWaits.hold(ctx, level, 1, 1);\n    TestWaits.afterLoaded(ctx, 10, () -> {});\n}";
         assertEquals(1, tightBudgets(new Source("SomeGameTest", withoutComments(tight))).size());
         assertEquals(0, tightBudgets(new Source("SomeGameTest", withoutComments(tight.replace("maxTicks = 100", "maxTicks = 310")))).size());
-        assertEquals(1, tightBudgets(new Source("SomeGameTest", withoutComments(tight.replace("(maxTicks = 100)", "(environment = \"nullspace:x\")")))).size());
+        assertEquals(1, tightBudgets(new Source("SomeGameTest", withoutComments(tight.replace("(maxTicks = 100)", "")))).size());
         var noHolds = tight.replace("    TestWaits.hold(ctx, level, 1, 1);\n", "");
         assertEquals(0, tightBudgets(new Source("SomeGameTest", withoutComments(noHolds))).size());
 
@@ -534,17 +595,17 @@ class GameTestHygieneTest
         assertEquals(0, wallClockWaits(new Source("SomeClientGameTest", withoutComments("void f() {\n    long seed = System.nanoTime();\n    ClientWaits.waitFor(context, c -> c.level != null);\n}"))).size());
         assertEquals(1, typingUnderOverlays(new Source("SomeClientGameTest", withoutComments("void f() {\n    c.runOnClient(mc -> mc.keyboardHandler.textInput(mc.getWindow().handle(), \"name\"));\n}"))).size());
         assertEquals(0, typingUnderOverlays(new Source("SomeClientGameTest", withoutComments("void f() {\n    ClientWaits.withoutOverlay(c);\n    c.runOnClient(mc -> mc.keyboardHandler.textInput(mc.getWindow().handle(), \"name\"));\n}"))).size());
-        var observed = new Source("SomeGameTest", withoutComments("@GameTest(maxTicks = 100)\npublic void observes(GameTestHelper ctx)\n{\n    ShipYardService.placementObserver = count -> {};\n    var local = 3;\n}"));
-        assertEquals(1, sharedWithoutEnvironment(observed).size());
-        var compared = new Source("SomeGameTest", withoutComments("@GameTest(maxTicks = 100)\npublic void compares(GameTestHelper ctx)\n{\n    ctx.assertTrue(Blocks.STONE == Blocks.STONE, \"same\");\n}"));
-        assertEquals(0, sharedWithoutEnvironment(compared).size());
-        var requested = new Source("SomeGameTest", withoutComments("@GameTest(maxTicks = 100)\npublic void launches(GameTestHelper ctx)\n{\n    TravelService.request(p, at, \"\", inspection);\n}"));
-        assertEquals(1, sharedWithoutEnvironment(requested).size());
-        String picker = "@GameTest(environment = \"nullspace:slots\")\npublic void picks(GameTestHelper ctx)\n{\n    TransferLocks.spaceSlotFree(server, 0);\n}";
-        String other = "@GameTest(environment = \"nullspace:slots\")\npublic void other(GameTestHelper ctx)\n{\n}";
-        assertEquals(1, slotPickersThatShare(List.of(new Source("SomeGameTest", withoutComments(picker + "\n" + other)))).size());
-        assertEquals(0, slotPickersThatShare(List.of(new Source("SomeGameTest", withoutComments(picker)))).size());
-        assertEquals(0, slotPickersThatShare(List.of(new Source("SomeGameTest", withoutComments((picker + "\n" + other).replace("nullspace:slots", "nullspace:concurrent_ship_actions"))))).size());
+        var observed = new Source("SomeGameTest", withoutComments("void f() {\n    ShipYardService.placementObserver = count -> placed[0] = count;\n    ctx.runAtTickTime(20, () -> ShipYardService.placementObserver = old);\n}"));
+        assertEquals(1, hooksHeldAcrossWaits(observed).size());
+        String picker = "void f() {\n    while (!TransferLocks.spaceSlotFree(server, slot))\n        slot++;\n}";
+        assertEquals(1, slotPickers(new Source("SomeGameTest", withoutComments(picker))).size());
+        assertEquals(0, slotPickers(new Source("ConcurrentShipActionsGameTest", withoutComments(picker))).size());
+        assertEquals(1, sharedFixtureIndices(List.of(new Source("AGameTest", withoutComments("void f() {\n    var c = ConcurrentShipActionsGameTest.client(ctx, 44);\n}")), new Source("BGameTest", withoutComments("void g() {\n    journeyFlow(ctx, EncounterKind.ABANDONED_STATION.id, 44);\n}")))).size());
+        assertEquals(0, sharedFixtureIndices(List.of(new Source("AGameTest", withoutComments("void f() {\n    var f = new ShipStorageGameTest.Fixture(ctx, 44);\n}")), new Source("BGameTest", withoutComments("void g() {\n    var f = new Fixture(ctx, 45);\n}")))).size());
+        assertEquals(1, firstOfSharedLists(new Source("SomeGameTest", withoutComments("void f() {\n    var intent = (CompoundTag) WorldStore.get(server).list(\"stationBoarding\").getFirst();\n}"))).size());
+        assertEquals(0, firstOfSharedLists(new Source("SomeGameTest", withoutComments("void f() {\n    var intent = WorldStore.get(server).list(\"stationBoarding\").stream().filter(t -> mine(t)).findFirst().orElseThrow();\n}"))).size());
+        assertEquals(1, forgottenStores(new Source("SomeGameTest", withoutComments("void f() {\n    store.save();\n    WorldStore.forget(server);\n}"))).size());
+        assertEquals(0, forgottenStores(new Source("SomeGameTest", withoutComments("void f() {\n    store.save();\n    WorldStore.get(server).reload();\n}"))).size());
         var fresh = new Source("SomeGameTest", withoutComments("void f() {\n    Runnable[] poll = {null};\n    poll[0] = () ->\n    {\n        if (!ready())\n        {\n            ctx.runAfterDelay(5, () -> poll[0].run());\n            return;\n        }\n    };\n    ctx.runAfterDelay(5, poll[0]);\n}"));
         assertEquals(0, selfSchedulingCallbacks(fresh).size());
 

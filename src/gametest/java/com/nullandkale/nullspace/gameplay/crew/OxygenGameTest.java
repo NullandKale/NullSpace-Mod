@@ -13,7 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 /** P4: the player's oxygen meter drifts toward the local air and runs out in about 20 seconds. */
 public final class OxygenGameTest
 {
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 200)
+    @GameTest(maxTicks = 200)
     public void theMeterDriftsTenAPointSecondDownAndTwentyUp(GameTestHelper ctx)
     {
         var player = ShipStorageGameTest.player(ctx, 221);
@@ -41,7 +41,7 @@ public final class OxygenGameTest
         player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new net.minecraft.world.item.ItemStack(ModBlocks.BOOTS));
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 1200)
+    @GameTest(maxTicks = 1200)
     public void aCanisterStartsEmptyFillsInThirtySecondsInAnAirSupplyAndGivesTwoMinutesOfAir(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 223);
@@ -98,7 +98,7 @@ public final class OxygenGameTest
         return total;
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 40)
+    @GameTest(maxTicks = 40)
     public void thePlainSuitHasAlmostNoArmorAndTheArmoredSuitIsCraftedFromIt(GameTestHelper ctx)
     {
         var player = ShipStorageGameTest.player(ctx, 224);
@@ -124,7 +124,7 @@ public final class OxygenGameTest
         ctx.succeed();
     }
 
-    @GameTest(environment = "nullspace:ship_recall", maxTicks = 700)
+    @GameTest(maxTicks = 700)
     public void withoutAirOrASuitAPlayerDiesInAboutTwentySeconds(GameTestHelper ctx)
     {
         var player = ShipStorageGameTest.player(ctx, 222);

@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.*;
 
 public final class DockRecipeGameTest
 {
-    @GameTest(environment = "nullspace:hardware_retirement")
+    @GameTest
     public void dockRecipeAcceptsEveryWoodenDoorAndGuideListsOnlyCurrentHardware(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
