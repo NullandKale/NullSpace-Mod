@@ -14,6 +14,7 @@ public final class MachineTestUi
     public static void clickLabel(ClientGameTestContext context, String label)
     {
         ClientWaits.waitFor(context, mc -> mc.gui.screen() instanceof MachineScreen s && s.children().stream().anyMatch(w -> w instanceof net.minecraft.client.gui.components.Button b && b.visible && b.active && b.getMessage().getString().equals(label)), 200);
+        ClientWaits.actionsReady(context);
         context.runOnClient(mc ->
         {
             var screen = (MachineScreen) mc.gui.screen();
@@ -24,6 +25,7 @@ public final class MachineTestUi
 
     public static void click(ClientGameTestContext context, int x, int y)
     {
+        ClientWaits.actionsReady(context);
         context.runOnClient(mc ->
         {
             var screen = (MachineScreen) mc.gui.screen();
@@ -47,7 +49,7 @@ public final class MachineTestUi
                 throw new AssertionError("Missing inventory item " + item);
             mc.gameMode.handleContainerInput(menu.containerId, source, 0, ContainerInput.QUICK_MOVE, mc.player);
         });
-        context.waitTicks(4);
+        ClientWaits.forTime(context, 4, "the moved item coming back from the server");
     }
 
     private MachineTestUi()

@@ -86,11 +86,11 @@ public final class BuildPreviews
         }
     }
 
-    private static final ServerContext.Key<Map<UUID, Map<Boolean, Active>>> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Map<Boolean, Active>>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("build-previews", server -> new java.util.HashMap<>()));
 
     private static Map<UUID, Map<Boolean, Active>> state(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, HashMap::new);
+        return KEY.state(server);
     }
 
     public static boolean enabled(ServerPlayer p, BlockPos controller, boolean ship)
@@ -186,7 +186,7 @@ public final class BuildPreviews
 
     public static void registrationsChanged(ServerLevel level)
     {
-        var viewers = ServerContext.get(level.getServer()).existing(KEY);
+        var viewers = KEY.existing(level.getServer());
         if (viewers != null)
             for (var modes : viewers.values())
                 for (var a : modes.values())
@@ -196,7 +196,7 @@ public final class BuildPreviews
 
     public static void changed(ServerLevel level, BlockPos pos)
     {
-        var viewers = ServerContext.get(level.getServer()).existing(KEY);
+        var viewers = KEY.existing(level.getServer());
         if (viewers == null || viewers.isEmpty())
             return;
         for (var modes : viewers.values())
@@ -262,9 +262,8 @@ public final class BuildPreviews
     public static void initialize()
     {
         PayloadTypeRegistry.clientboundPlay().register(Preview.TYPE, Preview.CODEC);
-        ServerContext.tick(ServerContext.Phase.SESSIONS, BuildPreviews::tick);
+        KEY.ticking(ServerContext.Phase.SESSIONS, BuildPreviews::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> state(server).remove(handler.player.getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(KEY));
     }
 
     private BuildPreviews()

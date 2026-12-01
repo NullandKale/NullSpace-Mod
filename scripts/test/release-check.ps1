@@ -53,9 +53,11 @@ $scripts = Join-Path $RepoRoot 'scripts/test'
 $ready = Join-Path $runRoot 'parallel-ready'
 # Crash is the longest of the optional scripts, so it has a lane to itself; the other three share the second.
 $laneA = @(
-    @{name = 'multiplayer'; command = "& '$scripts/multiplayer-test.ps1' -SkipBuild -ArtifactRoot '$runRoot/multiplayer'"},
     @{name = 'planet-restart'; command = "& '$scripts/planet-restart-test.ps1' -SkipBuild -ArtifactRoot '$runRoot/planet-restart'"},
-    @{name = 'shipyard-crash'; command = "& '$scripts/shipyard-crash-test.ps1' -SkipBuild -Workers $CrashWorkers -ArtifactRoot '$runRoot/shipyard-crash'"}
+    @{name = 'shipyard-crash'; command = "& '$scripts/shipyard-crash-test.ps1' -SkipBuild -Workers $CrashWorkers -ArtifactRoot '$runRoot/shipyard-crash'"},
+    # After the parallel check: its pilot's dedicated server, started beside the eight test JVMs, took sixty seconds over one tick with the machine
+    # paging and its watchdog stopped it (the release checks of November 29).
+    @{name = 'multiplayer'; afterParallel = $true; command = "& '$scripts/multiplayer-test.ps1' -SkipBuild -ArtifactRoot '$runRoot/multiplayer'"}
 )
 $laneB = @(
     @{name = 'crash'; command = "& '$scripts/crash-test.ps1' -SkipBuild -Workers $CrashWorkers -ArtifactRoot '$runRoot/crash'"}
@@ -94,7 +96,7 @@ try {
                 $finished += $lane.current
                 $lane.current = $null
             }
-            if (-not $lane.current -and $lane.queue.Count -gt 0 -and (Test-Path -LiteralPath $ready) -and (Get-Date) -gt $lanesMayStart -and ((Get-Date) - $lastStart).TotalSeconds -ge 20) {
+            if (-not $lane.current -and $lane.queue.Count -gt 0 -and (Test-Path -LiteralPath $ready) -and (Get-Date) -gt $lanesMayStart -and ((Get-Date) - $lastStart).TotalSeconds -ge 20 -and -not ($lane.queue.Peek().afterParallel -and -not $main.process.HasExited)) {
                 # Wait for memory while the parallel check runs; once it has finished, start regardless (nothing else will free memory).
                 $freeGB = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
                 if ($freeGB -lt $StartFreeGB -and -not $main.process.HasExited) {

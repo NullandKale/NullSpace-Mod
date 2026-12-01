@@ -49,12 +49,12 @@ public final class HoldingView
     private record Saved(GameType mode, ResourceKey<Level> dimension, Vec3 at, float yaw, float pitch)
     {}
 
-    private static final ServerContext.Key<Map<UUID, Saved>> SAVED = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Saved>> SAVED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("holding-views", server -> new java.util.HashMap<>()));
 
     public static void initialize()
     {
         PayloadTypeRegistry.clientboundPlay().register(Raw.TYPE, Raw.CODEC);
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> ServerContext.get(server).service(SAVED, HashMap::new).remove(handler.player.getUUID()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> SAVED.state(server).remove(handler.player.getUUID()));
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("debug").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).then(Commands.literal("holding").executes(c ->
         {
             var player = c.getSource().getPlayerOrException();
@@ -67,7 +67,7 @@ public final class HoldingView
     public static String toggle(ServerPlayer player)
     {
         var server = player.level().getServer();
-        var saved = ServerContext.get(server).service(SAVED, HashMap::new);
+        var saved = SAVED.state(server);
         var before = saved.remove(player.getUUID());
         if (before != null)
         {

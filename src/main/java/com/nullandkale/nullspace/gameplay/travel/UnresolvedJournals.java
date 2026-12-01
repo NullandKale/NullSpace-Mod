@@ -56,11 +56,11 @@ public final class UnresolvedJournals
         }
     }
 
-    private static final ServerContext.Key<Map<String, Entry>> ENTRIES = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Entry>> ENTRIES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("unresolved-journals", server -> new java.util.LinkedHashMap<>()));
 
     private static Map<String, Entry> entries(MinecraftServer server)
     {
-        return ServerContext.get(server).service(ENTRIES, LinkedHashMap::new);
+        return ENTRIES.state(server);
     }
 
     /** Describes a journal from its header. Missing parts stay empty rather than failing. */
@@ -85,6 +85,9 @@ public final class UnresolvedJournals
     public static void put(MinecraftServer server, Entry entry)
     {
         entries(server).put(entry.id(), entry);
+        // A journal that waits (for its entities to load) is finished by an operation of its own.
+        if (entry.state() == State.WAITING)
+            com.nullandkale.nullspace.core.operations.Operations.start(server, TransferRecovery.RECOVERY, entry.id(), entry.id());
     }
 
     public static Entry get(MinecraftServer server, String id)

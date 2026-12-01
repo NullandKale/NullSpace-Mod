@@ -17,6 +17,13 @@ public final class ActionLimit
 {
     private final Map<UUID, long[]> last = new HashMap<>();
 
+    /** Whether a request now would be accepted, without recording one: for a test that waits for the limit instead of a number of ticks. */
+    public boolean ready(MinecraftServer server, UUID player, int ticks)
+    {
+        long[] previous = last.get(player);
+        return previous == null || server.getTickCount() - previous[0] >= ticks || System.nanoTime() - previous[1] >= ticks * 50_000_000L;
+    }
+
     /** Records this request and says whether it comes too soon after the player's previous one. */
     public boolean refuse(MinecraftServer server, UUID player, int ticks)
     {

@@ -69,16 +69,16 @@ public final class ShipGalleryClientGameTest implements FabricClientGameTest
                 ((DoorBlock) level.getBlockState(door).getBlock()).setOpen(null, level, level.getBlockState(door), door, false);
             });
             context.getInput().lookAt(controller);
-            context.waitTicks(2);
+            ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-gallery-controller-approach");
             ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(controller), 40);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen, 200);
+            ClientWaits.terminal(context);
             ShipControlTestUi.action(context, ShipControl.Action.INSPECT);
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"), 200);
             context.takeScreenshot("nullspace-gallery-scout-terminal");
             // A short settle in game time before the launch (a pause in real time is a different length on every machine).
-            context.waitTicks(12);
+            ClientWaits.forTime(context, 12, "the ship's limit of one action per ten ticks");
             ShipControlTestUi.action(context, ShipControl.Action.LAUNCH);
             ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null, 6000);
             var spaceComputer = world.getServer().computeOnServer(server ->
@@ -88,9 +88,9 @@ public final class ShipGalleryClientGameTest implements FabricClientGameTest
             });
             ClientWaits.chunksRendered(world.getConnection());
             context.getInput().lookAt(spaceComputer);
-            context.waitTicks(2);
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(spaceComputer), 100);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen, 200);
+            ClientWaits.terminal(context);
             ShipControlTestUi.destination(context, gallery.name(ShipGallery.PLOTS.get(12)), "Pads");
             ShipControlTestUi.action(context, ShipControl.Action.LAND);
             ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && c.gui.screen() == null, 6000);
@@ -127,7 +127,7 @@ public final class ShipGalleryClientGameTest implements FabricClientGameTest
             {
                 // Wait for this gallery, rather than every distant background chunk at view distance 12.
                 ClientWaits.waitFor(context, c -> c.level.hasChunkAt(gallery.origin()) && c.level.hasChunkAt(gallery.origin().offset(ShipGallery.WIDTH - 1, 0, ShipGallery.DEPTH - 1)), 600);
-                context.waitTicks(40);
+                ClientWaits.rendered(context);
                 context.takeScreenshot("nullspace-gallery-overview");
             }
             finally

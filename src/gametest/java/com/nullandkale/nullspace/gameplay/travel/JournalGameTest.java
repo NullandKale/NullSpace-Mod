@@ -653,7 +653,7 @@ public final class JournalGameTest
                 ctx.assertTrue(UnresolvedJournals.get(server, entry.id()) == null && !TransferLocks.busy(server, restored), "A successful rescue archives the original and releases its locks");
                 ctx.assertTrue(Files.exists(store.directory.resolve("rescue").resolve(entry.id()).resolve("hull.nbt")), "Export retains a vanilla structure for manual recovery");
                 completed[0] = true;
-                TestWaits.afterLoaded(ctx, 3, () ->
+                TestWaits.afterTicks(ctx, 3, "the restored pig entering the level", () ->
                 {
                     var restoredPig = (net.minecraft.world.entity.animal.pig.Pig) rescueLevel.getEntity(uuid);
                     var expectedFence = fence.offset(rescuedBase.subtract(WorldStore.pos(record, "base")));

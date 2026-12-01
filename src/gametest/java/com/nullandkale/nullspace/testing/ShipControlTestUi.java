@@ -96,6 +96,7 @@ public final class ShipControlTestUi
         });
         // A committed docking collar can still be waiting for the batched save boundary.
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen screen && visible(screen, wanted[0]), 100);
+        ClientWaits.actionsReady(c);
         c.runOnClient(mc ->
         {
             if (!clickLabel((TerminalScreen) mc.gui.screen(), wanted[0]))
@@ -110,6 +111,7 @@ public final class ShipControlTestUi
     public static void destination(ClientGameTestContext c, String name, String kind)
     {
         ClientWaits.withoutOverlay(c);
+        ClientWaits.actionsReady(c);
         c.runOnClient(mc ->
         {
             var screen = (TerminalScreen) mc.gui.screen();
@@ -139,6 +141,7 @@ public final class ShipControlTestUi
      */
     public static void farRegion(ClientGameTestContext c, String region, String name)
     {
+        ClientWaits.actionsReady(c);
         c.runOnClient(mc ->
         {
             var screen = (TerminalScreen) mc.gui.screen();
@@ -203,6 +206,7 @@ public final class ShipControlTestUi
             p.gameMode.useItemOn(p, p.level(), net.minecraft.world.item.ItemStack.EMPTY, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(scanner), net.minecraft.core.Direction.SOUTH, scanner, false));
         });
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"), 100);
+        ClientWaits.actionsReady(c);
         c.runOnClient(mc ->
         {
             var screen = (TerminalScreen) mc.gui.screen();
@@ -214,7 +218,7 @@ public final class ShipControlTestUi
             if (!you)
                 throw new AssertionError("The star map marks where you are");
         });
-        c.waitTicks(4);
+        ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-star-map");
         c.runOnClient(mc ->
         {
@@ -234,7 +238,7 @@ public final class ShipControlTestUi
                 }
             }
         });
-        c.waitTicks(4);
+        ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-star-map-selected");
         c.runOnClient(mc -> click((TerminalScreen) mc.gui.screen(), 67, 24));
         ClientWaits.waitFor(c, mc -> mc.gui.screen() == null, 100);

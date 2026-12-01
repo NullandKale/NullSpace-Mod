@@ -17,7 +17,7 @@ import com.google.gson.*;
 /** One cached registration document per server. External changes use an explicit reload. */
 public final class PadRepository
 {
-    private static final ServerContext.Key<PadRepository> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<PadRepository> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("pad-repository", server -> new PadRepository(server)));
     private final Path path;
     private List<PadRegistry.Pad> pads = List.of();
     private Map<String, PadRegistry.Pad> ids = Map.of();
@@ -37,7 +37,7 @@ public final class PadRepository
 
     public static PadRepository get(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, () -> new PadRepository(server));
+        return KEY.state(server);
     }
 
     private PadRepository(MinecraftServer server)

@@ -11,6 +11,7 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.systems.Turrets;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
 
 import java.util.Set;
@@ -43,7 +44,7 @@ public final class DefenceGameTest
         else if (waited >= most)
             ctx.fail(failure.get());
         else
-            ctx.runAfterDelay(4, () -> until(ctx, done, waited + 4, most, then, failure));
+            TestWaits.afterTicks(ctx, 4, "the turrets' next shots", () -> until(ctx, done, waited + 4, most, then, failure));
     }
 
     /**
@@ -169,7 +170,7 @@ public final class DefenceGameTest
             ctx.assertTrue(com.nullandkale.nullspace.gameplay.sound.ShipSounds.recent(level.getServer()).contains("defence-test turret.fire muffle 0.0"), "The player hears the shot in the room: " + com.nullandkale.nullspace.gameplay.sound.ShipSounds.recent(level.getServer()));
             turret.hostile(false);
             float health = player.getHealth();
-            ctx.runAfterDelay(80, () ->
+            TestWaits.afterTicks(ctx, 80, "four seconds in which the turned turret must not shoot", () ->
             {
                 ctx.assertTrue(player.getHealth() >= health, "Once switched over it no longer shoots the player");
                 leave(level, player);
@@ -289,7 +290,7 @@ public final class DefenceGameTest
             ctx.assertTrue(level.getBlockState(door).is(net.minecraft.world.level.block.Blocks.OAK_DOOR), "Its door unlocks: " + level.getBlockState(door));
             ctx.assertTrue(SiteDefences.secure(player, helm) == null, "Securing is done once");
             player.setHealth(player.getMaxHealth());
-            ctx.runAfterDelay(100, () ->
+            TestWaits.afterTicks(ctx, 100, "five seconds in which the secured turrets must not shoot", () ->
             {
                 ctx.assertTrue(player.getHealth() == player.getMaxHealth(), "A secured site's turrets no longer shoot the player: " + player.getHealth());
                 leave(level, player);

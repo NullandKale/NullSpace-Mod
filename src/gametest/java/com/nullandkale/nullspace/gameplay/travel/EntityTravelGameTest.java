@@ -461,7 +461,7 @@ public final class EntityTravelGameTest
     public void pigsLeashedToAFencePostTravelWithTheShip(GameTestHelper ctx)
     {
         var make = referenceBed(ctx, 0);
-        TestWaits.afterLoaded(ctx, 10, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
@@ -481,7 +481,7 @@ public final class EntityTravelGameTest
     public void everyKindOfLeashSurvivesALaunchAndALanding(GameTestHelper ctx)
     {
         var make = catalogBed(ctx, 1, "rivet_ranger");
-        TestWaits.afterLoaded(ctx, 30, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
@@ -540,7 +540,7 @@ public final class EntityTravelGameTest
     public void pigsOnAFencePostComeBackWhenALaunchIsRolledBack(GameTestHelper ctx)
     {
         var make = referenceBed(ctx, 2);
-        TestWaits.afterLoaded(ctx, 10, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
@@ -591,12 +591,12 @@ public final class EntityTravelGameTest
         }
         if (result != null && result.outcome() == TravelService.Outcome.WAITING)
         {
-            TestWaits.afterLoaded(ctx, 2, () -> rollBack(ctx, bed, fence, seen, stages, index, problems));
+            TestWaits.loaded(ctx, () -> rollBack(ctx, bed, fence, seen, stages, index, problems));
             return;
         }
         if (result != null)
             problems.add("The injected failure at " + stage + " did not stop the launch: " + result.outcome() + " " + result.message());
-        TestWaits.afterLoaded(ctx, 2, () ->
+        TestWaits.afterTicks(ctx, 2, "the rolled back passengers settling", () ->
         {
             problems.addAll(compare("After a failure at " + stage, level, bed.space(), bed.ship(), seen, 0));
             if (LeashFenceKnotEntity.getKnot(level, fence).isEmpty())
@@ -622,7 +622,7 @@ public final class EntityTravelGameTest
         var space = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
         holdOrbit(ctx, space, 0);
         holdOrbit(ctx, space, 4);
-        TestWaits.afterLoaded(ctx, 120, () ->
+        TestWaits.loaded(ctx, () ->
         {
             animalsOnEveryDesign(ctx, sites);
             releaseOrbit(ctx, space, 0);
@@ -707,7 +707,7 @@ public final class EntityTravelGameTest
     public void oneOfEveryEntityTypeTravelsOnTheLargestShip(GameTestHelper ctx)
     {
         var make = catalogBed(ctx, 30, "rivet_ranger");
-        TestWaits.afterLoaded(ctx, 30, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();

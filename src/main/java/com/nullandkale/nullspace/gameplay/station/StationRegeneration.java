@@ -133,6 +133,7 @@ public final class StationRegeneration
                     store.repository().apply(List.of(new com.nullandkale.nullspace.core.save.StoreRecords.Entry("ships", com.nullandkale.nullspace.core.save.StoreRecords.Kind.KEYED, id, original.copy(), replacement)), true, ShipRepository.Mutation.RECOVERY);
                     return null;
                 });
+                StationBuilds.begin(server, store.repository().find(id));
             }
             store.requestSave();
         }

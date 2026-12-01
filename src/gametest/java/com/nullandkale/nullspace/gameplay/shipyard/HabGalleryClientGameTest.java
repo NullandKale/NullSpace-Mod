@@ -122,7 +122,7 @@ public final class HabGalleryClientGameTest implements FabricClientGameTest
             p.teleportTo((ServerLevel) p.level(), at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), yaw, pitch, true);
         });
         ClientWaits.arrived(c, world);
-        c.waitTicks(20);
+        ClientWaits.rendered(c);
         c.takeScreenshot(name);
     }
 }

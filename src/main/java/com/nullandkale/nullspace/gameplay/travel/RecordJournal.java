@@ -16,35 +16,33 @@ import net.minecraft.server.MinecraftServer;
 /** One task's metadata changes, committed without forcing a world save. Nested edits share their caller's journal. */
 public final class RecordJournal
 {
-    private static final ServerContext.Key<Boolean> ACTIVE = new ServerContext.Key<>();
+    /** Whether a journal is open on a server right now, so nested edits join it (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<boolean[]> ACTIVE = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("record-journal", server -> new boolean[1]));
 
     /** A MOVE or BUILD already owns its nested metadata edits. */
     static <T> T withinOperation(MinecraftServer server, Supplier<T> edit)
     {
-        var context = ServerContext.get(server);
-        var previous = context.existing(ACTIVE);
-        context.put(ACTIVE, true);
+        var active = ACTIVE.state(server);
+        boolean previous = active[0];
+        active[0] = true;
         try
         {
             return edit.get();
         }
         finally
         {
-            if (previous == null)
-                context.remove(ACTIVE);
-            else
-                context.put(ACTIVE, previous);
+            active[0] = previous;
         }
     }
 
     public static <T> T run(MinecraftServer server, String operation, Supplier<T> edit)
     {
-        var context = ServerContext.get(server);
-        if (Boolean.TRUE.equals(context.existing(ACTIVE)))
+        var active = ACTIVE.state(server);
+        if (active[0])
             return edit.get();
         var store = WorldStore.get(server);
         var before = store.snapshot();
-        context.put(ACTIVE, true);
+        active[0] = true;
         try
         {
             T result = edit.get();
@@ -57,14 +55,14 @@ public final class RecordJournal
         }
         finally
         {
-            context.remove(ACTIVE);
+            active[0] = false;
         }
     }
 
     /** A caller with a narrowly scoped existing snapshot can commit it without nesting another snapshot. */
     public static void commit(MinecraftServer server, String operation, CompoundTag before)
     {
-        if (Boolean.TRUE.equals(ServerContext.get(server).existing(ACTIVE)))
+        if (ACTIVE.state(server)[0])
             return;
         try
         {

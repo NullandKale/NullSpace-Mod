@@ -78,11 +78,11 @@ public final class SceneSnapshots
         long requests, blockCaptures, lightCaptures, reused, blockReads, lightReads, evictions;
     }
 
-    private static final ServerContext.Key<Map<ServerLevel, Cache>> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<ServerLevel, Cache>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("scene-snapshots", server -> new java.util.IdentityHashMap<>()));
 
     private static Map<ServerLevel, Cache> caches(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, IdentityHashMap::new);
+        return KEY.state(server);
     }
 
     private static final ConcurrentHashMap<ServerLevel, ConcurrentHashMap<Long, Watch>> LIGHT_WATCHES = new ConcurrentHashMap<>();

@@ -268,6 +268,10 @@ public final class QueuedServerTests
             // Said at once, not only in the report written at the end: a worker that never reaches the end (out of time, out of memory) still names them.
             var error = info.getError();
             String message = error == null ? "unknown" : String.valueOf(error.getMessage()).replace('\n', ' ');
+            // A test that ran out of ticks waiting for an operation says which one and what that operation was waiting for in turn.
+            String awaited = TestWaits.awaited(info);
+            if (awaited != null)
+                message += "; it was waiting for " + awaited;
             NullSpace.LOGGER.error("NULLSPACE_TEST_FAILED {}: {}", info.id(), message);
         }
 

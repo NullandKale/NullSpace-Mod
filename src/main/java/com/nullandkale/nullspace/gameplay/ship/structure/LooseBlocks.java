@@ -25,11 +25,11 @@ public final class LooseBlocks
     private record Key(String dimension, BlockPos controller)
     {}
 
-    private static final ServerContext.Key<Map<Key, Review>> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<Key, Review>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("loose-block-reviews", server -> new java.util.LinkedHashMap<>()));
 
     private static Map<Key, Review> approvals(ServerLevel level)
     {
-        var map = ServerContext.get(level.getServer()).service(KEY, LinkedHashMap::new);
+        var map = KEY.state(level.getServer());
         map.values().removeIf(r -> r.expires() < level.getServer().getTickCount());
         return map;
     }

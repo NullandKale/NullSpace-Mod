@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.ui.screen;
 
 import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
+import com.nullandkale.nullspace.testing.ClientWaits;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -68,14 +69,14 @@ public final class SpaceSettingsClientGameTest implements FabricClientGameTest
         });
 
         c.setScreen(() -> new SpaceSettingsScreen(null));
-        c.waitTicks(5);
+        ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-space-settings-top");
         for (int i = 0; i < 12; i++)
         {
             c.runOnClient(mc -> mc.gui.screen().mouseScrolled(mc.gui.screen().width / 2., mc.gui.screen().height / 2., 0, -3));
             c.waitTick();
         }
-        c.waitTicks(3);
+        ClientWaits.forTime(c, 3, "the settings list scrolling down");
         c.takeScreenshot("nullspace-space-settings-bottom");
         c.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);
         ClientTestEvidence.passed(getClass());

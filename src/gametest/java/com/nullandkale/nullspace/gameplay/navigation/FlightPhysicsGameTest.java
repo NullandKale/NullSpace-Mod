@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.Set;
 import java.util.UUID;
@@ -44,7 +45,7 @@ public final class FlightPhysicsGameTest
         var lease = NavigationService.open(p, helm, true);
         int[] sequence = {1};
         ctx.assertTrue(Piloting.input(p, new Piloting.Input(lease, sequence[0]++, FlightDynamics.FORWARD, false)), "The pilot's thrust input is accepted");
-        ctx.runAfterDelay(30, () ->
+        TestWaits.afterTicks(ctx, 30, "thrust building speed for a second and a half", () ->
         {
             try
             {
@@ -54,17 +55,17 @@ public final class FlightPhysicsGameTest
                 ctx.assertTrue(flying.getIntOr("simMass", 0) >= 150, "The ship's hull mass is counted and saved");
                 ctx.assertTrue(flying.getIntOr("thrustDemand", 0) > 0, "Pushing shows as thrust, so the exhaust follows it");
                 Piloting.input(p, new Piloting.Input(lease, sequence[0]++, 0, false));
-                ctx.runAfterDelay(3, () ->
+                TestWaits.afterTicks(ctx, 3, "assist braking for three ticks", () ->
                 {
                     var coasting = WorldStore.get(server).repository().find(id);
                     double now = speed(coasting);
                     ctx.assertTrue(now > 0 && now < cruise, "Letting go does not stop the ship at once, and assist begins to brake it (" + now + " from " + cruise + ")");
                     ctx.assertTrue(coasting.getIntOr("thrustDemand", 0) > 0, "Braking burns the engines");
                     Piloting.input(p, new Piloting.Input(lease, sequence[0]++, FlightDynamics.ASSIST_OFF, false));
-                    ctx.runAfterDelay(2, () ->
+                    TestWaits.afterTicks(ctx, 2, "assist switching off", () ->
                     {
                         double before = speed(WorldStore.get(server).repository().find(id));
-                        ctx.runAfterDelay(12, () ->
+                        TestWaits.afterTicks(ctx, 12, "drifting with assist off", () ->
                         {
                             try
                             {
@@ -111,7 +112,7 @@ public final class FlightPhysicsGameTest
         ship.putDouble("simVX", 6);
         ship.putDouble("simSpinYaw", 20);
         WorldStore.get(server).ships().add(ship);
-        ctx.runAfterDelay(30, () ->
+        TestWaits.afterTicks(ctx, 30, "the unpiloted ship drifting", () ->
         {
             try
             {
@@ -151,8 +152,8 @@ public final class FlightPhysicsGameTest
         ship.putDouble("simSpinYaw", 15);
         WorldStore.get(server).ships().add(ship);
         double[] first = {-1};
-        ctx.runAfterDelay(4, () -> first[0] = speed(WorldStore.get(server).repository().find(id)));
-        ctx.runAfterDelay(380, () ->
+        TestWaits.afterTicks(ctx, 4, "the drift starting", () -> first[0] = speed(WorldStore.get(server).repository().find(id)));
+        TestWaits.afterTicks(ctx, 380, "assist bringing the ship to a stop", () ->
         {
             try
             {

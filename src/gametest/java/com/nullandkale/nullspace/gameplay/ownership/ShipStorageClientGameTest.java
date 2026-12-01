@@ -66,14 +66,13 @@ public final class ShipStorageClientGameTest implements FabricClientGameTest
                 p.teleportTo(space, at.x, at.y, at.z, Set.of(), 0, 0, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(20);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
                 p.hurtServer(p.level(), p.damageSources().genericKill(), Float.MAX_VALUE);
             });
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof DeathScreen, 200);
-            c.waitTicks(25);
+            ClientWaits.forTime(c, 25, "the death screen's buttons enabling after a second");
             c.runOnClient(mc ->
             {
                 var screen = mc.gui.screen();
@@ -86,15 +85,15 @@ public final class ShipStorageClientGameTest implements FabricClientGameTest
                 p.teleportTo(server.overworld(), computer.getX() + .5, computer.getY(), computer.getZ() + .5, Set.of(), 0, 0, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(8);
             c.getInput().lookAt(computer);
-            c.waitTicks(4);
+            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(computer), 100);
             c.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("PAD"), 200);
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 4, 23));
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("MY SHIPS"), 200);
             c.takeScreenshot("nullspace-ship-recall");
-            c.waitTicks(4);
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc ->
             {
                 var screen = (TerminalScreen) mc.gui.screen();
@@ -117,6 +116,7 @@ public final class ShipStorageClientGameTest implements FabricClientGameTest
             c.takeScreenshot("nullspace-ship-recalled");
             // Playtest 2 bug: storing the ship from beside its pad closed and reopened My ships and
             // left the player stuck in it. Store, then check the screen stays usable and closes.
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc ->
             {
                 var screen = (TerminalScreen) mc.gui.screen();
@@ -128,7 +128,7 @@ public final class ShipStorageClientGameTest implements FabricClientGameTest
             c.takeScreenshot("nullspace-ship-stored");
             c.runOnClient(mc -> mc.gui.screen().keyPressed(new net.minecraft.client.input.KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
             ClientWaits.waitFor(c, mc -> mc.gui.screen() == null, 60);
-            c.waitTicks(60);
+            ClientWaits.forTime(c, 60, "the closed computer staying closed");
             c.runOnClient(mc ->
             {
                 if (mc.gui.screen() != null)

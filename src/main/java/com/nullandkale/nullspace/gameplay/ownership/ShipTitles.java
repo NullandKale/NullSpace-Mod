@@ -22,6 +22,9 @@ import net.minecraft.world.item.component.ItemLore;
  */
 public final class ShipTitles
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("ship-titles");
+
     private static final String SHIP = "nullspaceShip", AUTH = "nullspaceTitle";
 
     public static String registration(CompoundTag ship)
@@ -185,7 +188,7 @@ public final class ShipTitles
     public static void initialize()
     {
         // Every two seconds, mark stale titles void in online players' inventories.
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server ->
+        SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SESSIONS, server ->
         {
             if (server.getTickCount() % 40 != 0)
                 return;

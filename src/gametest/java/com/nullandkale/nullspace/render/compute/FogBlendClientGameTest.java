@@ -81,7 +81,7 @@ public final class FogBlendClientGameTest implements FabricClientGameTest
             });
             ClientWaits.waitFor(c, client -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady(), 300);
             // The server sends the chunks a few at a time, so give it long enough for the terrain to reach the render edge.
-            c.waitTicks(600);
+            ClientWaits.forTime(c, 600, "the terrain reaching the render edge, sent a few chunks at a time");
             c.runOnClient(mc ->
             {
                 var fade = SpaceSceneRenderer.chunkFadeFor(SpaceSceneRenderer.viewport().compute());

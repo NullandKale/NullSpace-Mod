@@ -54,15 +54,15 @@ public final class CreativeScannerClientGameTest implements FabricClientGameTest
                 world.getConnection().getServerPlayer().teleportTo(level, stand.getX() + .5, stand.getY(), stand.getZ() + .5, Set.of(), 0, 0, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(8);
             ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(scanner[0])) < 3, 200);
             c.getInput().lookAt(scanner[0]);
             ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(scanner[0]), 100);
             c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"), 100);
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 32, 23));
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getStringOr("mode", "").equals("local_scanner"), 100);
-            c.waitTicks(10);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-scanner-creative-upgrade");
             // Salvage ship, danger 1, story by seed: cycle to danger 3 and the breach story, and type a seed.
             c.runOnClient(mc ->

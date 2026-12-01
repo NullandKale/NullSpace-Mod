@@ -87,7 +87,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 p.teleportTo(level, floor.getX() + 4.5, floor.getY() + 2.4, floor.getZ() - 7.5, Set.of(), 0, 12, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(20);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-derelict-threats");
             world.getServer().runOnServer(server ->
             {
@@ -95,7 +95,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 // Close up on the repair bot and the lost crew, from the side.
                 p.teleportTo(server.overworld(), 36.5, 122.3, 37.0, Set.of(), -60, 15, true);
             });
-            c.waitTicks(10);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-derelict-threats-back");
 
             // One orbit per feature type, seen from a ship parked in that zone.
@@ -140,7 +140,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                     p.onUpdateAbilities();
                 });
                 ClientWaits.chunksRendered(world.getConnection());
-                c.waitTicks(60);
+                ClientWaits.rendered(c);
                 for (int heading = 0; heading < 6; heading++)
                 {
                     // Four level headings, then straight up and straight down.
@@ -151,7 +151,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                         var p = world.getConnection().getServerPlayer();
                         p.teleportTo(p.level(), p.getX(), p.getY(), p.getZ(), Set.of(), yaw, pitch, true);
                     });
-                    c.waitTicks(10);
+                    ClientWaits.rendered(c);
                     c.takeScreenshot("nullspace-feature-orbit-" + feature.type().name().toLowerCase(Locale.ROOT) + "-" + heading);
                 }
                 world.getServer().runOnServer(server ->

@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.shipyard;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.*;
 
@@ -116,8 +117,8 @@ public final class StationPreviewGameTest
             }
             if (++attempts[0] >= 18)
                 ctx.assertTrue(false, failure + " after " + (300 + attempts[0] * 60) + " ticks");
-            ctx.runAfterDelay(60, () -> poll[0].run());
+            TestWaits.lit(ctx, server.overworld(), () -> poll[0].run());
         };
-        ctx.runAfterDelay(300, () -> poll[0].run());
+        TestWaits.lit(ctx, server.overworld(), () -> poll[0].run());
     }
 }

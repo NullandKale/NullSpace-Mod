@@ -17,13 +17,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 /** Rescue owns a player-location intent, never a second copy of their inventory. */
 public final class PlayerRescue
 {
-    private static final ServerContext.Key<Map<UUID, Integer>> PROTECTION = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> PROTECTION = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("rescue-protection", server -> new java.util.HashMap<>()));
 
     public record Request(boolean cancel) implements CustomPacketPayload
     {
@@ -56,12 +57,13 @@ public final class PlayerRescue
         intent.putInt("remaining", 60);
         store.section("rescues").put(id, intent);
         store.requestSave();
+        com.nullandkale.nullspace.core.operations.Operations.start(player.level().getServer(), RESCUE, id, id);
         return "Rescue takes you to Terra Harbor. You keep what you are carrying. Your ship and its" + " cargo stay here.";
     }
 
     public static boolean protectedPlayer(ServerPlayer player)
     {
-        var until = ServerContext.get(player.level().getServer()).existing(PROTECTION);
+        var until = PROTECTION.existing(player.level().getServer());
         return until != null && until.getOrDefault(player.getUUID(), 0) > player.level().getServer().getTickCount();
     }
 
@@ -91,7 +93,7 @@ public final class PlayerRescue
             player.getAbilities().flying = false;
             player.onUpdateAbilities();
         }
-        ServerContext.get(server).service(PROTECTION, HashMap::new).put(player.getUUID(), server.getTickCount() + 200);
+        PROTECTION.state(server).put(player.getUUID(), server.getTickCount() + 200);
     }
 
     public static void initialize()
@@ -109,46 +111,85 @@ public final class PlayerRescue
             p.sendSystemMessage(Component.literal(request(p, true)));
             return 1;
         })))));
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server ->
+        com.nullandkale.nullspace.core.operations.Operations.register(RESCUE);
+    }
+
+    /**
+     * A rescue to Terra Harbor (docs/design/operations.md): a three-second countdown, kept across reconnects, then the move, which waits for any transfer the
+     * player is in. Done when they arrive; failed if it was cancelled or they died. Its subject is the player's id.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> RESCUE = new com.nullandkale.nullspace.core.operations.OperationKind<>("rescue", ServerContext.Phase.SESSIONS, Integer.MAX_VALUE)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
         {
             var store = WorldStore.get(server);
             var rescues = store.section("rescues");
-            for (var id : List.copyOf(rescues.keySet()))
+            if (!rescues.contains(id))
             {
-                var p = server.getPlayerList().getPlayer(UUID.fromString(id));
-                if (p == null)
-                    continue; // Persist across reconnect; do not create another player/inventory.
-                if (!p.isAlive())
-                {
-                    rescues.remove(id);
-                    store.requestSave();
-                    continue;
-                }
-                var intent = rescues.getCompoundOrEmpty(id);
-                int remaining = intent.getIntOr("remaining", 0);
-                if (remaining > 0)
-                {
-                    intent.putInt("remaining", remaining - 1);
-                    if (remaining % 20 == 0)
-                        p.sendOverlayMessage(Component.literal("Rescue: " + (remaining / 20) + "..."));
-                    continue;
-                }
-                if (TransferLocks.busy(p))
-                    continue; // Never split an in-progress boarding/physical transfer.
-                try
-                {
-                    arrive(p);
-                    rescues.remove(id);
-                    store.requestSave();
-                    p.sendSystemMessage(Component.literal("Arrived at Terra Harbor. Your ship and cargo remain where you left them."));
-                }
-                catch (RuntimeException error)
-                {
-                    intent.putInt("remaining", 100);
-                    NullSpace.LOGGER.warn("Rescue arrival delayed for {}: {}", id, error.getMessage());
-                }
+                operation.failed("cancelled");
+                return Step.FINISHED;
             }
-        });
+            var p = server.getPlayerList().getPlayer(UUID.fromString(id));
+            if (p == null)
+            {
+                // Kept across a reconnect; no other player or inventory is made.
+                operation.waiting("the player reconnecting");
+                return Step.WAITING;
+            }
+            if (!p.isAlive())
+            {
+                rescues.remove(id);
+                store.requestSave();
+                operation.failed("the player died");
+                return Step.FINISHED;
+            }
+            var intent = rescues.getCompoundOrEmpty(id);
+            int remaining = intent.getIntOr("remaining", 0);
+            if (remaining > 0)
+            {
+                intent.putInt("remaining", remaining - 1);
+                if (remaining % 20 == 0)
+                    p.sendOverlayMessage(Component.literal("Rescue: " + (remaining / 20) + "..."));
+                operation.running("counting down");
+                return Step.PROGRESSED;
+            }
+            if (TransferLocks.busy(p))
+            {
+                // Never split an in-progress boarding or transfer.
+                operation.waiting("the player's transfer finishing");
+                return Step.WAITING;
+            }
+            try
+            {
+                arrive(p);
+                rescues.remove(id);
+                store.requestSave();
+                p.sendSystemMessage(Component.literal("Arrived at Terra Harbor. Your ship and cargo remain where you left them."));
+                operation.done("arrived at Terra Harbor");
+                return Step.FINISHED;
+            }
+            catch (RuntimeException error)
+            {
+                intent.putInt("remaining", 100);
+                NullSpace.LOGGER.warn("Rescue arrival delayed for {}: {}", id, error.getMessage());
+                operation.waiting("a delayed arrival: " + error.getMessage());
+                return Step.WAITING;
+            }
+        }
+
+        @Override
+        protected void restore(MinecraftServer server)
+        {
+            for (var id : List.copyOf(WorldStore.get(server).section("rescues").keySet()))
+                com.nullandkale.nullspace.core.operations.Operations.start(server, this, id, id);
+        }
+    };
+
+    /** The rescue of a player in progress, if one is. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> rescueOf(MinecraftServer server, java.util.UUID player)
+    {
+        return com.nullandkale.nullspace.core.operations.Operations.current(server, RESCUE, player.toString());
     }
 
     private PlayerRescue()

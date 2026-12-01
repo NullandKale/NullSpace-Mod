@@ -49,7 +49,7 @@ public final class EquipmentUiClientGameTest implements FabricClientGameTest
                     MachineMenus.open(p, at);
                 });
                 ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getStringOr("mode", "").equals(mode), 100);
-                c.waitTicks(4);
+                ClientWaits.forTime(c, 4, "the machine screen's first reading arriving");
                 c.runOnClient(mc ->
                 {
                     var s = (MachineScreen) mc.gui.screen();

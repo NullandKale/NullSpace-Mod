@@ -79,14 +79,6 @@ final class AirSystem
     record Flooded(Atmosphere.Topology atmosphere, int[] air)
     {}
 
-    private static final java.util.concurrent.ExecutorService WORKER = java.util.concurrent.Executors.newSingleThreadExecutor(task ->
-    {
-        var thread = new Thread(task, "nullspace-air");
-        thread.setDaemon(true);
-        thread.setPriority(Thread.MIN_PRIORITY);
-        return thread;
-    });
-
     /**
      * The air of a large vessel is worked out again off the server thread, since a pass over millions of cells takes much of a second: the seals and the air
      * are copied, the worker rebuilds the rooms from the copies, and the result is put in place on a later tick. Until then the air goes on as it was.
@@ -120,7 +112,8 @@ final class AirSystem
         var grid = grid(ship);
         var seals = r.seals.clone();
         var air = r.air.clone();
-        r.pending = java.util.concurrent.CompletableFuture.supplyAsync(() -> new Flooded(Atmosphere.rebuild(seals, air, false, grid), air), WORKER);
+        // On the ship systems' worker (docs/design/lifecycle.md): dropped when the server stops, since the air is worked out again from the seals at the next start.
+        r.pending = ShipSystems.KEY.async(level.getServer(), () -> new Flooded(Atmosphere.rebuild(seals, air, false, grid), air));
     }
 
     /** Works out again the cells a changed block can change: its own and those round it, where a door's frame is. Only for a vessel that keeps its seals. */

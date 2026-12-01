@@ -17,6 +17,7 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -220,7 +221,7 @@ public final class ShipHardwareGameTest
         input.setItem(1, new ItemStack(Items.DIAMOND, 3));
         var generator = (MachineBlockEntity) level.getBlockEntity(at);
         generator.setItem(9, new ItemStack(Items.BUCKET));
-        ctx.runAfterDelay(32, () ->
+        TestWaits.afterTicks(ctx, 32, "the generator taking the bucket and burning", () ->
         {
             int coal = 0;
             for (int i = 3; i < 9; i++)

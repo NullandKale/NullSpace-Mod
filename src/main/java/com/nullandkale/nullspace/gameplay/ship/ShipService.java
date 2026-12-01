@@ -34,11 +34,17 @@ import com.mojang.brigadier.arguments.*;
 
 public final class ShipService
 {
-    private static final ServerContext.Key<com.nullandkale.nullspace.core.ActionLimit> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<com.nullandkale.nullspace.core.ActionLimit> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-action-limits", server -> new com.nullandkale.nullspace.core.ActionLimit()));
+
+    /** Whether the player's next ship action would be accepted (one every half second). */
+    public static boolean ready(net.minecraft.server.MinecraftServer server, java.util.UUID player)
+    {
+        return requests(server).ready(server, player, 10);
+    }
 
     private static com.nullandkale.nullspace.core.ActionLimit requests(net.minecraft.server.MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, com.nullandkale.nullspace.core.ActionLimit::new);
+        return KEY.state(server);
     }
 
     public record Inspection(HullScan.Result scan, PadRegistry.Pad pad, net.minecraft.nbt.CompoundTag vessel, BlockPos base)

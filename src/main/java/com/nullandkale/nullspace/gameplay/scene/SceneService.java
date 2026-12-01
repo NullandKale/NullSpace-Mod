@@ -43,6 +43,9 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class SceneService
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("scenes");
+
     public static final int MAX_SUBJECTS = 12, MAX_RENDER_SECTIONS = 64, INTERVAL = 20;
 
     /** The game time, in seconds, a ship's warp bubble last closed (it arrived or reached a signal); the stars slow to a stop for a moment after it. */
@@ -51,11 +54,11 @@ public final class SceneService
     /** The FTL clock given to a ship slowing after its bubble closed: long enough after the jump that its stars were at full speed. */
     static final double SLOWING_FROM = 1000;
 
-    static final ServerContext.Key<Map<UUID, String>> SENT_DEFINITIONS = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, String>> SENT_DEFINITIONS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("scene-definitions-sent", server -> new java.util.HashMap<>()));
 
     static Map<UUID, String> definitions(MinecraftServer server)
     {
-        return ServerContext.get(server).service(SENT_DEFINITIONS, HashMap::new);
+        return SENT_DEFINITIONS.state(server);
     }
 
     static void deliver(ServerPlayer player, Frame frame)
@@ -99,17 +102,17 @@ public final class SceneService
         }
     }
 
-    static final ServerContext.Key<Map<UUID, Lease>> LEASES = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Lease>> LEASES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("scene-leases", server -> new java.util.HashMap<>()));
 
     static Map<UUID, Lease> leases(MinecraftServer server)
     {
-        return ServerContext.get(server).service(LEASES, HashMap::new);
+        return LEASES.state(server);
     }
 
     /** True while a player looks through the camera or monitor at {@code pos}: a view leased from it that has not expired. Its power is then in use. */
     public static boolean viewing(MinecraftServer server, net.minecraft.server.level.ServerLevel level, BlockPos pos)
     {
-        var leases = ServerContext.get(server).existing(LEASES);
+        var leases = LEASES.existing(server);
         if (leases == null || leases.isEmpty())
             return false;
         String dimension = level.dimension().identifier().toString();
@@ -404,7 +407,7 @@ public final class SceneService
                 lease.pinnedCamera = "";
             lease.selection = p.selection();
         }));
-        ServerContext.tick(ServerContext.Phase.SCENES, server ->
+        SYSTEM.ticking(ServerContext.Phase.SCENES, server ->
         {
             if (server.getTickCount() % INTERVAL != 0)
             {
@@ -432,10 +435,8 @@ public final class SceneService
             leases(server).remove(handler.player.getUUID());
             definitions(server).remove(handler.player.getUUID());
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server ->
+        SYSTEM.onStopped(server ->
         {
-            ServerContext.get(server).remove(LEASES);
-            ServerContext.get(server).remove(SENT_DEFINITIONS);
             SceneSnapshots.clear(server);
         });
         var position = Commands.argument("position", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(SceneService::openViewport);

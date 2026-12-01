@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace;
 
+import com.nullandkale.nullspace.testing.TestWaits;
+
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -56,7 +58,7 @@ public final class NullSpaceGameTest
             throw new IllegalStateException("NullSpace was not loaded into the test server");
         }
         context.setBlock(1, 1, 1, Blocks.STONE);
-        context.runAfterDelay(1, () ->
+        TestWaits.afterTicks(context, 1, "the block placed last tick", () ->
         {
             context.assertBlockPresent(Blocks.STONE, 1, 1, 1);
             context.succeed();

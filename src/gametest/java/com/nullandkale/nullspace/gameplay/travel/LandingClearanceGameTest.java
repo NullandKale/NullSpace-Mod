@@ -16,7 +16,7 @@ public final class LandingClearanceGameTest
     public void interruptedArrivalRestoresDisplacedFluidAndTheOriginalShip(GameTestHelper ctx)
     {
         var fixture = EntityTravelGameTest.referenceBed(ctx, 91);
-        TestWaits.afterLoaded(ctx, 10, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = fixture.get();
             var base = WorldStore.pos(bed.ship(), "base");
@@ -60,7 +60,7 @@ public final class LandingClearanceGameTest
     public void droppedLootAndLavaPermitArrivalButRemainRealObjectsAndLaunchHazards(GameTestHelper ctx)
     {
         var fixture = EntityTravelGameTest.referenceBed(ctx, 90);
-        TestWaits.afterLoaded(ctx, 10, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = fixture.get();
             var base = WorldStore.pos(bed.ship(), "base");

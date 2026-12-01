@@ -44,7 +44,7 @@ public final class EnemyGalleryClientGameTest implements FabricClientGameTest
                     p.teleportTo(server.overworld(), origin[0] + stand[0], origin[1] + stand[1], origin[2] + stand[2], Set.of(), -90, 8, true);
                 });
                 ClientWaits.arrived(c, world);
-                c.waitTicks(30);
+                ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-enemy-gallery-" + names[i]);
             }
             // The vanilla creatures keep their vanilla look: a creeper, spider, slime and blaze beside the hall's first row.
@@ -65,7 +65,7 @@ public final class EnemyGalleryClientGameTest implements FabricClientGameTest
                 p.teleportTo(level, origin[0] + 12.5, origin[1] + 1.8, origin[2] + 7.5, Set.of(), 180, 8, true);
             });
             ClientWaits.arrived(c, world);
-            c.waitTicks(30);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-enemy-gallery-vanilla-comparison");
             ClientTestEvidence.passed(getClass());
         }

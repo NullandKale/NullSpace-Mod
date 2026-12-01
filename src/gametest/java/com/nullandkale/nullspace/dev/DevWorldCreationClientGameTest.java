@@ -101,7 +101,7 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
             ClientWaits.waitFor(c, mc -> checked.get() || failure.get() != null, 300);
             if (failure.get() != null)
                 throw new AssertionError("Dev creation options failed", failure.get());
-            c.waitTicks(30);
+            ClientWaits.forTime(c, 30, "the new world running a moment before it is closed");
             var closing = new AtomicReference<net.minecraft.client.server.IntegratedServer>();
             c.runOnClient(mc ->
             {
@@ -109,7 +109,7 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
                 mc.disconnectFromWorld(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE);
             });
             ClientWaits.waitFor(c, mc -> mc.level == null && mc.player == null && mc.getSingleplayerServer() == null && closing.get().isShutdown(), 100);
-            c.waitTicks(10);
+            ClientWaits.forTime(c, 10, "the title screen settling after the world closed");
             c.runOnClient(mc ->
             {
                 mc.clearDownloadedResourcePacks();

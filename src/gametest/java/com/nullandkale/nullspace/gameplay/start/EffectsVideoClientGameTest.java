@@ -44,7 +44,7 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
             float pitch = (float) -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z)));
             player.teleportTo(level[0], shot.eye().x, shot.eye().y - 1.62, shot.eye().z, Set.of(), yaw, pitch, true);
         });
-        c.waitTicks(10);
+        ClientWaits.forTime(c, 10, "the camera settling at the shot");
     }
 
     private static void hideHud(ClientGameTestContext c)
@@ -62,7 +62,7 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
         {
             if (each != null)
                 each.run();
-            c.waitTicks(2);
+            ClientWaits.forTime(c, 2, "the next frame of the effect");
             c.takeScreenshot(name);
         }
     }
@@ -237,10 +237,9 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
             });
             world.getServer().runOnServer(server -> com.nullandkale.nullspace.gameplay.ship.ShipService.open(world.getConnection().getServerPlayer(), controller.get(), "Ready"));
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TerminalScreen, 200);
-            c.waitTicks(12);
             com.nullandkale.nullspace.testing.ShipControlTestUi.action(c, com.nullandkale.nullspace.gameplay.navigation.ShipControl.Action.PILOT);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.ShipPilotScreen s && s.viewport() != null && s.viewport().compute() != null, 200);
-            c.waitTicks(20);
+            ClientWaits.forTime(c, 20, "the pilot view settling before the recording");
             // {from tick, to tick, key}: the keys held over each stretch.
             int w = com.mojang.blaze3d.platform.InputConstants.KEY_W, d = com.mojang.blaze3d.platform.InputConstants.KEY_D, a = com.mojang.blaze3d.platform.InputConstants.KEY_A;
             int[][] held = {{0, 80, w}, {160, 200, d}, {300, 330, w}, {350, 366, a}};
@@ -265,7 +264,7 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
                 for (int toggle : assistToggles)
                     if (tick == toggle)
                         c.runOnClient(mc -> mc.gui.screen().keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_G, 0, 0)));
-                c.waitTicks(2);
+                ClientWaits.forTime(c, 2, "the helm overlay opening");
                 c.takeScreenshot("nullspace-fx-helm");
             }
         }

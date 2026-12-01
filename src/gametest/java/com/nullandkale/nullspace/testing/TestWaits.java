@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.testing;
 
 import com.nullandkale.nullspace.core.mixin.ServerLevelEntitiesAccessor;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.Operations;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -218,13 +220,157 @@ public final class TestWaits
         return slot;
     }
 
+    private static final Map<net.minecraft.gametest.framework.GameTestInfo, java.util.function.Supplier<String>> AWAITED = new WeakHashMap<>();
+
+    /**
+     * Runs {@code then} in the test once the operation has finished, done or failed (docs/design/operations.md): no number of ticks is guessed and nothing is
+     * looked at each tick. {@code then} runs in the test's own next tick, so what it asserts fails the test. A test whose operation never finishes fails at its
+     * tick limit, and its failure names the operation's state and note.
+     */
+    public static void on(GameTestHelper ctx, Operation operation, Runnable then)
+    {
+        awaiting(ctx, () -> "the end of " + operation);
+        Operations.whenFinished(operation, finished -> ctx.runAfterDelay(1, () ->
+        {
+            awaiting(ctx, null);
+            then.run();
+        }));
+    }
+
+    /** As {@link #on}, and fails the test at once if the operation failed, with its note. */
+    public static void onDone(GameTestHelper ctx, Operation operation, Runnable then)
+    {
+        on(ctx, operation, () ->
+        {
+            if (operation.state() != Operation.State.DONE)
+                throw new IllegalStateException("Operation " + operation + " did not finish");
+            then.run();
+        });
+    }
+
+    /** Runs {@code then} in the test once the operation passes a phase (a dock clamped, a transfer committed). Fails the test if it finished without passing it. */
+    public static void onPhase(GameTestHelper ctx, Operation operation, String phase, Runnable then)
+    {
+        awaiting(ctx, () -> phase + " of " + operation);
+        Operations.whenPhase(operation, phase, reached -> ctx.runAfterDelay(1, () ->
+        {
+            awaiting(ctx, null);
+            then.run();
+        }));
+        Operations.whenFinished(operation, finished ->
+        {
+            if (!finished.passed(phase))
+                ctx.runAfterDelay(1, () ->
+                {
+                    throw new IllegalStateException("Operation " + finished + " finished without reaching " + phase);
+                });
+        });
+    }
+
+    /** Runs {@code then} once the unfinished operation of a kind on a subject, or at once if there is none (it has finished, or never had work). */
+    public static void onCurrent(GameTestHelper ctx, com.nullandkale.nullspace.core.operations.OperationKind<?> kind, String subject, Runnable then)
+    {
+        var operation = Operations.current(ctx.getLevel().getServer(), kind, subject);
+        if (operation.isEmpty())
+            then.run();
+        else
+            on(ctx, operation.get(), then);
+    }
+
+    /**
+     * Runs {@code then} after each operation in turn has finished: each step is looked up when the one before it is over (a build, then the save that
+     * releases it), and a step that names none is skipped. {@code then} runs in a later tick of the test.
+     */
+    @SafeVarargs
+    public static void after(GameTestHelper ctx, Runnable then, java.util.function.Supplier<java.util.Optional<Operation>>... steps)
+    {
+        after(ctx, then, 0, steps);
+    }
+
+    /** As {@link #after(GameTestHelper, Runnable, java.util.function.Supplier[])}, with {@code then} last. */
+    @SuppressWarnings("unchecked")
+    public static void after(GameTestHelper ctx, java.util.List<java.util.function.Supplier<java.util.Optional<Operation>>> steps, Runnable then)
+    {
+        after(ctx, then, 0, steps.toArray(java.util.function.Supplier[]::new));
+    }
+
+    private static void after(GameTestHelper ctx, Runnable then, int index, java.util.function.Supplier<java.util.Optional<Operation>>[] steps)
+    {
+        for (int i = index; i < steps.length; i++)
+        {
+            var operation = steps[i].get();
+            if (operation.isPresent())
+            {
+                int next = i + 1;
+                on(ctx, operation.get(), () -> after(ctx, then, next, steps));
+                return;
+            }
+        }
+        ctx.runAfterDelay(1, then);
+    }
+
+    /** What a test is waiting for, for its failure message: an operation and its state, or nothing. */
+    public static String awaited(net.minecraft.gametest.framework.GameTestInfo info)
+    {
+        synchronized (AWAITED)
+        {
+            var what = AWAITED.get(info);
+            return what == null ? null : what.get();
+        }
+    }
+
+    private static void awaiting(GameTestHelper ctx, java.util.function.Supplier<String> what)
+    {
+        var info = ((com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor) ctx).nullspace$testInfo();
+        if (info == null)
+            return;
+        synchronized (AWAITED)
+        {
+            if (what == null)
+                AWAITED.remove(info);
+            else
+                AWAITED.put(info, what);
+        }
+    }
+
     /**
      * Runs {@code then} after {@code ticks} ticks, for a wait that is about time passing (a protocol timeout expiring, a countdown running out) and not about
      * anything loading. Say so by using this and not {@code ctx.runAfterDelay}; a wait for loading is {@link #afterLoaded}.
      */
-    public static void afterTicks(GameTestHelper ctx, int ticks, Runnable then)
+    public static void afterTicks(GameTestHelper ctx, int ticks, String why, Runnable then)
     {
+        if (why == null || why.isBlank())
+            throw new IllegalArgumentException("Say what the time is for");
         ctx.runAfterDelay(ticks, then);
+    }
+
+    /**
+     * Runs {@code then} once a level's light engine has worked through every light change handed to it: none queued, none scheduled, none in its engines.
+     * Light is worked out on its own thread, so a test that reads light after changing blocks waits for this, not for a number of ticks.
+     */
+    public static void lit(GameTestHelper ctx, ServerLevel level, Runnable then)
+    {
+        // A block change hands its light update to the light engine's own thread, which queues it there; the level takes it up at the end of its tick. So the
+        // engine is looked at from the next tick on, and must be idle on two ticks running, not on the first look.
+        java.util.function.BooleanSupplier idle = () ->
+        {
+            var engine = level.getChunkSource().getLightEngine();
+            var queued = (com.nullandkale.nullspace.testing.mixin.ThreadedLightEngineAccessor) engine;
+            return queued.nullspace$lightTasks().isEmpty() && !queued.nullspace$scheduled().get() && !engine.hasLightWork();
+        };
+        ctx.runAfterDelay(1, () -> until(ctx, idle, () -> ctx.runAfterDelay(1, () -> until(ctx, idle, then))));
+    }
+
+    /** Runs {@code then} once every chunk this test holds has its entities, with no fixed wait first; with none held, in the test's next tick. */
+    public static void loaded(GameTestHelper ctx, Runnable then)
+    {
+        ctx.runAfterDelay(1, () -> until(ctx, () -> held(ctx), then));
+    }
+
+    /** Runs {@code then} once an area's chunks and their creatures and items have loaded (the {@code area-load} operation). */
+    public static void loaded(GameTestHelper ctx, ServerLevel level, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds area, Runnable then)
+    {
+        on(ctx, com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.load(level, area), then);
     }
 
     private static boolean held(GameTestHelper ctx)

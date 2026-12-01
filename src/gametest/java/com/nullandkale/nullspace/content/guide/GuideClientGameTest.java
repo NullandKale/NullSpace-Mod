@@ -108,6 +108,7 @@ public final class GuideClientGameTest implements FabricClientGameTest
             });
             c.takeScreenshot("nullspace-field-guide-recipe");
             c.runOnClient(mc -> mc.gui.screen().onClose());
+            ClientWaits.serverClosed(c);
             // Exercise the same renderer through native lectern inventory synchronization.
             world.getServer().runOnServer(server ->
             {
@@ -133,6 +134,7 @@ public final class GuideClientGameTest implements FabricClientGameTest
             });
             c.takeScreenshot("nullspace-field-guide-lectern");
             c.runOnClient(mc -> mc.gui.screen().onClose());
+            ClientWaits.serverClosed(c);
         }
         ClientTestEvidence.passed(getClass());
     }

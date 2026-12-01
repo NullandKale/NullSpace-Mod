@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.shipyard;
 
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
 import com.nullandkale.nullspace.worldgen.stations.StationStyle;
 
@@ -51,7 +52,7 @@ public final class HabGalleryGameTest
                 if (!finished)
                 {
                     // A new Runnable each time: the framework forgets a task that schedules itself again.
-                    ctx.runAfterDelay(2, () -> tick[0].run());
+                    TestWaits.afterTicks(ctx, 2, "the next slice of the gallery", () -> tick[0].run());
                     return;
                 }
             }
@@ -67,7 +68,7 @@ public final class HabGalleryGameTest
             }
             ctx.succeed();
         };
-        ctx.runAfterDelay(1, tick[0]);
+        TestWaits.loaded(ctx, tick[0]);
     }
 
     /**
@@ -92,14 +93,14 @@ public final class HabGalleryGameTest
         {
             if (!job.step(HabGallery.PER_TICK))
             {
-                ctx.runAfterDelay(1, () -> tick[0].run());
+                TestWaits.afterTicks(ctx, 1, "the next slice of the gallery", () -> tick[0].run());
                 return;
             }
             com.nullandkale.nullspace.NullSpace.LOGGER.info("HAB GALLERY grid of {} habs built in {} ms", job.placed().size(), (System.nanoTime() - started) / 1_000_000);
             ctx.assertTrue(index[0] == HabGallery.EVERYTHING.size(), "A hab for every cell of the grid was checked: " + index[0]);
             ctx.succeed();
         };
-        ctx.runAfterDelay(1, tick[0]);
+        TestWaits.loaded(ctx, tick[0]);
     }
 
     /** Each form of layout stands in the gallery too: the small gallery in the stacked form (the others need room a small hab has not), checked like any other. */
@@ -228,7 +229,7 @@ public final class HabGalleryGameTest
             }
             return new int[]{lit, standing};
         };
-        ctx.runAfterDelay(600, () ->
+        TestWaits.lit(ctx, level, () ->
         {
             var m = measure.get();
             chunks.forEach(c -> level.setChunkForced(c.x(), c.z(), false));
@@ -246,12 +247,12 @@ public final class HabGalleryGameTest
         var origin = hab.origin();
         var plan = hab.build().hab().plan();
         // Nothing holds the chunks: after the build they fall out of memory and are saved, as when a player is far away.
-        ctx.runAfterDelay(400, () ->
+        TestWaits.afterTicks(ctx, 400, "the unheld chunks falling out of memory and being saved", () ->
         {
             for (int cx = origin.getX() >> 4; cx <= (origin.getX() + plan.width()) >> 4; cx++)
                 for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + plan.depth()) >> 4; cz++)
                     level.getChunk(cx, cz);
-            ctx.runAfterDelay(100, () ->
+            TestWaits.lit(ctx, level, () ->
             {
                 int standing = 0, lit = 0;
                 for (var room : plan.rooms())

@@ -88,7 +88,7 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
             }
             throw new AssertionError("Starting ship is missing from the picker: " + preset.name());
         });
-        c.waitTicks(40);
+        ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-ship-picker");
         c.runOnClient(mc -> click(mc.gui.screen(), "Choose"));
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen, 100);
@@ -140,11 +140,11 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
             throw new AssertionError("Space start validation failed", failure.get());
         // The cover goes up once vanilla's own terrain screen closes, which can be after the server has finished the start.
         for (int i = 0; i < 200 && c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) == 0; i++)
-            c.waitTicks(2);
+            ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers() > 0, 400);
         if (c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) == 0)
             throw new AssertionError("The start cover must hide the spawn while the ship is built: " + c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.state()));
         ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && mc.level != null && mc.player != null && !mc.level.getBlockState(mc.player.blockPosition().below()).isAir(), 1200);
-        c.waitTicks(10);
+        ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-world-start-aboard");
         var closing = new AtomicReference<net.minecraft.client.server.IntegratedServer>();
         c.runOnClient(mc ->

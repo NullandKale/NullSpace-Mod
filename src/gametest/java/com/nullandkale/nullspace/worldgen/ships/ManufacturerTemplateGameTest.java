@@ -17,6 +17,7 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.flight.ShipHeading;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
 
 import java.util.*;
@@ -63,7 +64,7 @@ public final class ManufacturerTemplateGameTest
             WorldStore.writeObserver = observer;
         }
         ctx.assertTrue(changed[0] && WorldStore.read(store.storeFile()).getIntOr("manufacturerSaveProbe", -1) == 1, "The committed file is the complete original snapshot, not changing live metadata");
-        ctx.runAfterDelay(25, () ->
+        TestWaits.afterTicks(ctx, 25, "the next save writing the store", () ->
         {
             try
             {

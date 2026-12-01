@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
@@ -88,7 +89,7 @@ public final class NavigationGameTest
         ctx.assertTrue(!Piloting.input(p, new Piloting.Input(lease, 5, 0, false)) && !Piloting.input(p, new Piloting.Input(lease, 6, 8192, false)), "Replays and unknown controls cannot change flight");
         var original = p.position();
         // A ship has mass now: a heavy fixture builds speed over seconds, not in a tick.
-        ctx.runAfterDelay(40, () ->
+        TestWaits.afterTicks(ctx, 40, "the heavy ship building speed", () ->
         {
             try
             {

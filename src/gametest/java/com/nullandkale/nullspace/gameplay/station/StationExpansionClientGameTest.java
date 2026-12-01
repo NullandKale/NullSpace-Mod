@@ -53,14 +53,17 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 p.teleportTo(server.getLevel(TravelService.SPACE), core.getX() + .5, core.getY(), core.getZ() + 1.5, Set.of(), 180, 0, true);
                 StationService.open(p, core, "");
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 200);
+            ClientWaits.terminal(c);
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 50, 4));
             ClientWaits.waitFor(world.getServer(), server -> station[0].getIntOr("width", 32) == 128, 200);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(4).contains("1/16"), 200);
             c.takeScreenshot("nullspace-expanded-station-core");
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 43, 12));
             ClientWaits.waitFor(world.getServer(), server -> station[0].contains("stationBuild"), 200);
             c.runOnClient(mc -> mc.gui.screen().onClose());
+            ClientWaits.serverClosed(c);
             ClientWaits.waitFor(world.getServer(), server -> StationAccess.ready(station[0]) && !TransferLocks.inTransit(server, station[0]), 1600);
             world.getServer().runOnServer(server ->
             {
@@ -87,7 +90,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 long section = net.minecraft.core.SectionPos.asLong(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
                 return mc.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers());
             }), 600);
-            c.waitTicks(30);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-full-station-ring");
             ClientWaits.waitFor(world.getServer(), server -> ShipAir.breathable(server.getLevel(TravelService.SPACE), station[0], base.offset(far).offset(-1, 2, 0)), 2400);
 
@@ -107,7 +110,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
             });
             ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.distanceToSqr(4130, 112, 16) < 1 && mc.level.hasChunkAt(new BlockPos(4096, 96, 0)), 200);
             c.getInput().lookAt(new BlockPos(3960, 100, 64));
-            c.waitTicks(50);
+            ClientWaits.forTime(c, 50, "the far station's scene drawn in at its distance");
             c.takeScreenshot("nullspace-full-station-remote");
             ClientWaits.waitFor(world.getServer(), server -> ShipAir.breathable(server.getLevel(TravelService.SPACE), station[0], doors[1].above().west().above()), 2400);
             world.getServer().runOnServer(server ->
@@ -117,13 +120,15 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 p.setGameMode(GameType.SURVIVAL);
                 p.teleportTo(p.level(), at.x, at.y, at.z, Set.of(), 0, 0, true);
             });
-            c.waitTicks(10);
+            // Aboard a ship in space the client has the hull's own chunks, not the empty ones round it: wait for the player to be where the server put them.
+            var boarded = world.getServer().computeOnServer(server -> world.getConnection().getServerPlayer().position());
+            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.position().distanceToSqr(boarded) < 1, 1200);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
                 ShipService.open(p, WorldStore.pos(ship[0], "controller"), "Choose the far-side station port");
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.shipController(), 200);
+            ClientWaits.controller(c);
             ShipControlTestUi.destination(c, world, far.getX() + "," + far.getY() + "," + far.getZ(), "Ports");
             c.takeScreenshot("nullspace-far-station-port-discovery");
             ShipControlTestUi.action(c, ShipControl.Action.DOCK);
@@ -139,7 +144,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
             });
             StationClientGameTest.walkThrough(c, world, shipId, doors[0], docked.host(), doors[1]);
             ClientWaits.waitFor(c, mc -> mc.player != null && mc.level != null && mc.player.getX() > base.getX() + 96 && mc.player.getX() < base.getX() + 128 && mc.level.hasChunkAt(base.offset(far).above()), 200);
-            c.waitTicks(12);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-full-station-far-berth");
             world.getServer().runOnServer(server ->
             {
@@ -153,7 +158,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 var p = world.getConnection().getServerPlayer();
                 ShipService.open(p, WorldStore.pos(ship[0], "controller"), "");
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 200);
+            ClientWaits.terminal(c);
             ShipControlTestUi.action(c, ShipControl.Action.UNDOCK);
             ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).repository().find(shipId) != null && !WorldStore.get(server).repository().find(shipId).contains("dock"), 1200);
             world.getServer().runOnServer(server -> WorldStore.get(server).save());

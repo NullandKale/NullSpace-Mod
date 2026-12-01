@@ -100,7 +100,7 @@ public final class SaveCoordinatorGameTest
         }
         com.nullandkale.nullspace.gameplay.travel.TransferRecovery.recover(server);
         ctx.assertTrue(level.getBlockState(c).is(net.minecraft.world.level.block.Blocks.EMERALD_BLOCK), "General recovery does not roll back a live batch awaiting its commit retry");
-        TestWaits.afterLoaded(ctx, 35, () ->
+        TestWaits.afterTicks(ctx, 35, "the ordinary save phase coming round", () ->
         {
             ctx.assertTrue(!com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, c), "The ordinary save phase flushes a queued batch without another operator action");
             ctx.assertTrue(level.getBlockState(c).is(net.minecraft.world.level.block.Blocks.EMERALD_BLOCK), "The timer commits the placed hull rather than rolling it back");

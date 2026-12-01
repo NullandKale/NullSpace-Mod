@@ -28,12 +28,16 @@ import net.minecraft.world.phys.Vec3;
 /** Persistent orbital population. Menus only discover places; they never create them. */
 public final class SpacePopulation
 {
-    private static final ServerContext.Key<Map<String, Integer>> RETRY = new ServerContext.Key<>();
-    private static final ServerContext.Key<Map<String, java.util.concurrent.CompletableFuture<StationBlueprint.Plan>>> PLANNED = new ServerContext.Key<>();
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("space-population");
+
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> RETRY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("population-retries", server -> new java.util.HashMap<>()));
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, java.util.concurrent.CompletableFuture<StationBlueprint.Plan>>> PLANNED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.<Map<String, java.util.concurrent.CompletableFuture<StationBlueprint.Plan>>>holding("population-plans", server -> new java.util.HashMap<>())).workers(2, Thread.MIN_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.CANCEL);
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.TRAVEL, SpacePopulation::tick);
+        SYSTEM.ticking(ServerContext.Phase.TRAVEL, SpacePopulation::tick);
+        com.nullandkale.nullspace.core.operations.Operations.register(POPULATION);
     }
 
     public static void tick(MinecraftServer server)
@@ -48,7 +52,7 @@ public final class SpacePopulation
                 if (observer != null)
                     regions.add(LocalSpaces.address(observer));
             }
-        var retry = ServerContext.get(server).service(RETRY, HashMap::new);
+        var retry = RETRY.state(server);
         for (var address : regions)
         {
             if (retry.getOrDefault(address, 0) > server.getTickCount())
@@ -64,26 +68,98 @@ public final class SpacePopulation
             }
         }
         resetAbandoned(server, regions);
-        if (StationAccess.worldBuilding(server))
-            return;
-        var ledger = WorldStore.get(server).section("spacePopulation");
-        // Finish saved regions after their explorer leaves, but queue at most one place at a time.
-        for (var address : new TreeSet<>(ledger.keySet()))
+        for (var address : regions)
+            begin(server, address);
+    }
+
+    /**
+     * The places of one region being built (docs/design/operations.md): from the first visit until every planned station and derelict of the region is placed
+     * and built, also after its explorer leaves. One place is queued at a time, only while no other place of the world is being built. Its subject is the
+     * region's address.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> POPULATION = new com.nullandkale.nullspace.core.operations.OperationKind<>("population", com.nullandkale.nullspace.core.ServerContext.Phase.TRAVEL, 1)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String address)
         {
-            if (retry.getOrDefault(address, 0) > server.getTickCount())
+            return SpacePopulation.step(server, operation, address);
+        }
+
+        @Override
+        protected void restore(MinecraftServer server)
+        {
+            for (var address : new TreeSet<>(WorldStore.get(server).section("spacePopulation").keySet()))
+                begin(server, address);
+        }
+    };
+
+    /** The building of a region's places, started now or the one already running; none once they are all built. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> begin(MinecraftServer server, String address)
+    {
+        if (!unfinished(server, WorldStore.get(server).section("spacePopulation").getCompoundOrEmpty(address)))
+            return java.util.Optional.empty();
+        return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, POPULATION, address, address));
+    }
+
+    /** The building of a region's places in progress, if it is. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> populationOf(MinecraftServer server, String address)
+    {
+        return com.nullandkale.nullspace.core.operations.Operations.current(server, POPULATION, address);
+    }
+
+    /** Whether a region still has a place planned, or placed and still being built. */
+    private static boolean unfinished(MinecraftServer server, CompoundTag region)
+    {
+        if (region.getIntOr("version", 0) < 1 || region.getIntOr("version", 0) > SpacePopulationPlan.VERSION)
+            return false;
+        var store = WorldStore.get(server);
+        for (var tag : region.getListOrEmpty("sites"))
+        {
+            var site = (CompoundTag) tag;
+            if (retired(site.getStringOr("role", "")))
                 continue;
-            try
+            var existing = store.repository().find(site.getStringOr("id", ""));
+            if (existing != null ? !StationAccess.ready(existing) : site.getStringOr("state", "").equals("planned"))
+                return true;
+        }
+        return false;
+    }
+
+    private static com.nullandkale.nullspace.core.operations.OperationKind.Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String address)
+    {
+        var region = WorldStore.get(server).section("spacePopulation").getCompoundOrEmpty(address);
+        if (!unfinished(server, region))
+        {
+            operation.done("every place built");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+        }
+        var retry = RETRY.state(server);
+        if (retry.getOrDefault(address, 0) > server.getTickCount())
+        {
+            operation.waiting("a failed placement, retried after 60 seconds");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+        }
+        if (StationAccess.worldBuilding(server))
+        {
+            operation.waiting("a place of the world being built");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+        }
+        try
+        {
+            if (populate(server, address, region))
             {
-                if (populate(server, address, ledger.getCompoundOrEmpty(address)))
-                    return;
-            }
-            catch (RuntimeException failure)
-            {
-                // IO/commissioning faults are real errors, not normal availability checks.
-                NullSpace.LOGGER.error("Orbital population failed for region {}; retrying in 60 seconds", address, failure);
-                retry.put(address, server.getTickCount() + 1200);
+                operation.running("placing a station");
+                return com.nullandkale.nullspace.core.operations.OperationKind.Step.PROGRESSED;
             }
         }
+        catch (RuntimeException failure)
+        {
+            // IO/commissioning faults are real errors, not normal availability checks.
+            NullSpace.LOGGER.error("Orbital population failed for region {}; retrying in 60 seconds", address, failure);
+            retry.put(address, server.getTickCount() + 1200);
+        }
+        operation.waiting("a station planned in the background, or clear space for it");
+        return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
     }
 
     /** 2.5 in-game days: a derelict resets this long after the last player left its zone. */
@@ -158,7 +234,7 @@ public final class SpacePopulation
         NullSpace.LOGGER.info("Reset derelict site {} ({})", site.getStringOr("id", ""), resets);
     }
 
-    private static final ServerContext.Key<Map<String, List<SpacePopulationPlan.Site>>> UNVISITED = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, List<SpacePopulationPlan.Site>>> UNVISITED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("population-unvisited", server -> new java.util.HashMap<>()));
 
     /**
      * The places of a region that are planned but not built yet, for the scanner to list before anyone goes there. A region a player has been to answers from
@@ -169,7 +245,7 @@ public final class SpacePopulation
         var store = WorldStore.get(server);
         var ledger = store.section("spacePopulation");
         if (!ledger.contains(address))
-            return ServerContext.get(server).service(UNVISITED, HashMap::new).computeIfAbsent(address, a -> plan(server, a));
+            return UNVISITED.state(server).computeIfAbsent(address, a -> plan(server, a));
         var out = new ArrayList<SpacePopulationPlan.Site>();
         for (var tag : ledger.getCompoundOrEmpty(address).getListOrEmpty("sites"))
         {
@@ -325,7 +401,7 @@ public final class SpacePopulation
                 // its crews and loot as an abandoned station's, to be repaired.
                 int danger = StarSystems.danger(server, address);
                 var history = com.nullandkale.nullspace.worldgen.condition.DerelictHistory.of(plan.seed(), danger);
-                var planning = ServerContext.get(server).service(PLANNED, HashMap::new).computeIfAbsent(plan.id(), id -> java.util.concurrent.CompletableFuture.supplyAsync(() -> com.nullandkale.nullspace.worldgen.stations.EncounterStations.build(spec, danger, history)));
+                var planning = PLANNED.state(server).computeIfAbsent(plan.id(), id -> PLANNED.async(server, () -> com.nullandkale.nullspace.worldgen.stations.EncounterStations.build(spec, danger, history)));
                 if (!planning.isDone())
                     continue;
                 try
@@ -336,7 +412,7 @@ public final class SpacePopulation
                 {
                     // A brief that cannot be planned is given up on for good, not retried every minute.
                     NullSpace.LOGGER.warn("Orbital station {} in {} could not be planned and is dropped", plan.name(), address, failure.getCause());
-                    ServerContext.get(server).service(PLANNED, HashMap::new).remove(plan.id());
+                    PLANNED.state(server).remove(plan.id());
                     site.putString("state", "removed");
                     store.requestSave();
                     continue;
@@ -405,7 +481,7 @@ public final class SpacePopulation
             var station = StationBuilds.queueAmbient(server, plan.id(), plan.name(), address, position, blocks, metadata);
             if (station == null)
                 return false; // No clear storage section yet; never throw for this.
-            ServerContext.get(server).service(PLANNED, HashMap::new).remove(plan.id());
+            PLANNED.state(server).remove(plan.id());
             site.putString("state", "placed");
             store.requestSave();
             NullSpace.LOGGER.info("Orbital place registered: {} in {} at {}", plan.name(), address, position);

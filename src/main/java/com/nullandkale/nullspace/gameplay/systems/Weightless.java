@@ -21,12 +21,15 @@ import net.minecraft.world.entity.Entity;
  */
 public final class Weightless
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("weightless");
+
     /** Marks an entity whose gravity this switched off, so only that is switched back on (an entity with no gravity of its own keeps none). */
     static final String TAG = "nullspace_weightless", LEGACY_TAG = "nullspace_vacuum_float";
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.SURVIVAL, server ->
+        SYSTEM.ticking(ServerContext.Phase.SURVIVAL, server ->
         {
             var level = server.getLevel(TravelService.SPACE);
             if (level != null)

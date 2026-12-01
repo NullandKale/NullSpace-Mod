@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
 /** Uncrewed, salvageable places. A saved identity owns real blocks and finite supplies. */
 public final class EncounterSites
 {
-    private static final ServerContext.Key<Map<String, Integer>> RETRY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> RETRY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("signal-site-retries", server -> new java.util.HashMap<>()));
 
     /** The vessel as built, whole. A found vessel is built with {@link #plan(int, long, int)}, which wrecks it. */
     public static StationBlueprint.Plan plan(int kind, long seed)
@@ -249,19 +249,110 @@ public final class EncounterSites
             store.requestSave();
     }
 
+    /**
+     * A signal site being made real (docs/design/operations.md): from the moment a journey reaches its signal, through placing its vessel, until that vessel
+     * is built. One site is placed at a time, and only while no other place of the world is being built, so two large builds never run at once. Fails if the
+     * ship leaves the signal before the site is placed, or the site's vessel is gone. Its subject is the site's address.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> SITE = new com.nullandkale.nullspace.core.operations.OperationKind<>("signal-site", com.nullandkale.nullspace.core.ServerContext.Phase.NAVIGATION, 1)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String traveller)
+        {
+            return EncounterSites.step(server, operation, traveller);
+        }
+
+        @Override
+        protected void restore(MinecraftServer server)
+        {
+            for (var tag : List.copyOf(WorldStore.get(server).ships()))
+                begin(server, (CompoundTag) tag);
+        }
+    };
+
+    /** The operation making the site a ship's journey has reached, started now or the one already running; none if there is no site to make. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> begin(MinecraftServer server, CompoundTag traveller)
+    {
+        if (!JourneyService.contact(traveller))
+            return java.util.Optional.empty();
+        String address = traveller.getCompoundOrEmpty("journey").getStringOr("encounter", "");
+        var store = WorldStore.get(server);
+        var site = store.section("encounters").getCompoundOrEmpty(address);
+        String state = site.getStringOr("state", "");
+        if (state.equals("placed"))
+        {
+            var vessel = store.repository().find(site.getStringOr("vessel", ""));
+            if (vessel == null || StationAccess.ready(vessel))
+                return java.util.Optional.empty();
+        }
+        else if (!state.equals("planned"))
+            return java.util.Optional.empty();
+        return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, SITE, address, traveller.getStringOr("id", "")));
+    }
+
+    /** The making of the site at an address in progress, if it is. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> siteOf(MinecraftServer server, String address)
+    {
+        return com.nullandkale.nullspace.core.operations.Operations.current(server, SITE, address);
+    }
+
+    private static com.nullandkale.nullspace.core.operations.OperationKind.Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String travellerId)
+    {
+        var store = WorldStore.get(server);
+        String address = operation.subject();
+        var site = store.section("encounters").getCompoundOrEmpty(address);
+        String state = site.getStringOr("state", "");
+        if (state.equals("placed"))
+        {
+            var vessel = store.repository().find(site.getStringOr("vessel", ""));
+            if (vessel == null)
+            {
+                operation.failed("the site's vessel is gone");
+                return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+            }
+            if (StationAccess.ready(vessel))
+            {
+                operation.done("placed and built");
+                return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+            }
+            operation.waiting("the site's vessel being built");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+        }
+        if (!state.equals("planned"))
+        {
+            operation.failed(state.isEmpty() ? "the site is not planned" : "the site is " + state);
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+        }
+        var traveller = store.repository().find(travellerId);
+        if (traveller == null || !JourneyService.contact(traveller) || !traveller.getCompoundOrEmpty("journey").getStringOr("encounter", "").equals(address))
+        {
+            operation.failed("the ship left the signal before the site was placed");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+        }
+        if (RETRY.state(server).getOrDefault(address, 0) > server.getTickCount())
+        {
+            operation.waiting("a failed placement, retried after 60 seconds");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+        }
+        if (StationAccess.worldBuilding(server))
+        {
+            operation.waiting("another place of the world being built");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+        }
+        place(server, traveller);
+        operation.running("placing the site");
+        return com.nullandkale.nullspace.core.operations.OperationKind.Step.PROGRESSED;
+    }
+
+    /** Fades the sites journeys have left behind, and starts the making of every site a journey has reached (see {@link #SITE}). */
     public static void tick(MinecraftServer server)
     {
         if (server.getTickCount() % 20 != 0)
             return;
-        // Fading is never held up by a build elsewhere: vanish already leaves a site whose own vessel is still building. Only placing a new site waits
-        // for the builds in progress, so two large builds never run at once.
+        // Fading is never held up by a build elsewhere: vanish already leaves a site whose own vessel is still building.
         vanish(server);
-        if (StationAccess.worldBuilding(server))
-            return;
-        // One site is placed at a time: the first journey in contact with a planned site.
         for (var tag : List.copyOf(WorldStore.get(server).ships()))
-            if (place(server, (CompoundTag) tag))
-                return;
+            begin(server, (CompoundTag) tag);
     }
 
     /**
@@ -271,7 +362,7 @@ public final class EncounterSites
     public static boolean place(MinecraftServer server, CompoundTag traveller)
     {
         var store = WorldStore.get(server);
-        var retry = ServerContext.get(server).service(RETRY, HashMap::new);
+        var retry = RETRY.state(server);
         {
             if (!JourneyService.contact(traveller))
                 return false;

@@ -47,6 +47,13 @@ public final class MachineMenu extends AbstractContainerMenu
     private final Player player;
     public CompoundTag reading = new CompoundTag();
     private int clock, nextEdit, nextPreview, response;
+
+    /** Whether the machine screen a player has open would take an edit now (one every two ticks); true with none open. */
+    public static boolean ready(net.minecraft.server.level.ServerPlayer player)
+    {
+        return !(player.containerMenu instanceof MachineMenu menu) || player.level().getServer().getTickCount() >= menu.nextEdit;
+    }
+
     private String notice = "";
 
     public MachineMenu(int id, Inventory inventory)

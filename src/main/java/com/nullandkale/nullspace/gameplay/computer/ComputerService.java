@@ -154,11 +154,11 @@ public final class ComputerService
         final Map<UUID, Session> sessions = new HashMap<>();
     }
 
-    private static final ServerContext.Key<State> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("computers", server -> new State()));
 
     private static State state(MinecraftServer s)
     {
-        return ServerContext.get(s).service(KEY, State::new);
+        return KEY.state(s);
     }
 
     private static CompoundTag ship(Machine m)
@@ -227,7 +227,7 @@ public final class ComputerService
     {
         if (mutation != ShipRepository.Mutation.RECOVERY)
             return;
-        var runtime = ServerContext.get(server).existing(KEY);
+        var runtime = KEY.existing(server);
         if (runtime == null)
             return;
         for (var entry : runtime.sessions.entrySet())
@@ -244,7 +244,7 @@ public final class ComputerService
     /** Keep running guests at the same physical terminal when a ground allocation origin changes. */
     public static void rebase(MinecraftServer server, String ship, BlockPos delta)
     {
-        var runtime = ServerContext.get(server).existing(KEY);
+        var runtime = KEY.existing(server);
         if (runtime == null || delta.equals(BlockPos.ZERO))
             return;
         for (var machine : runtime.machines.values())
@@ -427,7 +427,7 @@ public final class ComputerService
 
     public static Usage usage(MinecraftServer server)
     {
-        var r = ServerContext.get(server).existing(KEY);
+        var r = KEY.existing(server);
         if (r == null)
             return new Usage(server.getTickCount(), 0, 0, 0, 0);
         return new Usage(r.executionTick, r.instructions, r.deviceTick == r.executionTick ? r.deviceCalls : 0, r.deviceTick == r.executionTick ? r.inspections : 0, r.machines.size());
@@ -543,7 +543,7 @@ public final class ComputerService
 
     public static void flush(MinecraftServer server)
     {
-        var s = ServerContext.get(server).existing(KEY);
+        var s = KEY.existing(server);
         if (s != null)
             for (var m : s.machines.values())
             {
@@ -576,7 +576,7 @@ public final class ComputerService
         PayloadTypeRegistry.clientboundPlay().register(Screen.TYPE, Screen.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Input.TYPE, Input.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (p, c) -> c.server().execute(() -> input(c.player(), p)));
-        ServerContext.tick(ServerContext.Phase.COMPUTERS, server ->
+        KEY.ticking(ServerContext.Phase.COMPUTERS, server ->
         {
             hydrate(server);
             var r = state(server);
@@ -625,15 +625,14 @@ public final class ComputerService
             if (server.getTickCount() % 20 == 0)
                 flush(server);
         });
-        ServerLifecycleEvents.SERVER_STOPPING.register(server ->
+        KEY.onStopping(server ->
         {
             flush(server);
             WorldStore.get(server).requestSave();
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(KEY));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
         {
-            var r = ServerContext.get(server).existing(KEY);
+            var r = KEY.existing(server);
             if (r != null)
             {
                 var s = r.sessions.remove(handler.player.getUUID());

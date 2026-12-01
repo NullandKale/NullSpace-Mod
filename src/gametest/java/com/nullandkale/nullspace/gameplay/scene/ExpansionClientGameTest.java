@@ -96,33 +96,27 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
             });
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && contains(t, "NullOS"), 200);
             type(c, "echo original > log\r");
-            c.waitTicks(4);
             type(c, "cat log\r");
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && contains(t, "original"), 100);
             type(c, "edit test.py\r");
-            c.waitTicks(3);
             type(c, "x = 2\rfor i in range(3):\r    x = x + i\rprint(x)\r.\r");
-            c.waitTicks(3);
             type(c, "python test.py\r");
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, 25).anyMatch(row -> t.buffer().row(row).strip().equals("5")), 100);
             c.takeScreenshot("nullspace-computer-python");
             type(c, "edit test.sh\r");
-            c.waitTicks(3);
             type(c, "i=0\rwhile [ \"$i\" -lt 3 ]; do\recho \"$i\"\ri=$((i+1))\rdone\r.\r");
-            c.waitTicks(3);
             type(c, "bash test.sh\r");
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, 25).anyMatch(row -> t.buffer().row(row).strip().equals("2")), 100);
             c.takeScreenshot("nullspace-computer-bash");
             NullSpaceClientGameTest.shiftEscape(c, 1);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() == null, 100);
-            c.waitTicks(2);
             // The close travels to the server as a packet, which a busy machine can take longer than two ticks to deliver: wait for it, up to ten seconds.
             var closed = new boolean[1];
             for (int waited = 0; waited < 200 && !closed[0]; waited += 2)
             {
                 world.getServer().runOnServer(server -> closed[0] = ComputerService.session(world.getConnection().getServerPlayer()).equals(ComputerTerminal.NONE));
                 if (!closed[0])
-                    c.waitTicks(2);
+                    closed[0] = ClientWaits.waitFor(world.getServer(), server -> ComputerService.session(world.getConnection().getServerPlayer()).equals(ComputerTerminal.NONE), 200) >= 0;
             }
             if (!closed[0])
                 throw new AssertionError("Shift+Escape must close the actual server computer session");
@@ -155,7 +149,6 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                 SceneService.open(p, new BlockPos(16, 67, 0));
             });
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport() != null && v.viewport().cachedTerrain() > 4, 600);
-            c.waitTicks(40);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport().blockEntityCount() > 0 && v.viewport().entityCount() > 0, 300);
             c.runOnClient(mc ->
             {
@@ -170,7 +163,7 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Camera must capture terrain beyond the former ship cube");
                 mc.gui.setScreen(null);
             });
-            c.waitTicks(85);
+            ClientWaits.forTime(c, 85, "the closed camera's scene lease running out");
             world.getServer().runOnServer(server ->
             {
                 var level = server.getLevel(PlanetSurfaces.dimension(server, "sol_luna"));
@@ -182,12 +175,12 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady(), 200);
             c.takeScreenshot("nullspace-luna-surface-sky");
             c.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.options.VideoSettingsScreen(null, mc, mc.options)));
-            c.waitTicks(2);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.options.VideoSettingsScreen);
             c.runOnClient(mc ->
             {
                 mc.gui.setScreen(new SpaceSettingsScreen(mc.gui.screen()));
             });
-            c.waitTicks(2);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-space-graphics-settings");
             c.runOnClient(mc -> mc.gui.setScreen(null));
             world.getServer().runOnServer(server ->
@@ -212,7 +205,7 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                 SceneService.open(p, camera);
             });
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport() != null && v.viewport().entityCount() > 0, 600);
-            c.waitTicks(30);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-remote-vessel-enemies");
             c.runOnClient(mc -> mc.gui.setScreen(null));
         }

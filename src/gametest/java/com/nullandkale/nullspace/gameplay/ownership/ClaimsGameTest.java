@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
 
 import java.util.*;
@@ -71,7 +72,7 @@ public final class ClaimsGameTest
             if (!StationAccess.ready(current))
             {
                 // A fresh lambda: runAfterDelay drops a Runnable rescheduled from inside itself.
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current));
                 return;
             }
             ctx.assertTrue(Claims.derelict(current) && !Claims.claimable(current) && Claims.claim(f.player, current).startsWith("This vessel is not"), "Claiming is switched off in the game");
@@ -99,6 +100,6 @@ public final class ClaimsGameTest
             f.close();
             ctx.succeed();
         };
-        ctx.runAfterDelay(5, poll[0]);
+        TestWaits.loaded(ctx, poll[0]);
     }
 }

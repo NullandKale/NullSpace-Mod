@@ -35,6 +35,9 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
  */
 public final class VillagePorts
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("village-ports");
+
     /** Pad interior is 16 x 16 inside a cobblestone ring; the hut sits on the ring's west side. */
     static final int PAD = 16, RING = PAD + 2, HUT = 5, WIDTH = RING + HUT + 1, DEPTH = RING;
 
@@ -60,7 +63,7 @@ public final class VillagePorts
                 QUEUE.add(new long[]{chunk.getPos().pack(), box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()});
             }
         });
-        ServerContext.tick(ServerContext.Phase.TERRAIN, VillagePorts::tick);
+        SYSTEM.ticking(ServerContext.Phase.TERRAIN, VillagePorts::tick);
     }
 
     static void tick(MinecraftServer server)

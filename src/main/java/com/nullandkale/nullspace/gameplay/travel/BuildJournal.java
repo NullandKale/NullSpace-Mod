@@ -25,9 +25,16 @@ import net.minecraft.world.level.storage.TagValueOutput;
 /** A build owns only its footprint and the records changed by its synchronous steps. */
 public final class BuildJournal
 {
-    private static final ServerContext.Key<Set<Path>> ACTIVE = new ServerContext.Key<>();
-    private static final ServerContext.Key<Job> CURRENT = new ServerContext.Key<>();
-    private static final ServerContext.Key<Batch> BATCH = new ServerContext.Key<>();
+    /** A server's builds: the journals open now, the build stepping now (nested builds join it), and the builds waiting for the shared world save. */
+    private static final class State
+    {
+        final Set<Path> active = new HashSet<>();
+        Job current;
+        final Batch batch = new Batch();
+    }
+
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("build-journal", server -> new State()));
 
     private static final class Batch
     {
@@ -39,9 +46,10 @@ public final class BuildJournal
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.SAVE, server ->
+        com.nullandkale.nullspace.core.operations.Operations.register(SAVE);
+        SYSTEM.ticking(ServerContext.Phase.SAVE, server ->
         {
-            var batch = ServerContext.get(server).existing(BATCH);
+            var batch = SYSTEM.state(server).batch;
             long now = server.getTickCount();
             if (batch == null || batch.jobs.isEmpty() || now < batch.dueTick || now == batch.latestQueuedTick && now < batch.dueTick + 1)
                 return;
@@ -58,16 +66,45 @@ public final class BuildJournal
         });
     }
 
+    /**
+     * A finished build waiting for the shared world save that makes it permanent (docs/design/operations.md): its blocks are placed and locked, and it is done
+     * when a save covers its chunks and its store copy together. Several builds share one save, at most a second after the first of them. Its subject is the
+     * journal's file name.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<Path> SAVE = new com.nullandkale.nullspace.core.operations.OperationKind<>("build-batch", ServerContext.Phase.SAVE, Integer.MAX_VALUE)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Path file)
+        {
+            if (SYSTEM.state(server).batch.jobs.containsKey(file))
+            {
+                operation.waiting("the shared world save");
+                return Step.WAITING;
+            }
+            operation.done("saved");
+            return Step.FINISHED;
+        }
+    };
+
+    /** The save a ship's finished builds wait for, if any of them is waiting. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> savingOf(MinecraftServer server, String ship)
+    {
+        for (var job : SYSTEM.state(server).batch.jobs.values())
+            if (job.journal.getListOrEmpty("ships").stream().anyMatch(id -> id.asString().orElse("").equals(ship)))
+                return com.nullandkale.nullspace.core.operations.Operations.current(server, SAVE, job.file.getFileName().toString());
+        return java.util.Optional.empty();
+    }
+
     public static boolean pending(MinecraftServer server, String ship)
     {
-        var batch = ServerContext.get(server).existing(BATCH);
+        var batch = SYSTEM.state(server).batch;
         return batch != null && batch.jobs.values().stream().anyMatch(job -> job.journal.getListOrEmpty("ships").stream().anyMatch(id -> id.asString().orElse("").equals(ship)));
     }
 
     /** Explicit barriers (including urgent rescue) flush every ready build in the same save. */
     public static void flushPending(MinecraftServer server)
     {
-        var batch = ServerContext.get(server).existing(BATCH);
+        var batch = SYSTEM.state(server).batch;
         if (batch != null && !batch.jobs.isEmpty())
             server.saveEverything(true, true, true);
     }
@@ -75,7 +112,7 @@ public final class BuildJournal
     /** Called only after chunks have been flushed and their matching store copy was written. */
     public static void worldSaved(MinecraftServer server, boolean force)
     {
-        var batch = ServerContext.get(server).existing(BATCH);
+        var batch = SYSTEM.state(server).batch;
         if (batch == null || batch.completing)
             return;
         batch.completing = true;
@@ -97,7 +134,7 @@ public final class BuildJournal
 
     static boolean running(MinecraftServer server, Path file)
     {
-        var active = ServerContext.get(server).existing(ACTIVE);
+        var active = SYSTEM.state(server).active;
         return active != null && active.contains(file);
     }
 
@@ -173,7 +210,7 @@ public final class BuildJournal
 
     public static <T> T run(ServerLevel level, String operation, Collection<String> ships, HullScan.Bounds region, Supplier<T> build)
     {
-        var parent = ServerContext.get(level.getServer()).existing(CURRENT);
+        var parent = SYSTEM.state(level.getServer()).current;
         if (parent != null)
         {
             parent.include(level, BlockPos.betweenClosedStream(region.min(), region.max()).map(BlockPos::immutable).toList());
@@ -192,7 +229,7 @@ public final class BuildJournal
 
     public static <T> T runRegions(ServerLevel level, String operation, Collection<String> ships, List<? extends Collection<BlockPos>> regions, Supplier<T> edit)
     {
-        var parent = ServerContext.get(level.getServer()).existing(CURRENT);
+        var parent = SYSTEM.state(level.getServer()).current;
         if (parent != null)
         {
             for (var region : regions)
@@ -355,7 +392,7 @@ public final class BuildJournal
         private void prepare()
         {
             TransferRecovery.checkpoint(file, journal, "PREPARED", false);
-            ServerContext.get(server).service(ACTIVE, HashSet::new).add(file);
+            SYSTEM.state(server).active.add(file);
             lock();
         }
 
@@ -435,12 +472,12 @@ public final class BuildJournal
         public <T> T step(Supplier<T> build)
         {
             var store = WorldStore.get(server);
-            var batch = ServerContext.get(server).existing(BATCH);
+            var batch = SYSTEM.state(server).batch;
             if (finished || batch != null && batch.jobs.containsKey(file))
                 throw new IllegalStateException("This build is already awaiting or has completed its world save");
-            var context = ServerContext.get(server);
-            var parent = context.existing(CURRENT);
-            context.put(CURRENT, this);
+            var state = SYSTEM.state(server);
+            var parent = state.current;
+            state.current = this;
             var before = store.snapshot();
             var touched = new HashSet<Address>();
             UnresolvedJournals.remove(server, journal.getStringOr("id", ""));
@@ -457,22 +494,19 @@ public final class BuildJournal
                 if (parent == this)
                     throw failure;
                 capture(before, store.snapshot(), touched);
-                ServerContext.get(server).service(ACTIVE, HashSet::new).remove(file);
+                SYSTEM.state(server).active.remove(file);
                 TransferRecovery.recover(server);
                 throw failure;
             }
             finally
             {
-                if (parent == null)
-                    context.remove(CURRENT);
-                else
-                    context.put(CURRENT, parent);
+                state.current = parent;
             }
         }
 
         public void commit()
         {
-            var batch = ServerContext.get(server).service(BATCH, Batch::new);
+            var batch = SYSTEM.state(server).batch;
             if (finished || batch.jobs.containsKey(file))
                 return;
             try
@@ -482,6 +516,7 @@ public final class BuildJournal
                     batch.dueTick = server.getTickCount() + 20L;
                 batch.latestQueuedTick = server.getTickCount();
                 batch.jobs.put(file, this);
+                com.nullandkale.nullspace.core.operations.Operations.start(server, SAVE, file.getFileName().toString(), file);
                 UnresolvedJournals.put(server, UnresolvedJournals.describe(journal, UnresolvedJournals.State.BUILDING, "construction awaiting shared world save", server.getTickCount(), file));
                 TravelService.failureInjector.accept("BUILD_QUEUED");
             }
@@ -541,7 +576,7 @@ public final class BuildJournal
                     throw new UncheckedIOException(error);
                 }
             TransferRecovery.finish(file, journal, "COMMITTED");
-            ServerContext.get(server).service(ACTIVE, HashSet::new).remove(file);
+            SYSTEM.state(server).active.remove(file);
             UnresolvedJournals.remove(server, journal.getStringOr("id", ""));
             finished = true;
         }
@@ -550,10 +585,10 @@ public final class BuildJournal
         {
             if (finished)
                 return;
-            var batch = ServerContext.get(server).existing(BATCH);
+            var batch = SYSTEM.state(server).batch;
             if (batch != null)
                 batch.jobs.remove(file);
-            ServerContext.get(server).service(ACTIVE, HashSet::new).remove(file);
+            SYSTEM.state(server).active.remove(file);
             TransferRecovery.recover(server);
         }
     }

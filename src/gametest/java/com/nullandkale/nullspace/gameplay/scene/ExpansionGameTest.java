@@ -21,6 +21,7 @@ import com.nullandkale.nullspace.model.optics.AtmosphereProfile;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.model.space.PlanetSky;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 
@@ -213,26 +214,26 @@ public final class ExpansionGameTest
             }
         String shipId = ship.getStringOr("id", "");
         java.util.function.Supplier<CompoundTag> current = () -> WorldStore.get(level.getServer()).ships().stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(shipId)).findFirst().orElseThrow();
-        ctx.runAfterDelay(5, () ->
+        TestWaits.loaded(ctx, () ->
         {
             int started = level.getServer().getTickCount();
             Piloting.automate(level, current.get(), terminal, "native-script-test", FlightDynamics.FORWARD, 4);
             double[] peak = {0}, before = {0};
             java.util.function.ToDoubleFunction<CompoundTag> speed = t -> Math.sqrt(Math.pow(t.getDoubleOr("simVX", 0), 2) + Math.pow(t.getDoubleOr("simVY", 0), 2) + Math.pow(t.getDoubleOr("simVZ", 0), 2));
-            ctx.runAfterDelay(2, () ->
+            TestWaits.afterTicks(ctx, 2, "two ticks of scripted thrust", () ->
             {
                 ctx.assertTrue(SceneService.pose(current.get()).position().x > -2499.99, "Script thrust must use real flight dynamics");
                 peak[0] = speed.applyAsDouble(current.get());
             });
-            ctx.runAfterDelay(4, () -> peak[0] = Math.max(peak[0], speed.applyAsDouble(current.get())));
-            ctx.runAfterDelay(6, () ->
+            TestWaits.afterTicks(ctx, 4, "the script's command running out", () -> peak[0] = Math.max(peak[0], speed.applyAsDouble(current.get())));
+            TestWaits.afterTicks(ctx, 6, "assist braking after the command expired", () ->
             {
                 ctx.assertTrue(speed.applyAsDouble(current.get()) <= peak[0] + 1e-9, "Expired commands stop pushing, and assist brakes the ship: it is no faster than it was (server elapsed=" + (level.getServer().getTickCount() - started) + ", velocity=" + current.get().getDoubleOr("simVX", 1) + ")");
                 Piloting.automate(level, current.get(), terminal, "native-script-test", FlightDynamics.FORWARD, 20);
                 level.setBlock(terminal, Blocks.AIR.defaultBlockState(), 18);
                 before[0] = speed.applyAsDouble(current.get());
             });
-            ctx.runAfterDelay(9, () ->
+            TestWaits.afterTicks(ctx, 9, "the ship coasting without its computer", () ->
             {
                 ctx.assertTrue(speed.applyAsDouble(current.get()) <= before[0] + 1e-9, "Removing a computer must revoke its flight command: the ship keeps no thrust");
                 WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(shipId));

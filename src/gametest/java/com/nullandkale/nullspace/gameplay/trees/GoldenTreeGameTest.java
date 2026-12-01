@@ -11,6 +11,7 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.trees.GoldenTrees.Kind;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.List;
 
@@ -231,8 +232,8 @@ public final class GoldenTreeGameTest
             else if (ctx.getTick() > 1000)
                 ctx.fail("A tree should fill the room with air: " + ShipAir.oxygen(level, ship, inside));
             else
-                ctx.runAfterDelay(1, () -> finish[0].run());
+                TestWaits.afterTicks(ctx, 1, "the tree filling the room with air, a tick at a time", () -> finish[0].run());
         };
-        ctx.runAfterDelay(1, () -> finish[0].run());
+        TestWaits.loaded(ctx, () -> finish[0].run());
     }
 }

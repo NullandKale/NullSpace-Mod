@@ -90,6 +90,7 @@ public final class LocalMultiplayerTest
         });
         ctx.takeScreenshot("local-multiplayer-guide");
         ctx.runOnClient(c -> c.gui.screen().onClose());
+        ClientWaits.serverClosed(ctx);
     }
 
     private static Path directory;
@@ -258,6 +259,7 @@ public final class LocalMultiplayerTest
 
     private static void action(ClientGameTestContext ctx, ComputerTerminal.Action action)
     {
+        ClientWaits.actionsReady(ctx);
         if (ctx.computeOnClient(c -> c.gui.screen() instanceof TerminalScreen t && t.shipController()))
         {
             var control = switch (action)
@@ -296,7 +298,6 @@ public final class LocalMultiplayerTest
     {
         // The notice lasts only until the next 20-tick preview update, so wait for the screen and the design, not the notice.
         waitFor(ctx, c -> c.gui.screen() instanceof ShipyardScreen yard && yard.selected().equals("rivet_hauler"), 6000);
-        ctx.waitTicks(5);
         int design = java.util.stream.IntStream.range(0, ShipBlueprints.PRESETS.size()).filter(i -> ShipBlueprints.PRESETS.get(i).id().equals("rivet_hauler")).findFirst().orElseThrow();
         ShipYardClientGameTest.choose(ctx, design);
         waitFor(ctx, c -> c.gui.screen() instanceof ShipyardScreen yard && yard.selected().equals("rivet_hauler") && yard.ready(), 6000);
@@ -344,6 +345,7 @@ public final class LocalMultiplayerTest
         properties.setProperty("simulation-distance", "3");
         try (var dedicated = ctx.worldBuilder().createServer(properties))
         {
+            ClientWaits.dedicated(dedicated);
             signal("server-ready");
             try (var connection = dedicated.connect())
             {
@@ -400,7 +402,6 @@ public final class LocalMultiplayerTest
                 });
                 waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen, 6000);
                 await(ctx, "crew-validated");
-                ctx.waitTicks(15);
                 dedicated.runOnServer(server ->
                 {
                     for (var p : server.getPlayerList().getPlayers())
@@ -431,14 +432,12 @@ public final class LocalMultiplayerTest
                 waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Preview isolation"), 6000);
                 action(ctx, ComputerTerminal.Action.PREVIEW_PAD);
                 waitFor(ctx, c -> PreviewRenderer.count(false) == 100, 6000);
-                ctx.waitTicks(3);
                 action(ctx, ComputerTerminal.Action.PREVIEW_SHIP);
                 waitFor(ctx, c -> PreviewRenderer.count(true) > 100, 6000);
                 signal("pilot-previews");
                 await(ctx, "crew-no-previews");
                 action(ctx, ComputerTerminal.Action.PREVIEW_PAD);
                 waitFor(ctx, c -> PreviewRenderer.count(false) == 0 && PreviewRenderer.count(true) > 0, 6000);
-                ctx.waitTicks(3);
                 action(ctx, ComputerTerminal.Action.PREVIEW_SHIP);
                 waitFor(ctx, c -> PreviewRenderer.count(true) == 0, 6000);
                 dedicated.runOnServer(s ->
@@ -447,7 +446,6 @@ public final class LocalMultiplayerTest
                     ShipService.open(p, controller, "Preview isolation complete");
                 });
                 waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Preview isolation complete"), 6000);
-                ctx.waitTicks(15);
                 dedicated.runOnServer(server ->
                 {
                     var pilot = server.getPlayerList().getPlayers().stream().filter(p -> p.getGameProfile().name().equals("NullSpace_pilot")).findFirst().orElseThrow();
@@ -463,7 +461,11 @@ public final class LocalMultiplayerTest
                         screen.charTyped(new net.minecraft.client.input.CharacterEvent(ch));
                     screen.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, 0, 0));
                 });
-                ctx.waitTicks(10);
+                ClientWaits.waitFor(dedicated, server ->
+                {
+                    ComputerService.flush(server);
+                    return hasFlightLog(WorldStore.get(server).at(server.overworld(), base.offset(4, 4, 6)));
+                }, 6000);
                 dedicated.runOnServer(server ->
                 {
                     ComputerService.flush(server);
@@ -473,7 +475,6 @@ public final class LocalMultiplayerTest
                     ShipService.open(pilot, controller, "Computer cargo ready");
                 });
                 waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Computer cargo ready"), 6000);
-                ctx.waitTicks(15);
                 action(ctx, ComputerTerminal.Action.INSPECT);
                 waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"), 6000);
                 dedicated.runOnServer(s ->
@@ -481,7 +482,6 @@ public final class LocalMultiplayerTest
                     var crew = s.getPlayerList().getPlayers().stream().filter(p -> p.getGameProfile().name().equals("NullSpace_crew")).findFirst().orElseThrow();
                     crew.openMenu((net.minecraft.world.level.block.entity.DropperBlockEntity) s.overworld().getBlockEntity(base.offset(1, 3, 6)));
                 });
-                ctx.waitTicks(15);
                 action(ctx, ComputerTerminal.Action.LAUNCH);
                 waitFor(ctx, LocalMultiplayerTest::space, 6000);
                 await(ctx, "crew-space");
@@ -543,7 +543,7 @@ public final class LocalMultiplayerTest
                 await(ctx, "crew-observing");
                 verifyPilotViewport(ctx);
                 ctx.runOnClient(c -> ((ShipPilotScreen) c.gui.screen()).keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_W, 0, 0)));
-                ctx.waitTicks(25);
+                ClientWaits.forTime(ctx, 25, "holding forward to fly a little way");
                 ctx.runOnClient(c -> ((ShipPilotScreen) c.gui.screen()).keyReleased(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_W, 0, 0)));
                 dedicated.runOnServer(s ->
                 {
@@ -552,17 +552,19 @@ public final class LocalMultiplayerTest
                 });
                 ctx.takeScreenshot("local-multiplayer-flight");
                 ctx.runOnClient(c -> c.gui.screen().onClose());
+                ClientWaits.serverClosed(ctx);
                 signal("flight-stop");
                 await(ctx, "crew-flight-closed");
                 for (String route : new String[]{"sol_luna", "sol_terra"})
                 {
+                    var previous = ctx.computeOnClient(c -> c.gui.screen() instanceof TerminalScreen t ? t.sessionId() : null);
                     dedicated.runOnServer(s ->
                     {
                         var p = s.getPlayerList().getPlayers().stream().filter(player -> player.getGameProfile().name().equals("NullSpace_pilot")).findFirst().orElseThrow();
                         Piloting.navigation(p, WorldStore.pos(SceneService.observer(p), "controller"));
                     });
-                    waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen, 6000);
-                    ctx.waitTicks(15);
+                    // The controller navigation opened: a new session, not the screen still showing from before, whose session it replaced.
+                    waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.shipController() && !java.util.Objects.equals(t.sessionId(), previous), 6000);
                     signal(route.equals("sol_luna") ? "jump-luna" : "jump-home");
                     ShipControlTestUi.farRegion(ctx, route, route.equals("sol_luna") ? "Sol / Luna" : "Sol / Terra");
                     dedicated.runOnServer(s -> SceneService.observer(s.getPlayerList().getPlayers().stream().filter(player -> player.getGameProfile().name().equals("NullSpace_pilot")).findFirst().orElseThrow()).putInt("nextJourneySeconds", 4));
@@ -589,8 +591,8 @@ public final class LocalMultiplayerTest
                     var vessel = WorldStore.get(s).at(p.level(), p.blockPosition());
                     ShipService.open(p, WorldStore.pos(vessel, "controller"), "Return while crew is offline");
                 });
-                waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen, 6000);
-                ctx.waitTicks(15);
+                // The controller this opened at home, not the one still showing from before the jump (its pad list is of another place).
+                waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Return while crew is offline"), 6000);
                 action(ctx, ComputerTerminal.Action.LAND);
                 waitFor(ctx, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && c.gui.screen() == null, 6000);
                 signal("reconnect-crew");
@@ -649,7 +651,6 @@ public final class LocalMultiplayerTest
                         throw new java.io.UncheckedIOException(e);
                     }
                 });
-                ctx.waitTicks(20);
                 dedicated.runOnServer(s ->
                 {
                     for (var p : s.getPlayerList().getPlayers())
@@ -673,7 +674,7 @@ public final class LocalMultiplayerTest
                 });
                 signal("independent-pages");
                 waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("ROOMS"), 6000);
-                ctx.waitTicks(25);
+                ClientWaits.forTime(ctx, 25, "an automatic update of the terminal, which must keep the pilot's room page");
                 ctx.runOnClient(c -> check(c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("ROOMS"), "Pilot must keep a live room page independently of crew"));
                 await(ctx, "crew-page-preserved");
                 dedicated.runOnServer(s ->
@@ -721,7 +722,7 @@ public final class LocalMultiplayerTest
                 });
                 signal("remote-camera-ready");
                 waitFor(ctx, c -> c.gui.screen() instanceof ViewportScreen v && v.sourcePosition().equals(remote), 6000);
-                ctx.waitTicks(30);
+                waitFor(ctx, c -> c.gui.screen() instanceof ViewportScreen v && v.viewport().renderedFrames() > 2, 6000);
                 var content = new java.util.concurrent.atomic.AtomicInteger(-1);
                 ctx.runOnClient(c ->
                 {
@@ -780,7 +781,6 @@ public final class LocalMultiplayerTest
                         p.teleportTo(level, deliveryBase.getX() - 2.5, deliveryBase.getY() + 1, deliveryBase.getZ() + 1.5 + i++, Set.of(), 0, 0, true);
                     }
                 });
-                ctx.waitTicks(40);
                 dedicated.runOnServer(s ->
                 {
                     for (var p : s.getPlayerList().getPlayers())
@@ -813,7 +813,7 @@ public final class LocalMultiplayerTest
                 signal("shipyard-race-passed");
                 signal("passed");
                 // Keep live refresh running while the other client disconnects from its open shipyard.
-                ctx.waitTicks(40);
+                ClientWaits.forTime(ctx, 40, "live refresh running while the other client disconnects from its open shipyard");
                 await(ctx, "crew-finished");
                 ClientWaits.waitFor(dedicated, s -> s.getPlayerList().getPlayers().size() == 1, 6000);
             }
@@ -826,7 +826,7 @@ public final class LocalMultiplayerTest
         connect(ctx, port);
         waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen, 6000);
         ctx.runOnClient(c -> ClientPlayNetworking.send(new ControllerPackets.Input(UUID.randomUUID(), ShipControl.Action.INSPECT, "")));
-        ctx.waitTicks(30);
+        ClientWaits.forTime(ctx, 30, "the forged request's round trip, which must change nothing");
         ctx.runOnClient(c -> check(c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Local multiplayer inspection"), "A forged controller session must not execute an inspection or replace the crew's" + " real session"));
         action(ctx, ComputerTerminal.Action.INSPECT);
         waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"), 6000);
@@ -854,6 +854,7 @@ public final class LocalMultiplayerTest
         signal("crew-observing");
         await(ctx, "flight-stop");
         ctx.runOnClient(c -> c.gui.screen().onClose());
+        ClientWaits.serverClosed(ctx);
         signal("crew-flight-closed");
         for (String phase : new String[]{"luna", "home"})
         {
@@ -896,13 +897,13 @@ public final class LocalMultiplayerTest
         signal("crew-stale-rejected");
         await(ctx, "independent-pages");
         waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("CRUISE"), 6000);
-        ctx.waitTicks(25);
+        ClientWaits.forTime(ctx, 25, "an automatic update of the terminal, which must keep the crew's page");
         ctx.runOnClient(c -> check(c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("CRUISE"), "Crew must keep a separate profile page across automatic updates"));
         signal("crew-page-preserved");
         waitFor(ctx, c -> c.gui.screen() instanceof ViewportScreen, 6000);
         signal("crew-camera");
         await(ctx, "remote-camera-ready");
-        ctx.waitTicks(40);
+        ClientWaits.forTime(ctx, 40, "the crew's viewport staying open while the pilot's camera runs");
         ctx.runOnClient(c ->
         {
             if (!(c.gui.screen() instanceof ViewportScreen))

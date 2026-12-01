@@ -310,6 +310,10 @@ if (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')) 
 }
 tasks.named('runGameTest', JavaExec).configure {
     jvmArgs '-Dnullspace.habs.enabled=false'
+    // All of a release CI job's quarter runs side by side in this one JVM (testing/QueuedServerTests): the default heap (a quarter of the runner's 16 GB)
+    // ran out beside the large hab gallery (the release CI of November 29). Its world is thrown away, so a finished run stops without saving it.
+    maxHeapSize = '6g'
+    jvmArgs '-Dnullspace.test.discardWorld=true'
     def sessionsDirectory = serverTestSessions
     doFirst {
         def testDirectory = new File(sessionsDirectory.get().asFile, UUID.randomUUID().toString())

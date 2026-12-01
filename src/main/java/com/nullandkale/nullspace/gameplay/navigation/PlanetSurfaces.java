@@ -24,6 +24,9 @@ import net.minecraft.world.level.block.*;
  */
 public final class PlanetSurfaces
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("planet-surfaces");
+
     /** The zone whose surface this level is, or null for space and unassigned surfaces. */
     public static String address(Level level)
     {
@@ -176,7 +179,7 @@ public final class PlanetSurfaces
 
     public static void initialize()
     {
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(server -> ensureLanding(server, LocalSpaces.HOME));
+        SYSTEM.onStarted(server -> ensureLanding(server, LocalSpaces.HOME));
         CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("surface").requires(s -> s.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).then(Commands.argument("planet", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(c ->
         {
             String region = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "planet");

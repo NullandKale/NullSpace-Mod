@@ -102,6 +102,31 @@ class GameTestHygieneTest
         return out;
     }
 
+    /** A wait of a number of ticks, outside the wait helpers. */
+    private static final Pattern FIXED_WAIT = Pattern.compile("\\.waitTicks\\(|\\.runAfterDelay\\(|TestWaits\\.afterLoaded\\(");
+    private static final Set<String> WAIT_HELPERS = Set.of("TestWaits", "ClientWaits");
+
+    /**
+     * A wait of a fixed number of ticks (docs/design/operations.md). A test waits for what the ticks stood in for: the operation that does the work
+     * ({@code TestWaits.on}, {@code ClientWaits.operation}), the load ({@code TestWaits.loaded}), or the client state ({@code ClientWaits.waitFor},
+     * {@code ClientWaits.rendered}). A wait that is about time itself says why: {@code TestWaits.afterTicks(ctx, ticks, why, then)} or
+     * {@code ClientWaits.forTime(context, ticks, why)}.
+     */
+    static List<String> fixedTickWaits(Source source)
+    {
+        if (WAIT_HELPERS.contains(source.name()))
+            return List.of();
+        var out = new ArrayList<String>();
+        var text = source.text();
+        var matcher = FIXED_WAIT.matcher(text);
+        while (matcher.find())
+        {
+            int start = text.lastIndexOf('\n', matcher.start()) + 1, end = text.indexOf('\n', matcher.start());
+            out.add(source.name() + ": waits a fixed number of ticks: " + text.substring(start, end < 0 ? text.length() : end).strip());
+        }
+        return out;
+    }
+
     /** A statement that calls {@code PadComputers.register} and throws its answer away. */
     static List<String> droppedRegistrations(Source source)
     {
@@ -155,8 +180,26 @@ class GameTestHygieneTest
             if (wait.find())
                 out.add(source.name() + ": sets " + field + " (at character " + assignment.start() + ") and waits (" + wait.group() + ") before putting it back; set it only around code that runs within the tick");
         }
+        // Server-wide switches set by a call: on, then off again with nothing in between that waits.
+        var switchedOn = SWITCH_ON.matcher(text);
+        while (switchedOn.find())
+        {
+            var off = Pattern.compile(Pattern.quote(switchedOn.group(1)) + "\\(").matcher(text);
+            int end = off.find(switchedOn.end()) ? off.start() : -1;
+            if (end < 0)
+            {
+                out.add(source.name() + ": switches on " + switchedOn.group(1) + " (at character " + switchedOn.start() + ") and never switches it off");
+                continue;
+            }
+            var wait = WAIT.matcher(text.substring(switchedOn.end(), end));
+            if (wait.find())
+                out.add(source.name() + ": switches on " + switchedOn.group(1) + " (at character " + switchedOn.start() + ") and waits (" + wait.group() + ") before switching it off; switch it on only around code that runs within the tick");
+        }
         return out;
     }
+
+    /** Server-wide switches a test may turn on: claiming, which the game keeps off. */
+    private static final Pattern SWITCH_ON = Pattern.compile("(Claims\\.enable)\\(true\\)");
 
     /**
      * A ship storage fixture index used by two tests. The index places the fixture's ship, pad and player, so two tests with one index build on the same
@@ -377,9 +420,9 @@ class GameTestHygieneTest
      */
     static List<String> deliveriesWithoutLoading(Source source)
     {
-        if (!source.text().contains("@GameTest") || !source.text().contains("ShipYardService.deliver(") || source.text().contains("TestWaits.until(") || source.text().contains("TestWaits.afterLoaded("))
+        if (!source.text().contains("@GameTest") || !source.text().contains("ShipYardService.deliver(") || source.text().contains("TestWaits.until(") || source.text().contains("TestWaits.loaded("))
             return List.of();
-        return List.of(source.name() + ": delivers ships without waiting for the pad to load; wait with TestWaits.until(ctx, () -> TestWaits.areaLoaded(level, pad), ...)");
+        return List.of(source.name() + ": delivers ships without waiting for the pad to load; wait with TestWaits.loaded(ctx, level, padArea, ...)");
     }
 
     /**
@@ -424,6 +467,21 @@ class GameTestHygieneTest
     private static void none(List<String> problems)
     {
         assertTrue(problems.isEmpty(), () -> "\n" + String.join("\n", problems) + "\n(see docs/development/test-hygiene.md)");
+    }
+
+    @Test
+    void testsWaitForWorkNotForTicks() throws IOException
+    {
+        none(sources().stream().flatMap(s -> fixedTickWaits(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void theFixedWaitRuleSeesFixedWaits()
+    {
+        assertEquals(1, fixedTickWaits(new Source("SomeClientGameTest", "void f() {\n    context.waitTicks(20);\n}")).size());
+        assertEquals(1, fixedTickWaits(new Source("SomeGameTest", "void f() {\n    ctx.runAfterDelay(5, () -> {});\n}")).size());
+        assertEquals(0, fixedTickWaits(new Source("SomeGameTest", "void f() {\n    TestWaits.afterTicks(ctx, 5, \"a timeout running out\", () -> {});\n}")).size());
+        assertEquals(0, fixedTickWaits(new Source("TestWaits", "void f() {\n    ctx.runAfterDelay(1, then);\n}")).size());
     }
 
     @Test
@@ -564,6 +622,8 @@ class GameTestHygieneTest
         assertEquals(0, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    TravelService.failureInjector = stage -> {};\n    ctx.runAfterDelay(5, () -> {});\n}"))).size());
         assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    level.noSave = true;\n    ctx.runAfterDelay(5, () -> level.noSave = false);\n}"))).size());
         assertEquals(0, hooksHeldAcrossWaits(new Source("SomeClientGameTest", withoutComments("void f() {\n    WorldStore.writeObserver = progress -> count[0]++;\n}"))).size());
+        assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    Claims.enable(true);\n    ctx.runAfterDelay(1000, () -> Claims.enable(false));\n}"))).size());
+        assertEquals(0, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    Claims.enable(true);\n    try\n    {\n        claimed = Claims.claim(p, found);\n    }\n    finally\n    {\n        Claims.enable(false);\n    }\n}"))).size());
 
         var waits = new Source("SomeGameTest", withoutComments("void f() {\n    TravelService.transfer(a, b, c, d);\n    ctx.runAfterDelay(10, () -> {});\n}"));
         assertEquals(1, fixedWaits(waits).size());

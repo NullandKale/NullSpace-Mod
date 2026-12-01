@@ -23,7 +23,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.*;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
@@ -38,31 +37,19 @@ import net.minecraft.world.level.storage.LevelResource;
 /** New arrivals are commissioned after login registration, never inside the JOIN callback. */
 public final class SpaceStart
 {
-    private static final ServerContext.Key<WorldStartSettings> SETTINGS = new ServerContext.Key<>();
-    private static final ServerContext.Key<Map<UUID, Integer>> ARRIVALS = new ServerContext.Key<>();
+    /** The world's start settings, read when the server starts (docs/design/lifecycle.md). An invalid file stops the server from starting. */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<WorldStartSettings> SETTINGS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-start-settings", SpaceStart::readSettings));
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> ARRIVALS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-start-arrivals", server -> new java.util.HashMap<>()));
     /** New arrivals whose cover has not gone up yet, with the tick they joined. */
-    private static final ServerContext.Key<Map<UUID, Integer>> UNCOVERED = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> UNCOVERED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-start-uncovered", server -> new java.util.HashMap<>()));
     /** How long a start waits for the client to take the cover before building anyway. */
     private static final int COVER_WAIT = 100;
-    private static final ServerContext.Key<Map<UUID, Integer>> FAILURES = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> FAILURES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-start-failures", server -> new java.util.HashMap<>()));
     static final String SUPPLIES = "nullspace_start_supplies";
 
     public static void initialize()
     {
         StartPackets.register();
-        ServerLifecycleEvents.SERVER_STARTED.register(server ->
-        {
-            var file = server.isDedicatedServer() ? server.getServerDirectory().resolve("server.properties") : server.getWorldPath(LevelResource.ROOT).resolve(WorldStartSettings.FILE);
-            try
-            {
-                ServerContext.get(server).put(SETTINGS, WorldStartSettings.read(file));
-            }
-            catch (IOException | IllegalArgumentException failure)
-            {
-                // Invalid configuration must not silently start players with a different ship.
-                throw new IllegalStateException("Cannot read NullSpace start settings from " + file, failure);
-            }
-        });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
         {
             var player = handler.player;
@@ -71,13 +58,13 @@ public final class SpaceStart
                 return;
             if (!firstArrival(player))
                 return;
-            ServerContext.get(server).service(ARRIVALS, HashMap::new).put(player.getUUID(), 0);
+            ARRIVALS.state(server).put(player.getUUID(), 0);
             // The client registers the mod's play channels just after joining, so the cover goes up from the tick, before anything is built.
-            ServerContext.get(server).service(UNCOVERED, HashMap::new).put(player.getUUID(), server.getTickCount());
+            UNCOVERED.state(server).put(player.getUUID(), server.getTickCount());
         });
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server ->
+        ARRIVALS.ticking(ServerContext.Phase.SESSIONS, server ->
         {
-            var waiting = ServerContext.get(server).existing(ARRIVALS);
+            var waiting = ARRIVALS.existing(server);
             if (waiting == null)
                 return;
             for (var id : List.copyOf(waiting.keySet()))
@@ -90,7 +77,7 @@ public final class SpaceStart
                 }
                 if (waiting.get(id) > server.getTickCount())
                     continue;
-                var uncovered = ServerContext.get(server).service(UNCOVERED, HashMap::new);
+                var uncovered = UNCOVERED.state(server);
                 if (uncovered.containsKey(id))
                 {
                     boolean ready = StartPackets.canSend(player);
@@ -108,7 +95,7 @@ public final class SpaceStart
                 }
                 catch (RuntimeException failure)
                 {
-                    var failures = ServerContext.get(server).service(FAILURES, HashMap::new);
+                    var failures = FAILURES.state(server);
                     if (failures.merge(id, 1, Integer::sum) >= 3 && settings(server).crash())
                     {
                         // Joining must never fail: after three tries, the player is put on the surface with their supplies.
@@ -133,9 +120,23 @@ public final class SpaceStart
         });
     }
 
+    private static WorldStartSettings readSettings(MinecraftServer server)
+    {
+        var file = server.isDedicatedServer() ? server.getServerDirectory().resolve("server.properties") : server.getWorldPath(LevelResource.ROOT).resolve(WorldStartSettings.FILE);
+        try
+        {
+            return WorldStartSettings.read(file);
+        }
+        catch (IOException | IllegalArgumentException failure)
+        {
+            // Invalid configuration must not silently start players with a different ship.
+            throw new IllegalStateException("Cannot read NullSpace start settings from " + file, failure);
+        }
+    }
+
     public static WorldStartSettings settings(MinecraftServer server)
     {
-        var settings = ServerContext.get(server).existing(SETTINGS);
+        var settings = SETTINGS.existing(server);
         return settings == null ? WorldStartSettings.DEFAULT : settings;
     }
 

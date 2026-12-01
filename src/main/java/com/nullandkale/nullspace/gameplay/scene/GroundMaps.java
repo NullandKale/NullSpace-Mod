@@ -10,8 +10,6 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -45,6 +43,9 @@ import net.minecraft.world.level.storage.LevelResource;
  */
 public final class GroundMaps
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("ground-maps").workers(1, Thread.MIN_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.CANCEL);
+
     /** One near level: {@code dimension, level, cell, x, z} (its centre), {@code sea, fluid, palette, biomes, heights}. */
     public record Near(CompoundTag data) implements CustomPacketPayload
     {
@@ -89,13 +90,6 @@ public final class GroundMaps
     public static final byte NONE = 0, WATER = 1, LAVA = 2, ICE = 3;
     /** Bumped when sampling changes, so saved maps are made again. */
     private static final int MAP_VERSION = 2;
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(runnable ->
-    {
-        var thread = new Thread(runnable, "NullSpace ground sampler");
-        thread.setDaemon(true);
-        thread.setPriority(Thread.MIN_PRIORITY);
-        return thread;
-    });
     private static final Map<UUID, Viewer> VIEWERS = new ConcurrentHashMap<>();
     private static final Map<String, CompoundTag> MAPS = new ConcurrentHashMap<>();
     private static final Map<String, List<Waiting>> PENDING = new HashMap<>();
@@ -309,7 +303,7 @@ public final class GroundMaps
         PayloadTypeRegistry.clientboundPlay().register(PlanetMap.TYPE, PlanetMap.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PlanetRequest.TYPE, PlanetRequest.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(PlanetRequest.TYPE, (packet, context) -> context.server().execute(() -> request(context.player(), packet)));
-        ServerTickEvents.END_SERVER_TICK.register(server ->
+        SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SCENES, server ->
         {
             if (server.getTickCount() % 10 != 0)
                 return;
@@ -318,7 +312,7 @@ public final class GroundMaps
                     update(player);
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> VIEWERS.remove(handler.getPlayer().getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> clear());
+        SYSTEM.onStopped(server -> clear());
     }
 
     private static void clear()
@@ -370,7 +364,7 @@ public final class GroundMaps
             long generation = viewer.generation, server = serverGeneration;
             var id = player.getUUID();
             var minecraft = level.getServer();
-            WORKER.execute(() ->
+            SYSTEM.run(minecraft, () ->
             {
                 CompoundTag data;
                 try
@@ -484,7 +478,7 @@ public final class GroundMaps
         var target = level;
         long generation = serverGeneration;
         var file = file(server, dimension);
-        WORKER.execute(() ->
+        SYSTEM.run(server, () ->
         {
             CompoundTag map = generation == serverGeneration ? load(file) : null;
             if (map == null && generation == serverGeneration)

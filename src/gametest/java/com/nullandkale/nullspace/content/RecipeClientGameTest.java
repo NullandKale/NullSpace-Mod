@@ -55,9 +55,8 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 player.teleportTo(server.overworld(), at.getX() + .5, at.getY(), at.getZ() - 2.5, Set.of(), 0, 0, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
-            context.waitTicks(10);
             context.getInput().lookAt(boardChest);
-            context.waitTicks(2);
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(boardChest), 100);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof ContainerScreen, 200);
             context.runOnClient(c ->
@@ -82,9 +81,8 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 player.getInventory().add(new ItemStack(Items.OAK_PLANKS));
                 player.inventoryMenu.broadcastChanges();
             });
-            context.waitTicks(5);
             context.getInput().lookAt(boardChest.offset(2, 0, 0));
-            context.waitTicks(2);
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(boardChest.offset(2, 0, 0)), 100);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof CraftingScreen, 200);
             // Pick up each hotbar stack, place one per corresponding cell, then return any remainder.
@@ -161,7 +159,8 @@ public final class RecipeClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof MachineScreen screen && screen.getMenu().reading.getStringOr("mode", "").equals("generator"), 200);
             MachineTestUi.shiftItem(context, Items.COAL);
             context.runOnClient(c -> c.gui.screen().onClose());
-            context.waitTicks(40);
+            ClientWaits.serverClosed(context);
+            ClientWaits.forTime(context, 40, "the crafted battery charging from the generator");
             world.getServer().runOnServer(server ->
             {
                 var ship = ShipTopology.resolve(server.overworld(), base.offset(6, 3, 3));
@@ -170,7 +169,6 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 ShipService.open(world.getConnection().getServerPlayer(), base.offset(6, 3, 3), "Crafted ship ready");
             });
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Crafted ship ready"), 200);
-            context.waitTicks(20);
             send(context, ComputerTerminal.Action.LAUNCH);
             ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null, 6000);
             world.getServer().runOnServer(server ->
@@ -179,8 +177,7 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 var ship = WorldStore.get(server).at(p.level(), p.blockPosition());
                 ShipService.open(p, WorldStore.pos(ship, "controller"), "Crafted ship return");
             });
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen, 200);
-            context.waitTicks(20);
+            ClientWaits.terminal(context);
             send(context, ComputerTerminal.Action.LAND);
             ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && c.gui.screen() == null, 6000);
         }
@@ -193,6 +190,7 @@ public final class RecipeClientGameTest implements FabricClientGameTest
 
     private static void send(ClientGameTestContext context, ComputerTerminal.Action action)
     {
+        ClientWaits.actionsReady(context);
         ShipControlTestUi.action(context, ShipControl.Action.valueOf(action.name()));
     }
 }

@@ -179,7 +179,7 @@ public final class DockingPresetGameTest
     private static String lastDockSound(net.minecraft.server.MinecraftServer server, net.minecraft.server.level.ServerPlayer player)
     {
         String prefix = player.getPlainTextName() + " ";
-        var log = ShipSounds.recentSince(server, visitMark);
+        var log = ShipSounds.recentSince(server, visitMark, player.getUUID());
         for (int i = log.size() - 1; i >= 0; i--)
             if (log.get(i).startsWith(prefix + "dock."))
                 return log.get(i).substring(prefix.length()).split(" ")[0];
@@ -300,7 +300,8 @@ public final class DockingPresetGameTest
             ShipDoors.setOpen(level, berth.outer(), true);
             var inside = berth.anchors().getFirst();
             player.teleportTo(inside.getX() + .5, inside.getY(), inside.getZ() + .5);
-            TestWaits.afterTicks(ctx, 10, () ->
+            // Crossing a docking arm moves the player's crew record (DockJoin.crossings, a continuous check): wait for that, not for ticks.
+            TestWaits.until(ctx, () -> find(server, stationId).getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("id", "").equals(player.getUUID().toString())), () ->
             {
                 var nowHost = find(server, stationId);
                 ctx.assertTrue(nowHost.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("id", "").equals(player.getUUID().toString()) && t.getStringOr("returnShip", "").equals(id)), preset.name() + ": walking into the station makes the player its crew, remembering their ship");
@@ -316,7 +317,7 @@ public final class DockingPresetGameTest
                 ctx.assertTrue(held, preset.name() + " cannot undock and leave its crew on the station");
                 var home = port.anchors().getFirst();
                 player.teleportTo(home.getX() + .5, home.getY(), home.getZ() + .5);
-                TestWaits.afterTicks(ctx, 10, () ->
+                TestWaits.until(ctx, () -> find(server, id).getListOrEmpty("crew").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString())), () ->
                 {
                     var current = find(server, id);
                     ctx.assertTrue(current.getListOrEmpty("crew").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString())), preset.name() + ": walking back makes the player its crew again");

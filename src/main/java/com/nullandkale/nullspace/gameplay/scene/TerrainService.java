@@ -71,11 +71,11 @@ public final class TerrainService
         final Map<UUID, Viewer> viewers = new HashMap<>();
     }
 
-    private static final ServerContext.Key<State> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("terrain", server -> new State()));
 
     private static State state(MinecraftServer s)
     {
-        return ServerContext.get(s).service(KEY, State::new);
+        return KEY.state(s);
     }
 
     public static ListTag collect(ServerPlayer player, BlockPos eye, BlockPos origin)
@@ -204,7 +204,7 @@ public final class TerrainService
 
     public static void changed(ServerLevel level, BlockPos position)
     {
-        var s = ServerContext.get(level.getServer()).existing(KEY);
+        var s = KEY.existing(level.getServer());
         if (s != null)
             for (var e : s.entries.values())
                 if (e.level == level && position.getX() >= e.base.getX() - 1 && position.getX() <= e.base.getX() + 16 && position.getY() >= e.base.getY() - 1 && position.getY() <= e.base.getY() + 16 && position.getZ() >= e.base.getZ() - 1 && position.getZ() <= e.base.getZ() + 16)
@@ -214,9 +214,9 @@ public final class TerrainService
     public static void initialize()
     {
         PayloadTypeRegistry.clientboundPlay().register(Section.TYPE, Section.CODEC);
-        ServerContext.tick(ServerContext.Phase.TERRAIN, server ->
+        KEY.ticking(ServerContext.Phase.TERRAIN, server ->
         {
-            var s = ServerContext.get(server).existing(KEY);
+            var s = KEY.existing(server);
             if (s == null)
                 return;
             int tick = server.getTickCount(), budget = 4;
@@ -266,7 +266,6 @@ public final class TerrainService
                     v.getValue().sent.keySet().retainAll(v.getValue().wanted);
             }
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(KEY));
     }
 
     private TerrainService()

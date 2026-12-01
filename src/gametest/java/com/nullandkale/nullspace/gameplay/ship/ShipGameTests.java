@@ -205,7 +205,7 @@ public final class ShipGameTests
         var registered = PadComputers.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Readiness " + java.util.UUID.randomUUID().toString().substring(0, 8));
         ctx.assertTrue(registered.startsWith("Registered "), "Readiness fixture must register: " + registered);
         // Allow the fixture chunks and their initial entity data to finish loading.
-        TestWaits.afterLoaded(ctx, 40, () ->
+        TestWaits.loaded(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(base.offset(-2, 0, -2), base.offset(9, 33, 9)), () ->
         {
             var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "readiness-test"), false);
             var player = new net.minecraft.server.level.ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
@@ -218,7 +218,7 @@ public final class ShipGameTests
             TravelService.request(player, controller, "", ShipService.preflight(level, controller));
             TravelService.ready(player, new TravelPackets.Ready(java.util.UUID.randomUUID(), false));
             // The request that will launch reserves the first free orbit slot: hold it and let it load first.
-            TestWaits.afterTicks(ctx, 205, () -> TestWaits.launchSlot(ctx, 1, slot ->
+            TestWaits.afterTicks(ctx, 205, "the preparation acknowledgement timing out after 200 ticks", () -> TestWaits.launchSlot(ctx, 1, slot ->
             {
                 ctx.assertTrue(!TransferLocks.busy(player) && level.getBlockState(controller).is(ModBlocks.COMPUTER), "Missing/wrong preparation ACK must time out without moving the source");
                 TravelService.request(player, controller, "", ShipService.preflight(level, controller));
@@ -233,11 +233,11 @@ public final class ShipGameTests
                         latest = progress;
                 ctx.assertTrue(latest != null, "Preparation must send an acknowledgment token");
                 TravelService.ready(player, new TravelPackets.Ready(latest.id(), false));
-                TestWaits.afterTicks(ctx, 40, () ->
+                TestWaits.afterTicks(ctx, 40, "the arrival staying held while its acknowledgement is missing", () ->
                 {
                     ctx.assertTrue(player.level().dimension().equals(TravelService.SPACE) && TransferLocks.busy(player), "Arrival must remain quarantined while its ACK is missing (dimension=" + player.level().dimension() + ", busy=" + TransferLocks.busy(player) + ")");
                     TravelService.ready(player, new TravelPackets.Ready(java.util.UUID.randomUUID(), true));
-                    TestWaits.afterTicks(ctx, 205, () ->
+                    TestWaits.afterTicks(ctx, 205, "the arrival acknowledgement timing out after 200 ticks", () ->
                     {
                         ctx.assertTrue(!TransferLocks.busy(player) && !connection.isConnected(), "Missing/wrong arrival ACK must disconnect the client and release" + " travel");
                         ctx.assertTrue(level.getBlockState(controller).isAir(), "Arrival timeout must keep the committed destination" + " authoritative");
@@ -260,7 +260,7 @@ public final class ShipGameTests
         var scan = HullScan.inspect(level, controller, pad, true);
         var stand = new net.minecraft.world.entity.decoration.ArmorStand(level, base.getX() + 3.5, base.getY() + 3, base.getZ() + 3.5);
         level.addFreshEntity(stand);
-        TestWaits.afterLoaded(ctx, 10, () ->
+        TestWaits.loaded(ctx, level, scan.bounds(), () ->
         {
             ctx.assertTrue(Occupants.inspect(level, scan).cargo().contains(stand), "Decorations such as armor stands are accepted as cargo");
             stand.discard();
@@ -295,7 +295,7 @@ public final class ShipGameTests
                 level.getChunkSource().addTicketWithRadius(SceneSnapshots.CAMERA_TICKET, new net.minecraft.world.level.ChunkPos(at.getX() >> 4, at.getZ() >> 4), 0);
             }
         // Fresh distant chunks become visible to passive queries between server ticks.
-        TestWaits.afterLoaded(ctx, 5, () ->
+        TestWaits.loaded(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(base.offset(-2, 0, -2), base.offset(9, 33, 9)), () ->
         {
             var pad = new PadRegistry.Pad(java.util.UUID.randomUUID().toString(), "State pad", level.dimension().identifier().toString(), base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7));
             ctx.assertTrue(PadRegistry.inspectState(level.getServer(), pad).state() == PadRegistry.State.OCCUPIED, "Ship must show occupied: " + PadRegistry.inspectState(level.getServer(), pad));
@@ -419,7 +419,7 @@ public final class ShipGameTests
         store.ships().add(ship);
         // Air comes only from working systems: the reference ship's generator and Air Supply.
         SystemsUpgrade.upgrade(space, ship);
-        TestWaits.afterLoaded(ctx, 25, () ->
+        TestWaits.afterTicks(ctx, 25, "vacuum hurting the player, a tick at a time", () ->
         {
             ctx.assertTrue(player.getHealth() < 20, "Vacuum must damage a fed player despite Water Breathing");
             space.setBlock(window, Blocks.GLASS.defaultBlockState(), 18);
@@ -437,7 +437,7 @@ public final class ShipGameTests
                 if (!cabinAir && (waited[0] += 10) < 400)
                 {
                     // A new Runnable each time: the helper keys scheduled work by the Runnable.
-                    TestWaits.afterLoaded(ctx, 10, () -> refilled[0].run());
+                    TestWaits.afterTicks(ctx, 10, "the cabin's air refilling, a tick at a time", () -> refilled[0].run());
                     return;
                 }
                 ctx.assertTrue(player.getAirSupply() > 0, "Closing leak must restore breathable air within 20 seconds");
@@ -452,7 +452,7 @@ public final class ShipGameTests
                     ctx.assertTrue(player.getAbilities().mayfly && player.getAbilities().flying, "Leaving the cabin must automatically activate suit flight");
                     player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.item.ItemStack.EMPTY);
                     int bareAir = player.getAirSupply();
-                    TestWaits.afterLoaded(ctx, 5, () ->
+                    TestWaits.afterTicks(ctx, 5, "life support noticing the missing suit piece", () ->
                     {
                         ctx.assertTrue(player.getAirSupply() < bareAir && !player.getAbilities().mayfly && !player.getAbilities().flying, "Missing suit piece must remove oxygen and flight");
                         player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(ModBlocks.HELMET));
@@ -466,14 +466,14 @@ public final class ShipGameTests
                             // has no breathable outlet to draw from.
                             if (player.getAirSupply() >= ventedAir && (drained[0] += 10) < 400)
                             {
-                                TestWaits.afterLoaded(ctx, 10, () -> vented[0].run());
+                                TestWaits.afterTicks(ctx, 10, "the tether's air draining, a tick at a time", () -> vented[0].run());
                                 return;
                             }
                             ctx.assertTrue(player.getAirSupply() < ventedAir, "Vented Air Supply room must stop tether air");
                             ctx.assertTrue(player.getAbilities().flying, "Restoring the complete suit outside must reactivate flight");
                             space.setBlock(window, Blocks.GLASS.defaultBlockState(), 18);
                             player.teleportTo(base.getX() + 200, base.getY() + 3, base.getZ() + 3.5);
-                            TestWaits.afterLoaded(ctx, 2, () ->
+                            TestWaits.afterTicks(ctx, 2, "the tether pulling the player back", () ->
                             {
                                 ctx.assertTrue(player.position().distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(controller)) <= 72 * 72, "Server must enforce the tether boundary");
                                 player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
@@ -484,18 +484,18 @@ public final class ShipGameTests
                                     // The vented cabin refills before it has gravity.
                                     if (player.getAbilities().mayfly && (refill[0] += 10) < 500)
                                     {
-                                        TestWaits.afterLoaded(ctx, 10, () -> reentered[0].run());
+                                        TestWaits.afterTicks(ctx, 10, "the vented cabin refilling, a tick at a time", () -> reentered[0].run());
                                         return;
                                     }
                                     ctx.assertTrue(!player.getAbilities().flying && !player.getAbilities().mayfly, "Reentering a sealed cabin must restore normal" + " gravity");
                                     player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
                                     player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.item.ItemStack.EMPTY);
                                     player.teleportTo(base.getX() + 10.5, base.getY() + 3, base.getZ() + 3.5);
-                                    TestWaits.afterLoaded(ctx, 2, () ->
+                                    TestWaits.afterTicks(ctx, 2, "flight turning on outside the cabin", () ->
                                     {
                                         ctx.assertTrue(player.getAbilities().flying, "Creative lab players must also enter" + " flight automatically");
                                         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
-                                        TestWaits.afterLoaded(ctx, 2, () ->
+                                        TestWaits.afterTicks(ctx, 2, "cabin gravity taking hold", () ->
                                         {
                                             ctx.assertTrue(!player.getAbilities().flying && player.getAbilities().mayfly, "Creative cabin gravity must not" + " revoke creative flight" + " permission");
                                             server.getPlayerList().remove(player);
@@ -503,14 +503,14 @@ public final class ShipGameTests
                                         });
                                     });
                                 };
-                                TestWaits.afterLoaded(ctx, 2, () -> reentered[0].run());
+                                TestWaits.afterTicks(ctx, 2, "the player back in the cabin", () -> reentered[0].run());
                             });
                         };
-                        TestWaits.afterLoaded(ctx, 10, () -> vented[0].run());
+                        TestWaits.afterTicks(ctx, 10, "the Air Supply room venting", () -> vented[0].run());
                     });
                 });
             };
-            TestWaits.afterLoaded(ctx, 10, refilled[0]);
+            TestWaits.afterTicks(ctx, 10, "the cabin's air refilling, a tick at a time", refilled[0]);
         });
     }
 
@@ -840,14 +840,14 @@ public final class ShipGameTests
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", controller.asLong());
         WorldStore.get(server).ships().add(ship);
-        TestWaits.afterLoaded(ctx, 2, () ->
+        TestWaits.afterTicks(ctx, 2, "the player's air settling in the dry cabin", () ->
         {
             int dryAir = player.getAirSupply();
             for (int x = 3; x <= 5; x++)
                 for (int y = 3; y <= 5; y++)
                     for (int z = 2; z <= 4; z++)
                         space.setBlock(base.offset(x, y, z), Blocks.WATER.defaultBlockState(), 18);
-            TestWaits.afterLoaded(ctx, 10, () ->
+            TestWaits.afterTicks(ctx, 10, "air draining under water, a tick at a time", () ->
             {
                 int wetAir = player.getAirSupply();
                 ctx.assertTrue(player.isUnderWater() && wetAir < dryAir, "Sealed cabin must not suppress vanilla underwater air loss");
@@ -867,7 +867,7 @@ public final class ShipGameTests
                 space.setBlock(base.offset(3, 4, 6), Blocks.AIR.defaultBlockState(), 18);
                 // Sample after enough drain ticks to distinguish the old reserve from
                 // vanilla's temporary +4 recovery before our end-of-tick vacuum update.
-                TestWaits.afterLoaded(ctx, 10, () ->
+                TestWaits.afterTicks(ctx, 10, "air draining in vacuum, a tick at a time", () ->
                 {
                     ctx.assertTrue(!player.isUnderWater() && player.getAirSupply() < wetAir, "Entering vacuum from water must not restore a stale air reserve (wet=" + wetAir + ", current=" + player.getAirSupply() + ", underwater=" + player.isUnderWater() + ", dimension=" + player.level().dimension() + ", position=" + player.position() + ")");
                     serverRemove(player);

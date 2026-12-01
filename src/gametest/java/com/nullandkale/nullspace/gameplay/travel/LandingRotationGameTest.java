@@ -157,14 +157,14 @@ public final class LandingRotationGameTest
     {
         var fixture = EntityTravelGameTest.referenceBed(ctx, 176);
         var target = pad(ctx, new BlockPos(398000, 80, 360000), 8, 8, Direction.EAST, "Rotated rescue target");
-        TestWaits.afterLoaded(ctx, 20, () -> whenPassengersLoaded(ctx, fixture.get(), false, () -> TestWaits.launchSlot(ctx, 1, orbit ->
+        TestWaits.loaded(ctx, () -> whenPassengersLoaded(ctx, fixture.get(), false, () -> TestWaits.launchSlot(ctx, 1, orbit ->
         {
             var bed = fixture.get();
             var server = bed.level().getServer();
             var store = WorldStore.get(server);
             completed(ctx, TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(bed.level(), bed.helm())));
             EntityTravelGameTest.holdOrbit(ctx, bed.space(), WorldStore.pos(bed.ship(), "base").getX() / TravelService.SPACE_SPACING);
-            TestWaits.afterLoaded(ctx, 10, () -> whenPassengersLoaded(ctx, bed, true, () -> restoreLanding(ctx, bed, target)));
+            TestWaits.loaded(ctx, () -> whenPassengersLoaded(ctx, bed, true, () -> restoreLanding(ctx, bed, target)));
         })));
     }
 

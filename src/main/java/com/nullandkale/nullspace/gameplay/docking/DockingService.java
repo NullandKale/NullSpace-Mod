@@ -22,6 +22,8 @@ import net.minecraft.world.phys.*;
 /** Server-owned docking reservations, complete autopilot maneuvers and passenger-only transfers. */
 public final class DockingService
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("docking");
 
     static CompoundTag find(MinecraftServer server, String id)
     {
@@ -283,6 +285,7 @@ public final class DockingService
                     d.putString("then", "UNDOCKING");
                 }
                 d.putLong("expires", server.overworld().getGameTime() + 12000);
+                DockingManeuver.begin(server, source);
                 WorldStore.get(server).requestSave();
             }
             default -> throw new IllegalArgumentException("Unsupported docking action");
@@ -292,15 +295,23 @@ public final class DockingService
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.NAVIGATION, server ->
+        com.nullandkale.nullspace.core.operations.Operations.register(DockingManeuver.DOCKING);
+        com.nullandkale.nullspace.core.operations.Operations.register(DockingManeuver.UNDOCKING);
+        com.nullandkale.nullspace.core.operations.Operations.register(Boarding.BOARDING);
+        SYSTEM.ticking(ServerContext.Phase.NAVIGATION, server ->
         {
+            // A clamped berth is watched each tick (a damaged port, a joined hull settling); a dock that moves is an operation of its own, started here
+            // for any writer of a dock record that did not start it.
             for (var tag : List.copyOf(WorldStore.get(server).ships()))
             {
                 var s = (CompoundTag) tag;
-                if (s.contains("dock"))
+                if (!s.contains("dock"))
+                    continue;
+                if (s.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"))
                     DockingManeuver.tickMotion(server, s);
+                else
+                    DockingManeuver.begin(server, s);
             }
-            Boarding.tickBoarding(server);
             DockingPorts.walkThrough(server);
             if (server.getTickCount() % 5 == 0)
                 DockJoin.crossings(server);

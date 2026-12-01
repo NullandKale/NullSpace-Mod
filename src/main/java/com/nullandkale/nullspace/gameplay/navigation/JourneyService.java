@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
+import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
@@ -232,44 +233,83 @@ public final class JourneyService
         return true;
     }
 
+    /**
+     * A journey through FTL (docs/design/operations.md): from the jump into FTL until the ship arrives, counting its seconds, announcing the signal it meets
+     * and arriving when the time is up. It only counts while crew are aboard and no jump is in progress. Its subject is the ship's id.
+     */
+    public static final com.nullandkale.nullspace.core.operations.RecordKind JOURNEY = new com.nullandkale.nullspace.core.operations.RecordKind("journey", ServerContext.Phase.NAVIGATION, 20)
+    {
+        @Override
+        protected boolean active(CompoundTag ship)
+        {
+            return JourneyService.active(ship);
+        }
+
+        @Override
+        protected void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
+        {
+            JourneyService.work(server, operation, ship);
+        }
+
+        @Override
+        protected String failure(MinecraftServer server, CompoundTag ship)
+        {
+            return null;
+        }
+
+        @Override
+        protected String doing(CompoundTag ship)
+        {
+            return active(ship) ? ship.getCompoundOrEmpty("journey").getStringOr("state", "") : "arrived";
+        }
+    };
+
+    /** The signal sites of the regions ships travel through are kept up from the navigation tick. */
     public static void tick(MinecraftServer server)
     {
         if (server.getTickCount() % 20 != 0)
             return;
         EncounterSites.tick(server);
-        for (var tag : List.copyOf(WorldStore.get(server).ships()))
+    }
+
+    private static void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
+    {
+        if (!ship.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()))
         {
-            var ship = (CompoundTag) tag;
-            if (!active(ship) || !ship.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()))
-                continue;
-            var crew = server.getPlayerList().getPlayers().stream().filter(p -> p.isAlive() && SceneService.observer(p) == ship).toList();
-            if (crew.isEmpty() || NavigationService.pending(server, ship.getStringOr("id", "")))
-                continue;
-            var j = ship.getCompoundOrEmpty("journey");
-            if (cruising(ship))
-            {
-                int elapsed = Math.min(j.getIntOr("duration", 0), j.getIntOr("elapsed", 0) + 20);
-                j.putInt("elapsed", elapsed);
-                // When it last counted a second, so the stars can end the journey on the tick the ship arrives (see SceneService).
-                j.putLong("countedAt", server.overworld().getGameTime());
-                Piloting.stop(ship);
-                if (contact(ship) && !j.getBooleanOr("announced", false))
-                {
-                    j.putBoolean("announced", true);
-                    ship.putLong("lastSignalAt", server.overworld().getGameTime());
-                    for (var p : crew)
-                        p.sendSystemMessage(Component.literal("Signal: " + j.getStringOr("contact", "") + ". In the ship controller's Trip panel, choose Visit signal, or keep travelling."));
-                }
-                if (j.getBooleanOr("autoVisit", false) && contact(ship) && stopReason(server, ship).isEmpty())
-                    Jumps.autoVisit(crew.getFirst(), ship);
-                else if (elapsed >= j.getIntOr("duration", 0))
-                    Jumps.arrive(crew.getFirst(), ship);
-                WorldStore.get(server).requestSave();
-            }
-            if (active(ship))
-                for (var p : crew)
-                    p.sendSystemMessage(Component.literal(summary(server, ship)), true);
+            operation.waiting("the ship is not in space");
+            return;
         }
+        var crew = server.getPlayerList().getPlayers().stream().filter(p -> p.isAlive() && SceneService.observer(p) == ship).toList();
+        if (crew.isEmpty() || NavigationService.pending(server, ship.getStringOr("id", "")))
+        {
+            operation.waiting(crew.isEmpty() ? "crew aboard" : "the jump in progress");
+            return;
+        }
+        var j = ship.getCompoundOrEmpty("journey");
+        if (cruising(ship))
+        {
+            int elapsed = Math.min(j.getIntOr("duration", 0), j.getIntOr("elapsed", 0) + 20);
+            j.putInt("elapsed", elapsed);
+            // When it last counted a second, so the stars can end the journey on the tick the ship arrives (see SceneService).
+            j.putLong("countedAt", server.overworld().getGameTime());
+            Piloting.stop(ship);
+            if (contact(ship) && !j.getBooleanOr("announced", false))
+            {
+                j.putBoolean("announced", true);
+                ship.putLong("lastSignalAt", server.overworld().getGameTime());
+                for (var p : crew)
+                    p.sendSystemMessage(Component.literal("Signal: " + j.getStringOr("contact", "") + ". In the ship controller's Trip panel, choose Visit signal, or keep travelling."));
+                EncounterSites.begin(server, ship);
+            }
+            if (j.getBooleanOr("autoVisit", false) && contact(ship) && stopReason(server, ship).isEmpty())
+                Jumps.autoVisit(crew.getFirst(), ship);
+            else if (elapsed >= j.getIntOr("duration", 0))
+                Jumps.arrive(crew.getFirst(), ship);
+            WorldStore.get(server).requestSave();
+        }
+        if (active(ship))
+            for (var p : crew)
+                p.sendSystemMessage(Component.literal(summary(server, ship)), true);
     }
 
     private JourneyService()

@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
+import com.nullandkale.nullspace.testing.TestWaits;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -36,12 +38,12 @@ public final class LockedPlatesGameTest
         // The same lock a ship's move leaves on its area until it is resolved, over just these two blocks.
         String dimension = level.dimension().identifier().toString(), id = "locked-plates-" + UUID.randomUUID();
         UnresolvedJournals.put(server, new UnresolvedJournals.Entry(id, 0, "MOVE", "locked-plates-test", List.of(), dimension, dimension, plate.offset(-1, -1, -1), button.offset(1, 1, 1), BlockPos.ZERO, UnresolvedJournals.State.SET_ASIDE, "test lock", server.getTickCount(), null));
-        ctx.runAfterDelay(40, () ->
+        TestWaits.afterTicks(ctx, 40, "the plate's and button's own release ticks passing while the lock holds", () ->
         {
             boolean held = powered(level, plate) && powered(level, button);
             UnresolvedJournals.remove(server, id);
             ctx.assertTrue(held, "The lock holds the plate and the button down past their own release tick");
-            ctx.runAfterDelay(30, () ->
+            TestWaits.afterTicks(ctx, 30, "the plate and button releasing once the lock ends", () ->
             {
                 ctx.assertTrue(!powered(level, plate), "The plate comes up once the lock ends: " + level.getBlockState(plate));
                 ctx.assertTrue(!powered(level, button), "The button comes up once the lock ends: " + level.getBlockState(button));

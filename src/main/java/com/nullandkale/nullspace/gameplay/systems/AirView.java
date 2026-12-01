@@ -5,7 +5,6 @@ import com.nullandkale.nullspace.model.air.SpatialAir;
 
 import java.util.*;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,6 +23,9 @@ import net.minecraft.server.level.ServerPlayer;
  */
 public final class AirView
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("air-view");
+
     /** How often the field is sent, in server ticks: twice a second. */
     public static final int PERIOD = 10;
 
@@ -117,7 +119,7 @@ public final class AirView
                 VIEWERS.remove(context.player().getUUID());
         }));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> VIEWERS.remove(handler.getPlayer().getUUID()));
-        ServerTickEvents.END_SERVER_TICK.register(server ->
+        SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SESSIONS, server ->
         {
             if (server.getTickCount() % PERIOD == 0 && !VIEWERS.isEmpty())
                 sendAll(server);

@@ -39,7 +39,7 @@ public final class Synths
     public static final BlockEntityType<SynthBlockEntity> ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:synth"), new BlockEntityType<>(SynthBlockEntity::new, Set.of(ModBlocks.SYNTH)));
 
     /** The Synth blocks playing a loop, by level and position. */
-    private static final ServerContext.Key<Set<Placed>> PLAYING = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<Placed>> PLAYING = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("synths-playing", server -> new java.util.HashSet<>()));
 
     private record Placed(ServerLevel level, BlockPos pos)
     {}
@@ -56,7 +56,7 @@ public final class Synths
 
     private static Set<Placed> playing(MinecraftServer server)
     {
-        return ServerContext.get(server).service(PLAYING, HashSet::new);
+        return PLAYING.state(server);
     }
 
     static SynthBlockEntity at(ServerLevel level, BlockPos pos)

@@ -36,7 +36,7 @@ public final class DerelictGalleryClientGameTest implements FabricClientGameTest
         ClientWaits.waitFor(context, client -> client.level != null && client.level.hasChunkAt(probe), 600);
         long section = net.minecraft.core.SectionPos.asLong(probe.getX() >> 4, probe.getY() >> 4, probe.getZ() >> 4);
         ClientWaits.waitFor(context, client -> client.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers()), 900);
-        context.waitTicks(40);
+        ClientWaits.rendered(context);
     }
 
     private static void shot(ClientGameTestContext context, String name)

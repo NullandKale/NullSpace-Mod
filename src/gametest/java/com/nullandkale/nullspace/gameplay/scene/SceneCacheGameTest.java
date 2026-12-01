@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -40,7 +41,7 @@ public final class SceneCacheGameTest
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 140)
+    @GameTest(maxTicks = 300)
     public void unchangedGeometryAndExternalLightPropagationStayCorrect(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
@@ -53,7 +54,7 @@ public final class SceneCacheGameTest
             for (int z = 0; z < 32; z++)
                 level.setBlock(base.offset(x, 0, z), Blocks.STONE.defaultBlockState(), 18);
         SceneSnapshots.capture(level, base, bounds);
-        ctx.runAfterDelay(40, () ->
+        TestWaits.lit(ctx, level, () ->
         {
             var first = SceneSnapshots.capture(level, base, bounds);
             var before = SceneSnapshots.stats(level);
@@ -73,7 +74,7 @@ public final class SceneCacheGameTest
             var outside = base.offset(-1, 8, 8);
             level.getChunk(outside);
             level.setBlock(outside, Blocks.SEA_LANTERN.defaultBlockState(), 18);
-            ctx.runAfterDelay(25, () ->
+            TestWaits.lit(ctx, level, () ->
             {
                 // Counted around this capture only: the count is the level's, and other tests capture scenes in the same level meanwhile.
                 long blocksBeforeLight = SceneSnapshots.stats(level).blockReads();
@@ -82,7 +83,7 @@ public final class SceneCacheGameTest
                 ctx.assertTrue(Byte.toUnsignedInt(light[Atmosphere.index(0, 8, 8)]) > 0, "Light from outside the captured block bounds must propagate into the feed");
                 ctx.assertTrue(SceneSnapshots.stats(level).blockReads() == blocksBeforeLight, "Light-only updates must not rescan block states");
                 level.setBlock(outside, Blocks.AIR.defaultBlockState(), 18);
-                ctx.runAfterDelay(25, () ->
+                TestWaits.lit(ctx, level, () ->
                 {
                     var dark = SceneSnapshots.capture(level, base, bounds);
                     ctx.assertTrue(SceneVolumes.decode(dark.geometry()).getByteArray("light").orElseThrow()[Atmosphere.index(0, 8, 8)] == 0, "Removing an external light must darken the cached source");
@@ -159,7 +160,7 @@ public final class SceneCacheGameTest
             SceneSnapshots.capture(level, base, new HullScan.Bounds(min, base.offset(31, 31, 31)));
         }
         ctx.assertTrue(SceneSnapshots.stats(level).sources() <= SceneSnapshots.MAX_SOURCES && SceneSnapshots.stats(level).evictions() > oldEvictions, "Source variants must respect the per-level LRU budget");
-        ctx.runAfterDelay(350, () ->
+        TestWaits.afterTicks(ctx, 350, "idle camera sources expiring", () ->
         {
             // This camera's sources: other tests' cameras share the level's cache.
             ctx.assertTrue(SceneSnapshots.sources(level, base) == 0, "Idle camera sources and their chunk subscriptions must expire without another camera" + " request");

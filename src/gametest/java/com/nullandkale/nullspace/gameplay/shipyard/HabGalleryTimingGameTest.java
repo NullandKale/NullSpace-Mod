@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.shipyard;
 
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
@@ -35,12 +36,12 @@ public final class HabGalleryTimingGameTest
             com.nullandkale.nullspace.NullSpace.LOGGER.info("HAB GALLERY tick {}: {} in {} ms", ctx.getTick(), job.progress(), (System.nanoTime() - begun) / 1_000_000);
             if (!finished)
             {
-                ctx.runAfterDelay(1, () -> tick[0].run());
+                TestWaits.afterTicks(ctx, 1, "the next slice of the gallery", () -> tick[0].run());
                 return;
             }
             com.nullandkale.nullspace.NullSpace.LOGGER.info("HAB GALLERY done in {} ms", (System.nanoTime() - started[0]) / 1_000_000);
             ctx.succeed();
         };
-        ctx.runAfterDelay(1, tick[0]);
+        TestWaits.loaded(ctx, tick[0]);
     }
 }

@@ -37,6 +37,9 @@ import com.mojang.brigadier.arguments.*;
  */
 public final class Authoring
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("authoring");
+
     public record Volume(PadRegistry.Pad pad, BlockPos min, Vec3i size)
     {}
 
@@ -289,8 +292,8 @@ public final class Authoring
     public static void initialize()
     {
         // Pieces saved in this world are visible to check, preview and kits without a rebuild.
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(server -> PieceLibrary.worldSource(id -> server.getStructureTemplateManager().get(Identifier.parse("nullspace:" + id)).map(template -> template.save(new net.minecraft.nbt.CompoundTag()))));
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> PieceLibrary.worldSource(null));
+        SYSTEM.onStarted(server -> PieceLibrary.worldSource(id -> server.getStructureTemplateManager().get(Identifier.parse("nullspace:" + id)).map(template -> template.save(new net.minecraft.nbt.CompoundTag()))));
+        SYSTEM.onStopped(server -> PieceLibrary.worldSource(null));
         CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> dispatcher.register(Commands.literal("nullspace").then(authorCommand())));
     }
 

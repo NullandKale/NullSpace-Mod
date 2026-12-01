@@ -94,6 +94,7 @@ public final class StationConstruction
         d.putString("state", "APPROACHING");
         d.putLong("expires", server.overworld().getGameTime() + 12000);
         source.put("dock", d);
+        DockingManeuver.begin(server, source);
         var links = new CompoundTag();
         var marker = new CompoundTag();
         marker.putString("source", DockingService.id(source));

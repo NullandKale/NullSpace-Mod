@@ -16,7 +16,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -87,19 +86,29 @@ public final class HabGallery
         }
     }
 
-    private static Job active;
+    /** A gallery being built: its job, who asked for it, and whether it paused the world's saving. */
+    private record Run(Job job, UUID requester, boolean savingPaused)
+    {}
 
     /**
-     * Planning a hab and building its blocks is pure computation with no world access, and for a big hab takes tens of seconds, so it is done
-     * on these threads, all the habs of a gallery at once, while the server goes on ticking and places what is ready a slice at a time.
+     * A hab gallery going up (docs/design/operations.md): the habs are planned on other threads and placed a slice a tick as they are ready. Done when every
+     * hab stands; failed with the error otherwise. World saving is paused for its length. Its subject is "gallery": one at a time.
      */
-    private static final java.util.concurrent.ExecutorService BUILDERS = java.util.concurrent.Executors.newFixedThreadPool(Math.max(1, Runtime.getRuntime().availableProcessors() - 1), task ->
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<Run> GALLERY = new com.nullandkale.nullspace.core.operations.OperationKind<>("hab-gallery", com.nullandkale.nullspace.core.ServerContext.Phase.FIXTURES, 1)
     {
-        var thread = new Thread(task, "Hab builder");
-        thread.setDaemon(true);
-        thread.setPriority(Thread.MIN_PRIORITY);
-        return thread;
-    });
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Run run)
+        {
+            return HabGallery.step(server, operation, run);
+        }
+    };
+
+    /**
+     * The gallery's place in the server's life (docs/design/lifecycle.md). Planning a hab and building its blocks is pure computation with no world access,
+     * and for a big hab takes tens of seconds, so it is done on its workers, the habs of a gallery a few at once, while the server goes on ticking and places
+     * what is ready a slice at a time. A gallery cut short by a stop is dropped.
+     */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> BUILDERS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("hab-gallery", server -> Boolean.TRUE)).workers(Math.max(1, Runtime.getRuntime().availableProcessors() - 1), Thread.MIN_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.CANCEL);
 
     /** A hab planned and built away from the server thread, with how long each took. */
     private record Planned(HabPlanner.Hab hab, HabStructure.Build build, long planMs, long buildMs)
@@ -123,26 +132,15 @@ public final class HabGallery
         return new Planned(hab, build, (planned - started) / 1_000_000, (System.nanoTime() - planned) / 1_000_000);
     }
 
-    private static UUID requester;
-
-    /** True while the command has paused the world's saving for the length of a build (as /save-off does), so it is turned back on when the build ends. */
-    private static boolean savingPaused;
-
     /**
      * A gallery writes millions of blocks into thousands of chunks, and an autosave in the middle of that writes every one of them out on the server
-     * thread (it once held the server for three minutes), so saving is paused while it builds and comes back, with the chunks written once by the
-     * normal autosave afterwards, when it is done or has failed.
+     * thread (it once held the server for three minutes), so saving is paused while it builds (as /save-off does) and comes back, with the chunks written
+     * once by the normal autosave afterwards, when it is done or has failed.
      */
-    private static void pauseSaving(MinecraftServer server)
+    private static void resumeSaving(MinecraftServer server, Run run)
     {
-        savingPaused = server.setAutoSave(false);
-    }
-
-    private static void resumeSaving(MinecraftServer server)
-    {
-        if (savingPaused)
+        if (run.savingPaused())
             server.setAutoSave(true);
-        savingPaused = false;
     }
 
     public static void initialize()
@@ -155,7 +153,7 @@ public final class HabGallery
             habs.then(sized("large", StationSpec.Size.LARGE));
             dispatcher.register(Commands.literal("nullspace").then(Commands.literal("shipyard").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).then(habs)));
         });
-        ServerTickEvents.END_SERVER_TICK.register(HabGallery::tick);
+        com.nullandkale.nullspace.core.operations.Operations.register(GALLERY);
     }
 
     /**
@@ -180,16 +178,15 @@ public final class HabGallery
             player.sendSystemMessage(Component.literal("A small hab has no room for " + form.name().toLowerCase(Locale.ROOT) + ". Try medium or large."));
             return 0;
         }
-        if (active != null)
+        if (com.nullandkale.nullspace.core.operations.Operations.current(player.level().getServer(), GALLERY, "gallery").isPresent())
         {
             player.sendSystemMessage(Component.literal("A hab gallery is still being built. Wait for it to finish."));
             return 0;
         }
         try
         {
-            active = (entries != null ? start(player.level().getServer(), size, entries, live) : start(player.level().getServer(), size, form, live)).slim();
-            requester = player.getUUID();
-            pauseSaving(player.level().getServer());
+            var job = (entries != null ? start(player.level().getServer(), size, entries, live) : start(player.level().getServer(), size, form, live)).slim();
+            com.nullandkale.nullspace.core.operations.Operations.start(player.level().getServer(), GALLERY, "gallery", new Run(job, player.getUUID(), player.level().getServer().setAutoSave(false)));
             // The visitor is taken to the gallery first, to the unbuilt lane at its west end where the land stays as it is, and watches it go up.
             var server = player.level().getServer();
             var corner = corner(size);
@@ -211,34 +208,36 @@ public final class HabGallery
         }
     }
 
-    private static void tick(MinecraftServer server)
+    private static com.nullandkale.nullspace.core.operations.OperationKind.Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Run run)
     {
-        if (active == null)
-            return;
-        var job = active;
+        var job = run.job();
         try
         {
             if (!job.step(PER_TICK))
-                return;
+            {
+                operation.running("placing habs");
+                return com.nullandkale.nullspace.core.operations.OperationKind.Step.PROGRESSED;
+            }
         }
         catch (Exception error)
         {
             com.nullandkale.nullspace.NullSpace.LOGGER.error("The hab gallery failed", error);
             job.release();
-            active = null;
-            resumeSaving(server);
-            var player = server.getPlayerList().getPlayer(requester);
+            resumeSaving(server, run);
+            var player = server.getPlayerList().getPlayer(run.requester());
             if (player != null)
                 player.sendSystemMessage(Component.literal("The hab gallery failed: " + ShipMessages.failure(error)));
-            return;
+            operation.failed(ShipMessages.failure(error));
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
         }
-        active = null;
-        resumeSaving(server);
-        var player = server.getPlayerList().getPlayer(requester);
+        resumeSaving(server, run);
+        operation.done(job.placed().size() + " habs");
+        var player = server.getPlayerList().getPlayer(run.requester());
         if (player == null)
-            return;
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
         var first = job.placed().getFirst();
         player.sendSystemMessage(Component.literal("Hab gallery done: " + job.placed().size() + " habs, each in its own layout (the sign by its door names it), with their crew in them. Each stands in the ground with its entry hall at the surface: walk in the iron door and go down the ladder. The first door is at " + first.door().getX() + " " + first.door().getY() + " " + first.door().getZ() + ". Door panels open only while a generator in the machine hall has coal."));
+        return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
     }
 
     public static String name(StationSpec.Size size)
@@ -343,6 +342,7 @@ public final class HabGallery
         private final ServerLevel level;
         private final int[] widths;
         private final List<java.util.concurrent.CompletableFuture<Planned>> futures;
+        private final MinecraftServer server;
         private final FastBlocks fast;
         private final List<ChunkPos> chunks = new ArrayList<>();
         private final List<Placed> placed = new ArrayList<>();
@@ -359,6 +359,7 @@ public final class HabGallery
 
         Job(MinecraftServer server, StationSpec.Size size, List<Entry> entries, boolean live)
         {
+            this.server = server;
             this.size = size;
             this.entries = entries;
             this.widths = new int[entries.size()];
@@ -512,7 +513,7 @@ public final class HabGallery
                 if (futures.get(ahead) == null)
                 {
                     var entry = entries.get(ahead);
-                    futures.set(ahead, java.util.concurrent.CompletableFuture.supplyAsync(() -> planAndBuild(entry), BUILDERS));
+                    futures.set(ahead, BUILDERS.async(server, () -> planAndBuild(entry)));
                 }
             var future = futures.get(hab);
             if (!future.isDone())

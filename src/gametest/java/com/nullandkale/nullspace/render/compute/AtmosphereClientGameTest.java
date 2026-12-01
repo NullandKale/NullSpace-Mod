@@ -383,7 +383,7 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
                 player.teleportTo(level, 886.5, 65, -81.5, Set.of(), 0, -15, true);
             });
             ClientWaits.waitFor(context, client -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady(), 300);
-            context.waitTicks(25);
+            ClientWaits.forTime(context, 25, "the atmosphere's frame history settling before it is timed");
             var samples = new ArrayList<double[]>();
             for (int i = 0; i < 32; i++)
             {
@@ -392,7 +392,7 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
                     var s = SpaceSceneRenderer.viewport().compute().stats();
                     samples.add(new double[]{s.atmosphereMs(), s.surfaceMs(), s.volumeMs(), s.cpuMs()});
                 });
-                context.waitTicks(1);
+                ClientWaits.forTime(context, 1, "one frame between timing samples");
             }
             context.runOnClient(client ->
             {
@@ -421,7 +421,7 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
             });
             context.takeScreenshot("nullspace-atmosphere-native-terrain-glass");
             world.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "weather thunder"));
-            context.waitTicks(110);
+            ClientWaits.forTime(context, 110, "the thunderstorm rolling in");
             boolean[] cloudPreference = {true};
             context.runOnClient(client ->
             {
@@ -430,7 +430,7 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
             });
             try
             {
-                context.waitTicks(3);
+                ClientWaits.forTime(context, 3, "the cloud setting taking effect");
                 context.runOnClient(client ->
                 {
                     var compute = SpaceSceneRenderer.viewport().compute();

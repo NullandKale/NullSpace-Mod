@@ -51,7 +51,7 @@ public final class SphereClientGameTest implements FabricClientGameTest
             try
             {
                 ClientWaits.waitFor(context, c -> c.level.hasChunkAt(base) && c.level.hasChunkAt(base.offset(31, 32, 31)), 600);
-                context.waitTicks(60);
+                ClientWaits.rendered(context);
                 context.takeScreenshot("nullspace-meridian-exterior");
             }
             finally
@@ -104,7 +104,7 @@ public final class SphereClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Must walk up to the third-deck bridge without flight");
             });
             context.getInput().lookAt(180, 8);
-            context.waitTicks(4);
+            ClientWaits.rendered(context);
             context.runOnClient(c -> c.gui.hud.toggle());
             try
             {
@@ -115,10 +115,9 @@ public final class SphereClientGameTest implements FabricClientGameTest
                 context.runOnClient(c -> c.gui.hud.toggle());
             }
             context.getInput().lookAt(annex.controller());
-            context.waitTicks(2);
             ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(annex.controller()), 40);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen, 200);
+            ClientWaits.terminal(context);
             ShipControlTestUi.action(context, ShipControl.Action.INSPECT);
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"), 200);
             context.takeScreenshot("nullspace-meridian-terminal");
@@ -149,7 +148,6 @@ public final class SphereClientGameTest implements FabricClientGameTest
         float[] yaw = new float[1];
         context.runOnClient(c -> yaw[0] = (float) Math.toDegrees(Math.atan2(-(targetX - c.player.getX()), targetZ - c.player.getZ())));
         context.getInput().lookAt(yaw[0], 0);
-        context.waitTicks(2);
         context.getInput().holdKey(InputConstants.KEY_W);
         try
         {
@@ -167,6 +165,6 @@ public final class SphereClientGameTest implements FabricClientGameTest
             context.getInput().releaseKey(InputConstants.KEY_W);
             context.runOnClient(c -> c.options.keyShift.setDown(false));
         }
-        context.waitTicks(2);
+        ClientWaits.forTime(context, 2, "the player stopping after the keys are released");
     }
 }

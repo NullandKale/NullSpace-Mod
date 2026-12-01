@@ -78,7 +78,7 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
             // A wider view, so the whole grid fits close in.
             context.runOnClient(mc -> mc.options.fov().set(85));
             ClientWaits.chunksRendered(world.getConnection());
-            context.waitTicks(40);
+            ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-space-grid-0-empty");
             // Every frame of the video is one screenshot, two game ticks apart: ten frames per real second.
             // scripts/test/make-video.py joins the frames, so ships blink in and out as they do in the game.
@@ -113,7 +113,7 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
     {
         for (int i = 0; i < count; i++)
         {
-            context.waitTicks(2);
+            ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-space-grid-frame");
         }
     }
@@ -135,7 +135,7 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
                 return;
             if (!problem.contains("still loading"))
                 throw new AssertionError("Ship " + index + " could not move: " + problem);
-            context.waitTicks(2);
+            ClientWaits.forTime(context, 2, "trying the move again while the ship's area loads");
         }
         throw new AssertionError("Ship " + index + " never finished loading");
     }

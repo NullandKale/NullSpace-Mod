@@ -64,7 +64,7 @@ public final class PlanetApproachGameTest
         else if (ticks <= 0)
             ctx.fail("Timed out waiting for " + what + ": " + state.get());
         else
-            TestWaits.afterLoaded(ctx, 2, () -> waitUntil(ctx, condition, ticks - 2, what, state, then));
+            TestWaits.loaded(ctx, () -> waitUntil(ctx, condition, ticks - 1, what, state, then));
     }
 
     /** Hands the waiting landing transfer its two client acknowledgements, then runs {@code then} once the ship stands on the pad. */
@@ -103,7 +103,7 @@ public final class PlanetApproachGameTest
         var space = client.fixture().space;
         // Another ship's commit can replace the store's records, so read the ship afresh each time.
         java.util.function.Supplier<CompoundTag> now = () -> WorldStore.get(server).repository().find(id);
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var ship = now.get();
             double before = distance(server, ship);
@@ -114,7 +114,7 @@ public final class PlanetApproachGameTest
             PlanetApproach.begin(client.player(), ship, pad(client), false);
             ctx.assertTrue(PlanetApproach.active(ship) && !TransferLocks.physicalBusy(client.player()), "The approach flies first; nothing is transferred yet");
             // The ship turns to the planet first (up to about three seconds for a half turn), then flies in.
-            TestWaits.afterLoaded(ctx, 120, () ->
+            TestWaits.afterTicks(ctx, 120, "six seconds of the approach", () ->
             {
                 var later = now.get();
                 ctx.assertTrue(PlanetApproach.active(later), "Still approaching after six seconds");
@@ -149,7 +149,7 @@ public final class PlanetApproachGameTest
         start.putDouble("simY", 0);
         start.putDouble("simZ", 0);
         var space = client.fixture().space;
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var ship = now.get();
             FuelSystem.spend(space, ship, FuelSystem.available(space, ship));
@@ -162,8 +162,8 @@ public final class PlanetApproachGameTest
             ctx.assertTrue(before > 1000, "The fixture starts well away from the planet: " + before);
             PlanetApproach.begin(client.player(), ship, pad(client), true);
             ctx.assertTrue(PlanetApproach.emergency(ship) && !ControllerChecks.reason(client.player(), ship, pad(client), ShipControl.Action.DISENGAGE).isEmpty(), "A falling ship cannot stop");
-            TestWaits.afterLoaded(ctx, 40, () -> ctx.assertTrue(PlanetApproach.active(now.get()) && distance(server, now.get()) < before - 100, "The ship falls toward the planet before it lands: " + before + " -> " + distance(server, now.get())));
-            waitUntil(ctx, () -> !PlanetApproach.active(now.get()), 900, "the fall to reach the planet", () -> arrive(ctx, client, id, () -> TestWaits.afterLoaded(ctx, 6, () ->
+            TestWaits.afterTicks(ctx, 40, "two seconds of the fall", () -> ctx.assertTrue(PlanetApproach.active(now.get()) && distance(server, now.get()) < before - 100, "The ship falls toward the planet before it lands: " + before + " -> " + distance(server, now.get())));
+            waitUntil(ctx, () -> !PlanetApproach.active(now.get()), 900, "the fall to reach the planet", () -> arrive(ctx, client, id, () -> TestWaits.afterTicks(ctx, 6, "the crash being applied to the landed hull", () ->
             {
                 var level = client.fixture().surface;
                 var landed = WorldStore.get(server).repository().find(id);

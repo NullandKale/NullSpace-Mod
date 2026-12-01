@@ -67,7 +67,7 @@ public final class ShipHardwareClientGameTest implements FabricClientGameTest
             });
             // Equipment screens no longer open an Advanced terminal; ordinary controls suffice.
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            c.waitTicks(4);
+            ClientWaits.serverClosed(c);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -76,7 +76,7 @@ public final class ShipHardwareClientGameTest implements FabricClientGameTest
                 MachineMenus.open(p, at);
             });
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getStringOr("mode", "").equals("camera"), 200);
-            c.waitTicks(40);
+            ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof MachineScreen m) || m.previewStatus().startsWith("LIVE"), 400);
             c.runOnClient(mc ->
             {
                 if (!(mc.gui.screen() instanceof MachineScreen m))
@@ -100,6 +100,7 @@ public final class ShipHardwareClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Fullscreen feed must preserve the display aspect ratio");
             });
             c.takeScreenshot("nullspace-camera-fullscreen");
+            // Closing the camera view goes back to the machine screen (no container closes, so there is no server close to wait for).
             c.runOnClient(mc -> mc.gui.screen().onClose());
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen, 200);
             c.runOnClient(mc ->
@@ -112,7 +113,7 @@ public final class ShipHardwareClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen, 200);
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().level().setBlock(positions[1], net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18));
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            c.waitTicks(25);
+            ClientWaits.forTime(c, 25, "the removed device's display going dark");
             c.runOnClient(mc ->
             {
                 if (mc.gui.screen() instanceof MachineScreen)

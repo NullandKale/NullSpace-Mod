@@ -8,6 +8,7 @@ import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
@@ -36,7 +37,7 @@ public final class HabVesselGameTest
         {
             if (!job.step(HabGallery.PER_TICK))
             {
-                ctx.runAfterDelay(1, () -> tick[0].run());
+                TestWaits.afterTicks(ctx, 1, "the next slice of the hab", () -> tick[0].run());
                 return;
             }
             var placed = job.placed().getFirst();
@@ -74,7 +75,7 @@ public final class HabVesselGameTest
             ctx.assertTrue(FuelSystem.available(level, vessel) > 0, "Coal in a generator is fuel for the hab");
             ctx.succeed();
         };
-        ctx.runAfterDelay(1, tick[0]);
+        TestWaits.loaded(ctx, tick[0]);
     }
 
     /** What a large hab costs the server tick while it runs, and what one block change costs: measured, since a player in one noticed lag. */
@@ -99,7 +100,7 @@ public final class HabVesselGameTest
             {
                 if (!job.step(HabGallery.PER_TICK))
                 {
-                    ctx.runAfterDelay(1, () -> tick[0].run());
+                    TestWaits.afterTicks(ctx, 1, "the next slice of the hab", () -> tick[0].run());
                     return;
                 }
                 var placed = job.placed().getFirst();
@@ -140,8 +141,8 @@ public final class HabVesselGameTest
                 ctx.succeed();
                 return;
             }
-            ctx.runAfterDelay(1, () -> tick[0].run());
+            TestWaits.afterTicks(ctx, 1, "the next tick to measure", () -> tick[0].run());
         };
-        ctx.runAfterDelay(1, tick[0]);
+        TestWaits.loaded(ctx, tick[0]);
     }
 }

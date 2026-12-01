@@ -158,7 +158,8 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 throw notTyped;
             }
             // The server takes one pad action every ten ticks (PadComputers), and registering the pad by command was one.
-            context.waitTicks(10);
+            ClientWaits.forTime(context, 10, "the pad computer's limit of one action per ten ticks");
+            ClientWaits.actionsReady(context);
             context.runOnClient(client -> click((TerminalScreen) client.gui.screen(), 4, 7));
             try
             {
@@ -194,7 +195,6 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.fieldValue().equals("Terminal Pad"));
 
             // A short settle in game time before the ship terminal opens (a pause in real time is a different length on every machine).
-            context.waitTicks(12);
             singleplayer.getServer().runOnServer(server ->
             {
                 var player = singleplayer.getConnection().getServerPlayer();
@@ -216,7 +216,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen);
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.shipController() && t.status().contains("Ready for launch test"));
             // The server takes one ship action every ten ticks (ShipService), and opening and inspecting the ship just now were actions.
-            context.waitTicks(10);
+            ClientWaits.forTime(context, 10, "the ship's limit of one action per ten ticks");
             ShipControlTestUi.action(context, ShipControl.Action.LAUNCH);
             context.takeScreenshot("nullspace-launch-request");
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TravelScreen);

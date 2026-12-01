@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 public final class PadStatus
 {
     public static final int READS_PER_TICK = 2048;
-    private static final ServerContext.Key<PadStatus> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<PadStatus> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("pad-status", server -> new PadStatus()));
 
     private record Cached(PadRegistry.Status status, int tick)
     {}
@@ -39,7 +39,7 @@ public final class PadStatus
 
     private static PadStatus get(MinecraftServer s)
     {
-        return ServerContext.get(s).service(KEY, PadStatus::new);
+        return KEY.state(s);
     }
 
     public static PadRegistry.Status status(MinecraftServer server, PadRegistry.Pad pad)
@@ -55,13 +55,14 @@ public final class PadStatus
         var old = s.cached.get(pad.id());
         if (old != null && server.getTickCount() - old.tick < 40)
             return old.status;
-        s.pending.putIfAbsent(pad.id(), new Job(pad));
+        if (s.pending.putIfAbsent(pad.id(), new Job(pad)) == null)
+            com.nullandkale.nullspace.core.operations.Operations.start(server, INSPECTION, pad.id(), pad.id());
         return new PadRegistry.Status(pad, PadRegistry.State.UNKNOWN, "Inspecting destination");
     }
 
     public static void changed(ServerLevel level, BlockPos p)
     {
-        var s = ServerContext.get(level.getServer()).existing(KEY);
+        var s = KEY.existing(level.getServer());
         if (s == null)
             return;
         var watched = new HashSet<PadRegistry.Pad>();
@@ -87,77 +88,109 @@ public final class PadStatus
         return get(server).lastReads;
     }
 
-    private void tick(MinecraftServer server)
+    /** One tick of one pad's inspection, within the reads left this tick: the pad's status once it is read through, or null. */
+    private PadRegistry.Status inspect(MinecraftServer server, Job job)
     {
-        lastReads = 0;
-        var it = pending.entrySet().iterator();
-        while (it.hasNext() && lastReads < READS_PER_TICK)
+        PadRegistry.Status result = null;
+        ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.Identifier.parse(job.pad.dimension())));
+        if (level == null)
         {
-            var job = it.next().getValue();
-            PadRegistry.Status result = null;
-            ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.Identifier.parse(job.pad.dimension())));
-            if (level == null)
+            result = new PadRegistry.Status(job.pad, PadRegistry.State.UNAVAILABLE, "Dimension missing");
+        }
+        var b = job.pad.bounds();
+        if (result == null)
+            lastReads++;
+        if (result == null && (!level.hasChunkAt(job.pad.computer()) || !level.getBlockState(job.pad.computer()).is(PadComputers.BLOCK)))
+        {
+            result = new PadRegistry.Status(job.pad, level.hasChunkAt(job.pad.computer()) ? PadRegistry.State.UNAVAILABLE : PadRegistry.State.UNKNOWN, "Computer missing or terrain not loaded");
+        }
+        while (result == null && lastReads < READS_PER_TICK)
+        {
+            int width = job.floor ? b.width() + 2 : b.width(), depth = job.floor ? b.depth() + 2 : b.depth();
+            if (job.cursor >= width * depth)
             {
-                result = new PadRegistry.Status(job.pad, PadRegistry.State.UNAVAILABLE, "Dimension missing");
-            }
-            var b = job.pad.bounds();
-            if (result == null)
-                lastReads++;
-            if (result == null && (!level.hasChunkAt(job.pad.computer()) || !level.getBlockState(job.pad.computer()).is(PadComputers.BLOCK)))
-            {
-                result = new PadRegistry.Status(job.pad, level.hasChunkAt(job.pad.computer()) ? PadRegistry.State.UNAVAILABLE : PadRegistry.State.UNKNOWN, "Computer missing or terrain not loaded");
-            }
-            while (result == null && lastReads < READS_PER_TICK)
-            {
-                int width = job.floor ? b.width() + 2 : b.width(), depth = job.floor ? b.depth() + 2 : b.depth();
-                if (job.cursor >= width * depth)
-                {
-                    if (job.floor)
-                    {
-                        job.floor = false;
-                        job.cursor = 0;
-                        continue;
-                    }
-                    result = new PadRegistry.Status(job.pad, PadRegistry.State.READY, "Surface, border and sky clear");
-                    break;
-                }
-                int x = b.minX() + job.cursor % width - (job.floor ? 1 : 0), z = b.minZ() + job.cursor / width - (job.floor ? 1 : 0);
-                job.cursor++;
-                lastReads++;
-                var pos = new BlockPos(x, b.y(), z);
-                if (!level.hasChunkAt(pos))
-                {
-                    result = new PadRegistry.Status(job.pad, PadRegistry.State.UNKNOWN, "Terrain not loaded");
-                    break;
-                }
                 if (job.floor)
                 {
-                    var state = level.getBlockState(pos);
-                    boolean ring = b.onRing(x, z);
-                    if (ring ? !state.is(Blocks.COBBLESTONE) : !PadFloor.is(state))
-                    {
-                        result = new PadRegistry.Status(job.pad, PadRegistry.State.UNAVAILABLE, "Pad floor or border changed");
-                    }
+                    job.floor = false;
+                    job.cursor = 0;
+                    continue;
                 }
-                else if (level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) > b.y() + 1)
-                    result = new PadRegistry.Status(job.pad, PadRegistry.State.OCCUPIED, "Launch column is occupied");
+                result = new PadRegistry.Status(job.pad, PadRegistry.State.READY, "Surface, border and sky clear");
+                break;
             }
-            if (result != null)
+            int x = b.minX() + job.cursor % width - (job.floor ? 1 : 0), z = b.minZ() + job.cursor / width - (job.floor ? 1 : 0);
+            job.cursor++;
+            lastReads++;
+            var pos = new BlockPos(x, b.y(), z);
+            if (!level.hasChunkAt(pos))
             {
-                cached.put(job.pad.id(), new Cached(result, server.getTickCount()));
-                it.remove();
+                result = new PadRegistry.Status(job.pad, PadRegistry.State.UNKNOWN, "Terrain not loaded");
+                break;
             }
+            if (job.floor)
+            {
+                var state = level.getBlockState(pos);
+                boolean ring = b.onRing(x, z);
+                if (ring ? !state.is(Blocks.COBBLESTONE) : !PadFloor.is(state))
+                {
+                    result = new PadRegistry.Status(job.pad, PadRegistry.State.UNAVAILABLE, "Pad floor or border changed");
+                }
+            }
+            else if (level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) > b.y() + 1)
+                result = new PadRegistry.Status(job.pad, PadRegistry.State.OCCUPIED, "Launch column is occupied");
         }
+        return result;
+    }
+
+    /**
+     * A pad being read through for a launch or landing (docs/design/operations.md): its floor, border and sky, within a shared budget of reads per tick. Done
+     * with the pad's state and reason; failed if the pad changed while it was read (asking again starts a new inspection). Its subject is the pad's id.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> INSPECTION = new com.nullandkale.nullspace.core.operations.OperationKind<>("pad-inspection", ServerContext.Phase.SESSIONS, Integer.MAX_VALUE)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        {
+            var s = get(server);
+            var job = s.pending.get(id);
+            if (job == null)
+            {
+                var done = s.cached.get(id);
+                if (done == null)
+                    operation.failed("the pad changed while it was inspected");
+                else
+                    operation.done(done.status().state() + ": " + done.status().detail());
+                return Step.FINISHED;
+            }
+            if (s.lastReads >= READS_PER_TICK)
+            {
+                operation.waiting("this tick's reads are used up");
+                return Step.WAITING;
+            }
+            var result = s.inspect(server, job);
+            if (result == null)
+            {
+                operation.running("reading the pad");
+                return Step.PROGRESSED;
+            }
+            s.cached.put(id, new Cached(result, server.getTickCount()));
+            s.pending.remove(id);
+            operation.done(result.state() + ": " + result.detail());
+            return Step.FINISHED;
+        }
+    };
+
+    /** The inspection of a pad in progress, if one is. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> inspection(MinecraftServer server, String pad)
+    {
+        return com.nullandkale.nullspace.core.operations.Operations.current(server, INSPECTION, pad);
     }
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.SESSIONS, s ->
-        {
-            var state = ServerContext.get(s).existing(KEY);
-            if (state != null)
-                state.tick(s);
-        });
+        // Each tick starts a new budget of reads, shared by the inspections that run after it.
+        KEY.ticking(ServerContext.Phase.SESSIONS, s -> KEY.state(s).lastReads = 0);
+        com.nullandkale.nullspace.core.operations.Operations.register(INSPECTION);
     }
 
     private PadStatus()

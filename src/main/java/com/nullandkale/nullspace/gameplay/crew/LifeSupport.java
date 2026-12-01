@@ -32,6 +32,9 @@ import net.minecraft.world.phys.Vec3;
 
 public final class LifeSupport
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("life-support");
+
     public static final int TETHER_RANGE = 72;
 
     public static double tetherDistance(CompoundTag vessel, Vec3 position)
@@ -42,19 +45,19 @@ public final class LifeSupport
         return position.distanceTo(new Vec3(Math.clamp(position.x, bounds.minX, bounds.maxX), Math.clamp(position.y, bounds.minY, bounds.maxY), Math.clamp(position.z, bounds.minZ, bounds.maxZ)));
     }
 
-    private static final ServerContext.Key<Map<UUID, Integer>> AIR = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> AIR = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("life-support-air", server -> new java.util.HashMap<>()));
 
     private static Map<UUID, Integer> air(net.minecraft.server.MinecraftServer server)
     {
-        return ServerContext.get(server).service(AIR, HashMap::new);
+        return AIR.state(server);
     }
 
     /** The players breathing from their suit (room air too thin, full suit on), as of their last breath. */
-    private static final ServerContext.Key<java.util.Set<UUID>> SUIT = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.Set<UUID>> SUIT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("life-support-suits", server -> new java.util.HashSet<>()));
 
     private static java.util.Set<UUID> suitAir(net.minecraft.server.MinecraftServer server)
     {
-        return ServerContext.get(server).service(SUIT, java.util.HashSet::new);
+        return SUIT.state(server);
     }
 
     /** A player's oxygen meter, 0-100, where life support manages their air (in space and on airless worlds); empty elsewhere. */
@@ -70,11 +73,11 @@ public final class LifeSupport
         return suitAir(player.level().getServer()).contains(player.getUUID());
     }
 
-    private static final ServerContext.Key<Map<UUID, Vec3>> LAST = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Vec3>> LAST = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("life-support-positions", server -> new java.util.HashMap<>()));
 
     private static Map<UUID, Vec3> last(net.minecraft.server.MinecraftServer server)
     {
-        return ServerContext.get(server).service(LAST, HashMap::new);
+        return LAST.state(server);
     }
 
     public static boolean suited(ServerPlayer p)
@@ -278,7 +281,7 @@ public final class LifeSupport
     public static void initialize()
     {
         net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> player instanceof ServerPlayer p ? leaveCanister(p, hand, hit.getBlockPos()) : net.minecraft.world.InteractionResult.PASS);
-        ServerContext.tick(ServerContext.Phase.SURVIVAL, server ->
+        SYSTEM.ticking(ServerContext.Phase.SURVIVAL, server ->
         {
             var store = WorldStore.get(server);
 
@@ -449,13 +452,7 @@ public final class LifeSupport
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && (TransferLocks.busy(p) || TransferLocks.locked(p.level(), entity.blockPosition())) ? InteractionResult.FAIL : InteractionResult.PASS);
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && (TransferLocks.busy(p) || TransferLocks.locked(p.level(), entity.blockPosition())) ? InteractionResult.FAIL : InteractionResult.PASS);
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> WorldStore.get(server).requestSave());
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(server -> WorldStore.get(server).requestSave());
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server ->
-        {
-            ServerContext.get(server).remove(AIR);
-            ServerContext.get(server).remove(SUIT);
-            ServerContext.get(server).remove(LAST);
-        });
+        SYSTEM.onStopping(server -> WorldStore.get(server).requestSave());
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damage) ->
         {
             if (entity instanceof ServerPlayer p)

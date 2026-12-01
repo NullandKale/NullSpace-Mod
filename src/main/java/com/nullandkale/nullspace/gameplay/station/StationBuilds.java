@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.*;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.StationConstruction;
 import com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics;
@@ -149,6 +150,7 @@ public final class StationBuilds
             store.requestSave();
             return null;
         });
+        begin(server, s);
         return s;
     }
 
@@ -323,6 +325,7 @@ public final class StationBuilds
             redeem(p, stack, token, generate ? additions.size() : 1);
             return null;
         });
+        begin(p.level().getServer(), s);
     }
 
     public static void expand(ServerPlayer player, CompoundTag station)
@@ -368,48 +371,96 @@ public final class StationBuilds
         return true;
     }
 
-    public static void tickBuilds(MinecraftServer server)
+    /**
+     * A station's blocks being placed (docs/design/operations.md): an operation from the moment a build is queued until its last block is down. One
+     * build places blocks each tick, a player's own work before the world's; a build that is waiting (for payment, for its area's creatures and items to
+     * load, for players to leave a station being regenerated) uses no turn, so it never holds up the others. Its subject is the station's id.
+     */
+    public static final OperationKind<String> BUILD = new OperationKind<>("station-build", ServerContext.Phase.TRAVEL, 1)
     {
-        var progress = ServerContext.get(server).service(StationService.PROGRESS, HashMap::new);
-        var store = WorldStore.get(server);
-        // Explicit player work goes first; construction is confined to its reserved station area.
-        for (var tag : store.ships().stream().sorted(Comparator.comparing(t -> ((CompoundTag) t).getBooleanOr("worldGenerated", false))).toList())
+        @Override
+        protected Step step(MinecraftServer server, Operation operation, String id)
         {
-            var s = (CompoundTag) tag;
-            if (!s.contains("stationBuild") || !s.getBooleanOr("buildPaid", true))
-                continue;
-            var level = WorldStore.level(server, s.getStringOr("dimension", ""));
-            StationSpace.chunks(level, s);
-            if (!s.contains("buildJournal"))
+            return StationBuilds.step(server, operation, id);
+        }
+
+        @Override
+        protected void restore(MinecraftServer server)
+        {
+            for (var tag : List.copyOf(WorldStore.get(server).ships()))
+                if (((CompoundTag) tag).contains("stationBuild"))
+                    begin(server, (CompoundTag) tag);
+        }
+
+        @Override
+        protected boolean gone(MinecraftServer server, Operation operation, String id)
+        {
+            var s = WorldStore.get(server).repository().find(id);
+            return s == null || !s.contains("stationBuild");
+        }
+    };
+
+    /** The build operation of a station whose record holds blocks to place: started now, or the one already running; none once it is built. */
+    public static Optional<Operation> begin(MinecraftServer server, CompoundTag s)
+    {
+        if (s == null || !s.contains("stationBuild"))
+            return Optional.empty();
+        String id = s.getStringOr("id", "");
+        return Optional.of(Operations.start(server, BUILD, id, id, s.getBooleanOr("worldGenerated", false) ? 0 : 1));
+    }
+
+    static OperationKind.Step step(MinecraftServer server, Operation operation, String id)
+    {
+        var progress = StationService.PROGRESS.state(server);
+        var s = WorldStore.get(server).repository().find(id);
+        if (!s.getBooleanOr("buildPaid", true))
+        {
+            operation.waiting("awaiting payment");
+            return OperationKind.Step.WAITING;
+        }
+        var level = WorldStore.level(server, s.getStringOr("dimension", ""));
+        StationSpace.chunks(level, s);
+        if (!s.contains("buildJournal"))
+        {
+            if (TransferLocks.busy(server, s))
             {
-                if (TransferLocks.busy(server, s))
-                    continue;
-                var base = WorldStore.pos(s, "base");
-                var positions = s.getListOrEmpty("stationBuild").stream().map(t -> base.offset(WorldStore.pos((CompoundTag) t, "pos"))).toList();
-                var migrated = BuildJournal.begin(level, "station-legacy-build", List.of(s.getStringOr("id", "")), positions);
-                migrated.step(() ->
-                {
-                    s.putString("buildJournal", migrated.fileName());
-                    return null;
-                });
+                operation.waiting("travel at the station");
+                return OperationKind.Step.WAITING;
             }
-            var build = BuildJournal.resume(level, s.getStringOr("buildJournal", ""));
+            var base = WorldStore.pos(s, "base");
+            var positions = s.getListOrEmpty("stationBuild").stream().map(t -> base.offset(WorldStore.pos((CompoundTag) t, "pos"))).toList();
+            var migrated = BuildJournal.begin(level, "station-legacy-build", List.of(id), positions);
+            migrated.step(() ->
+            {
+                s.putString("buildJournal", migrated.fileName());
+                return null;
+            });
+        }
+        var build = BuildJournal.resume(level, s.getStringOr("buildJournal", ""));
+        boolean[] progressed = {false};
+        String[] waitingFor = {"waiting"};
+        {
             build.step(() ->
             {
                 var base = WorldStore.pos(s, "base");
                 var blocks = s.getListOrEmpty("stationBuild");
-                String id = s.getStringOr("id", "");
                 int index = progress.getOrDefault(id, 0);
                 boolean regeneration = s.getBooleanOr("stationRegeneration", false);
                 if (regeneration && level.getEntities(null, WorldStore.bounds(s).box()).stream().anyMatch(e -> e instanceof ServerPlayer))
+                {
+                    waitingFor[0] = "players aboard the station being regenerated";
                     return null;
+                }
                 if (index == 0 && (regeneration || s.getBooleanOr("worldGenerated", false)))
                 {
                     // A storage area is used again once a place in it is gone, and the place before may have left entities behind: item frames with their
                     // items, stands, drops. They load after their chunks, so a removal that runs while nobody is near misses them, and they would float in
                     // the new place. Wait until every chunk of the area has its entities, then clear all but players before the first block goes down.
                     if (!entitiesLoaded(level, WorldStore.bounds(s)))
+                    {
+                        waitingFor[0] = "the area's creatures and items loading";
                         return null;
+                    }
                     for (var entity : level.getEntities(null, WorldStore.bounds(s).box()))
                         if (!(entity instanceof net.minecraft.world.entity.player.Player))
                             entity.discard();
@@ -433,6 +484,7 @@ public final class StationBuilds
                 {
                     StationService.PLACING.set(false);
                 }
+                progressed[0] = true;
                 progress.put(id, index);
                 if (index < blocks.size())
                     return null;
@@ -495,10 +547,20 @@ public final class StationBuilds
                     StationConstruction.commissionConstruction(server, s);
                 return null;
             });
-            if (!s.contains("stationBuild"))
-                build.commit();
-            return;
         }
+        if (!s.contains("stationBuild"))
+        {
+            build.commit();
+            operation.done("built");
+            return OperationKind.Step.FINISHED;
+        }
+        if (!progressed[0])
+        {
+            operation.waiting(waitingFor[0]);
+            return OperationKind.Step.WAITING;
+        }
+        operation.running("placing " + progress.getOrDefault(id, 0) + "/" + s.getListOrEmpty("stationBuild").size());
+        return OperationKind.Step.PROGRESSED;
     }
 
     private StationBuilds()

@@ -50,7 +50,6 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
                 p.teleportTo(level, stand.getX() + .5, stand.getY(), stand.getZ() + .5, Set.of(), 0, 0, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(8);
             ClientWaits.waitFor(c, mc ->
             // The server may nudge the player off the exact spot; being within reach is enough.
             mc.player != null && mc.player.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(scanner[0])) < 3, 200);
@@ -59,6 +58,7 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
             c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"), 100);
             c.takeScreenshot("nullspace-scanner-block-browser");
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc ->
             {
                 var screen = (TerminalScreen) mc.gui.screen();
@@ -70,6 +70,7 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
             c.takeScreenshot("nullspace-scanner-approved-full-width-map");
 
             ClientWaits.withoutOverlay(c);
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc ->
             {
                 var screen = (TerminalScreen) mc.gui.screen();
@@ -86,6 +87,7 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
                 if (!ShipDestination.selected(ship).region().equals("sol_luna") || CourseService.active(ship) || NavigationService.pending(server))
                     throw new AssertionError("Scanner directly sets the shared destination and starts no movement");
             });
+            ClientWaits.actionsReady(c);
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 32, 23));
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getStringOr("mode", "").equals("local_scanner"), 100);
             c.takeScreenshot("nullspace-scanner-upgrades");
@@ -118,6 +120,7 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
             });
             c.takeScreenshot("nullspace-scanner-destination-at-controller");
             c.runOnClient(mc -> mc.gui.screen().onClose());
+            ClientWaits.serverClosed(c);
             int before = world.getServer().computeOnServer(server -> WorldStore.get(server).ships().size());
             world.getServer().runOnServer(server ->
             {
@@ -126,12 +129,12 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
                 p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(ModBlocks.STATION_CORE));
                 p.teleportTo(5.5, 112, 5.5);
             });
-            c.waitTicks(5);
+            ClientWaits.arrived(c, world);
             c.getInput().lookAt(0, -90);
             c.getInput().holdKey(com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT);
             try
             {
-                c.waitTicks(5);
+                ClientWaits.waitFor(c, mc -> mc.player.isShiftKeyDown(), 100);
                 c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
                 ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).ships().size() == before + 1, 100);
             }

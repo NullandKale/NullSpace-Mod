@@ -9,6 +9,7 @@ import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.encounters.SpacePopulation;
 
 import java.util.*;
@@ -105,7 +106,7 @@ public final class CreativeSpawnsGameTest
             {
                 if (++tries[0] > 1150)
                     ctx.assertTrue(false, "The spawned encounter was never built");
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.after(ctx, () -> poll[0].run(), () -> station == null ? SpacePopulation.populationOf(server, zone.id()) : com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, sites.getFirst().id()));
                 return;
             }
             try
@@ -126,6 +127,6 @@ public final class CreativeSpawnsGameTest
                 WorldStore.get(server).save();
             }
         };
-        ctx.runAfterDelay(5, () -> poll[0].run());
+        TestWaits.loaded(ctx, () -> poll[0].run());
     }
 }

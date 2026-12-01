@@ -34,11 +34,42 @@ import net.minecraft.world.level.ChunkPos;
 /** Uncrewed recovery uses the same durable transfer journal as normal flight. */
 public final class ShipStorage
 {
-    static final ServerContext.Key<Map<UUID, Job>> KEY = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Job>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-storage", server -> new java.util.LinkedHashMap<>()));
 
     static Map<UUID, Job> jobs(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, LinkedHashMap::new);
+        return KEY.state(server);
+    }
+
+    /**
+     * A ship called down to a pad, or put away into storage, by a player at the pad computer (docs/design/operations.md): it waits for the areas to load,
+     * then moves the ship by a transfer journal. Done when the ship is there; failed with what the player was told otherwise (they walked away, it timed out,
+     * the ship is gone). Its subject is the ship's id.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<Job> RECALL = new com.nullandkale.nullspace.core.operations.OperationKind<>("recall", ServerContext.Phase.TRAVEL, Integer.MAX_VALUE)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Job job)
+        {
+            if (jobs(server).get(job.player) == job)
+                tick(server, job);
+            if (jobs(server).get(job.player) == job)
+            {
+                operation.waiting("the ship's areas loading");
+                return Step.WAITING;
+            }
+            if (job.succeeded)
+                operation.done(job.outcome);
+            else
+                operation.failed(job.outcome == null ? "cancelled" : job.outcome);
+            return Step.FINISHED;
+        }
+    };
+
+    /** The recall or storing of a ship in progress, if it is. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> recallOf(MinecraftServer server, String ship)
+    {
+        return com.nullandkale.nullspace.core.operations.Operations.current(server, RECALL, ship);
     }
 
     static final class Job
@@ -49,6 +80,9 @@ public final class ShipStorage
         final HullScan.Bounds source, target;
         final boolean store;
         int ticks;
+        /** What the player was told when the job ended, and whether the ship reached the pad or storage. */
+        String outcome;
+        boolean succeeded;
 
         Job(ServerPlayer p, BlockPos computer, CompoundTag ship, PadRegistry.Pad pad, UUID session)
         {
@@ -71,7 +105,7 @@ public final class ShipStorage
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.TRAVEL, ShipStorage::tick);
+        com.nullandkale.nullspace.core.operations.Operations.register(RECALL);
         // When each player was last online, for deciding when a ship left on a pad is abandoned.
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> CrewRelease.seen(server, handler.player.getUUID()));
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> CrewRelease.seen(server, handler.player.getUUID()));
@@ -187,6 +221,7 @@ public final class ShipStorage
         Piloting.stop(ship);
         var job = new Job(p, at, ship, pad, session);
         jobs(p.level().getServer()).put(p.getUUID(), job);
+        com.nullandkale.nullspace.core.operations.Operations.start(p.level().getServer(), RECALL, job.ship, job);
         return "Recall requested. Stay beside this computer; the pad and ship must remain clear";
     }
 
@@ -346,7 +381,9 @@ public final class ShipStorage
             String problem = surfaceProblem(server, p.level(), ship, p.getUUID());
             if (!problem.isEmpty())
                 return problem;
-            jobs(server).put(p.getUUID(), new Job(p, at, ship, pad, session, true));
+            var storing = new Job(p, at, ship, pad, session, true);
+            jobs(server).put(p.getUUID(), storing);
+            com.nullandkale.nullspace.core.operations.Operations.start(server, RECALL, storing.ship, storing);
             return "Storing " + name + ". Stay beside this computer until the pad is clear";
         }
         if (ship.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()))
@@ -497,6 +534,7 @@ public final class ShipStorage
                             markStored(p, moved);
                         else
                             ShipTitles.consumeHeld(p, moved);
+                        job.succeeded = true;
                         WorldStore.get(server).requestSave();
                     }
                     notice = recallNotice(p, job, result, moved);
@@ -509,6 +547,7 @@ public final class ShipStorage
                     notice = "Recall failed: " + ShipMessages.failure(failure);
                 }
         }
+        job.outcome = notice;
         jobs(server).remove(job.player, job);
         if (p != null)
         {

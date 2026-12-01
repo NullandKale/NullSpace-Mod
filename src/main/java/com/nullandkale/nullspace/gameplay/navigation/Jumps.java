@@ -40,6 +40,8 @@ public final class Jumps
         final Set<UUID> crew = new HashSet<>();
         int ticks;
         boolean committed;
+        /** The message the jump ended with, once it has. */
+        String outcome;
         Mode mode = Mode.START;
         CompoundTag journey;
         /** The run-up into FTL ({@link JumpSpool}): the turn from and to, its angle, ticks into the current part, and the run along the heading. */
@@ -183,6 +185,7 @@ public final class Jumps
         ShipSystems.cancelTransit(p.level(), s);
         // Committed on the next navigation tick: nobody moves, so there is no screen to wait behind (see NavigationService.tick).
         NavigationService.state(server).jumps.put(j.ship, j);
+        com.nullandkale.nullspace.core.operations.Operations.start(server, NavigationService.JUMP, j.ship, j);
         return j.token;
     }
 

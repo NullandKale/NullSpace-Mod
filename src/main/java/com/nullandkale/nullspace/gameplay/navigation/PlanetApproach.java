@@ -43,6 +43,9 @@ import org.joml.Vector3d;
  */
 public final class PlanetApproach
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("planet-approach");
+
     static final String KEY = "planetApproach", CRASH = "crashLanding";
     /** A falling ship's acceleration, the flight's top speed and a falling ship's top speed, in blocks per tick; the turn's top rate in degrees per tick. */
     static final double ACCELERATION = .6, TOP_SPEED = 36, FALL_SPEED = 44, TURN = 4;
@@ -151,6 +154,7 @@ public final class PlanetApproach
         approach.putBoolean("emergency", emergency);
         approach.putDouble("speed", 0);
         ship.put(KEY, approach);
+        APPROACH.begin(server, ship);
         Piloting.stop(ship);
         NavigationService.closeShip(server, ship.getStringOr("id", ""));
         WorldStore.get(server).requestSave();
@@ -171,26 +175,66 @@ public final class PlanetApproach
         return true;
     }
 
+    /**
+     * A ship flying down to a planet's stand-off (docs/design/operations.md), from Engage until it hands over to the landing transfer: done then, with the
+     * landing a transfer operation of its own; failed if the approach stopped first (the pilot left, it was disengaged, the landing was refused). Its subject
+     * is the ship's id.
+     */
+    public static final com.nullandkale.nullspace.core.operations.RecordKind APPROACH = new com.nullandkale.nullspace.core.operations.RecordKind("planet-approach", ServerContext.Phase.NAVIGATION, 1)
+    {
+        @Override
+        protected boolean active(CompoundTag ship)
+        {
+            return ship.contains(KEY);
+        }
+
+        @Override
+        protected void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
+        {
+            PlanetApproach.step(server, ship);
+        }
+
+        @Override
+        protected void blocked(MinecraftServer server, CompoundTag ship, RuntimeException error)
+        {
+            NullSpace.LOGGER.error("Planet approach failed for {}", ship.getStringOr("id", ""), error);
+            ship.remove(KEY);
+            ship.remove(CRASH);
+            tell(server, ship, "Approach stopped after an unexpected error; see the server log.");
+        }
+
+        @Override
+        protected String failure(MinecraftServer server, CompoundTag ship)
+        {
+            return TravelService.transferOf(server, ship.getStringOr("id", "")).isPresent() ? null : "the approach stopped before landing";
+        }
+
+        @Override
+        protected String doing(CompoundTag ship)
+        {
+            return ship.contains(KEY) ? "approaching" : "landing";
+        }
+    };
+
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.NAVIGATION, server ->
+        com.nullandkale.nullspace.core.operations.Operations.register(APPROACH);
+        // A crash landing is applied once its hull is on the pad: watched each tick, as the landing transfer finishes on its own.
+        SYSTEM.ticking(ServerContext.Phase.NAVIGATION, server ->
         {
             for (var entry : List.copyOf(WorldStore.get(server).ships()))
             {
                 var ship = (CompoundTag) entry;
+                if (!ship.getBooleanOr(CRASH, false))
+                    continue;
                 try
                 {
-                    if (ship.contains(KEY))
-                        step(server, ship);
-                    if (ship.getBooleanOr(CRASH, false))
-                        afterCrash(server, ship);
+                    afterCrash(server, ship);
                 }
                 catch (RuntimeException error)
                 {
-                    NullSpace.LOGGER.error("Planet approach failed for {}", ship.getStringOr("id", ""), error);
-                    ship.remove(KEY);
+                    NullSpace.LOGGER.error("Crash landing failed for {}", ship.getStringOr("id", ""), error);
                     ship.remove(CRASH);
-                    tell(server, ship, "Approach stopped after an unexpected error; see the server log.");
                 }
             }
         });

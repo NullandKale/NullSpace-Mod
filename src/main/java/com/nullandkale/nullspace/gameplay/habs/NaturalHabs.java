@@ -19,7 +19,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -47,7 +46,7 @@ public final class NaturalHabs
     private static final long SCAN_NANOS = 5_000_000L;
     private static final TicketType TICKET = Registry.register(BuiltInRegistries.TICKET_TYPE, Identifier.parse("nullspace:hab_generation"), new TicketType(1200, TicketType.FLAG_LOADING));
     private static final ThreadLocal<Boolean> PLACING = ThreadLocal.withInitial(() -> false);
-    private static final ServerContext.Key<State> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("natural-habs", server -> new State())).workers(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), Thread.MIN_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.CANCEL);
 
     private static final class State
     {
@@ -57,7 +56,7 @@ public final class NaturalHabs
 
     private static State state(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, State::new);
+        return KEY.state(server);
     }
 
     private static CompoundTag records(MinecraftServer server)
@@ -65,11 +64,17 @@ public final class NaturalHabs
         return WorldStore.get(server).section(SECTION);
     }
 
+    /** The key of a hab cell's record, the subject of its build. */
+    public static String key(ServerLevel level, int cellX, int cellZ)
+    {
+        return level.dimension().identifier() + "/" + cellX + "/" + cellZ;
+    }
+
     /** Records one exploration candidate. The ordinary terrain tick does the planning and construction. */
     public static CompoundTag consider(ServerLevel level, int cellX, int cellZ)
     {
         var map = records(level.getServer());
-        String key = level.dimension().identifier() + "/" + cellX + "/" + cellZ;
+        String key = key(level, cellX, cellZ);
         if (!map.contains(key))
         {
             NullSpace.LOGGER.info("Natural hab candidate in {} region {}, {}", level.dimension().identifier(), cellX, cellZ);
@@ -166,42 +171,101 @@ public final class NaturalHabs
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.TERRAIN, NaturalHabs::tick);
-        ServerLifecycleEvents.SERVER_STOPPING.register(server ->
+        KEY.ticking(ServerContext.Phase.TERRAIN, NaturalHabs::tick);
+        com.nullandkale.nullspace.core.operations.Operations.register(HAB);
+        KEY.onStopping(server ->
         {
-            var runtime = ServerContext.get(server).existing(KEY);
+            var runtime = KEY.existing(server);
             if (runtime != null && runtime.active != null)
                 runtime.active.release();
         });
     }
 
+    /** Starts the build of every hab that is planned and not built yet, and looks for new sites near players when there is none (every second). */
     private static void tick(MinecraftServer server)
     {
-        var runtime = state(server);
-        if (server.getTickCount() < runtime.retry)
+        if (server.getTickCount() % 20 != 0)
             return;
+        boolean any = false;
+        var map = records(server);
+        for (var key : new TreeSet<>(map.keySet()))
+            any |= begin(server, key).isPresent();
+        if (!any)
+            discover(server);
+    }
+
+    /**
+     * A natural hab being built on the surface (docs/design/operations.md): planned in the background, then placed a few milliseconds of blocks per tick, one
+     * hab at a time. Done when it is built; failed if its site was skipped. A build that throws is retried after a minute from its saved construction. Its
+     * subject is the hab's key.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> HAB = new com.nullandkale.nullspace.core.operations.OperationKind<>("hab-build", com.nullandkale.nullspace.core.ServerContext.Phase.TERRAIN, 1)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String key)
+        {
+            return NaturalHabs.step(server, operation, key);
+        }
+
+        @Override
+        protected void restore(MinecraftServer server)
+        {
+            for (var key : new TreeSet<>(records(server).keySet()))
+                begin(server, key);
+        }
+    };
+
+    private static boolean unbuilt(CompoundTag record)
+    {
+        return record.getIntOr("version", 0) == VERSION && Set.of("planned", "building").contains(record.getStringOr("state", ""));
+    }
+
+    /** The build of a hab, started now or the one already running; none for a hab that is built, skipped or unknown. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> begin(MinecraftServer server, String key)
+    {
+        if (!unbuilt(records(server).getCompoundOrEmpty(key)))
+            return java.util.Optional.empty();
+        return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, HAB, key, key));
+    }
+
+    private static com.nullandkale.nullspace.core.operations.OperationKind.Step finished(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String key)
+    {
+        var runtime = state(server);
+        if (runtime.active != null && runtime.active.key.equals(key))
+        {
+            runtime.active.release();
+            runtime.active = null;
+        }
+        String end = records(server).getCompoundOrEmpty(key).getStringOr("state", "");
+        if (end.equals("built"))
+            operation.done("built");
+        else
+            operation.failed(end.isEmpty() ? "the hab's record is gone" : "the hab was " + end);
+        return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+    }
+
+    private static com.nullandkale.nullspace.core.operations.OperationKind.Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String key)
+    {
+        var runtime = state(server);
+        var record = records(server).getCompoundOrEmpty(key);
+        if (!unbuilt(record))
+            return finished(server, operation, key);
+        if (server.getTickCount() < runtime.retry)
+        {
+            operation.waiting("a failed build, retried after a minute");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+        }
+        if (runtime.active != null && !runtime.active.key.equals(key))
+        {
+            operation.waiting("another hab being built");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+        }
         try
         {
             if (runtime.active == null)
             {
-                if (server.getTickCount() % 20 != 0)
-                    return;
-                var map = records(server);
-                for (var key : new TreeSet<>(map.keySet()))
-                {
-                    var record = map.getCompoundOrEmpty(key);
-                    if (record.getIntOr("version", 0) == VERSION && Set.of("planned", "building").contains(record.getStringOr("state", "")))
-                    {
-                        runtime.active = new Active(server, key, record);
-                        NullSpace.LOGGER.info("Planning natural hab {}", key);
-                        break;
-                    }
-                }
-                if (runtime.active == null)
-                {
-                    discover(server);
-                    return;
-                }
+                runtime.active = new Active(server, key, record);
+                NullSpace.LOGGER.info("Planning natural hab {}", key);
             }
             if (runtime.active.step())
             {
@@ -218,7 +282,13 @@ public final class NaturalHabs
                 runtime.active = null;
             }
             runtime.retry = server.getTickCount() + 1200;
+            operation.waiting("a failed build, retried after a minute");
+            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
         }
+        if (!unbuilt(records(server).getCompoundOrEmpty(key)))
+            return finished(server, operation, key);
+        operation.running(record.getStringOr("state", ""));
+        return com.nullandkale.nullspace.core.operations.OperationKind.Step.PROGRESSED;
     }
 
     private static final class Active
@@ -260,7 +330,7 @@ public final class NaturalHabs
             this.key = key;
             level = WorldStore.level(server, record.getStringOr("dimension", ""));
             spec = StationSpec.read(record.getCompoundOrEmpty("spec"));
-            planning = CompletableFuture.supplyAsync(() -> HabStructure.build(HabPlanner.generate(spec)));
+            planning = KEY.async(server, () -> HabStructure.build(HabPlanner.generate(spec)));
         }
 
         CompoundTag record()
@@ -322,7 +392,7 @@ public final class NaturalHabs
             int z = record.getIntOr("z", 0) - build.hab().plan().depth() / 2;
             BlockPos saved = record.contains("origin") ? WorldStore.pos(record, "origin") : null;
             var planned = build;
-            return CompletableFuture.supplyAsync(() -> compute(planned, x, z, saved));
+            return KEY.async(server, () -> compute(planned, x, z, saved));
         }
 
         Prepared compute(HabStructure.Build build, int x, int z, BlockPos saved)
@@ -621,7 +691,7 @@ public final class NaturalHabs
                 default ->
                 {
                     // Built only once the hab's block list is on disk: a built hab that lost it could not find its blocks again after a restart.
-                    if (HabVessels.saved(id))
+                    if (HabVessels.saved(server, id))
                     {
                         record().putString("state", "built");
                         WorldStore.get(server).requestSave();

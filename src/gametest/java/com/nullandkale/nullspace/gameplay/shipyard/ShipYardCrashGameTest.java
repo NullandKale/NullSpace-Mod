@@ -74,7 +74,7 @@ public final class ShipYardCrashGameTest
             server.saveEverything(true, true, true);
             // The delivery area's creatures and items load on other threads, between ticks: wait for them before calling the ship.
             var area = new HullScan.Bounds(origin, origin.offset(preset.width() - 1, preset.height() - 1, preset.depth() - 1));
-            ctx.runAfterDelay(25, () -> com.nullandkale.nullspace.testing.TestWaits.until(ctx, () -> com.nullandkale.nullspace.testing.TestWaits.areaLoaded(level, area), () ->
+            com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () -> com.nullandkale.nullspace.testing.TestWaits.until(ctx, () -> com.nullandkale.nullspace.testing.TestWaits.areaLoaded(level, area), () ->
             {
                 Runnable halt = () ->
                 {
@@ -122,7 +122,7 @@ public final class ShipYardCrashGameTest
                         halt.run();
                 };
                 ShipYardService.deliver(buyer, beacon, preset.id());
-                ctx.runAfterDelay(100, () ->
+                com.nullandkale.nullspace.testing.TestWaits.afterTicks(ctx, 100, "the process ending at the injected crash; still running means it did not crash", () ->
                 {
                     throw new AssertionError("Expected process termination at " + stage);
                 });
@@ -131,7 +131,7 @@ public final class ShipYardCrashGameTest
         else if (mode.equals("verify"))
         {
             var manifest = WorldStore.read(file);
-            ctx.runAfterDelay(80, () ->
+            com.nullandkale.nullspace.testing.TestWaits.afterTicks(ctx, 80, "the restarted server settling before recovery is run by hand", () ->
             {
                 TransferRecovery.recover(server);
                 TransferRecovery.recover(server);

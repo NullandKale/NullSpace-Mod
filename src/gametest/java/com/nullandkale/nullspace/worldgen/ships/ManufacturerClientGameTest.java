@@ -23,9 +23,8 @@ public final class ManufacturerClientGameTest implements FabricClientGameTest
             p.teleportTo(server.overworld(), at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), 0, 0, true);
         });
         ClientWaits.chunksRendered(world.getConnection());
-        c.waitTicks(10);
         c.getInput().lookAt(target);
-        c.waitTicks(10);
+        ClientWaits.rendered(c);
         c.takeScreenshot(screenshot);
     }
 

@@ -48,7 +48,7 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
             });
             for (int i = 0; i < 1000 && found[0] == null; i++)
             {
-                c.waitTicks(20);
+                ClientWaits.forTime(c, 20, "the hab system's next pass, every second");
                 world.getServer().runOnServer(server ->
                 {
                     var records = WorldStore.get(server).section(NaturalHabs.SECTION);
@@ -113,7 +113,7 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
             player.teleportTo(level, at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), yaw, pitch, true);
         });
         ClientWaits.arrived(c, world);
-        c.waitTicks(20);
+        ClientWaits.rendered(c);
         c.takeScreenshot(name);
     }
 }

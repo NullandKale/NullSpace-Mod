@@ -67,7 +67,7 @@ public final class SpaceMaterialsClientGameTest implements FabricClientGameTest
             p.teleportTo((ServerLevel) p.level(), origin.getX() + x, origin.getY() + y, origin.getZ() + z, Set.of(), yaw, pitch, true);
         });
         ClientWaits.arrived(c, world);
-        c.waitTicks(20);
+        ClientWaits.rendered(c);
         c.takeScreenshot(name);
     }
 }

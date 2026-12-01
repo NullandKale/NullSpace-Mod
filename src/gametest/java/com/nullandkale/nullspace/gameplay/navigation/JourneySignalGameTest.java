@@ -6,6 +6,7 @@ import com.nullandkale.nullspace.content.entity.Stowaways;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.JourneyPlan;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
 import com.nullandkale.nullspace.worldgen.encounters.SiteThreats;
 
@@ -188,7 +189,7 @@ public final class JourneySignalGameTest
             var patient = spawned.stream().filter(m -> m instanceof Zombie).findFirst().get();
             patient.teleportTo(bot.getX(), bot.getY(), bot.getZ());
             patient.setHealth(4);
-            ctx.runAfterDelay(90, () ->
+            TestWaits.afterTicks(ctx, 90, "the repair bot patching up the patient", () ->
             {
                 ctx.assertTrue(!patient.isAlive() || patient.getHealth() > 4, "A repair bot patches up wounded crew near it");
                 finish(ctx, store, far, home, base, safeBase, spawned);

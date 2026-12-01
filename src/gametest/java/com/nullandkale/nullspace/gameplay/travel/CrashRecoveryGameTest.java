@@ -193,7 +193,7 @@ public final class CrashRecoveryGameTest
                 var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
                 new io.netty.channel.embedded.EmbeddedChannel(connection);
                 server.getPlayerList().placeNewPlayer(connection, player, cookie);
-                ctx.runAfterDelay(2, () ->
+                TestWaits.afterTicks(ctx, 2, "arrival correction on the player's first tick", () ->
                 {
                     ctx.assertTrue(WorldStore.get(server).list("targets").stream().noneMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString())), "Arrival correction must run after native login registration and consume its" + " pending target");
                     ctx.assertTrue(player.getInventory().countItem(Items.EMERALD) == 11, "Real restart/rejoin must preserve player inventory");

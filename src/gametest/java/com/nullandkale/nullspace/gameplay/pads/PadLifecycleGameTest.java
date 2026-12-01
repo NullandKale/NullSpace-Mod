@@ -58,14 +58,14 @@ public final class PadLifecycleGameTest
             for (int z = -1; z <= 12; z++)
                 if (x > 8 || z > 8)
                     level.setBlock(base.offset(x, 0, z), (x == -1 || z == -1 || x == 12 || z == 12 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
-        ctx.runAfterDelay(12, () ->
+        TestWaits.afterTicks(ctx, 12, "the pad refresh noticing the edited ring", () ->
         {
             ctx.assertTrue(repo.id(registered.id()).bounds().equals(registered.bounds()), "A surviving complete inner ring still defines the original pad");
             for (int x = 0; x < 12; x++)
                 for (int z = 0; z < 12; z++)
                     if (x == 8 || z == 8)
                         level.setBlock(base.offset(x, 0, z), Blocks.DIRT.defaultBlockState(), 18);
-            ctx.runAfterDelay(12, () ->
+            TestWaits.afterTicks(ctx, 12, "the pad refresh noticing the larger ring", () ->
             {
                 var expanded = repo.id(registered.id());
                 ctx.assertTrue(expanded.bounds().width() == 12 && expanded.bounds().depth() == 12 && expanded.id().equals(registered.id()) && expanded.name().equals(registered.name()) && expanded.computer().equals(registered.computer()), "Removing the inner ring publishes the expanded footprint without manual" + " registration");
@@ -77,7 +77,7 @@ public final class PadLifecycleGameTest
                 repo.reload();
                 ctx.assertTrue(repo.id(expanded.id()).equals(expanded), "Automatic resize survives registry reload");
                 level.setBlock(base.offset(12, 0, 12), Blocks.AIR.defaultBlockState(), 18);
-                ctx.runAfterDelay(12, () ->
+                TestWaits.afterTicks(ctx, 12, "the pad refresh noticing the broken corner", () ->
                 {
                     ctx.assertTrue(repo.id(expanded.id()).equals(expanded), "Incomplete construction cannot overwrite the last valid registration");
                     ctx.succeed();
@@ -211,7 +211,7 @@ public final class PadLifecycleGameTest
                     PadRegistry.state(server, p);
             ctx.assertTrue(PadStatus.lastReads(server) <= PadStatus.READS_PER_TICK, "All registered inspections respect the global budget");
         });
-        ctx.runAfterDelay(2, () ->
+        TestWaits.afterTicks(ctx, 2, "a new tick's read budget", () ->
         {
             for (var p : List.of(large, upper, other))
                 PadRegistry.state(server, p);
@@ -228,7 +228,7 @@ public final class PadLifecycleGameTest
             inspected(ctx, server, other, PadRegistry.State.OCCUPIED, "Reinspection sees the new obstruction", () ->
             {
                 level.setBlock(obstruction, Blocks.AIR.defaultBlockState(), 18);
-                inspected(ctx, server, other, PadRegistry.State.READY, "Removing the obstruction restores readiness", () -> ctx.runAfterDelay(42, () ->
+                inspected(ctx, server, other, PadRegistry.State.READY, "Removing the obstruction restores readiness", () -> TestWaits.afterTicks(ctx, 42, "the advisory result expiring after 40 ticks", () ->
                 {
                     // Expiry is about time passing, so this one wait is a number of ticks.
                     ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.UNKNOWN, "Expired advisory results must be inspected again");
@@ -266,7 +266,7 @@ public final class PadLifecycleGameTest
         next.add(p);
         PadRepository.get(server).replace(next);
         PadRegistry.state(server, p);
-        ctx.runAfterDelay(8, () ->
+        TestWaits.afterTicks(ctx, 8, "the queued inspection meeting unloaded terrain, which it must not load", () ->
         {
             ctx.assertTrue(PadRegistry.state(server, p).state() == PadRegistry.State.UNKNOWN && !level.hasChunkAt(controller) && !level.hasChunkAt(base.offset(31, 0, 31)), "Queued inspection of remote terrain remains UNKNOWN without generating chunks");
             ctx.succeed();

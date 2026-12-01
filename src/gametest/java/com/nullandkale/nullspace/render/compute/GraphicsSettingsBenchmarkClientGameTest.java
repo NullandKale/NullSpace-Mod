@@ -170,7 +170,7 @@ public final class GraphicsSettingsBenchmarkClientGameTest implements FabricClie
                 if (i >= Math.min(WARMUP, frames / 2) && total > 0)
                     gpu.add(total);
             });
-            c.waitTicks(1);
+            ClientWaits.forTime(c, 1, "one frame between timing samples");
         }
         c.runOnClient(mc -> view[0].close());
         var ordered = gpu.stream().mapToDouble(Double::doubleValue).sorted().toArray();

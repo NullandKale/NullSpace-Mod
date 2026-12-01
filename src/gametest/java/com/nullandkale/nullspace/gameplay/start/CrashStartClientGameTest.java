@@ -165,7 +165,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                     failure.set(error);
                 }
             }));
-            c.waitTicks(10);
+            ClientWaits.forTime(c, 10, "the next shot");
         }
         if (failure.get() != null)
             throw new AssertionError("Crash start validation failed", failure.get());
@@ -173,15 +173,15 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
             throw new AssertionError("The crash start never finished");
         // The cover goes up once vanilla's own terrain screen closes, which can be after the server has finished the start.
         for (int i = 0; i < 200 && c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) == 0; i++)
-            c.waitTicks(2);
+            ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers() > 0, 400);
         if (c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) == 0)
             throw new AssertionError("The start cover must hide the spawn while the wreck is built: " + c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.state()));
         ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && mc.level != null && mc.player != null && mc.level.dimension().equals(Level.OVERWORLD) && !mc.level.getBlockState(mc.player.blockPosition().below()).isAir(), 1200);
-        c.waitTicks(60);
+        ClientWaits.forTime(c, 60, "the crash's smoke and sparks starting");
         c.takeScreenshot("nullspace-crash-cabin");
         // The air view in the wrecked cabin: grey fog, thinning toward the breaches (docs/design/ship-systems-and-viewports.md, seeing the air).
         c.runOnClient(mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.set(true));
-        c.waitTicks(40);
+        ClientWaits.forTime(c, 40, "the air view fading in");
         c.takeScreenshot("nullspace-crash-air-view");
         c.runOnClient(mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.set(false));
         c.runOnClient(mc ->
@@ -202,7 +202,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                 float pitch = (float) -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z)));
                 player.teleportTo(mc.getSingleplayerServer().overworld(), shot.eye().x, shot.eye().y - 1.62, shot.eye().z, java.util.Set.of(), yaw, pitch, true);
             }));
-            c.waitTicks(80);
+            ClientWaits.forTime(c, 80, "the shot's effect playing out");
             c.takeScreenshot(shot.name());
         }
         var closing = new AtomicReference<net.minecraft.client.server.IntegratedServer>();

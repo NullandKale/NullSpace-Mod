@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.gameplay.navigation.PlanetDimensions;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +45,7 @@ public final class SpaceMaterialsGameTest
         pig.setPersistenceRequired();
         level.addFreshEntity(pig);
         ctx.assertTrue(level.getFluidState(at).getType() == SpaceMaterials.GREEN_FLUID, "The block holds the still fluid");
-        ctx.runAfterDelay(80, () ->
+        TestWaits.afterTicks(ctx, 80, "the pig standing in the fluid for four seconds", () ->
         {
             ctx.assertTrue(pig.getHealth() < pig.getMaxHealth(), "A pig standing in it is hurt: " + pig.getHealth() + " of " + pig.getMaxHealth());
             var gap = at.offset(1, 0, 0);

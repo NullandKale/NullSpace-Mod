@@ -47,7 +47,6 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
         {
             final net.minecraft.core.BlockPos[] helm = new net.minecraft.core.BlockPos[1];
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(12);
             world.getServer().runOnServer(server ->
             {
                 try
@@ -63,9 +62,8 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
                     throw new java.io.UncheckedIOException(e);
                 }
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 200);
+            ClientWaits.terminal(c);
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(12);
             ClientWaits.waitFor(world.getServer(), server ->
             {
                 try
@@ -85,22 +83,21 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
                 var p = world.getConnection().getServerPlayer();
                 ShipService.open(p, WorldStore.pos(SceneService.observer(p), "controller"), "Ready");
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 200);
-            c.waitTicks(12);
+            ClientWaits.terminal(c);
             ShipControlTestUi.action(c, ShipControl.Action.PILOT);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen s && s.viewport() != null && s.viewport().compute() != null, 200);
             for (int height : HEIGHTS)
             {
                 world.getServer().runOnServer(server -> place(server, world.getConnection().getServerPlayer(), height));
                 // Long enough for the scene to reach the client and the history to settle.
-                c.waitTicks(60);
+                ClientWaits.forTime(c, 60, "the approach render's frame history settling");
                 c.takeScreenshot("nullspace-approach-" + height + "-a");
-                c.waitTicks(3);
+                ClientWaits.forTime(c, 3, "a second frame a few frames after the first, to compare");
                 c.takeScreenshot("nullspace-approach-" + height + "-b");
             }
             // At one height, each part of the planet's rendering turned off in turn, to see which one draws what (each put back after).
             world.getServer().runOnServer(server -> place(server, world.getConnection().getServerPlayer(), 500));
-            c.waitTicks(40);
+            ClientWaits.forTime(c, 40, "the planet render at the new height settling");
             // What each pixel of one column hit and how bright it came out, for finding what differs on the lines.
             c.runOnClient(mc ->
             {
@@ -126,11 +123,12 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
             for (String part : parts)
             {
                 c.runOnClient(mc -> toggle(part, false));
-                c.waitTicks(30);
+                ClientWaits.forTime(c, 30, "the approach render's frame history settling without the part");
                 c.takeScreenshot("nullspace-approach-500-no-" + part);
                 c.runOnClient(mc -> toggle(part, true));
             }
             c.runOnClient(mc -> mc.gui.screen().onClose());
+            ClientWaits.serverClosed(c);
         }
         ClientTestEvidence.passed(getClass());
     }

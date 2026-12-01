@@ -74,11 +74,10 @@ public final class SkyFallClientGameTest implements FabricClientGameTest
                     mc.gui.hud.toggle();
             });
             // Let the landscape around the landing site generate and arrive before the fall starts.
-            c.waitTicks(500);
+            ClientWaits.forTime(c, 500, "the landscape around the landing site being generated and drawn before the fall");
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(server.overworld(), site[0], START_HEIGHT, site[2], Set.of(), -90, -28, true));
-            c.waitTicks(10);
             ClientWaits.waitFor(c, client -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady(), 600);
-            c.waitTicks(10);
+            ClientWaits.forTime(c, 10, "the sky's frame history settling");
             int landedFrames = 0;
             for (int tick = 0; tick < 3200 && landedFrames < 4; tick += 2)
             {
@@ -101,7 +100,7 @@ public final class SkyFallClientGameTest implements FabricClientGameTest
                 });
                 if (onGround[0])
                     landedFrames++;
-                c.waitTicks(2);
+                ClientWaits.forTime(c, 2, "the next frame of the fall");
                 c.takeScreenshot("nullspace-skyfall-frame");
             }
             c.runOnClient(mc ->

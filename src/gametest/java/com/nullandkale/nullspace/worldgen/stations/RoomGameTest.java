@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 
@@ -173,7 +174,7 @@ public final class RoomGameTest
                 level.setChunkForced(cx, cz, true);
                 forced.add(new long[]{cx, cz});
             }
-        ctx.runAfterDelay(100, () ->
+        TestWaits.until(ctx, () -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(180, 40, 260))), () ->
         {
             var area = new AABB(origin).expandTowards(200, 40, 280);
             int frames = level.getEntitiesOfClass(ItemFrame.class, area).size();

@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class SpaceMovementGameTest
 {
-    @GameTest(maxTicks = 1200)
+    @GameTest(maxTicks = 1450)
     public void aSuitFliesAtHalfCreativeSpeedAndSuitedCrewsDriftAfterThePlayer(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 241);
@@ -45,7 +45,7 @@ public final class SpaceMovementGameTest
         // A wait that never finishes says what it saw instead of timing out silently.
         var state = new String[]{"starting"};
         var done = new boolean[1];
-        ctx.runAfterDelay(1150, () ->
+        TestWaits.afterTicks(ctx, 1150, "the test's own limit, to say how far it got", () ->
         {
             if (!done[0])
                 ctx.fail("Timed out: " + state[0]);

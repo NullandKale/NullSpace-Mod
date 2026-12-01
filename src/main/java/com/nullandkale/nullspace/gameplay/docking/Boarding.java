@@ -28,8 +28,9 @@ import net.minecraft.world.phys.*;
 /** Moving passengers between docked vessels: the boarding handshake, crew records and arrival. */
 public final class Boarding
 {
-    static final ServerContext.Key<Set<UUID>> READY = new ServerContext.Key<>(), ARRIVED = new ServerContext.Key<>();
-    static final ServerContext.Key<Map<UUID, Integer>> WAIT = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<UUID>> READY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("boarding-ready", server -> new java.util.HashSet<>()));
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<UUID>> ARRIVED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("boarding-arrived", server -> new java.util.HashSet<>()));
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> WAIT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("boarding-waits", server -> new java.util.HashMap<>()));
 
     public static boolean busy(ServerPlayer p)
     {
@@ -50,7 +51,7 @@ public final class Boarding
             {
                 if (packet.arrived() != t.getBooleanOr("committed", false))
                     return true;
-                ServerContext.get(p.level().getServer()).service(packet.arrived() ? ARRIVED : READY, HashSet::new).add(packet.id());
+                (packet.arrived() ? ARRIVED : READY).state(p.level().getServer()).add(packet.id());
                 return true;
             }
         }
@@ -59,6 +60,8 @@ public final class Boarding
 
     static void progress(ServerPlayer p, CompoundTag t, String text, boolean done)
     {
+        if (done)
+            ENDED.state(p.level().getServer()).put(UUID.fromString(t.getStringOr("token", "")), text);
         if (ServerPlayNetworking.canSend(p, TravelPackets.Progress.TYPE))
             ServerPlayNetworking.send(p, new TravelPackets.Progress(UUID.fromString(t.getStringOr("token", "")), text, t.getBooleanOr("committed", false) ? p.level().dimension().identifier().toString() : "", done, TravelPackets.Kind.BOARD));
     }
@@ -118,6 +121,7 @@ public final class Boarding
         com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "request-boarding", () ->
         {
             WorldStore.get(p.level().getServer()).list("stationBoarding").add(t);
+            begin(p.level().getServer(), t);
             return null;
         });
         p.closeContainer();
@@ -185,135 +189,197 @@ public final class Boarding
         list.add(member);
     }
 
-    static void tickBoarding(MinecraftServer server)
+    /** How each boarding ended, kept until its operation has read it: "Boarded", or why it stopped. */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, String>> ENDED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("boarding-ended", server -> new java.util.HashMap<>()));
+
+    /**
+     * A passenger crossing between docked vessels (docs/design/operations.md): the client's ready, the move of their crew record and body (it passes
+     * {@code COMMITTED}), then the client's arrival. Done when they have boarded; failed with what they were told otherwise. Its subject is the boarding's
+     * token.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<UUID> BOARDING = new com.nullandkale.nullspace.core.operations.OperationKind<>("boarding", com.nullandkale.nullspace.core.ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, UUID token)
+        {
+            var record = intent(server, token);
+            if (record != null)
+            {
+                Boarding.step(server, record);
+                if (record.getBooleanOr("committed", false))
+                    operation.phase("COMMITTED");
+                record = intent(server, token);
+            }
+            if (record == null)
+            {
+                String end = ENDED.state(server).remove(token);
+                if ("Boarded".equals(end))
+                    operation.done(end);
+                else
+                    operation.failed(end == null ? "the boarding was dropped" : end);
+                return Step.FINISHED;
+            }
+            operation.waiting(record.getBooleanOr("committed", false) ? "the passenger's client arriving" : "the passenger's client getting ready");
+            return Step.WAITING;
+        }
+
+        @Override
+        protected void restore(MinecraftServer server)
+        {
+            for (var tag : List.copyOf(WorldStore.get(server).list("stationBoarding")))
+                begin(server, (CompoundTag) tag);
+        }
+    };
+
+    private static CompoundTag intent(MinecraftServer server, UUID token)
+    {
+        for (var tag : WorldStore.get(server).list("stationBoarding"))
+            if (((CompoundTag) tag).getStringOr("token", "").equals(token.toString()))
+                return (CompoundTag) tag;
+        return null;
+    }
+
+    /** The operation of a boarding intent, started now or the one already running. */
+    public static com.nullandkale.nullspace.core.operations.Operation begin(MinecraftServer server, CompoundTag intent)
+    {
+        var token = UUID.fromString(intent.getStringOr("token", ""));
+        return com.nullandkale.nullspace.core.operations.Operations.start(server, BOARDING, token.toString(), token);
+    }
+
+    /** The boarding of a player in progress, if they are boarding. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> boardingOf(MinecraftServer server, java.util.UUID player)
+    {
+        for (var tag : WorldStore.get(server).list("stationBoarding"))
+            if (((CompoundTag) tag).getStringOr("player", "").equals(player.toString()))
+                return com.nullandkale.nullspace.core.operations.Operations.current(server, BOARDING, ((CompoundTag) tag).getStringOr("token", ""));
+        return java.util.Optional.empty();
+    }
+
+    private static void step(MinecraftServer server, CompoundTag t)
     {
         var store = WorldStore.get(server);
-        var wait = ServerContext.get(server).service(WAIT, HashMap::new);
-        var ready = ServerContext.get(server).service(READY, HashSet::new);
-        var arrived = ServerContext.get(server).service(ARRIVED, HashSet::new);
-        for (var tag : List.copyOf(store.list("stationBoarding")))
+        var wait = WAIT.state(server);
+        var ready = READY.state(server);
+        var arrived = ARRIVED.state(server);
+        UUID token = UUID.fromString(t.getStringOr("token", ""));
+        var p = server.getPlayerList().getPlayer(UUID.fromString(t.getStringOr("player", "")));
+        if (p == null)
         {
-            var t = (CompoundTag) tag;
-            UUID token = UUID.fromString(t.getStringOr("token", ""));
-            var p = server.getPlayerList().getPlayer(UUID.fromString(t.getStringOr("player", "")));
-            if (p == null)
+            if (!t.getBooleanOr("committed", false))
             {
-                if (!t.getBooleanOr("committed", false))
-                {
-                    store.list("stationBoarding").remove(t);
-                    store.requestSave();
-                    wait.remove(token);
-                    ready.remove(token);
-                    arrived.remove(token);
-                }
-                continue;
-            }
-            if (!p.isAlive() || !p.level().dimension().equals(TravelService.SPACE))
-            {
-                progress(p, t, "Boarding cancelled: passenger left space", true);
                 store.list("stationBoarding").remove(t);
                 store.requestSave();
                 wait.remove(token);
                 ready.remove(token);
                 arrived.remove(token);
-                continue;
             }
-            if (!wait.containsKey(token) && t.getBooleanOr("committed", false))
-                progress(p, t, "Finishing boarding", false);
-            int ticks = wait.merge(token, 1, Integer::sum);
-            try
+            return;
+        }
+        if (!p.isAlive() || !p.level().dimension().equals(TravelService.SPACE))
+        {
+            progress(p, t, "Boarding cancelled: passenger left space", true);
+            store.list("stationBoarding").remove(t);
+            store.requestSave();
+            wait.remove(token);
+            ready.remove(token);
+            arrived.remove(token);
+            return;
+        }
+        if (!wait.containsKey(token) && t.getBooleanOr("committed", false))
+            progress(p, t, "Finishing boarding", false);
+        int ticks = wait.merge(token, 1, Integer::sum);
+        try
+        {
+            var source = DockingService.find(server, t.getStringOr("source", ""));
+            var target = DockingService.find(server, t.getStringOr("target", ""));
+            if (source == null || target == null)
+                throw new IllegalArgumentException("Boarding vessel no longer exists");
+            DockingService.chunks(p.level(), target);
+            boolean committed = t.getBooleanOr("committed", false);
+            if (!committed)
             {
-                var source = DockingService.find(server, t.getStringOr("source", ""));
-                var target = DockingService.find(server, t.getStringOr("target", ""));
-                if (source == null || target == null)
-                    throw new IllegalArgumentException("Boarding vessel no longer exists");
-                DockingService.chunks(p.level(), target);
-                boolean committed = t.getBooleanOr("committed", false);
-                if (!committed)
+                if (t.contains("sourceStanding"))
                 {
-                    if (t.contains("sourceStanding"))
-                    {
-                        var safe = WorldStore.pos(t, "sourceStanding");
-                        p.teleportTo(safe.getX() + .5, safe.getY(), safe.getZ() + .5);
-                        p.setDeltaMovement(Vec3.ZERO);
-                    }
-                    if (ticks > 600)
-                        throw new IllegalArgumentException("Boarding timed out; check air supply and destination occupancy");
-                    if (!ready.contains(token))
-                        continue;
-                    if (!StationAccess.allowed(p, target))
-                        throw new IllegalArgumentException("Destination permission changed");
-                    boolean construction = t.getBooleanOr("construction", false);
-                    boolean joined = captured(source, target);
-                    var at = WorldStore.pos(t, "at");
-                    if (!StationGraph.standing(p.level(), at) || !p.level().getEntities(null, new AABB(at).expandTowards(0, 1, 0)).isEmpty())
-                        throw new IllegalArgumentException("Arrival position became obstructed");
-                    if (t.getLongOr("sourcePort", 0) != 0)
-                    {
-                        var port = DockingPorts.readPort(p.level(), source, WorldStore.pos(source, "base").offset(WorldStore.pos(t, "sourcePort")), !joined);
-                        if (!port.inner().equals(port.outer()))
-                            DockingPorts.close(p.level(), port);
-                        if (!port.cells().contains(BlockPos.containing(p.position())) && !DockingPorts.compactEntrance(p, source, port))
-                            throw new IllegalArgumentException("Passenger left the source chamber");
-                    }
-                    if (!construction && t.getLongOr("targetPort", 0) != 0)
-                    {
-                        var other = DockingPorts.readPort(p.level(), target, WorldStore.pos(target, "base").offset(WorldStore.pos(t, "targetPort")), !joined);
-                        if (!other.inner().equals(other.outer()))
-                            DockingPorts.close(p.level(), other);
-                    }
-                    var view = BoardingView.between(SceneService.pose(source), SceneService.pose(target), p.getYRot(), p.getXRot());
-                    com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "board-passenger", () ->
-                    {
-                        crew(p, source, target, construction);
-                        t.putBoolean("committed", true);
-                        var root = store.snapshot();
-                        WorldStore.target(root, p.getUUID(), TravelService.SPACE.identifier().toString(), at.getX() + .5, at.getY(), at.getZ() + .5, view.yaw(), view.pitch());
-                        store.document("targets", root.getListOrEmpty("targets"));
-                        return null;
-                    });
-                    p.teleportTo(p.level(), at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), view.yaw(), view.pitch(), true);
+                    var safe = WorldStore.pos(t, "sourceStanding");
+                    p.teleportTo(safe.getX() + .5, safe.getY(), safe.getZ() + .5);
                     p.setDeltaMovement(Vec3.ZERO);
-                    if (construction && t.getLongOr("sourcePort", 0) != 0)
-                    {
-                        var sourceBase = WorldStore.pos(source, "base").offset(WorldStore.pos(t, "sourcePort"));
-                        if (p.level().getBlockState(sourceBase).is(ModBlocks.DOCKING_BASE))
-                            ShipDoors.setOpen(p.level(), sourceBase.above(), false);
-                    }
-                    server.getPlayerList().saveAll();
-                    progress(p, t, "Boarding", false);
-                    wait.put(token, 0);
                 }
-                else if (arrived.contains(token) || ticks > 200)
+                if (ticks > 600)
+                    throw new IllegalArgumentException("Boarding timed out; check air supply and destination occupancy");
+                if (!ready.contains(token))
+                    return;
+                if (!StationAccess.allowed(p, target))
+                    throw new IllegalArgumentException("Destination permission changed");
+                boolean construction = t.getBooleanOr("construction", false);
+                boolean joined = captured(source, target);
+                var at = WorldStore.pos(t, "at");
+                if (!StationGraph.standing(p.level(), at) || !p.level().getEntities(null, new AABB(at).expandTowards(0, 1, 0)).isEmpty())
+                    throw new IllegalArgumentException("Arrival position became obstructed");
+                if (t.getLongOr("sourcePort", 0) != 0)
                 {
-                    if (!arrived.contains(token) && ServerPlayNetworking.canSend(p, TravelPackets.Progress.TYPE))
-                        p.connection.disconnect(Component.literal("Arrival timed out. Reconnect to finish boarding safely."));
-                    else
-                    {
-                        store.list("targets").removeIf(a -> ((CompoundTag) a).getStringOr("id", "").equals(p.getUUID().toString()));
-                        progress(p, t, "Boarded", true);
-                        if (!t.getBooleanOr("construction", false) && t.getLongOr("targetPort", 0) != 0)
-                        {
-                            var port = DockingPorts.readPort(p.level(), target, WorldStore.pos(target, "base").offset(WorldStore.pos(t, "targetPort")), false);
-                            DockingPorts.safeInner(p, target, port);
-                        }
-                    }
-                    store.list("stationBoarding").remove(t);
-                    store.requestSave();
-                    wait.remove(token);
-                    ready.remove(token);
-                    arrived.remove(token);
+                    var port = DockingPorts.readPort(p.level(), source, WorldStore.pos(source, "base").offset(WorldStore.pos(t, "sourcePort")), !joined);
+                    if (!port.inner().equals(port.outer()))
+                        DockingPorts.close(p.level(), port);
+                    if (!port.cells().contains(BlockPos.containing(p.position())) && !DockingPorts.compactEntrance(p, source, port))
+                        throw new IllegalArgumentException("Passenger left the source chamber");
                 }
+                if (!construction && t.getLongOr("targetPort", 0) != 0)
+                {
+                    var other = DockingPorts.readPort(p.level(), target, WorldStore.pos(target, "base").offset(WorldStore.pos(t, "targetPort")), !joined);
+                    if (!other.inner().equals(other.outer()))
+                        DockingPorts.close(p.level(), other);
+                }
+                var view = BoardingView.between(SceneService.pose(source), SceneService.pose(target), p.getYRot(), p.getXRot());
+                com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "board-passenger", () ->
+                {
+                    crew(p, source, target, construction);
+                    t.putBoolean("committed", true);
+                    var root = store.snapshot();
+                    WorldStore.target(root, p.getUUID(), TravelService.SPACE.identifier().toString(), at.getX() + .5, at.getY(), at.getZ() + .5, view.yaw(), view.pitch());
+                    store.document("targets", root.getListOrEmpty("targets"));
+                    return null;
+                });
+                p.teleportTo(p.level(), at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), view.yaw(), view.pitch(), true);
+                p.setDeltaMovement(Vec3.ZERO);
+                if (construction && t.getLongOr("sourcePort", 0) != 0)
+                {
+                    var sourceBase = WorldStore.pos(source, "base").offset(WorldStore.pos(t, "sourcePort"));
+                    if (p.level().getBlockState(sourceBase).is(ModBlocks.DOCKING_BASE))
+                        ShipDoors.setOpen(p.level(), sourceBase.above(), false);
+                }
+                server.getPlayerList().saveAll();
+                progress(p, t, "Boarding", false);
+                wait.put(token, 0);
             }
-            catch (IllegalArgumentException invalid)
+            else if (arrived.contains(token) || ticks > 200)
             {
-                progress(p, t, invalid.getMessage(), true);
+                if (!arrived.contains(token) && ServerPlayNetworking.canSend(p, TravelPackets.Progress.TYPE))
+                    p.connection.disconnect(Component.literal("Arrival timed out. Reconnect to finish boarding safely."));
+                else
+                {
+                    store.list("targets").removeIf(a -> ((CompoundTag) a).getStringOr("id", "").equals(p.getUUID().toString()));
+                    progress(p, t, "Boarded", true);
+                    if (!t.getBooleanOr("construction", false) && t.getLongOr("targetPort", 0) != 0)
+                    {
+                        var port = DockingPorts.readPort(p.level(), target, WorldStore.pos(target, "base").offset(WorldStore.pos(t, "targetPort")), false);
+                        DockingPorts.safeInner(p, target, port);
+                    }
+                }
                 store.list("stationBoarding").remove(t);
                 store.requestSave();
                 wait.remove(token);
                 ready.remove(token);
                 arrived.remove(token);
             }
+        }
+        catch (IllegalArgumentException invalid)
+        {
+            progress(p, t, invalid.getMessage(), true);
+            store.list("stationBoarding").remove(t);
+            store.requestSave();
+            wait.remove(token);
+            ready.remove(token);
+            arrived.remove(token);
         }
     }
 

@@ -16,11 +16,11 @@ public final class ShipDiagnostics
     private record Highlight(String dimension, List<BlockPos> points, int expires)
     {}
 
-    private static final ServerContext.Key<Map<UUID, Highlight>> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Highlight>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-diagnostics", server -> new java.util.HashMap<>()));
 
     private static Map<UUID, Highlight> highlights(net.minecraft.server.MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, HashMap::new);
+        return KEY.state(server);
     }
 
     public static void highlight(ServerPlayer player, HullScan.Failure failure)
@@ -68,7 +68,7 @@ public final class ShipDiagnostics
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server -> highlights(server).entrySet().removeIf(e ->
+        KEY.ticking(ServerContext.Phase.SESSIONS, server -> highlights(server).entrySet().removeIf(e ->
         {
             var p = server.getPlayerList().getPlayer(e.getKey());
             var h = e.getValue();
@@ -78,7 +78,6 @@ public final class ShipDiagnostics
                 draw(p, h.points);
             return false;
         }));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(KEY));
     }
 
     private ShipDiagnostics()

@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.ArrayList;
 
@@ -39,7 +40,7 @@ public final class SpaceBossGameTest
         var before = WorldStore.get(server).section("spaceNest").getLongOr("lastKill", Long.MIN_VALUE);
         wither.hurtServer(level, level.damageSources().genericKill(), 10000F);
         ctx.assertTrue(!wither.isAlive() || wither.isDeadOrDying(), "It dies");
-        ctx.runAfterDelay(20, () ->
+        TestWaits.afterTicks(ctx, 20, "the death animation ending in its drops", () ->
         {
             var drops = new ArrayList<ItemStack>();
             for (var item : level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(8)))

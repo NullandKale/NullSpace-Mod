@@ -103,10 +103,10 @@ public final class PlanetTypesClientGameTest implements FabricClientGameTest
                     return true;
                 }, 2400);
                 ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady() && GroundTextures.ready(dimension[0]), 2400);
-                c.waitTicks(40);
+                ClientWaits.forTime(c, 40, "the planet render's frame history settling");
                 c.takeScreenshot("nullspace-planet-" + type + "-ground");
                 world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(server.getLevel(PlanetSurfaces.dimension(server, body.id())), site[0], 300, site[2], Set.of(), 0, 30, true));
-                c.waitTicks(40);
+                ClientWaits.forTime(c, 40, "the planet render's frame history settling after the climb");
                 c.takeScreenshot("nullspace-planet-" + type + "-high");
                 c.runOnClient(mc -> GroundTextures.request(dimension[0]));
                 ClientWaits.waitFor(c, mc -> GroundTextures.planetColours(dimension[0]) != null, 2400);

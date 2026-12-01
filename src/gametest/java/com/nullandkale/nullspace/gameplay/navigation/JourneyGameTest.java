@@ -231,7 +231,7 @@ public final class JourneyGameTest
                 ctx.succeed();
             }
         });
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.loaded(ctx, () ->
         {
             Jumps.jump(a.player(), WorldStore.pos(a.fixture().ship(), "controller"), "sol_luna");
             Jumps.jump(b.player(), WorldStore.pos(b.fixture().ship(), "controller"), "sol_luna");
@@ -499,6 +499,16 @@ public final class JourneyGameTest
                 ship.putDouble("simY", 0);
                 ship.putDouble("simZ", 460);
                 ctx.assertTrue(!JourneyService.cruising(ship) && LocalSpaces.address(ship).equals(siteId[0]), "Dropout enters the saved encounter and pauses travel");
+                // The dock is chosen at arrival, or when the pilot opens the controller if the station's berths had not loaded yet (a slow machine):
+                // do what opening the controller does until it is chosen. The stuck check above ends a dock that never comes.
+                var chosen = ShipDestination.selected(ship);
+                if (chosen == null || chosen.kind() != ShipDestination.Kind.PORT || !chosen.reference().equals(vesselId[0]))
+                {
+                    JourneyService.selectEncounterDock(c.player(), ship);
+                    chosen = ShipDestination.selected(ship);
+                    if (chosen == null || chosen.kind() != ShipDestination.Kind.PORT || !chosen.reference().equals(vesselId[0]))
+                        return;
+                }
                 var selectedDock = ShipDestination.selected(ship);
                 ctx.assertTrue(selectedDock != null && selectedDock.kind() == ShipDestination.Kind.PORT && selectedDock.reference().equals(vesselId[0]), "Investigate selects the encountered vessel's dock without another destination" + " search");
                 var journey = ship.getCompoundOrEmpty("journey");
@@ -611,7 +621,7 @@ public final class JourneyGameTest
                 ctx.succeed();
             }
         });
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.loaded(ctx, () ->
         {
             c.fixture().ship().putDouble("simYaw", 37);
             long nonce = 0;

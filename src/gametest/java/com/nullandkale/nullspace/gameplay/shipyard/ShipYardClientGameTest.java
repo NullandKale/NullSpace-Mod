@@ -30,6 +30,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
 {
     public static void choose(ClientGameTestContext context, int index)
     {
+        ClientWaits.actionsReady(context);
         if (context.computeOnClient(client -> client.gui.screen() instanceof TerminalScreen t && t.shipController()))
         {
             // Same controls as the other client tests: Manual steps tab, then Launch or Land.
@@ -93,16 +94,13 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
             });
             ClientWaits.chunksRendered(world.getConnection());
             ClientWaits.waitFor(context, client -> client.player != null && client.player.distanceToSqr(-2.5, base.getY() + 1, 1.5) < 1, 150);
-            context.waitTicks(10);
             context.getInput().lookAt(beacon);
-            context.waitTicks(5);
             ClientWaits.waitFor(context, client -> client.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(beacon), 100);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof ShipyardScreen, 150);
             choose(context, java.util.stream.IntStream.range(0, ShipBlueprints.PRESETS.size()).filter(i -> ShipBlueprints.PRESETS.get(i).id().equals(design)).findFirst().orElseThrow());
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof ShipyardScreen t && t.selected().equals(design) && t.ready(), 150);
             context.takeScreenshot("nullspace-ship-beacon-catalog");
-            context.waitTicks(3);
             choose(context, ShipBlueprints.PRESETS.size());
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof ShipyardScreen t && t.status().contains("DELIVERED"), 300);
             world.getServer().runOnServer(server ->
@@ -111,10 +109,10 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 if (!WorldStore.get(server).list("shipyardOrders").isEmpty())
                     throw new AssertionError("Delivery order was not committed");
             });
-            context.waitTicks(3);
             choose(context, ShipBlueprints.PRESETS.size());
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof ShipyardScreen t && t.status().contains("Clear the pad"), 150);
             context.runOnClient(client -> client.gui.screen().onClose());
+            ClientWaits.serverClosed(context);
             world.getServer().runOnServer(server ->
             {
                 var ship = purchased[0];
@@ -125,15 +123,13 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 player.teleportTo(player.level(), at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), -90, 0, true);
                 ShipService.open(player, helm, "Purchased ship ready");
             });
-            ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.shipController(), 150);
-            context.waitTicks(12);
+            ClientWaits.controller(context);
             choose(context, 1);
             ClientWaits.waitFor(context, client -> client.gui.screen() == null && client.level != null && client.level.dimension().equals(TravelService.SPACE), 400);
             ClientWaits.chunksRendered(world.getConnection());
             context.takeScreenshot("nullspace-purchased-ship-in-space");
             if (ShipBlueprints.get(design).tiny())
                 reviewTiny(context, world, purchased[0], design);
-            context.waitTicks(20);
             var dockingVessels = new CompoundTag[2];
             var dockingDoors = new BlockPos[2];
             world.getServer().runOnServer(server ->
@@ -144,7 +140,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Purchase identity did not survive launch");
                 ShipService.open(player, WorldStore.pos(dockingVessels[0], "controller"), "Choose a station from the destination picker");
             });
-            ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.shipController(), 150);
+            ClientWaits.controller(context);
             // Sol's home orbit always has a planned orbital station (the old Waypoint is gone); the picker lists it by name.
             var station = new String[1];
             ClientWaits.waitFor(world.getServer(), server ->
@@ -177,7 +173,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                     client.gui.screen().onClose();
             });
             StationClientGameTest.walkThrough(context, world, shipId, dockingDoors[0], docked.host(), dockingDoors[1]);
-            context.waitTicks(12);
+            ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-purchased-ship-station-visit");
             StationClientGameTest.walkThrough(context, world, docked.host(), dockingDoors[1], shipId, dockingDoors[0]);
             world.getServer().runOnServer(server ->
@@ -188,7 +184,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 player.teleportTo(player.level(), front.getX() + .5, front.getY(), front.getZ() + .5, Set.of(), -90, 0, true);
                 ShipService.open(player, helm, "Return from the station");
             });
-            ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.shipController(), 150);
+            ClientWaits.controller(context);
             ShipControlTestUi.action(context, ShipControl.Action.UNDOCK);
             ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).repository().find(shipId) != null && !WorldStore.get(server).repository().find(shipId).contains("dock"), 1200);
             context.runOnClient(client ->
@@ -204,7 +200,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Purchase identity did not survive launch");
                 ShipService.open(player, WorldStore.pos(ship, "controller"), "Return to delivery pad");
             });
-            ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen, 150);
+            ClientWaits.terminal(context);
             ShipControlTestUi.destination(context, "Beacon Test", "Pads");
             choose(context, 3);
             ClientWaits.waitFor(context, client -> client.gui.screen() == null && client.level != null && client.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD), 1500);
@@ -215,7 +211,6 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 if (ship == null || !ship.getStringOr("blueprint", "").equals(design))
                     throw new AssertionError("Purchased ship did not return to its home pad");
             });
-            context.waitTicks(10);
             var showroom = new ShipYard.Yard[1];
             world.getServer().runOnServer(server ->
             {
@@ -247,7 +242,6 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 ClientWaits.waitFor(context, client -> client.level != null && client.level.hasChunkAt(showroom[0].origin()) && client.level.hasChunkAt(showroom[0].origin().offset(ShipYard.WIDTH - 1, 0, ShipYard.DEPTH - 1)), 600);
                 ClientWaits.waitFor(context, client -> client.player != null && client.player.distanceToSqr(showroom[0].origin().getX() + 59, showroom[0].origin().getY() + 65, showroom[0].origin().getZ() + 50) < 1, 200);
                 context.getInput().lookAt(showroom[0].origin().offset(59, 0, ShipYard.DEPTH / 2));
-                context.waitTicks(5);
                 // Wait for the showroom's meshes, not every background section at distance 12.
                 ClientWaits.waitFor(context, client -> java.util.stream.IntStream.of(1, 4).allMatch(index ->
                 {
@@ -255,7 +249,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                     long section = net.minecraft.core.SectionPos.asLong(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
                     return client.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers());
                 }), 600);
-                context.waitTicks(40);
+                ClientWaits.rendered(context);
                 context.runOnClient(client ->
                 {
                     if (!client.gui.hud.isHidden())
@@ -285,7 +279,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                     });
                     ClientWaits.waitFor(context, client -> client.player.distanceToSqr(origin.getX() - 5, origin.getY() + 8, origin.getZ() - 8) < 1, 200);
                     context.getInput().lookAt(origin.offset(4, 2, 6));
-                    context.waitTicks(25);
+                    ClientWaits.rendered(context);
                     context.takeScreenshot("nullspace-tiny-" + preset.id() + "-exterior");
                 }
             world.getServer().runOnServer(server ->
@@ -308,7 +302,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
         });
         ClientWaits.waitFor(context, client -> client.player != null && client.player.distanceToSqr(origin.getX() + 4.5, origin.getY() + 1, origin.getZ() + 5.5) < 1, 200);
         context.getInput().lookAt(origin.offset(5, 2, 2));
-        context.waitTicks(10);
+        ClientWaits.rendered(context);
         context.takeScreenshot("nullspace-tiny-bridge");
         var door = origin.offset(4, 1, 8);
         context.getInput().lookAt(door);
@@ -326,7 +320,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
             context.getInput().releaseKey(InputConstants.KEY_W);
         }
         context.getInput().lookAt(origin.offset(2, 2, 13));
-        context.waitTicks(10);
+        ClientWaits.rendered(context);
         context.takeScreenshot("nullspace-tiny-engineering-walked");
     }
 }

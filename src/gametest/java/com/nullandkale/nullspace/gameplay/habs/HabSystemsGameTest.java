@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.habs;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.gameplay.shipyard.HabGallery;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.BuiltHabs;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
@@ -45,13 +46,13 @@ public final class HabSystemsGameTest
         ctx.assertTrue(HabDoors.link(level, ctx.absolutePos(panel), List.of(ctx.absolutePos(generator))), "The panel has a block entity to link");
         ctx.assertTrue(!HabDoors.powered(level, ctx.absolutePos(panel)), "A hab with no fuel in its generators has no power");
         ctx.spawnWithNoFreeWill(EntityTypes.ZOMBIE, new BlockPos(4, 2, 1));
-        ctx.runAfterDelay(15, () ->
+        TestWaits.afterTicks(ctx, 15, "the zombie stepping onto the panel", () ->
         {
             ctx.assertTrue(!level.getBlockState(ctx.absolutePos(panel)).getValue(PressurePlateBlock.POWERED), "Somebody standing on a panel does nothing without power");
             machine.setItem(3, new ItemStack(Items.COAL, 4));
             ctx.assertTrue(HabDoors.powered(level, ctx.absolutePos(panel)), "Coal in a generator gives the hab power");
             int before = machine.available();
-            ctx.runAfterDelay(15, () ->
+            TestWaits.afterTicks(ctx, 15, "the powered panel reacting to the zombie", () ->
             {
                 ctx.assertTrue(level.getBlockState(ctx.absolutePos(panel)).getValue(PressurePlateBlock.POWERED), "With power the panel signals under somebody's feet");
                 ctx.assertTrue(machine.available() < before, "Opening a door burned some fuel: " + before + " then " + machine.available());

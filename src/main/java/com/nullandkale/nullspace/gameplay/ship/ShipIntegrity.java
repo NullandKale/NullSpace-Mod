@@ -42,20 +42,20 @@ public final class ShipIntegrity
     private record Index(long generation, int size, Map<String, Map<Long, List<CompoundTag>>> byChunk, Map<String, CompoundTag> byId)
     {}
 
-    private static final ServerContext.Key<Index> INDEX = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Index[]> INDEX = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("integrity-index", server -> new Index[1]));
 
     /** A chunk that loaded and is waiting to be checked. */
     private record Loaded(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension, int x, int z)
     {}
 
-    private static final ServerContext.Key<java.util.Set<Loaded>> QUEUE = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.Set<Loaded>> QUEUE = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("integrity-chunk-queue", server -> new java.util.LinkedHashSet<>()));
 
     public static void initialize()
     {
         // The callback runs inside the chunk pipeline, where an exception is swallowed and leaves the chunk half loaded.
         // It only notes the chunk; the check runs from the server tick, where a failure is logged and harmless.
-        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> ServerContext.get(level.getServer()).service(QUEUE, java.util.LinkedHashSet::new).add(new Loaded(level.dimension(), chunk.getPos().x(), chunk.getPos().z())));
-        ServerContext.tick(ServerContext.Phase.FIXTURES, server ->
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> QUEUE.state(level.getServer()).add(new Loaded(level.dimension(), chunk.getPos().x(), chunk.getPos().z())));
+        QUEUE.ticking(ServerContext.Phase.FIXTURES, server ->
         {
             checkQueued(server);
             if (server.getTickCount() % 200 == 0)
@@ -66,7 +66,7 @@ public final class ShipIntegrity
     /** Checks the chunks that loaded since the last tick, a bounded number each tick. */
     private static void checkQueued(MinecraftServer server)
     {
-        var queue = ServerContext.get(server).existing(QUEUE);
+        var queue = QUEUE.existing(server);
         if (queue == null || queue.isEmpty())
             return;
         var iterator = queue.iterator();
@@ -91,8 +91,8 @@ public final class ShipIntegrity
 
     private static Index index(MinecraftServer server, WorldStore store)
     {
-        var context = ServerContext.get(server);
-        var existing = context.existing(INDEX);
+        var holder = INDEX.state(server);
+        var existing = holder[0];
         var ships = store.ships();
         long generation = store.repository().generation();
         if (existing != null && existing.generation() == generation && existing.size() == ships.size())
@@ -109,7 +109,7 @@ public final class ShipIntegrity
             byChunk.computeIfAbsent(ship.getStringOr("dimension", ""), d -> new HashMap<>()).computeIfAbsent(new ChunkPos(controller.getX() >> 4, controller.getZ() >> 4).pack(), c -> new ArrayList<>()).add(ship);
         }
         var built = new Index(generation, ships.size(), byChunk, byId);
-        context.put(INDEX, built);
+        holder[0] = built;
         return built;
     }
 

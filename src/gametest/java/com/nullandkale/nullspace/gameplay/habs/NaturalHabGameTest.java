@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
 import com.nullandkale.nullspace.worldgen.stations.HabStructure;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
@@ -36,14 +37,14 @@ public final class NaturalHabGameTest
             if (state.equals("skipped"))
             {
                 cell[0]++;
-                ctx.runAfterDelay(1, () -> poll[0].run());
+                poll[0].run();
                 return;
             }
             if (!state.equals("built") || BuildJournal.pending(server, record.getStringOr("id", "")))
             {
                 if (state.equals("building"))
                     ctx.assertTrue(TransferLocks.locked(level, WorldStore.pos(record, "min")), "An incomplete site stays protected across chunk batches");
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.after(ctx, () -> poll[0].run(), () -> NaturalHabs.begin(server, NaturalHabs.key(level, cell[0], 40)), () -> BuildJournal.savingOf(server, record.getStringOr("id", "")));
                 return;
             }
             var vessel = WorldStore.get(server).repository().find(record.getStringOr("id", ""));
@@ -54,12 +55,12 @@ public final class NaturalHabGameTest
             {
                 force(level, bounds, true);
                 held[0] = true;
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
             }
             if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, bounds))
             {
-                ctx.runAfterDelay(1, () -> poll[0].run());
+                TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
             }
             var built = assertDungeon(ctx, level, record, vessel);
@@ -78,7 +79,7 @@ public final class NaturalHabGameTest
             WorldStore.get(server).save();
             WorldStore.get(server).reload();
             NaturalHabs.consider(level, cell[0], 40);
-            ctx.runAfterDelay(45, () ->
+            TestWaits.afterTicks(ctx, 45, "two passes of the hab system, which must not rebuild the stripped core", () ->
             {
                 try
                 {
@@ -93,7 +94,7 @@ public final class NaturalHabGameTest
                 }
             });
         };
-        ctx.runAfterDelay(1, () -> poll[0].run());
+        TestWaits.loaded(ctx, () -> poll[0].run());
     }
 
     @GameTest(maxTicks = 600000)
@@ -124,14 +125,14 @@ public final class NaturalHabGameTest
             var record = NaturalHabs.consider(level, cell, 90);
             if (!record.getStringOr("state", "").equals("skipped"))
             {
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.after(ctx, () -> poll[0].run(), () -> NaturalHabs.begin(server, NaturalHabs.key(level, cell, 90)));
                 return;
             }
             ctx.assertTrue(level.getBlockState(marker).is(Blocks.DIAMOND_BLOCK), "The existing player block survives");
             ctx.assertTrue(!record.contains("next"), "No construction batch starts in inhabited terrain");
             ctx.succeed();
         };
-        ctx.runAfterDelay(5, () -> poll[0].run());
+        TestWaits.loaded(ctx, () -> poll[0].run());
     }
 
     @GameTest(maxTicks = 600000)
@@ -152,7 +153,7 @@ public final class NaturalHabGameTest
             if (state.equals("skipped"))
             {
                 cell[0]++;
-                ctx.runAfterDelay(1, () -> poll[0].run());
+                poll[0].run();
                 return;
             }
             if (!interrupted[0] && state.equals("building") && record.getIntOr("next", 0) >= 2)
@@ -164,7 +165,11 @@ public final class NaturalHabGameTest
             }
             if (!state.equals("built"))
             {
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                // Until it is stopped part way, the build is watched each tick for its second batch of chunks; then waited for to the end.
+                if (!interrupted[0])
+                    TestWaits.afterTicks(ctx, 1, "watching the build for its second batch of chunks, to stop it there", () -> poll[0].run());
+                else
+                    TestWaits.after(ctx, () -> poll[0].run(), () -> NaturalHabs.begin(server, NaturalHabs.key(level, cell[0], 200)));
                 return;
             }
             ctx.assertTrue(interrupted[0], "The build was stopped part way before it finished");
@@ -175,12 +180,12 @@ public final class NaturalHabGameTest
             {
                 force(level, bounds, true);
                 held[0] = true;
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
             }
             if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, bounds))
             {
-                ctx.runAfterDelay(1, () -> poll[0].run());
+                TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
             }
             try
@@ -193,7 +198,7 @@ public final class NaturalHabGameTest
                 force(level, bounds, false);
             }
         };
-        ctx.runAfterDelay(1, () -> poll[0].run());
+        TestWaits.loaded(ctx, () -> poll[0].run());
     }
 
     record Built(BlockPos core, java.util.List<BlockPos> inventories)

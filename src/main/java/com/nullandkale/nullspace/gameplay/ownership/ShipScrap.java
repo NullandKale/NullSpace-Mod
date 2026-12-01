@@ -46,7 +46,7 @@ public final class ShipScrap
         return "Showing the " + blocks.size() + " blocks Store takes. Anything outside the pad's column stays behind";
     }
 
-    static final ServerContext.Key<Map<UUID, String>> SCRAP = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, String>> SCRAP = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-scrap", server -> new java.util.HashMap<>()));
 
     /**
      * Scraps a ship permanently: its blocks and everything aboard are removed and every title stops
@@ -72,7 +72,7 @@ public final class ShipScrap
         String problem = here ? ShipStorage.surfaceProblem(server, p.level(), ship, p.getUUID()) : ShipStorage.unavailable(server, ship, p.getUUID());
         if (!problem.isEmpty())
             return problem;
-        var pending = ServerContext.get(server).service(SCRAP, HashMap::new);
+        var pending = SCRAP.state(server);
         String previous = pending.getOrDefault(p.getUUID(), "");
         String id = ship.getStringOr("id", "");
         boolean confirmed = previous.startsWith(id + "@") && server.getTickCount() - Long.parseLong(previous.substring(id.length() + 1)) <= 200;

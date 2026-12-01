@@ -262,7 +262,7 @@ public final class ComputerIntegrationGameTest
             maxima[0] = Math.max(maxima[0], usage.instructions());
             maxima[1] = Math.max(maxima[1], usage.deviceCalls());
         });
-        ctx.runAfterDelay(60, () ->
+        TestWaits.afterTicks(ctx, 60, "three seconds of the scripts running", () ->
         {
             ComputerService.flush(server);
             var live = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
@@ -306,7 +306,7 @@ public final class ComputerIntegrationGameTest
         ship.put("computers", map);
         WorldStore.get(server).ships().add(ship);
         ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
-        ctx.runAfterDelay(12, () ->
+        TestWaits.afterTicks(ctx, 12, "the restored computers' scheduler running", () ->
         {
             // Judged around the flush itself: other tests' listings (the navigation catalog reads every vessel's ports) may load this corner meanwhile.
             // That the scheduler never loaded it shows in the job, which could not advance past its world instruction (below).
@@ -327,7 +327,7 @@ public final class ComputerIntegrationGameTest
                     level.setChunkForced(x, z, true);
                 }
             SystemsUpgrade.upgrade(level, live);
-            ctx.runAfterDelay(36, () ->
+            TestWaits.afterTicks(ctx, 36, "the job resuming once its systems exist", () ->
             {
                 ComputerService.flush(server);
                 var resumed = restore(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("computers").getCompoundOrEmpty(key));

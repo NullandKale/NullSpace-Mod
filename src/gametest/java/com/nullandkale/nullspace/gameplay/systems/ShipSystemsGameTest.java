@@ -308,12 +308,12 @@ public final class ShipSystemsGameTest
             }
             ctx.assertTrue(stale, "Stale systems revision must be rejected");
             SystemsConsole.action(player, console, ComputerTerminal.Action.OPEN_DOORS);
-            TestWaits.afterLoaded(ctx, 16, () ->
+            TestWaits.afterTicks(ctx, 16, "the door work opening the doors, a few a tick", () ->
             {
                 var doors = ShipTopology.discover(level, WorldStore.get(server).at(level, helm)).stream().filter(p -> level.getBlockState(p).getBlock() instanceof DoorBlock && level.getBlockState(p).getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER).toList();
                 ctx.assertTrue(doors.size() == 12 && doors.stream().allMatch(p -> level.getBlockState(p).getValue(DoorBlock.OPEN)), "Powered controller must open ten room doors and both airlock doors: " + doors.size() + " doors, closed at " + doors.stream().filter(p -> !level.getBlockState(p).getValue(DoorBlock.OPEN)).map(BlockPos::toShortString).toList());
                 SystemsConsole.action(player, console, ComputerTerminal.Action.CLOSE_DOORS);
-                TestWaits.afterLoaded(ctx, 16, () ->
+                TestWaits.afterTicks(ctx, 16, "the door work closing the doors, a few a tick", () ->
                 {
                     ctx.assertTrue(doors.stream().noneMatch(p -> level.getBlockState(p).getValue(DoorBlock.OPEN)), "Close all must close real doors");
                     ctx.assertTrue(HullScan.validDoor(level, doors.getFirst()), "Closed real door must retain pressure seal");
@@ -323,18 +323,18 @@ public final class ShipSystemsGameTest
                     var shortId = door.getStringOr("id", "").substring(0, 8);
                     SystemsConsole.action(player, console, ComputerTerminal.Action.CONFIGURE, "group lock add " + shortId);
                     SystemsConsole.action(player, console, ComputerTerminal.Action.CONFIGURE, "doors lock open");
-                    TestWaits.afterLoaded(ctx, 2, () ->
+                    TestWaits.afterTicks(ctx, 2, "the door work moving the named group", () ->
                     {
                         var selected = WorldStore.pos(vessel, "base").offset(BlockPos.of(door.getLongOr("position", 0)));
                         ctx.assertTrue(level.getBlockState(selected).getValue(DoorBlock.OPEN) && doors.stream().filter(p -> level.getBlockState(p).getValue(DoorBlock.OPEN)).count() == 1, "Named group must move only its stable door ID");
                         SystemsConsole.action(player, console, ComputerTerminal.Action.CLOSE_DOORS);
                         var session2 = ComputerTerminal.issue(player, console, "", "systems", Integer.toString(ShipSystems.revision(level, vessel)));
                         ComputerTerminal.close(player, session2.session());
-                        TestWaits.afterLoaded(ctx, 2, () ->
+                        TestWaits.afterTicks(ctx, 2, "the queued door work being cancelled with the terminal", () ->
                         {
                             ctx.assertTrue(level.getBlockState(selected).getValue(DoorBlock.OPEN), "Closing the terminal cancels queued door work before it can" + " resume");
                             SystemsConsole.action(player, console, ComputerTerminal.Action.CONFIGURE, "power controls 0");
-                            TestWaits.afterLoaded(ctx, 2, () ->
+                            TestWaits.afterTicks(ctx, 2, "the power change taking effect", () ->
                             {
                                 boolean blackout = false;
                                 try
@@ -353,7 +353,7 @@ public final class ShipSystemsGameTest
                                 player.teleportTo(base.getX() + 18.5, base.getY() + 6, base.getZ() + 19.5);
                                 EquipmentPanel.equipmentAction(player, base.offset(14, 6, 21), ComputerTerminal.Action.DEVICE_RESET);
                                 player.teleportTo(helm.getX() + .5, helm.getY(), helm.getZ() - .5);
-                                TestWaits.afterLoaded(ctx, 2, () ->
+                                TestWaits.afterTicks(ctx, 2, "the supply reset taking effect", () ->
                                 {
                                     ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) == 1 && SystemsConsole.summary(level, vessel).contains("Generation 16"), "Local supply reset must recover an intentionally" + " unpowered console");
                                     level.setBlock(base.offset(15, 6, 22), ModBlocks.BATTERY.defaultBlockState(), 18);

@@ -46,15 +46,15 @@ import net.minecraft.world.level.storage.LevelResource;
  */
 public final class HabVessels
 {
-    private static final Map<String, long[]> OWN = new ConcurrentHashMap<>();
-    /** The writes of hab block lists that were handed to a worker, until they are done (see {@link #saved}). */
-    private static final Map<String, java.util.concurrent.CompletableFuture<Void>> SAVING = new ConcurrentHashMap<>();
-    private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor(task ->
-    {
-        var thread = new Thread(task, "nullspace-hab-save");
-        thread.setDaemon(true);
-        return thread;
-    });
+    /** A server's hab vessels: each one's own blocks, and the writes of their block lists still on the worker (see {@link #saved}). */
+    private record State(Map<String, long[]> own, Map<String, java.util.concurrent.CompletableFuture<Void>> saving)
+    {}
+
+    /**
+     * Its place in the server's life (docs/design/lifecycle.md), with one worker that writes the block lists: it finishes its queued writes before the worlds
+     * save, since a built hab that lost its list could not find its blocks again.
+     */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("hab-vessels", server -> new State(new ConcurrentHashMap<>(), new ConcurrentHashMap<>()))).workers(1, Thread.NORM_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.FINISH);
 
     /** True for a vessel that is a placed hab (or a gallery station) and knows its own blocks. */
     public static boolean is(CompoundTag ship)
@@ -125,14 +125,15 @@ public final class HabVessels
     }
 
     /** True once the block list of the hab registered with {@link #registerDeferred} is on disk; throws what stopped it, if it failed. */
-    public static boolean saved(String id)
+    public static boolean saved(MinecraftServer server, String id)
     {
-        var writing = SAVING.get(id);
+        var saving = SYSTEM.state(server).saving();
+        var writing = saving.get(id);
         if (writing == null)
             return true;
         if (!writing.isDone())
             return false;
-        SAVING.remove(id);
+        saving.remove(id);
         writing.join();
         return true;
     }
@@ -185,9 +186,9 @@ public final class HabVessels
                 list.add(at.asLong());
         }
         var own = list.stream().mapToLong(Long::longValue).toArray();
-        OWN.put(id, own);
+        SYSTEM.state(server).own().put(id, own);
         if (deferSave)
-            SAVING.put(id, java.util.concurrent.CompletableFuture.runAsync(() -> save(server, id, own), IO));
+            SYSTEM.state(server).saving().put(id, SYSTEM.run(server, () -> save(server, id, own)));
         else
             save(server, id, own);
         store.ships().add(s);
@@ -226,7 +227,7 @@ public final class HabVessels
     /** The hab vessel's blocks that are still there: the hab's own, found from the list kept for it, never the rock round it. */
     public static Set<BlockPos> discover(ServerLevel level, CompoundTag ship)
     {
-        var own = OWN.computeIfAbsent(ship.getStringOr("id", ""), id -> load(level.getServer(), id));
+        var own = SYSTEM.state(level.getServer()).own().computeIfAbsent(ship.getStringOr("id", ""), id -> load(level.getServer(), id));
         // (Not Set.copyOf: an immutable set probes linearly, and block positions hash so badly that building one of a hab's two hundred thousand blocks takes half a minute.)
         var found = new HashSet<BlockPos>(own.length * 2);
         for (long packed : own)
@@ -241,7 +242,7 @@ public final class HabVessels
     /** The positions of a hab vessel's own blocks: those in loaded chunks that are still there, and the rest as they were saved. */
     public static it.unimi.dsi.fastutil.longs.LongOpenHashSet members(ServerLevel level, CompoundTag ship)
     {
-        var own = OWN.computeIfAbsent(ship.getStringOr("id", ""), id -> load(level.getServer(), id));
+        var own = SYSTEM.state(level.getServer()).own().computeIfAbsent(ship.getStringOr("id", ""), id -> load(level.getServer(), id));
         var set = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(own.length * 2);
         var at = new BlockPos.MutableBlockPos();
         for (long packed : own)
@@ -299,7 +300,7 @@ public final class HabVessels
         for (int i = ships.size() - 1; i >= 0; i--)
             if (ships.get(i) instanceof CompoundTag t && t.getStringOr("id", "").equals(id))
                 ships.remove(i);
-        OWN.remove(id);
+        SYSTEM.state(server).own().remove(id);
     }
 
     private static Path file(MinecraftServer server, String id)

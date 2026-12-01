@@ -52,7 +52,7 @@ public final class AirSoundsGameTest
      * The live session of November 27: a fully built ship hissed from the first moment of a new game, with nothing broken. A space start aboard the dev script's
      * ship, left to run its air, must be quiet: no breach, no filling once its rooms are full.
      */
-    @GameTest(maxTicks = 1200)
+    @GameTest(maxTicks = 1450)
     public void aFreshlyStartedShipInSpaceIsQuiet(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -62,7 +62,7 @@ public final class AirSoundsGameTest
         var level = (net.minecraft.server.level.ServerLevel) player.level();
         var state = new String[]{"starting"};
         var done = new boolean[1];
-        ctx.runAfterDelay(1150, () ->
+        TestWaits.afterTicks(ctx, 1150, "the test's own limit, to say how far it got", () ->
         {
             if (!done[0])
                 ctx.fail("Timed out: " + state[0]);
@@ -152,7 +152,7 @@ public final class AirSoundsGameTest
         });
     }
 
-    @GameTest(maxTicks = 2400)
+    @GameTest(maxTicks = 2650)
     public void anAirSupplyIsHeardOnlyWhileItPushesAir(GameTestHelper ctx) throws Exception
     {
         var server = ctx.getLevel().getServer();
@@ -175,7 +175,7 @@ public final class AirSoundsGameTest
         // A wait that never finishes says what it saw instead of timing out silently.
         var state = new String[]{"starting"};
         var done = new boolean[1];
-        ctx.runAfterDelay(2350, () ->
+        TestWaits.afterTicks(ctx, 2350, "the test's own limit, to say how far it got", () ->
         {
             if (!done[0])
                 ctx.fail("Timed out: " + state[0]);

@@ -30,6 +30,9 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class ShipSounds
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("ship-sounds");
+
     /** How far a sound in the world carries, in blocks. */
     public static final double RANGE = 40;
 
@@ -60,12 +63,12 @@ public final class ShipSounds
     {}
 
     private static final List<Producer> PRODUCERS = new CopyOnWriteArrayList<>();
-    private static final ServerContext.Key<Map<UUID, Map<String, Sent>>> SENT = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Map<String, Sent>>> SENT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-sent", server -> new java.util.HashMap<>()));
 
     public static void initialize()
     {
         SoundPackets.initialize();
-        ServerContext.tick(ServerContext.Phase.SCENES, ShipSounds::tick);
+        SYSTEM.ticking(ServerContext.Phase.SCENES, ShipSounds::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> sent(server).remove(handler.player.getUUID()));
     }
 
@@ -87,7 +90,7 @@ public final class ShipSounds
         double range = 16 * Math.max(1, loudness);
         for (var p : level.players())
             if (p.position().distanceTo(at) < range)
-                log(level.getServer(), p.getPlainTextName() + " " + sound + " muffle " + Math.round(muffle * 100) / 100f);
+                log(level.getServer(), p.getUUID(), p.getPlainTextName() + " " + sound + " muffle " + Math.round(muffle * 100) / 100f);
     }
 
     /** Plays a cue once at a place, for everyone near enough who can hear it. */
@@ -159,28 +162,28 @@ public final class ShipSounds
 
     private static void send(ServerPlayer p, SoundPackets.Play packet)
     {
-        log(p.level().getServer(), p.getPlainTextName() + " " + (packet.patch() == null ? packet.cue() : "patch") + " muffle " + Math.round(packet.muffle() * 100) / 100f);
+        log(p.level().getServer(), p.getUUID(), p.getPlainTextName() + " " + (packet.patch() == null ? packet.cue() : "patch") + " muffle " + Math.round(packet.muffle() * 100) / 100f);
         if (ServerPlayNetworking.canSend(p, SoundPackets.Play.TYPE))
             ServerPlayNetworking.send(p, packet);
     }
 
     /** One sound the server decided to send, numbered in the order it was sent. */
-    private record Logged(long number, String line)
+    private record Logged(long number, UUID player, String line)
     {}
 
     /** The last sounds the server decided to send, newest last ({@code player cue muffle m}), for diagnosing what someone heard. */
-    private static final ServerContext.Key<java.util.ArrayDeque<Logged>> RECENT = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.ArrayDeque<Logged>> RECENT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-log", server -> new java.util.ArrayDeque<>()));
 
     /** How many sounds have been logged since the server started; the next one gets this number. */
-    private static final ServerContext.Key<java.util.concurrent.atomic.AtomicLong> LOGGED = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.concurrent.atomic.AtomicLong> LOGGED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-count", server -> new java.util.concurrent.atomic.AtomicLong()));
 
-    private static void log(MinecraftServer server, String line)
+    private static void log(MinecraftServer server, UUID player, String line)
     {
-        var log = ServerContext.get(server).service(RECENT, java.util.ArrayDeque::new);
-        long number = ServerContext.get(server).service(LOGGED, java.util.concurrent.atomic.AtomicLong::new).getAndIncrement();
+        var log = RECENT.state(server);
+        long number = LOGGED.state(server).getAndIncrement();
         synchronized (log)
         {
-            log.addLast(new Logged(number, line));
+            log.addLast(new Logged(number, player, line));
             while (log.size() > 512)
                 log.removeFirst();
         }
@@ -194,22 +197,35 @@ public final class ShipSounds
     /** A mark to read back only the sounds logged after it ({@link #recentSince}), so a test is not misled by what earlier tests heard. */
     public static long mark(MinecraftServer server)
     {
-        return ServerContext.get(server).service(LOGGED, java.util.concurrent.atomic.AtomicLong::new).get();
+        return LOGGED.state(server).get();
     }
 
     /** The sounds logged since {@code mark}, newest last, of those still kept. */
     public static List<String> recentSince(MinecraftServer server, long mark)
     {
-        var log = ServerContext.get(server).service(RECENT, java.util.ArrayDeque::new);
+        var log = RECENT.state(server);
         synchronized (log)
         {
             return log.stream().filter(l -> l.number() >= mark).map(Logged::line).toList();
         }
     }
 
+    /**
+     * The sounds one player was sent since {@code mark}, newest last. Mock players in tests all share one name, so a test reads its own player's sounds by id,
+     * not by the name at the start of each line.
+     */
+    public static List<String> recentSince(MinecraftServer server, long mark, UUID player)
+    {
+        var log = RECENT.state(server);
+        synchronized (log)
+        {
+            return log.stream().filter(l -> l.number() >= mark && player.equals(l.player())).map(Logged::line).toList();
+        }
+    }
+
     private static Map<UUID, Map<String, Sent>> sent(MinecraftServer server)
     {
-        return ServerContext.get(server).service(SENT, HashMap::new);
+        return SENT.state(server);
     }
 
     /** The id a loop's key always has, so each update reaches the same playing sound. */

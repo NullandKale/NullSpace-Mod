@@ -49,7 +49,7 @@ public final class GalaxySurfacesClientGameTest implements FabricClientGameTest
                     p.teleportTo(level, 72.5, y + 6, 72.5, Set.of(), 225, 20, true);
                 });
                 ClientWaits.arrived(c, world);
-                c.waitTicks(30);
+                ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-surface-" + body.type().name().toLowerCase(Locale.ROOT));
             }
             ClientTestEvidence.passed(getClass());

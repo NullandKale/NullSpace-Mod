@@ -8,6 +8,7 @@ import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -55,7 +56,7 @@ public final class OrbitalStationGameTest
                 {
                     if (++tries[0] > 1150)
                         ctx.assertTrue(false, "The orbital station was never published ready: " + OrbitalStations.spec(seed, address).description() + ", " + com.nullandkale.nullspace.worldgen.stations.StationStructure.build(com.nullandkale.nullspace.worldgen.stations.StationPlanner.generate(OrbitalStations.spec(seed, address))).blocks().size() + " blocks" + ", record " + (station != null) + ", building " + (station != null && !StationAccess.ready(station)));
-                    ctx.runAfterDelay(5, () -> poll[0].run());
+                    TestWaits.after(ctx, () -> poll[0].run(), () -> station == null ? SpacePopulation.populationOf(server, address) : com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, site.id()));
                     return;
                 }
                 try
@@ -89,6 +90,6 @@ public final class OrbitalStationGameTest
                 }
             }
         };
-        ctx.runAfterDelay(5, () -> poll[0].run());
+        TestWaits.loaded(ctx, () -> poll[0].run());
     }
 }

@@ -28,7 +28,8 @@ public final class WorldStore
     public static java.util.function.Consumer<WriteProgress> writeObserver = progress ->
     {};
 
-    private static final ServerContext.Key<WorldStore> KEY = new ServerContext.Key<>();
+    /** The store of a running server: the first system, so it opens before every other and closes after (docs/design/lifecycle.md). */
+    public static final com.nullandkale.nullspace.core.systems.ServerSystem<WorldStore> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("world-store", WorldStore::new));
     private final ShipRepository repository;
     private final long loadNanos;
     private CompoundTag lastSaved;
@@ -119,24 +120,19 @@ public final class WorldStore
 
     public static WorldStore get(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, () -> new WorldStore(server));
+        return SYSTEM.state(server);
     }
 
     /** The store of a running server, or null before it has been opened. */
     public static WorldStore existing(MinecraftServer server)
     {
-        return ServerContext.isActive(server) ? ServerContext.get(server).existing(KEY) : null;
-    }
-
-    public static void forget(MinecraftServer server)
-    {
-        ServerContext.get(server).remove(KEY);
+        return SYSTEM.existing(server);
     }
 
     /**
      * Reads the saved store back from disk into this running store, as a restart would, with the journals committed since replayed: for tests of what survives
      * one. The store object stays the same, so code that holds it (the tests running beside the one that reloads) keeps working; the records are replaced as a
-     * recovery replaces them. {@link #forget} would leave every holder writing to a store nothing reads.
+     * recovery replaces them. Dropping the store would leave every holder writing to a store nothing reads.
      */
     public synchronized void reload()
     {

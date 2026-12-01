@@ -26,7 +26,6 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
@@ -48,7 +47,46 @@ public final class ShipYardService
     {};
     private static final String ORDERS = "shipyardOrders";
     private static final String LOADING = "The delivery area's creatures and items are still loading. Wait a moment, then call the ship" + " again.";
-    private static final ServerContext.Key<Integer> RECOVERY_RETRIES = new ServerContext.Key<>();
+    /**
+     * The deliveries a server found unfinished when it started, from versions before build journals (docs/design/operations.md): resumed then, and again each
+     * second, up to three more times, for a delivery area whose creatures and items were still loading. Done once no such order is left; failed if some still
+     * are after the last try. Its subject is "orders".
+     */
+    private static final com.nullandkale.nullspace.core.operations.OperationKind<int[]> DELIVERIES = new com.nullandkale.nullspace.core.operations.OperationKind<>("delivery-recovery", ServerContext.Phase.SESSIONS, 1)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, int[] tries)
+        {
+            if (!legacyOrders(server))
+            {
+                operation.done("every delivery finished");
+                return Step.FINISHED;
+            }
+            if (server.getTickCount() % 20 != 0)
+                return Step.WAITING;
+            if (tries[0]-- <= 0)
+            {
+                operation.failed("deliveries remain pending; restore the original pad and select the same ship at its beacon to resume");
+                return Step.FINISHED;
+            }
+            recover(server);
+            operation.running("resuming deliveries");
+            return Step.PROGRESSED;
+        }
+
+        @Override
+        protected void restore(MinecraftServer server)
+        {
+            recover(server);
+            if (legacyOrders(server))
+                com.nullandkale.nullspace.core.operations.Operations.start(server, this, "orders", new int[]{3});
+        }
+    };
+
+    private static boolean legacyOrders(MinecraftServer server)
+    {
+        return WorldStore.get(server).list(ORDERS).stream().anyMatch(tag -> !((CompoundTag) tag).contains("journal"));
+    }
 
     private static final class AreaLoading extends IllegalArgumentException
     {
@@ -60,24 +98,7 @@ public final class ShipYardService
 
     public static void initialize()
     {
-        ServerLifecycleEvents.SERVER_STARTED.register(server ->
-        {
-            recover(server);
-            if (!WorldStore.get(server).list(ORDERS).isEmpty())
-                ServerContext.get(server).service(RECOVERY_RETRIES, () -> 3);
-        });
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server ->
-        {
-            if (server.getTickCount() % 20 != 0)
-                return;
-            var context = ServerContext.get(server);
-            var retries = context.remove(RECOVERY_RETRIES);
-            if (retries == null || retries <= 0)
-                return;
-            recover(server);
-            if (retries > 1 && !WorldStore.get(server).list(ORDERS).isEmpty())
-                context.service(RECOVERY_RETRIES, () -> retries - 1);
-        });
+        com.nullandkale.nullspace.core.operations.Operations.register(DELIVERIES);
     }
 
     private static PadRegistry.Pad pad(ServerLevel level, BlockPos beacon)

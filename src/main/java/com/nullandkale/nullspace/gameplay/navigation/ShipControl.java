@@ -31,7 +31,6 @@ import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 
 import java.util.*;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -81,11 +80,26 @@ public final class ShipControl
         }
     }
 
-    static final ServerContext.Key<Map<UUID, Session>> KEY = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Session>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-control", server -> new java.util.HashMap<>()));
+
+    /** The player's live ship controller session, or null: the one a controller screen must show to be served. */
+    public static UUID sessionOf(MinecraftServer server, UUID player)
+    {
+        var s = KEY.state(server).get(player);
+        return s == null ? null : s.id;
+    }
+
+    /** Whether the player's ship controller would take an action and a selection now (one of each every two ticks). */
+    public static boolean ready(MinecraftServer server, UUID player)
+    {
+        var s = KEY.state(server).get(player);
+        int tick = server.getTickCount();
+        return s == null || tick >= s.nextAction && tick >= s.nextSelection;
+    }
 
     static Map<UUID, Session> sessions(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, HashMap::new);
+        return KEY.state(server);
     }
 
     private static boolean scanner(ServerPlayer p, BlockPos at)
@@ -438,8 +452,7 @@ public final class ShipControl
             }
         }));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> sessions(server).remove(handler.player.getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(KEY));
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server ->
+        KEY.ticking(ServerContext.Phase.SESSIONS, server ->
         {
             if (server.getTickCount() % 20 != 0)
                 return;

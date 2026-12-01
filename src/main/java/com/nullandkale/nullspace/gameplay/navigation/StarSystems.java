@@ -14,7 +14,6 @@ import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 
 import java.util.*;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -29,11 +28,12 @@ public final class StarSystems
     private record Catalog(CompoundTag document, Galaxy galaxy, List<LocalSpaces.Destination> destinations)
     {}
 
-    private static final ServerContext.Key<Catalog> CACHE = new ServerContext.Key<>();
+    /** The decoded galaxy chart of a server, kept while its saved document is the same one (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Catalog[]> CACHE = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("star-systems", server -> new Catalog[1]));
 
     public static void initialize()
     {
-        ServerLifecycleEvents.SERVER_STARTED.register(server ->
+        CACHE.onStarted(server ->
         {
             // Resolve only metadata. This does not load surface chunks or construct every station.
             for (var region : destinations(server))
@@ -62,8 +62,8 @@ public final class StarSystems
             document.merge(encode(galaxy));
             store.requestSave();
         }
-        var context = ServerContext.get(server);
-        var cached = context.existing(CACHE);
+        var holder = CACHE.state(server);
+        var cached = holder[0];
         if (cached != null && cached.document() == document)
             return cached;
         if (document.getIntOr("version", 0) != GalaxyPlan.VERSION)
@@ -76,7 +76,7 @@ public final class StarSystems
             store.requestSave();
         }
         cached = new Catalog(document, galaxy, destinations(galaxy));
-        context.put(CACHE, cached);
+        holder[0] = cached;
         return cached;
     }
 
@@ -167,7 +167,7 @@ public final class StarSystems
         var document = store.section("galaxy");
         document.merge(encode(galaxy));
         var catalog = new Catalog(document, galaxy, destinations(galaxy));
-        ServerContext.get(server).put(CACHE, catalog);
+        CACHE.state(server)[0] = catalog;
         for (var region : catalog.destinations())
             SceneCatalog.region(server, region.id());
         store.requestSave();

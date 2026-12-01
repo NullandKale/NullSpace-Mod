@@ -36,6 +36,9 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class SiteThreats
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("site-threats");
+
     public static final ResourceKey<EntityType<?>> REPAIR_BOT_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("nullspace:repair_bot"));
     public static final EntityType<RepairBot> REPAIR_BOT = Registry.register(BuiltInRegistries.ENTITY_TYPE, REPAIR_BOT_KEY, EntityType.Builder.of(RepairBot::new, MobCategory.MONSTER).sized(0.6F, 0.6F).eyeHeight(0.3F).clientTrackingRange(8).build(REPAIR_BOT_KEY));
 
@@ -45,7 +48,7 @@ public final class SiteThreats
         com.nullandkale.nullspace.content.entity.Stowaways.initialize();
         com.nullandkale.nullspace.content.entity.SuitedCrew.initialize();
         com.nullandkale.nullspace.content.entity.Stowaways.place(REPAIR_BOT, false);
-        ServerContext.tick(ServerContext.Phase.TRAVEL, SiteThreats::tick);
+        SYSTEM.ticking(ServerContext.Phase.TRAVEL, SiteThreats::tick);
     }
 
     /** How many of each threat a site of this danger gets: zombies, skeletons, repair bots. */

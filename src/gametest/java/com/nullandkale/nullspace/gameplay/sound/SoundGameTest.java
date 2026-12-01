@@ -112,7 +112,7 @@ public final class SoundGameTest
         else if (ticks <= 0)
             ctx.fail(state.get());
         else
-            ctx.runAfterDelay(1, () -> until(ctx, done, ticks - 1, state, then));
+            TestWaits.afterTicks(ctx, 1, "the sound system's next tick", () -> until(ctx, done, ticks - 1, state, then));
     }
 
     private static ServerPlayer listener(GameTestHelper ctx, String name)

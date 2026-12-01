@@ -29,11 +29,17 @@ public final class PadComputers
 {
     public static final Identifier ID = Identifier.parse("nullspace:pad_computer");
     public static final Block BLOCK = Registry.register(BuiltInRegistries.BLOCK, ID, new PadComputerBlock(BlockBehaviour.Properties.of().strength(3).setId(ResourceKey.create(Registries.BLOCK, ID))));
-    private static final ServerContext.Key<com.nullandkale.nullspace.core.ActionLimit> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<com.nullandkale.nullspace.core.ActionLimit> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("pad-computer-limits", server -> new com.nullandkale.nullspace.core.ActionLimit()));
 
     private static com.nullandkale.nullspace.core.ActionLimit requests(net.minecraft.server.MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, com.nullandkale.nullspace.core.ActionLimit::new);
+        return KEY.state(server);
+    }
+
+    /** Whether the player's next pad computer action would be accepted (one every half second). */
+    public static boolean ready(net.minecraft.server.MinecraftServer server, java.util.UUID player)
+    {
+        return requests(server).ready(server, player, 10);
     }
 
     public static void initialize()

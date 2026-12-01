@@ -35,8 +35,8 @@ public final class DockingThrusters
     private static final int SOUND_EVERY = 8;
     /** How long a measured hull is trusted, in ticks, before it is measured again. */
     private static final long MEASURE_EVERY = 200;
-    private static final ServerContext.Key<Map<String, Integer>> STEPS = new ServerContext.Key<>();
-    private static final ServerContext.Key<Map<String, Hull>> HULLS = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> STEPS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("docking-thruster-steps", server -> new java.util.HashMap<>()));
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Hull>> HULLS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("docking-thruster-hulls", server -> new java.util.HashMap<>()));
 
     /** The blocks of a hull, as the box around them in the world, and when it was measured. */
     private record Hull(Vec3 min, Vec3 max, long measured)
@@ -64,7 +64,7 @@ public final class DockingThrusters
         for (var jet : jets)
             for (int i = 0; i < 2; i++)
                 level.sendParticles(ParticleTypes.CLOUD, jet.at().x, jet.at().y, jet.at().z, 0, jet.direction().x, jet.direction().y, jet.direction().z, .2 + random.nextDouble() * .15);
-        int step = ServerContext.get(server).service(STEPS, HashMap::new).merge(DockingService.id(own), 1, Integer::sum);
+        int step = STEPS.state(server).merge(DockingService.id(own), 1, Integer::sum);
         if ((step - 1) % SOUND_EVERY == 0)
             ShipSounds.hull(level, own, jets.getFirst().at(), "rcs.puff");
     }
@@ -72,9 +72,9 @@ public final class DockingThrusters
     /** Forgets a maneuver's jets once it ends, so the next one starts with a burst. */
     public static void stop(MinecraftServer server, CompoundTag own)
     {
-        ServerContext.get(server).service(STEPS, HashMap::new).remove(DockingService.id(own));
+        STEPS.state(server).remove(DockingService.id(own));
         // A docked hull moves to its berth and back, so it is measured afresh next time.
-        ServerContext.get(server).service(HULLS, HashMap::new).remove(DockingService.id(own));
+        HULLS.state(server).remove(DockingService.id(own));
     }
 
     /** The turn from one pose to the next in the hull's own frame, as an axis scaled by the angle in radians. */
@@ -170,7 +170,7 @@ public final class DockingThrusters
     /** The box around a ship's blocks, measured now and then: the jets sit on its faces. */
     private static Hull hull(MinecraftServer server, ServerLevel level, CompoundTag own)
     {
-        var hulls = ServerContext.get(server).service(HULLS, HashMap::new);
+        var hulls = HULLS.state(server);
         long now = level.getGameTime();
         var known = hulls.get(DockingService.id(own));
         if (known != null && now - known.measured() < MEASURE_EVERY)

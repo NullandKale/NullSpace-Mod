@@ -72,12 +72,11 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 p.teleportTo(level, base.getX() + 16.5, base.getY() + 16, base.getZ() + 23.5, java.util.Set.of(), 0, 0, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
-            context.waitTicks(20);
             world.getServer().runOnServer(server -> SystemsConsole.action(world.getConnection().getServerPlayer(), SphereLab.controller(base), ComputerTerminal.Action.SYSTEMS));
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generation 16"), 200);
             world.getServer().runOnServer(server -> SystemsConsole.action(world.getConnection().getServerPlayer(), SphereLab.controller(base), ComputerTerminal.Action.CONFIGURE, "rooms"));
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("ROOMS"), 100);
-            context.waitTicks(25);
+            ClientWaits.forTime(context, 25, "an automatic reading refreshing the terminal, which must keep the room page");
             context.runOnClient(c ->
             {
                 if (!(c.gui.screen() instanceof TerminalScreen t) || !t.status().startsWith("ROOMS"))
@@ -92,7 +91,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generation 16"), 200);
             context.takeScreenshot("nullspace-systems-controller");
             context.runOnClient(c -> c.gui.setScreen(null));
-            context.waitTicks(40);
+            ClientWaits.waitFor(context, c -> c.gui.screen() == null);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -109,9 +108,8 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             });
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(server.overworld(), base.getX() + 18.5, base.getY() + 6, base.getZ() + 19.5, java.util.Set.of(), 0, 0, true));
             ClientWaits.chunksRendered(world.getConnection());
-            context.waitTicks(10);
             context.getInput().lookAt(base.offset(19, 6, 21));
-            context.waitTicks(10);
+            ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-placed-monitor");
             var rangeWindow = new java.util.LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
             world.getServer().runOnServer(server ->
@@ -128,7 +126,8 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 p.onUpdateAbilities();
                 p.teleportTo(server.overworld(), base.getX() + 16.5, base.getY() + 6, base.getZ() + 3.5, java.util.Set.of(), 0, 0, true);
             });
-            context.waitTicks(80);
+            ClientWaits.arrived(context, world);
+            ClientWaits.forTime(context, 80, "the displays' range check running at the new distance");
             world.getServer().runOnServer(server ->
             {
                 double distance = world.getConnection().getServerPlayer().position().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(base.offset(19, 6, 21)));
@@ -150,7 +149,9 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 p.getAbilities().flying = false;
                 p.onUpdateAbilities();
             });
-            context.waitTicks(10);
+            // After a teleport, wait for the arrival and for the walls, not for ticks: ten ticks were not enough on a busy machine.
+            ClientWaits.arrived(context, world);
+            ClientWaits.waitFor(context, c -> MonitorRenderer.preparedCount() == 2, 200);
             var monitorFrames = new long[2];
             context.runOnClient(c ->
             {
@@ -159,7 +160,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 for (int slot = 0; slot < 2; slot++)
                     monitorFrames[slot] = MonitorRenderer.capturedFrames(slot);
             });
-            context.waitTicks(10);
+            ClientWaits.waitFor(context, c -> MonitorRenderer.capturedFrames(0) > monitorFrames[0] && MonitorRenderer.capturedFrames(1) > monitorFrames[1], 200);
             context.runOnClient(c ->
             {
                 for (int slot = 0; slot < 2; slot++)
@@ -172,7 +173,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             context.getInput().holdKey(com.mojang.blaze3d.platform.InputConstants.KEY_D);
             try
             {
-                context.waitTicks(6);
+                ClientWaits.waitFor(context, c -> c.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.entityRenderState.bob > 0, 100);
                 context.runOnClient(c ->
                 {
                     if (c.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.entityRenderState.bob <= 0 || MonitorRenderer.preparedCount() == 0)
@@ -197,9 +198,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                     p.teleportTo(server.overworld(), pos.getX() + .5, base.getY() + 6, pos.getZ() - 2, java.util.Set.of(), 0, 0, true);
                 });
                 ClientWaits.waitFor(context, c -> c.player.position().distanceToSqr(new net.minecraft.world.phys.Vec3(pos.getX() + .5, base.getY() + 6, pos.getZ() - 2)) < .1, 100);
-                context.waitTicks(4);
                 context.getInput().lookAt(pos);
-                context.waitTicks(2);
                 try
                 {
                     ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(pos), 100);
@@ -219,7 +218,6 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 {
                     MachineTestUi.click(context, 40, 24);
                     ClientWaits.waitFor(context, c -> c.gui.screen() instanceof MachineScreen screen && !screen.getMenu().reading.getBooleanOr("enabled", true), 100);
-                    context.waitTicks(3);
                     MachineTestUi.click(context, 40, 24);
                     ClientWaits.waitFor(context, c -> c.gui.screen() instanceof MachineScreen screen && screen.getMenu().reading.getBooleanOr("enabled", false), 100);
                 }
@@ -228,7 +226,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 if (mode.equals("monitor"))
                     break;
                 context.runOnClient(c -> c.gui.setScreen(null));
-                context.waitTicks(3);
+                ClientWaits.waitFor(context, c -> c.gui.screen() == null);
             }
             context.takeScreenshot("nullspace-equipment-monitor");
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof MachineScreen m && m.previewFrames() > 0, 400);
@@ -238,7 +236,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             context.runOnClient(c -> feedMonitor[0] = ((MachineScreen) c.gui.screen()).getMenu().at);
             MachineTestUi.clickLabel(context, "Next camera");
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof MachineScreen screen && !screen.getMenu().reading.getStringOr("feed", "").isBlank(), 400);
-            context.waitTicks(8);
+            ClientWaits.rendered(context);
             var chosen = new String[1];
             chosen[0] = world.getServer().computeOnServer(server ->
             {
@@ -249,7 +247,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             context.takeScreenshot("nullspace-monitor-centered-feed");
             MachineTestUi.clickLabel(context, "View fullscreen");
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof ViewportScreen, 200);
-            context.waitTicks(45);
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof ViewportScreen v && v.status().contains(chosen[0]), 200);
             context.runOnClient(c ->
             {
                 if (!((ViewportScreen) c.gui.screen()).status().contains(chosen[0]))
@@ -267,7 +265,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 if (v.renderedFrames() != counts[0] || v.reusedFrames() <= counts[1])
                     throw new AssertionError("An unchanged camera frame must reuse its GPU target");
             });
-            context.waitTicks(20);
+            ClientWaits.forTime(context, 20, "a second of a fixed camera, to count the frames it draws");
             context.runOnClient(c ->
             {
                 var v = ((ViewportScreen) c.gui.screen()).viewport();
@@ -283,7 +281,8 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 p.teleportTo(server.overworld(), base.getX() + 17.5, base.getY() + 6, base.getZ() + 18, java.util.Set.of(), 0, 0, true);
             });
             ClientWaits.waitFor(context, c -> ((ViewportScreen) c.gui.screen()).viewport().playerCount() > 0, 200);
-            context.waitTicks(5);
+            long framesWithPlayer = context.computeOnClient(c -> ((ViewportScreen) c.gui.screen()).viewport().renderedFrames());
+            ClientWaits.waitFor(context, c -> ((ViewportScreen) c.gui.screen()).viewport().renderedFrames() > framesWithPlayer + 1, 100);
             var withPlayer = cameraPixels(context);
             context.runOnClient(c -> c.player.setInvisible(true));
             ClientWaits.waitFor(context, c -> ((ViewportScreen) c.gui.screen()).viewport().playerCount() == 0, 100);
@@ -373,13 +372,10 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             });
             ClientWaits.chunksRendered(world.getConnection());
             ClientWaits.waitFor(context, c -> c.player != null && c.player.position().distanceTo(new net.minecraft.world.phys.Vec3(base.getX() + 16.5, base.getY() + 16, base.getZ() + 23.5)) < .25, 100);
-            context.waitTicks(4);
             context.getInput().lookAt(SphereLab.controller(base));
-            context.waitTicks(2);
             ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(SphereLab.controller(base)), 100);
             context.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.shipController(), 200);
-            context.waitTicks(12);
+            ClientWaits.controller(context);
             ShipControlTestUi.action(context, ShipControl.Action.LAUNCH);
             ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null, 6000);
             world.getServer().runOnServer(server ->
@@ -404,7 +400,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 p.teleportTo(space, origin.getX() + 16.5, origin.getY() + 18, origin.getZ() + 42.5, java.util.Set.of(), -15, 18, true);
             });
             ClientWaits.waitFor(context, c -> SpaceSceneRenderer.viewport() != null, 200);
-            context.waitTicks(40);
+            ClientWaits.forTime(context, 40, "the space view's frame history settling");
             variation.set(-1);
             context.runOnClient(c -> net.minecraft.client.Screenshot.takeScreenshot(SpaceSceneRenderer.viewport().target, image ->
             {
@@ -462,7 +458,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             {
                 context.runOnClient(c -> c.getWindow().setWindowed(originalSize[0], originalSize[1]));
             }
-            context.waitTicks(5);
+            ClientWaits.forTime(context, 5, "the window returning to its size");
             var originalTransparency = new boolean[1];
             context.runOnClient(c -> originalTransparency[0] = c.options.improvedTransparency().get());
             try
@@ -476,7 +472,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                         c.options.improvedTransparency().set(oit);
                     });
                     ClientWaits.chunksRendered(world.getConnection());
-                    context.waitTicks(20);
+                    ClientWaits.waitFor(context, c -> NativeVolumeUniforms.binds() > before[0], 200);
                     context.runOnClient(c ->
                     {
                         if (NativeVolumeUniforms.binds() <= before[0])
@@ -500,7 +496,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 SceneService.open(p, monitor);
             });
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof ViewportScreen view && view.viewport() != null && view.viewport().compute() != null, 200);
-            context.waitTicks(5);
+            ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-space-camera-compute");
             var spaceExports = new java.util.HashSet<java.nio.file.Path>();
             context.runOnClient(c ->
@@ -547,7 +543,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             context.runOnClient(c -> groundY[0] = c.player.getY());
             for (int tick = 0; tick < 40; tick++)
             {
-                context.waitTicks(1);
+                ClientWaits.forTime(context, 1, "watching the player stand for two seconds");
                 context.runOnClient(c ->
                 {
                     if (c.player.getAbilities().flying || Math.abs(c.player.getY() - groundY[0]) > .01)

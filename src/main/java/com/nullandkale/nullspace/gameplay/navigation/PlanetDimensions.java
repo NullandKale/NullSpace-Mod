@@ -18,7 +18,7 @@ import net.minecraft.world.level.storage.*;
 /** Recreates the saved planet levels before recovery and before players receive their dimension list. */
 public final class PlanetDimensions
 {
-    private static final ServerContext.Key<Map<ResourceKey<Level>, Long>> SEEDS = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<ResourceKey<Level>, Long>> SEEDS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("planet-seeds", server -> new java.util.HashMap<>()));
 
     /**
      * The difficulty score of each planet surface by dimension id ({@link GalaxyPlan#score}: type points plus hops from Sol), set at world
@@ -42,13 +42,13 @@ public final class PlanetDimensions
 
     public static Long seed(ServerLevel level)
     {
-        var seeds = ServerContext.get(level.getServer()).existing(SEEDS);
+        var seeds = SEEDS.existing(level.getServer());
         return seeds == null ? null : seeds.get(level.dimension());
     }
 
     public static void create(MinecraftServer server, Executor executor, LevelStorageSource.LevelStorageAccess storage, Map<ResourceKey<Level>, ServerLevel> levels)
     {
-        var seeds = ServerContext.get(server).service(SEEDS, HashMap::new);
+        var seeds = SEEDS.state(server);
         var stems = server.registryAccess().lookupOrThrow(Registries.LEVEL_STEM);
         for (var system : StarSystems.galaxy(server).systems())
             for (var body : system.bodies())

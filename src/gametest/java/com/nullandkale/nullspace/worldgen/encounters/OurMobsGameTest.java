@@ -105,7 +105,7 @@ public final class OurMobsGameTest
         for (int k = 0; k < KILLS; k++)
             spawn(ares, EntityTypes.ZOMBIE, aresAt).hurtServer(ares, ares.damageSources().playerAttack(player), 1000f);
 
-        TestWaits.afterTicks(ctx, 2, () ->
+        TestWaits.afterTicks(ctx, 2, "the killed mobs' drops entering the level", () ->
         {
             var kinds = new java.util.HashSet<Item>();
             int raw = 0;

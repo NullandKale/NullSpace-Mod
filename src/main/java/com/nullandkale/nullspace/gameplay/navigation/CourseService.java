@@ -33,6 +33,50 @@ public final class CourseService
 {
     private static final String KEY = "course";
 
+    /**
+     * A course flying a ship to its destination by itself (docs/design/operations.md): jumps, departures and the dock at the end. Done when the course
+     * arrives; failed with the reason when it is paused or disengaged. Its subject is the ship's id.
+     */
+    public static final com.nullandkale.nullspace.core.operations.RecordKind COURSE = new com.nullandkale.nullspace.core.operations.RecordKind("course", ServerContext.Phase.NAVIGATION, 10)
+    {
+        @Override
+        protected boolean active(CompoundTag ship)
+        {
+            return CourseService.active(ship);
+        }
+
+        @Override
+        protected void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
+        {
+            CourseService.step(server, ship);
+        }
+
+        @Override
+        protected void blocked(MinecraftServer server, CompoundTag ship, RuntimeException failure)
+        {
+            if (failure instanceof IllegalArgumentException blocked)
+                finish(server, ship, "PAUSED", ShipMessages.failure(blocked));
+            else
+            {
+                NullSpace.LOGGER.error("Course failed for {}", ship.getStringOr("id", ""), failure);
+                finish(server, ship, "PAUSED", "Course stopped after an unexpected error; see server log");
+            }
+        }
+
+        @Override
+        protected String failure(MinecraftServer server, CompoundTag ship)
+        {
+            var course = ship.getCompoundOrEmpty(KEY);
+            return course.getStringOr("state", "").equals("ARRIVED") ? null : course.getStringOr("state", "") + ": " + course.getStringOr("message", "");
+        }
+
+        @Override
+        protected String doing(CompoundTag ship)
+        {
+            return ship.getCompoundOrEmpty(KEY).getStringOr("message", "");
+        }
+    };
+
     public static boolean active(CompoundTag ship)
     {
         return ship != null && Set.of("ACTIVE", "STOPPING").contains(ship.getCompoundOrEmpty(KEY).getStringOr("state", ""));
@@ -214,6 +258,7 @@ public final class CourseService
         course.put("destination", target.save());
         course.putString("message", preview(player, ship, target));
         ship.put(KEY, course);
+        COURSE.begin(player.level().getServer(), ship);
         WorldStore.get(player.level().getServer()).requestSave();
         return "Course engaged: " + target.name();
     }
@@ -239,6 +284,7 @@ public final class CourseService
         course.putBoolean("awaitingEncounter", true);
         course.putString("step", "INVESTIGATE");
         ship.put(KEY, course);
+        COURSE.begin(player.level().getServer(), ship);
         WorldStore.get(player.level().getServer()).requestSave();
     }
 
@@ -254,6 +300,7 @@ public final class CourseService
         course.putString("step", "JUMP");
         course.put("destination", target.save());
         ship.put(KEY, course);
+        COURSE.begin(player.level().getServer(), ship);
         WorldStore.get(player.level().getServer()).requestSave();
     }
 
@@ -401,30 +448,7 @@ public final class CourseService
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.NAVIGATION, server ->
-        {
-            if (server.getTickCount() % 10 != 0)
-                return;
-            for (var entry : List.copyOf(WorldStore.get(server).ships()))
-            {
-                var ship = (CompoundTag) entry;
-                if (!active(ship))
-                    continue;
-                try
-                {
-                    step(server, ship);
-                }
-                catch (IllegalArgumentException blocked)
-                {
-                    finish(server, ship, "PAUSED", ShipMessages.failure(blocked));
-                }
-                catch (RuntimeException error)
-                {
-                    NullSpace.LOGGER.error("Course failed for {}", ship.getStringOr("id", ""), error);
-                    finish(server, ship, "PAUSED", "Course stopped after an unexpected error; see server log");
-                }
-            }
-        });
+        com.nullandkale.nullspace.core.operations.Operations.register(COURSE);
     }
 
     private CourseService()

@@ -33,9 +33,8 @@ public final class TerraLandingClientGameTest implements FabricClientGameTest
                 p.teleportTo(level, TerrainPadFixture.X - 25.5, 96, TerrainPadFixture.Z - 35.5, Set.of(), 0, 0, true);
             });
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(10);
             c.getInput().lookAt(new BlockPos(TerrainPadFixture.X + 12, 73, TerrainPadFixture.Z - 6));
-            c.waitTicks(8);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-raised-pad-grounded-stairs");
             world.getServer().runOnServer(server ->
             {
@@ -43,7 +42,7 @@ public final class TerraLandingClientGameTest implements FabricClientGameTest
                 p.setGameMode(GameType.SURVIVAL);
                 p.teleportTo(server.overworld(), TerrainPadFixture.X + 16.5, TerrainPadFixture.TOP + 1, TerrainPadFixture.Z + 1.5, Set.of(), 180, 0, true);
             });
-            c.waitTicks(10);
+            ClientWaits.arrived(c, world);
             c.getInput().lookAt(180, 0);
             c.getInput().holdKey(InputConstants.KEY_W);
             try
@@ -54,7 +53,7 @@ public final class TerraLandingClientGameTest implements FabricClientGameTest
             {
                 c.getInput().releaseKey(InputConstants.KEY_W);
             }
-            c.waitTicks(5);
+            ClientWaits.forTime(c, 5, "the player stopping after the key is released");
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();

@@ -11,6 +11,7 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.ConcurrentShipActionsGameTest;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 import com.nullandkale.nullspace.worldgen.encounters.SpacePopulation;
 
@@ -34,7 +35,7 @@ public final class ShipControlGameTest
         var destination = ShipDestination.navigationCatalog(client.player(), client.fixture().ship()).stream().filter(d -> d.kind() == ShipDestination.Kind.VESSEL && d.reference().equals(target.getStringOr("id", ""))).findFirst().orElseThrow();
         ctx.assertTrue(CourseService.engage(client.player(), client.fixture().ship(), destination).startsWith("Course engaged"), "Course accepted before the target moves");
         target.putString("localSpace", "sol_luna");
-        ctx.runAfterDelay(20, () ->
+        TestWaits.afterTicks(ctx, 20, "two steps of the course after the target moved", () ->
         {
             var ship = WorldStore.get(server).repository().find(ownId);
             ctx.assertTrue(!CourseService.active(ship) && CourseService.summary(ship).contains("Destination moved"), "Moved destination pauses rather than silently following another region");
@@ -43,7 +44,7 @@ public final class ShipControlGameTest
             ctx.assertTrue(CourseService.engage(client.player(), ship, destination).startsWith("Course engaged"), "A reviewed course can be engaged again");
             client.close();
         });
-        ctx.runAfterDelay(40, () ->
+        TestWaits.afterTicks(ctx, 40, "the course running two more seconds", () ->
         {
             try
             {

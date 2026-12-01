@@ -15,7 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 /** Rescans completed ring edits without claiming incomplete pads or loading remote chunks. */
 public final class PadRefresh
 {
-    private static final ServerContext.Key<PadRefresh> KEY = new ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<PadRefresh> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("pad-refresh", server -> new PadRefresh()));
     private final Map<String, Integer> dirty = new LinkedHashMap<>();
     private int cursor;
 
@@ -23,7 +23,7 @@ public final class PadRefresh
     {
         if (TravelService.worldMutation())
             return;
-        var state = ServerContext.get(level.getServer()).service(KEY, PadRefresh::new);
+        var state = KEY.state(level.getServer());
         for (var pad : PadRepository.get(level.getServer()).dimension(level.dimension().identifier().toString()))
         {
             var b = pad.bounds();
@@ -99,7 +99,7 @@ public final class PadRefresh
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server -> ServerContext.get(server).service(KEY, PadRefresh::new).tick(server));
+        KEY.ticking(ServerContext.Phase.SESSIONS, server -> KEY.state(server).tick(server));
     }
 
     private PadRefresh()

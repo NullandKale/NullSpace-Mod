@@ -91,7 +91,7 @@ public final class CombatGameTest
                     level.setChunkForced(x, z, true);
         var unrelated = target.offset(15, 15, -1);
         level.setBlock(unrelated, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
-        ctx.runAfterDelay(20, () ->
+        TestWaits.afterTicks(ctx, 20, "a second of combat", () ->
         {
             var origin = new Vec3(1000032.1, simY + 15.5, simZ + 16.5);
             var hit = ShipCombat.trace(level, b, origin, new Vec3(1, 0, 0), 1000);

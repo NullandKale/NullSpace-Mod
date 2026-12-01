@@ -86,11 +86,25 @@ public final class ComputerTerminal
         }
     }
 
-    static final ServerContext.Key<Map<UUID, Session>> KEY = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Session>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("computer-terminals", server -> new java.util.HashMap<>()));
+
+    /** The player's live terminal session, or null: the one a terminal screen must show to be served. */
+    public static UUID sessionOf(net.minecraft.server.MinecraftServer server, UUID player)
+    {
+        var s = KEY.state(server).get(player);
+        return s == null ? null : s.id;
+    }
+
+    /** Whether the player's terminal would take an action now (one every two ticks). */
+    public static boolean ready(net.minecraft.server.MinecraftServer server, UUID player)
+    {
+        var s = KEY.state(server).get(player);
+        return s == null || server.getTickCount() >= s.nextAction;
+    }
 
     static Map<UUID, Session> sessions(net.minecraft.server.MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, HashMap::new);
+        return KEY.state(server);
     }
 
     public static boolean current(ServerPlayer p, UUID id)
@@ -439,8 +453,7 @@ public final class ComputerTerminal
             if (s != null)
                 ShipSystems.cancel(handler.player, s.position);
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(KEY));
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server ->
+        KEY.ticking(ServerContext.Phase.SESSIONS, server ->
         {
             var active = sessions(server);
             // Cancellation and network callbacks may close or replace another player's session.

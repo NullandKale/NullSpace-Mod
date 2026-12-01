@@ -25,6 +25,7 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.model.power.PowerBus;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
@@ -383,7 +384,6 @@ public final class StationGameTest
         // In the ship's lane, away from the other docking tests, which run at the same time.
         var wreck = lane(ctx, derelict(level, b));
         var wreckBase = WorldStore.pos(wreck, "base");
-        Claims.enable(true);
         var p = ctx.makeMockServerPlayerInLevel();
         var start = boardingPoint(level, ship);
         p.teleportTo(level, start.x, start.y, start.z, Set.of(), 0, 0, true);
@@ -391,18 +391,28 @@ public final class StationGameTest
         DockingManeuver.request(p, ship, wreck.getStringOr("id", ""), target.controller().subtract(b));
         // Claiming is about the derelict, not the join: the hulls stay apart and the player boards through the door.
         ship.getCompoundOrEmpty("dock").putBoolean("join", false);
-        ctx.runAfterDelay(1000, () ->
+        TestWaits.on(ctx, DockingManeuver.begin(server, ship).orElseThrow(), () ->
         {
             var own = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
             var found = WorldStore.get(server).repository().find(wreck.getStringOr("id", ""));
             ctx.assertTrue(own.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), "Your ship is docked to the derelict: " + own.getStringOr("flightStatus", "") + " / " + own.getCompoundOrEmpty("dock").getStringOr("state", "none"));
             var center = WorldStore.bounds(found).box().getCenter();
             p.teleportTo(level, center.x, center.y, center.z, Set.of(), 0, 0, true);
-            String claimed = Claims.claim(p, found);
+            // Claiming is switched off in the game; it is switched on only for the claim itself, within this tick, so no other test sees it on.
+            String claimed;
+            Claims.enable(true);
+            try
+            {
+                claimed = Claims.claim(p, found);
+            }
+            finally
+            {
+                Claims.enable(false);
+            }
             ctx.assertTrue(claimed.startsWith("You claimed"), "Claim while docked: " + claimed);
             p.teleportTo(level, start.x, start.y, start.z, Set.of(), 0, 0, true);
             DockingService.action(p, own, WorldStore.pos(own, "controller"), "DOCK_UNDOCK");
-            ctx.runAfterDelay(400, () ->
+            TestWaits.on(ctx, DockingManeuver.begin(server, own).orElseThrow(), () ->
             {
                 try
                 {
@@ -414,7 +424,6 @@ public final class StationGameTest
                 }
                 finally
                 {
-                    Claims.enable(false);
                     server.getPlayerList().remove(p);
                     cleanup(level, ship);
                     cleanup(level, wreck);
@@ -551,7 +560,7 @@ public final class StationGameTest
         // Boarding through the door, kept for older docks and hulls that could not be joined.
         ship.getCompoundOrEmpty("dock").putBoolean("join", false);
         ctx.assertTrue(DockingService.motionLocked(ship), "Autopilot immediately owns all movement");
-        ctx.runAfterDelay(1000, () ->
+        TestWaits.on(ctx, DockingManeuver.begin(server, ship).orElseThrow(), () ->
         {
             var current = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
             ctx.assertTrue(current != null && current.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), "Autopilot must capture without any manual input: " + (current == null ? "record missing" : current.getStringOr("flightStatus", "") + " " + current.getCompoundOrEmpty("dock").getStringOr("state", "") + " pose " + current.getDoubleOr("simX", 0)));
@@ -563,12 +572,12 @@ public final class StationGameTest
             DockingService.action(p, current, source.controller(), "DOCK_BOARD");
             var intent = (CompoundTag) WorldStore.get(server).list("stationBoarding").stream().filter(t -> ((CompoundTag) t).getStringOr("player", "").equals(p.getUUID().toString())).findFirst().orElseThrow();
             Boarding.ready(p, new TravelPackets.Ready(UUID.fromString(intent.getStringOr("token", "")), false));
-            ctx.runAfterDelay(10, () ->
+            TestWaits.onPhase(ctx, com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
             {
                 ctx.assertTrue(WorldStore.bounds(station).contains(p.blockPosition()), "Passenger boards actual station blocks");
                 ctx.assertTrue(FlightDynamics.rotate(SceneService.pose(station).orientation(), p.getLookAngle()).distanceTo(outboundLook) < 3e-4, "Boarding keeps the passenger looking through the dock, including their head" + " tilt");
                 Boarding.ready(p, new TravelPackets.Ready(UUID.fromString(intent.getStringOr("token", "")), true));
-                ctx.runAfterDelay(10, () ->
+                TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
                 {
                     ctx.assertTrue(p.getInventory().countItem(Items.DIAMOND) == 7, "Boarding preserves inventory exactly once");
                     var dest = target.anchors().getFirst();
@@ -579,19 +588,19 @@ public final class StationGameTest
                     DockingService.action(p, WorldStore.get(server).repository().find(station.getStringOr("id", "")), target.controller(), "DOCK_BOARD");
                     var back = (CompoundTag) WorldStore.get(server).list("stationBoarding").stream().filter(t -> ((CompoundTag) t).getStringOr("player", "").equals(p.getUUID().toString())).findFirst().orElseThrow();
                     Boarding.ready(p, new TravelPackets.Ready(UUID.fromString(back.getStringOr("token", "")), false));
-                    ctx.runAfterDelay(10, () ->
+                    TestWaits.onPhase(ctx, com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
                     {
                         ctx.assertTrue(WorldStore.bounds(ship).contains(p.blockPosition()), "Return boards the original ship");
                         ctx.assertTrue(FlightDynamics.rotate(SceneService.pose(current).orientation(), p.getLookAngle()).distanceTo(returnLook) < 3e-4, "Returning preserves the view in the original ship's frame too");
                         Boarding.ready(p, new TravelPackets.Ready(UUID.fromString(back.getStringOr("token", "")), true));
-                        ctx.runAfterDelay(10, () ->
+                        TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
                         {
                             var unpoweredTarget = WorldStore.get(server).repository().find(station.getStringOr("id", ""));
                             unpoweredTarget.getCompoundOrEmpty("systems").putIntArray("requests", new int[6]);
                             ShipSystems.tick(level, unpoweredTarget);
                             ctx.assertTrue(ShipSystems.power(level, unpoweredTarget, PowerBus.System.CONTROLS) == 0, "The target is unpowered before departure");
                             DockingService.action(p, WorldStore.get(server).repository().find(ship.getStringOr("id", "")), WorldStore.pos(ship, "controller"), "DOCK_UNDOCK");
-                            ctx.runAfterDelay(400, () ->
+                            TestWaits.on(ctx, DockingManeuver.begin(server, WorldStore.get(server).repository().find(ship.getStringOr("id", ""))).orElseThrow(), () ->
                             {
                                 try
                                 {
@@ -631,7 +640,7 @@ public final class StationGameTest
                 if (++tries[0] > 160)
                     ctx.fail("The station was never published ready with its build released: ready " + StationAccess.ready(station));
                 else
-                    ctx.runAfterDelay(5, () -> poll[0].run());
+                    TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
                 return;
             }
             try
@@ -651,7 +660,7 @@ public final class StationGameTest
                 cleanup(server.getLevel(TravelService.SPACE), station);
             }
         };
-        ctx.runAfterDelay(5, () -> poll[0].run());
+        TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station));
     }
 
     @GameTest(maxTicks = 1800)
@@ -698,9 +707,9 @@ public final class StationGameTest
                 ctx.succeed();
             }
             else
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.afterTicks(ctx, 5, "the maneuver moving on, a tick at a time", () -> poll[0].run());
         };
-        ctx.runAfterDelay(5, poll[0]);
+        TestWaits.afterTicks(ctx, 5, "the maneuver starting", poll[0]);
     }
 
     @GameTest(maxTicks = 120)
@@ -774,7 +783,8 @@ public final class StationGameTest
         p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new ItemStack(ModBlocks.BOOTS));
         var station = StationDeployment.start(p, ship);
         var source = DockingPorts.firstPort(level, ship);
-        ctx.runAfterDelay(1100, () ->
+        // The foundation is built first; the ship's construction dock is made when it is done, and then flown.
+        TestWaits.after(ctx, java.util.List.of(() -> StationBuilds.begin(server, station), () -> DockingManeuver.begin(server, ship)), () ->
         {
             ctx.assertTrue(ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), "Construction berth captures automatically: " + ship.getStringOr("flightStatus", ""));
             var anchor = source.anchors().getFirst();
@@ -783,11 +793,11 @@ public final class StationGameTest
             var intent = (CompoundTag) WorldStore.get(server).list("stationBoarding").stream().filter(t -> ((CompoundTag) t).getStringOr("player", "").equals(p.getUUID().toString())).findFirst().orElseThrow();
             var token = UUID.fromString(intent.getStringOr("token", ""));
             Boarding.ready(p, new TravelPackets.Ready(token, false));
-            ctx.runAfterDelay(10, () ->
+            TestWaits.onPhase(ctx, com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
             {
                 ctx.assertTrue(WorldStore.bounds(station).contains(p.blockPosition()) && StationConstruction.constructionAir(p, station), "Suited builder reaches the real platform with finite ship oxygen");
                 Boarding.ready(p, new TravelPackets.Ready(token, true));
-                ctx.runAfterDelay(10, () ->
+                TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
                 {
                     StationBuilds.buildRoom(p, station, "arrival 0 0", false);
                     // Each module is built over several ticks, as fast as its chunks allow: the next starts once the station is idle again.

@@ -37,7 +37,6 @@ public final class NavigationClientGameTest implements FabricClientGameTest
         {
             final net.minecraft.core.BlockPos[] launchHelm = new net.minecraft.core.BlockPos[1];
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(12);
             world.getServer().runOnServer(server ->
             {
                 try
@@ -54,9 +53,8 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                     throw new java.io.UncheckedIOException(e);
                 }
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 200);
+            ClientWaits.terminal(c);
             ClientWaits.chunksRendered(world.getConnection());
-            c.waitTicks(12);
             ClientWaits.waitFor(world.getServer(), server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -88,8 +86,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 var p = world.getConnection().getServerPlayer();
                 ShipService.open(p, WorldStore.pos(SceneService.observer(p), "controller"), "Ready");
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 200);
-            c.waitTicks(12);
+            ClientWaits.terminal(c);
             ShipControlTestUi.action(c, ShipControl.Action.PILOT);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen s && s.viewport() != null && s.viewport().compute() != null, 200);
             c.runOnClient(mc ->
@@ -106,7 +103,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 return new double[]{s.getDoubleOr("simX", 0), s.getDoubleOr("simZ", 0), p.getX(), p.getY(), p.getZ()};
             });
             c.runOnClient(mc -> ((ShipPilotScreen) mc.gui.screen()).keyPressed(new KeyEvent(InputConstants.KEY_W, 0, 0)));
-            c.waitTicks(30);
+            ClientWaits.forTime(c, 30, "holding forward to fly a little way");
             c.runOnClient(mc -> ((ShipPilotScreen) mc.gui.screen()).keyReleased(new KeyEvent(InputConstants.KEY_W, 0, 0)));
             world.getServer().runOnServer(server ->
             {
@@ -142,11 +139,11 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 throw new AssertionError("Third-person hull must be framed and readable, got " + pixels.get() + " visible center pixels");
             c.takeScreenshot("nullspace-third-person-flight");
             c.runOnClient(mc -> mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_H, 0, 0)));
-            c.waitTicks(1);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-pilot-controls");
             c.runOnClient(mc -> mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_H, 0, 0)));
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            c.waitTicks(5);
+            ClientWaits.serverClosed(c);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -155,12 +152,15 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Releasing the helm must leave the ship's momentum; the computer brakes it over time");
                 ShipService.open(p, WorldStore.pos(s, "controller"), "Ready");
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 100);
-            c.waitTicks(12);
+            ClientWaits.terminal(c);
             ShipControlTestUi.action(c, ShipControl.Action.CAMERA);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen s && !s.canPilot(), 100);
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            c.waitTicks(3);
+            ClientWaits.serverClosed(c);
+            // Closing a pilot or camera view hands the player back to the ship controller: wait for the server to have reopened it.
+            ClientWaits.controller(c);
+            // Closing the camera hands the player back to the ship controller (Piloting): wait for it, or it opens over the Scanner the next step opens.
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Returned to ship controls"), 200);
             ShipControlTestUi.ensureScanner(world);
             ShipControlTestUi.starMap(c, world);
             // P9: a local jump, a jump to another chart place in starting range, back to land on
@@ -169,13 +169,15 @@ public final class NavigationClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server -> elsewhere[0] = TestZones.elsewhere(server));
             for (String destination : new String[]{"sol_luna", elsewhere[0], "sol_ares", "sol_terra"})
             {
+                // The trip resumed after the signal is a course that flies on to its region: the next destination can only be chosen once it has ended.
+                ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.gameplay.navigation.CourseService.COURSE.begin(server, SceneService.observer(world.getConnection().getServerPlayer())));
                 world.getServer().runOnServer(server ->
                 {
                     var p = world.getConnection().getServerPlayer();
                     Piloting.navigation(p, WorldStore.pos(SceneService.observer(p), "controller"));
                 });
-                ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.shipController(), 100);
-                c.waitTicks(12);
+                ClientWaits.controller(c);
+                ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-helm-navigation");
                 var bodyName = new String[1];
                 world.getServer().runOnServer(server -> bodyName[0] = LocalSpaces.get(server, destination).name());
@@ -199,7 +201,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 }, 300);
                 c.takeScreenshot("nullspace-ftl-helm-after-jump");
                 c.runOnClient(mc -> mc.gui.setScreen(null));
-                c.waitTicks(3);
+                ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-ftl-walkable-cabin");
                 // The FTL sky through the nearest window: the sky's own stars streaming away from the bow (docs/design/flight-motion-and-transitions.md).
                 c.runOnClient(mc ->
@@ -216,7 +218,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                         mc.player.setXRot((float) -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z))));
                     }
                 });
-                c.waitTicks(40);
+                ClientWaits.forTime(c, 40, "the FTL stars streaking past");
                 c.takeScreenshot("nullspace-ftl-stars");
                 if (destination.equals("sol_luna"))
                 {
@@ -231,8 +233,8 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                         var player = world.getConnection().getServerPlayer();
                         ShipControl.open(player, WorldStore.pos(SceneService.observer(player), "controller"), "Signal found");
                     });
-                    ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.shipController(), 100);
-                    c.waitTicks(5);
+                    ClientWaits.controller(c);
+                    ClientWaits.rendered(c);
                     c.takeScreenshot("nullspace-ftl-investigate");
                     ShipControlTestUi.action(c, ShipControl.Action.INVESTIGATE);
                     // The approach, clamp and join run on server ticks, which a busy machine hands out slowly (stalls of half a minute were
@@ -256,8 +258,8 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                         var player = world.getConnection().getServerPlayer();
                         ShipControl.open(player, WorldStore.pos(SceneService.observer(player), "controller"), "Ready to resume");
                     });
-                    ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.shipController(), 100);
-                    c.waitTicks(5);
+                    ClientWaits.controller(c);
+                    ClientWaits.rendered(c);
                     c.takeScreenshot("nullspace-ftl-resume");
                     ShipControlTestUi.action(c, ShipControl.Action.RESUME);
                     // Departure backs away 112 blocks at .35 blocks/tick before re-entering FTL.
@@ -295,7 +297,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                             throw new AssertionError("Remote planet cannot land on Terra pads");
                     }
                 });
-                c.waitTicks(10);
+                ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-arrival-" + destination);
                 if (destination.equals("sol_ares"))
                 {
@@ -306,12 +308,12 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                         var ship = SceneService.observer(player);
                         ShipService.open(player, WorldStore.pos(ship, "controller"), "Land on the generated planet");
                     });
-                    ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.shipController(), 100);
+                    ClientWaits.controller(c);
                     ShipControlTestUi.destination(c, world, bodyName[0] + " Landing", "Pads");
                     ShipControlTestUi.action(c, ShipControl.Action.LAND);
                     ClientWaits.waitFor(c, mc -> mc.level != null && mc.level.dimension().identifier().toString().equals("nullspace:sol_ares") && mc.gui.screen() == null, 1500);
                     ClientWaits.chunksRendered(world.getConnection());
-                    c.waitTicks(12);
+                    ClientWaits.rendered(c);
                     c.takeScreenshot("nullspace-generated-planet-surface");
                     world.getServer().runOnServer(server ->
                     {
@@ -324,7 +326,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                             throw new AssertionError("Generated surface must reference its actual planet");
                         ShipService.open(player, WorldStore.pos(ship, "controller"), "Launch from the generated planet");
                     });
-                    ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.shipController(), 100);
+                    ClientWaits.controller(c);
                     ShipControlTestUi.action(c, ShipControl.Action.LAUNCH);
                     ClientWaits.waitFor(c, mc -> mc.level != null && mc.level.dimension().equals(TravelService.SPACE) && mc.gui.screen() == null, 600);
                     world.getServer().runOnServer(server ->
@@ -347,7 +349,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 NavigationService.open(p, helm, false);
             });
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen view && view.viewport() != null && view.viewport().cachedSubjects() > 0, 200);
-            c.waitTicks(12);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-third-person-sphere");
             c.runOnClient(mc ->
             {
@@ -355,9 +357,12 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 view.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(0, 0, new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), 70, 20);
                 view.mouseScrolled(0, 0, 0, 2);
             });
-            c.waitTicks(5);
+            ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-third-person-orbit");
             c.runOnClient(mc -> mc.gui.screen().onClose());
+            ClientWaits.serverClosed(c);
+            // Closing a pilot or camera view hands the player back to the ship controller: wait for the server to have reopened it.
+            ClientWaits.controller(c);
         }
         ClientTestEvidence.passed(getClass());
     }

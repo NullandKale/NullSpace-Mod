@@ -12,6 +12,7 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
@@ -52,7 +53,7 @@ public final class SpacePopulationGameTest
                 ctx.assertTrue(stations.stream().filter(s -> s != null && !StationAccess.ready(s)).allMatch(s -> s.getBooleanOr("worldGenerated", false)), "Background population never installs a global travel/boarding barrier");
             if (stations.stream().anyMatch(s -> s == null || !StationAccess.ready(s) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, s.getStringOr("id", ""))))
             {
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.after(ctx, () -> poll[0].run(), () -> SpacePopulation.populationOf(server, address));
                 return;
             }
             for (var station : stations)
@@ -76,7 +77,7 @@ public final class SpacePopulationGameTest
             store.save();
             WorldStore.get(server).reload();
             SpacePopulation.discover(server, address);
-            ctx.runAfterDelay(25, () ->
+            TestWaits.afterTicks(ctx, 25, "a population pass, which must place nothing new", () ->
             {
                 var loaded = WorldStore.get(server);
                 var actualIds = loaded.ships().stream().map(t -> (CompoundTag) t).filter(s -> s.getBooleanOr("worldGenerated", false) && LocalSpaces.address(s).equals(address)).map(s -> s.getStringOr("id", "")).toList();
@@ -88,7 +89,7 @@ public final class SpacePopulationGameTest
                 // a respawn timer.
                 loaded.ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(sites.getLast().id()));
                 loaded.save();
-                ctx.runAfterDelay(25, () ->
+                TestWaits.afterTicks(ctx, 25, "a population pass, which must not rebuild the dismantled place", () ->
                 {
                     ctx.assertTrue(WorldStore.get(server).repository().find(sites.getLast().id()) == null, "A dismantled place stays removed");
                     server.getPlayerList().remove(player);
@@ -101,7 +102,7 @@ public final class SpacePopulationGameTest
                 });
             });
         };
-        ctx.runAfterDelay(5, poll[0]);
+        TestWaits.loaded(ctx, poll[0]);
     }
 
     private static void cleanup(net.minecraft.server.level.ServerLevel level, CompoundTag station)

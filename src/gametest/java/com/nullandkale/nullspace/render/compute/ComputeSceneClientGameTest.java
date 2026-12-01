@@ -652,7 +652,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                     surviving[0].close();
                 }
             });
-            context.waitTicks(5);
+            ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-compute-regression-world");
             var benchmark = new SceneViewport[1];
             var fixture = new CompoundTag[1];
@@ -711,7 +711,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                         if (frame >= 20 && s.surfaceMs() > 0)
                             samples.add(new double[]{s.surfaceMs(), s.volumeMs(), s.resolveMs(), s.cpuMs(), a.surfaceMs() + a.atmosphereMs() + a.volumeMs() + a.resolveMs() + b.surfaceMs() + b.atmosphereMs() + b.volumeMs() + b.resolveMs(), (selected == 0 ? a : b).surfaceMs() + (selected == 0 ? a : b).atmosphereMs() + (selected == 0 ? a : b).volumeMs() + (selected == 0 ? a : b).resolveMs(), s.volumeIntegrationMs(), s.volumeReconstructionMs(), s.atmosphereMs()});
                     });
-                    context.waitTicks(1);
+                    ClientWaits.forTime(context, 1, "one frame between timing samples");
                 }
                 context.runOnClient(client ->
                 {

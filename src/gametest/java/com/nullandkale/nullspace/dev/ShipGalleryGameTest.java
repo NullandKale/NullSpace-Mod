@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
@@ -77,7 +78,7 @@ public final class ShipGalleryGameTest
         var pressure = new HullScan.LivePressure(level, new HullScan.Bounds(airlock.above(), airlock.offset(11, 32, 11)));
         ctx.assertTrue(!pressure.breathable(airlock.offset(5, 3, 4)) && pressure.breathable(airlock.offset(7, 3, 7)), "Gallery airlock must isolate its real cabin");
         ((DoorBlock) level.getBlockState(outer).getBlock()).setOpen(null, level, level.getBlockState(outer), outer, false);
-        ctx.runAfterDelay(35, () ->
+        TestWaits.afterTicks(ctx, 35, "the iron door's button releasing", () ->
         {
             ctx.assertTrue(!level.getBlockState(iron.offset(5, 2, 3)).getValue(DoorBlock.OPEN), "Iron entry must automatically close after its button releases");
             ShipService.inspect(level, gallery.controller(8));

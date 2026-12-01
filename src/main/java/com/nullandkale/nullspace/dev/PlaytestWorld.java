@@ -10,7 +10,6 @@ import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import java.nio.file.Files;
 import java.util.*;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
@@ -24,7 +23,8 @@ import net.minecraft.world.level.storage.LevelResource;
 
 public final class PlaytestWorld
 {
-    private static final ServerContext.Key<Set<UUID>> ARRIVALS = new ServerContext.Key<>();
+    /** Players who joined a playtest world and are prepared on the next tick (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<UUID>> ARRIVALS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("playtest-arrivals", server -> new HashSet<>()));
 
     public static void initialize()
     {
@@ -41,20 +41,20 @@ public final class PlaytestWorld
             // JOIN precedes native registration in the captured login level. A lab
             // teleport here can register a space player in both worlds and corrupt
             // the entity callbacks and distance-manager membership.
-            ServerContext.get(server).service(ARRIVALS, HashSet::new).add(handler.player.getUUID());
+            ARRIVALS.state(server).add(handler.player.getUUID());
         });
-        ServerContext.tick(ServerContext.Phase.FIXTURES, server ->
+        ARRIVALS.ticking(ServerContext.Phase.FIXTURES, server ->
         {
-            var arrivals = ServerContext.get(server).remove(ARRIVALS);
-            if (arrivals != null)
-                for (var id : arrivals)
-                {
-                    var player = server.getPlayerList().getPlayer(id);
-                    if (player != null)
-                        prepare(player);
-                }
+            var waiting = ARRIVALS.state(server);
+            var arrivals = List.copyOf(waiting);
+            waiting.clear();
+            for (var id : arrivals)
+            {
+                var player = server.getPlayerList().getPlayer(id);
+                if (player != null)
+                    prepare(player);
+            }
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(ARRIVALS));
     }
 
     private static void prepare(ServerPlayer player)

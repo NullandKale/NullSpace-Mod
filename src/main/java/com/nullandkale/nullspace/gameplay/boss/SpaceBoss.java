@@ -37,6 +37,9 @@ import net.minecraft.world.level.Level;
  */
 public final class SpaceBoss
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("space-boss");
+
     public static final ResourceKey<EntityType<?>> SPACE_WITHER_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("nullspace:space_wither"));
 
     public static final EntityType<SpaceWither> SPACE_WITHER = Registry.register(BuiltInRegistries.ENTITY_TYPE, SPACE_WITHER_KEY, EntityType.Builder.of(SpaceWither::new, MobCategory.MONSTER).fireImmune().sized(0.9F, 3.5F).clientTrackingRange(10).build(SPACE_WITHER_KEY));
@@ -60,7 +63,7 @@ public final class SpaceBoss
     public static void initialize()
     {
         FabricDefaultAttributeRegistry.register(SPACE_WITHER, WitherBoss.createAttributes());
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server ->
+        SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.COMBAT, server ->
         {
             if (server.getTickCount() % RENEW == 0)
                 for (var player : server.getPlayerList().getPlayers())

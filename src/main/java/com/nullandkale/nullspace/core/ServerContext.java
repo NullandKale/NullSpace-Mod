@@ -3,11 +3,11 @@ package com.nullandkale.nullspace.core;
 import java.util.*;
 import java.util.function.*;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.minecraft.server.MinecraftServer;
 
 /**
- * Explicit server lifetime and deterministic simulation phases; no cross-server singleton state.
+ * The state one server holds, and the phases its systems tick in; no cross-server singleton state. Systems and their lifetime are
+ * {@link com.nullandkale.nullspace.core.systems.ServerSystems} (docs/design/lifecycle.md).
  */
 public final class ServerContext
 {
@@ -21,7 +21,6 @@ public final class ServerContext
     }
 
     private static final Map<MinecraftServer, ServerContext> ACTIVE = new IdentityHashMap<>();
-    private static final EnumMap<Phase, List<Consumer<MinecraftServer>>> TICKS = new EnumMap<>(Phase.class);
     private final Map<Key<?>, Object> services = new IdentityHashMap<>();
 
     public static ServerContext get(MinecraftServer server)
@@ -57,21 +56,10 @@ public final class ServerContext
         services.put(key, value);
     }
 
-    public static void tick(Phase phase, Consumer<MinecraftServer> task)
+    /** Forgets a server once it has stopped (called by {@link com.nullandkale.nullspace.core.systems.ServerSystems}, after every system has stopped). */
+    public static void drop(MinecraftServer server)
     {
-        TICKS.computeIfAbsent(phase, p -> new ArrayList<>()).add(task);
-    }
-
-    public static void initialize()
-    {
-        ServerTickEvents.END_SERVER_TICK.register(server ->
-        {
-            for (var phase : Phase.values())
-                for (var task : TICKS.getOrDefault(phase, List.of()))
-                    task.accept(server);
-        });
-        // Registered after service stop hooks, so their final flush still has its owning context.
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ACTIVE.remove(server));
+        ACTIVE.remove(server);
     }
 
     private ServerContext()

@@ -65,33 +65,26 @@ public final class CourseClientGameTest implements FabricClientGameTest
                 ShipControl.open(p, WorldStore.pos(vessels[0], "controller"), "Course round trip");
             });
             ClientWaits.chunksRendered(world.getConnection());
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 200);
+            ClientWaits.terminal(c);
             ShipControlTestUi.destination(c, world, "Course Outpost", "Stations");
             c.takeScreenshot("nullspace-course-outbound");
             ShipControlTestUi.action(c, ShipControl.Action.ENGAGE);
             // Keep real journey time short in automation; every transfer and docking tick stays real.
             world.getServer().runOnServer(server ->
             {});
-            for (int i = 0; i < 220; i++)
+            // The course is waited for on the server, and its journeys hurried each tick: every transfer and docking tick stays real.
+            ClientWaits.waitFor(world.getServer(), server ->
             {
-                c.waitTicks(10);
-                boolean arrived = world.getServer().computeOnServer(server ->
+                var ship = WorldStore.get(server).repository().find(id[0]);
+                if (JourneyService.cruising(ship))
                 {
-                    var ship = WorldStore.get(server).repository().find(id[0]);
-                    if (JourneyService.cruising(ship))
-                    {
-                        var j = ship.getCompoundOrEmpty("journey");
-                        j.putInt("elapsed", j.getIntOr("duration", 0));
-                    }
-                    if (ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("PAUSED"))
-                        throw new AssertionError(CourseService.summary(ship));
-                    return ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("ARRIVED");
-                });
-                if (arrived)
-                    break;
-                if (i == 219)
-                    throw new AssertionError("Outbound course timed out");
-            }
+                    var j = ship.getCompoundOrEmpty("journey");
+                    j.putInt("elapsed", j.getIntOr("duration", 0));
+                }
+                if (ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("PAUSED"))
+                    throw new AssertionError(CourseService.summary(ship));
+                return ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("ARRIVED");
+            }, 2200);
             // The course arrives once the hull has joined the berth; the crew's arrival behind the loading screen finishes before the helm opens.
             com.nullandkale.nullspace.gameplay.station.StationClientGameTest.docked(c, world, id[0], 900);
             world.getServer().runOnServer(server ->
@@ -102,31 +95,26 @@ public final class CourseClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Engage must select a real free berth at the chosen station");
                 ShipControl.open(p, WorldStore.pos(ship, "controller"), "Return home");
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen, 200);
-            c.waitTicks(12);
+            // The controller this opened, not the one still showing from before.
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Return home"), 200);
             ShipControlTestUi.destination(c, world, "Course Home", "Pads");
             c.takeScreenshot("nullspace-course-return");
             ShipControlTestUi.action(c, ShipControl.Action.ENGAGE);
-            for (int i = 0; i < 220; i++)
+            // The return is a new course: wait for it to be engaged, so the outbound course's arrival cannot pass for it.
+            ClientWaits.waitFor(world.getServer(), server -> CourseService.active(WorldStore.get(server).repository().find(id[0])), 200);
+            // The course is waited for on the server, and its journeys hurried each tick: every transfer and docking tick stays real.
+            ClientWaits.waitFor(world.getServer(), server ->
             {
-                c.waitTicks(10);
-                boolean arrived = world.getServer().computeOnServer(server ->
+                var ship = WorldStore.get(server).repository().find(id[0]);
+                if (JourneyService.cruising(ship))
                 {
-                    var ship = WorldStore.get(server).repository().find(id[0]);
-                    if (JourneyService.cruising(ship))
-                    {
-                        var j = ship.getCompoundOrEmpty("journey");
-                        j.putInt("elapsed", j.getIntOr("duration", 0));
-                    }
-                    if (ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("PAUSED"))
-                        throw new AssertionError(CourseService.summary(ship));
-                    return ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("ARRIVED");
-                });
-                if (arrived)
-                    break;
-                if (i == 219)
-                    throw new AssertionError("Return course timed out");
-            }
+                    var j = ship.getCompoundOrEmpty("journey");
+                    j.putInt("elapsed", j.getIntOr("duration", 0));
+                }
+                if (ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("PAUSED"))
+                    throw new AssertionError(CourseService.summary(ship));
+                return ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("ARRIVED");
+            }, 2200);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();

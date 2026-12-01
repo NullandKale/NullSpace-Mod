@@ -51,9 +51,8 @@ public final class ManufacturerRoleClientGameTest implements FabricClientGameTes
                     p.teleportTo(server.overworld(), base.getX() - 15.5, base.getY() + 20, -15.5, Set.of(), 0, 0, true);
                 });
                 ClientWaits.chunksRendered(world.getConnection());
-                c.waitTicks(10);
                 c.getInput().lookAt(base.offset(12, 3, 15));
-                c.waitTicks(10);
+                ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-" + presets.get(i).id());
             }
             // Inside each explorer and freighter: a view down the bridge from the docking door.
@@ -68,7 +67,7 @@ public final class ManufacturerRoleClientGameTest implements FabricClientGameTes
                     p.teleportTo(server.overworld(), door.getX() + .5, door.getY() + 1, door.getZ() + 2.5, Set.of(), 0, 8, true);
                 });
                 ClientWaits.chunksRendered(world.getConnection());
-                c.waitTicks(10);
+                ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-" + preset.id() + "-inside");
             }
             world.getServer().runOnServer(server -> WorldStore.get(server).save());

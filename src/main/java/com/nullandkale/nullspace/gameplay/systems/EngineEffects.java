@@ -25,6 +25,9 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class EngineEffects
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("engine-effects");
+
     /** An engine's exhaust: the centre of the cell it fires into, the way it points, and the engine's upgrade tier (0 to 3). */
     public record Exhaust(Vec3 origin, Direction direction, int tier)
     {}
@@ -51,7 +54,7 @@ public final class EngineEffects
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server ->
+        SYSTEM.ticking(ServerContext.Phase.SESSIONS, server ->
         {
             var space = server.getLevel(TravelService.SPACE);
             if (space == null || space.players().isEmpty())

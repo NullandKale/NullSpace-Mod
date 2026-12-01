@@ -34,12 +34,12 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class TransferRecovery
 {
-    private static final ServerContext.Key<Long> RECOVERY_NANOS = new ServerContext.Key<>();
+    /** Transfer journals that wait for their entities are retried from here; it also counts the time recovery took on this server. */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.concurrent.atomic.AtomicLong> RECOVERY_NANOS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("transfer-recovery", server -> new java.util.concurrent.atomic.AtomicLong()));
 
     public static long recoveryNanos(MinecraftServer server)
     {
-        var value = ServerContext.get(server).existing(RECOVERY_NANOS);
-        return value == null ? 0 : value;
+        return RECOVERY_NANOS.state(server).get();
     }
 
     /** A journaled entity and every rider saved inside it. */
@@ -116,11 +116,7 @@ public final class TransferRecovery
     public static void initialize()
     {
         // Entities load from disk on level ticks, so a journal that has to wait is retried here until it can run.
-        ServerContext.tick(ServerContext.Phase.TRAVEL, server ->
-        {
-            if (server.getTickCount() % 5 == 0)
-                retryWaiting(server);
-        });
+        com.nullandkale.nullspace.core.operations.Operations.register(RECOVERY);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> notifyOperator(handler.player));
     }
 
@@ -173,7 +169,7 @@ public final class TransferRecovery
         }
         for (Path file : files)
             handle(server, store, file);
-        ServerContext.get(server).put(RECOVERY_NANOS, recoveryNanos(server) + System.nanoTime() - started - (opensStore ? store.loadNanos() : 0));
+        RECOVERY_NANOS.state(server).addAndGet(System.nanoTime() - started - (opensStore ? store.loadNanos() : 0));
     }
 
     /** At start, journals set aside earlier lock their areas again. */
@@ -215,18 +211,38 @@ public final class TransferRecovery
         return new UnresolvedJournals.Entry(id, name == null ? 0 : name.sequence(), "?", "unreadable", List.of(), "", "", null, null, BlockPos.ZERO, UnresolvedJournals.State.SET_ASIDE, reason + "; the file cannot be read", tick, file);
     }
 
-    private static void retryWaiting(MinecraftServer server)
+    /**
+     * A transfer journal that could not be finished yet because its entities had not loaded (docs/design/operations.md): tried again every five ticks until it
+     * is recovered (done) or set aside for an operator (failed, with the reason). Its subject is the journal's id.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> RECOVERY = new com.nullandkale.nullspace.core.operations.OperationKind<>("recovery", ServerContext.Phase.TRAVEL, Integer.MAX_VALUE)
     {
-        var waiting = UnresolvedJournals.all(server).stream().filter(e -> e.state() == UnresolvedJournals.State.WAITING).toList();
-        if (waiting.isEmpty())
-            return;
-        var store = WorldStore.get(server);
-        for (var entry : waiting)
-            if (Files.exists(entry.file()))
-                handle(server, store, entry.file());
-            else
-                UnresolvedJournals.remove(server, entry.id());
-    }
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        {
+            var entry = UnresolvedJournals.get(server, id);
+            if (entry != null && entry.state() == UnresolvedJournals.State.WAITING && server.getTickCount() % 5 == 0)
+            {
+                if (Files.exists(entry.file()))
+                    handle(server, WorldStore.get(server), entry.file());
+                else
+                    UnresolvedJournals.remove(server, id);
+                entry = UnresolvedJournals.get(server, id);
+            }
+            if (entry == null)
+            {
+                operation.done("recovered");
+                return Step.FINISHED;
+            }
+            if (entry.state() != UnresolvedJournals.State.WAITING)
+            {
+                operation.failed("set aside: " + entry.reason());
+                return Step.FINISHED;
+            }
+            operation.waiting(entry.reason());
+            return Step.WAITING;
+        }
+    };
 
     /** One journal, start to finish. Never throws: anything unexpected sets the journal aside. */
     private static void handle(MinecraftServer server, WorldStore store, Path file)

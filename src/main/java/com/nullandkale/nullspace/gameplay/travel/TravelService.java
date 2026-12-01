@@ -42,14 +42,15 @@ public final class TravelService
     static final String DETACH = "@leave-loose-blocks";
 
     public static final ResourceKey<Level> SPACE = ResourceKey.create(Registries.DIMENSION, Identifier.parse("nullspace:space"));
-    static final ServerContext.Key<Map<UUID, Pending>> PENDING = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Pending>> PENDING = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("travel-pending", server -> new java.util.LinkedHashMap<>()));
 
     static Map<UUID, Pending> pending(MinecraftServer server)
     {
-        return ServerContext.get(server).service(PENDING, LinkedHashMap::new);
+        return PENDING.state(server);
     }
 
-    private static final ServerContext.Key<Set<UUID>> ARRIVALS = new ServerContext.Key<>();
+    /** Players who joined and are moved to their saved place on the next tick. */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<UUID>> ARRIVALS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("travel-arrivals", server -> new HashSet<>()));
 
     public static boolean worldMutation()
     {
@@ -87,6 +88,54 @@ public final class TravelService
         return Result.rejected(advice + "\nBlock: " + ShipMessages.block(level, at) + "\nLocation: " + at.toShortString());
     }
 
+    /**
+     * A ship moving between areas, with its crew behind the loading screen (docs/design/operations.md): a launch, landing, recall or docking join and
+     * separation. It passes {@code COMMITTED} once the hull has moved and is done when the crew has arrived; it fails with the reason the move was cancelled.
+     * Its subject is the ship's id, or {@code pending:<id>} for a move with no ship yet. Moves are not saved: a move cut short by a stop is finished by
+     * transfer recovery from its journal when the server starts.
+     */
+    public static final com.nullandkale.nullspace.core.operations.OperationKind<Pending> TRANSFER = new com.nullandkale.nullspace.core.operations.OperationKind<>("transfer", ServerContext.Phase.TRAVEL, Integer.MAX_VALUE)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Pending pending)
+        {
+            boolean movedBefore = pending.moved;
+            pending.waited = false;
+            if (pending.dock != null)
+                tickDock(server, pending);
+            else
+                tick(server, pending);
+            if (pending.moved && !movedBefore)
+                operation.phase("COMMITTED");
+            if (pending.outcome != null)
+            {
+                if (pending.outcome.equals("Arrived"))
+                    operation.done(pending.outcome);
+                else
+                    operation.failed(pending.outcome);
+                return Step.FINISHED;
+            }
+            if (pending.waited)
+            {
+                operation.waiting(pending.moved ? "the crew arriving" : "the crew's clients getting ready and the passengers loading");
+                return Step.WAITING;
+            }
+            operation.running(pending.moved ? "arriving" : "preparing");
+            return Step.PROGRESSED;
+        }
+    };
+
+    private static String subject(Pending pending)
+    {
+        return pending.ship.isEmpty() ? "pending:" + pending.id : pending.ship;
+    }
+
+    /** The move of a ship in progress, if it has one. */
+    public static Optional<com.nullandkale.nullspace.core.operations.Operation> transferOf(MinecraftServer server, String ship)
+    {
+        return com.nullandkale.nullspace.core.operations.Operations.current(server, TRANSFER, ship);
+    }
+
     static final class Pending
     {
         final UUID id = UUID.randomUUID();
@@ -102,6 +151,10 @@ public final class TravelService
         final Set<UUID> ready = new HashSet<>(), arrived = new HashSet<>();
         int ticks;
         boolean moved;
+        /** How the move ended, once it has: "Arrived", or why it stopped. */
+        String outcome;
+        /** Whether the last step only waited (for clients to get ready, for passengers to load). */
+        boolean waited;
         String targetDimension = "";
         /** A docking join or separation, or null for launch, landing and the rest. */
         final DockMove dock;
@@ -138,22 +191,17 @@ public final class TravelService
         TransferRecovery.initialize();
         BuildJournal.initialize();
         JournalCommands.initialize();
-        ServerLifecycleEvents.SERVER_STARTED.register(server ->
+        PENDING.onStarted(server ->
         {
             WorldStore.get(server);
             TransferRecovery.registerQuarantined(server);
             TransferRecovery.recover(server);
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server ->
-        {
-            ServerContext.get(server).remove(PENDING);
-            ServerContext.get(server).remove(ARRIVALS);
-            WorldStore.forget(server);
-        });
-        ServerContext.tick(ServerContext.Phase.TRAVEL, TravelService::tick);
+        PENDING.ticking(ServerContext.Phase.TRAVEL, TravelService::tick);
+        com.nullandkale.nullspace.core.operations.Operations.register(TRANSFER);
         // Fabric JOIN can run before PlayerList finishes adding the player to its captured
         // login level. Cross-dimension teleporting there leaves a callback in the wrong world.
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> ServerContext.get(server).service(ARRIVALS, HashSet::new).add(handler.player.getUUID()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> ARRIVALS.state(server).add(handler.player.getUUID()));
     }
 
     public static void ready(ServerPlayer player, TravelPackets.Ready packet)
@@ -248,6 +296,7 @@ public final class TravelService
                     throw new IllegalArgumentException("Recall tethered crew from EVA before travel");
             }
         pending(server).put(pending.id, pending);
+        com.nullandkale.nullspace.core.operations.Operations.start(server, TRANSFER, subject(pending), pending);
         broadcast(server, pending, "Preparing ship", "", false);
     }
 
@@ -311,6 +360,7 @@ public final class TravelService
         NavigationService.closeShip(server, vessel.getStringOr("id", ""));
         ShipSystems.cancelTransit(level, vessel);
         pending(server).put(pending.id, pending);
+        com.nullandkale.nullspace.core.operations.Operations.start(server, TRANSFER, subject(pending), pending);
         broadcast(server, pending, move.operation().equals("undock") ? "Separating from the berth" : "Joining the docking arm", "", false);
         return null;
     }
@@ -328,6 +378,8 @@ public final class TravelService
         {
             if (allOnline(server, pending, pending.arrived) || pending.ticks > 200)
                 arrive(server, pending);
+            else
+                pending.waited = true;
             return;
         }
         if (pending.ticks > 200)
@@ -336,7 +388,10 @@ public final class TravelService
             return;
         }
         if (pending.ticks < 2 || !allOnline(server, pending, pending.ready))
+        {
+            pending.waited = true;
             return;
+        }
         var level = server.getLevel(SPACE);
         try
         {
@@ -352,7 +407,10 @@ public final class TravelService
             }
             var result = new ShipTransfer(level, pending, inspected).run();
             if (result.outcome() == Outcome.WAITING)
+            {
+                pending.waited = true;
                 return;
+            }
             if (result.outcome() == Outcome.REJECTED)
             {
                 failDock(server, pending, result.message());
@@ -397,7 +455,9 @@ public final class TravelService
 
     private static void tick(MinecraftServer server)
     {
-        var arrivals = ServerContext.get(server).remove(ARRIVALS);
+        var waiting = ARRIVALS.state(server);
+        var arrivals = waiting.isEmpty() ? null : List.copyOf(waiting);
+        waiting.clear();
         if (arrivals != null)
             for (var id : arrivals)
             {
@@ -405,11 +465,6 @@ public final class TravelService
                 if (player != null)
                     TransferRecovery.resolveArrival(player);
             }
-        for (var job : List.copyOf(pending(server).values()))
-            if (job.dock != null)
-                tickDock(server, job);
-            else
-                tick(server, job);
     }
 
     private static void tick(MinecraftServer server, Pending pending)
@@ -423,7 +478,10 @@ public final class TravelService
                 return;
             }
             if (pending.ticks < 2 || !allOnline(server, pending, pending.ready))
+            {
+                pending.waited = true;
                 return;
+            }
             var actor = server.getPlayerList().getPlayer(pending.actor);
             if (actor == null)
             {
@@ -453,7 +511,10 @@ public final class TravelService
                 }
                 var result = transfer(actor, pending.computer, pending.destination, inspected);
                 if (result.outcome() == Outcome.WAITING)
+                {
+                    pending.waited = true;
                     return;
+                }
                 if (result.outcome() == Outcome.REJECTED)
                 {
                     finish(server, pending, "Travel cancelled: " + result.message());
@@ -483,6 +544,8 @@ public final class TravelService
         }
         else if (allOnline(server, pending, pending.arrived) || pending.ticks > 200)
             arrive(server, pending);
+        else
+            pending.waited = true;
     }
 
     private static void arrive(MinecraftServer server, Pending pending)
@@ -502,6 +565,7 @@ public final class TravelService
     {
         broadcast(server, pending, message, pending.targetDimension, true);
         pending(server).remove(pending.id, pending);
+        pending.outcome = message;
         // A docking move tells its crew through the docking messages instead.
         var actor = pending.dock == null ? server.getPlayerList().getPlayer(pending.actor) : null;
         if (actor != null)

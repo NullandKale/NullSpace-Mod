@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.gameplay.ownership.ShipStorageGameTest;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.sites.TerraHarbor;
 
 import java.util.*;
@@ -45,7 +46,7 @@ public final class PlayerRescueGameTest
         var message = PlayerRescue.request(f.player, false);
         ctx.assertTrue(message.contains("Terra Harbor") && message.contains("keep what you are carrying"), "Rescue states its consequences before committing: " + message);
         ctx.assertTrue(PlayerRescue.request(f.player, false).contains("already"), "A second request must not queue another arrival");
-        ctx.runAfterDelay(200, () ->
+        TestWaits.after(ctx, java.util.List.of(() -> PlayerRescue.rescueOf(server, f.player.getUUID())), () ->
         {
             ctx.assertTrue(atHarbor(access, f.player), "Rescued player stands on Terra Harbor");
             ctx.assertTrue(f.player.getInventory().countItem(Items.DIAMOND) == 5, "Rescue keeps carried inventory without duplicating it");
@@ -66,11 +67,11 @@ public final class PlayerRescueGameTest
         var server = f.surface.getServer();
         var start = f.player.position();
         PlayerRescue.request(f.player, false);
-        ctx.runAfterDelay(10, () ->
+        TestWaits.afterTicks(ctx, 10, "the rescue counting down", () ->
         {
             ctx.assertTrue(PlayerRescue.request(f.player, true).contains("cancelled"), "Cancel is acknowledged");
             ctx.assertTrue(!PlayerRescue.request(f.player, true).contains("cancelled"), "Cancelling with nothing pending does not claim to cancel a rescue");
-            ctx.runAfterDelay(120, () ->
+            TestWaits.afterTicks(ctx, 120, "the cancelled rescue's countdown passing, which must not move the player", () ->
             {
                 ctx.assertTrue(f.player.position().distanceTo(start) < 1 && f.player.level() == f.surface, "A cancelled rescue never teleports");
                 ctx.assertTrue(WorldStore.get(server).section("rescues").isEmpty(), "Nothing is left queued");
@@ -88,7 +89,7 @@ public final class PlayerRescueGameTest
         var player = ShipStorageGameTest.player(ctx, 203);
         player.teleportTo(ctx.getLevel(), ctx.absolutePos(BlockPos.ZERO).getX() + .5, ctx.absolutePos(BlockPos.ZERO).getY() + 2, ctx.absolutePos(BlockPos.ZERO).getZ() + .5, Set.of(), 0, 0, true);
         PlayerRescue.request(player, false);
-        ctx.runAfterDelay(200, () ->
+        TestWaits.after(ctx, java.util.List.of(() -> PlayerRescue.rescueOf(server, player.getUUID())), () ->
         {
             ctx.assertTrue(atHarbor(access, player), "A player with no ship at all can still recover");
             server.getPlayerList().remove(player);

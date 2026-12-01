@@ -9,6 +9,7 @@ import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.EncounterKind;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.stations.EncounterStations;
 
 import java.nio.file.*;
@@ -106,7 +107,7 @@ public final class LiveStationSurveyGameTest
                 meta[0].addProperty("planLootChests", blueprint.points().stream().filter(p -> p.name().equals("roomloot")).count());
                 meta[0].addProperty("planFrames", blueprint.points().stream().filter(p -> p.name().equals("frame")).count());
                 tries[0] = 0;
-                ctx.runAfterDelay(5, () -> poll[0].run());
+                TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current[0]), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, current[0].getStringOr("id", "")));
                 return;
             }
             var id = current[0].getStringOr("id", "");
@@ -115,7 +116,7 @@ public final class LiveStationSurveyGameTest
             {
                 if (++tries[0] > 4000)
                     ctx.assertTrue(false, "Survey station " + index[0] + " was never ready");
-                ctx.runAfterDelay(10, () -> poll[0].run());
+                TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current[0]), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, current[0].getStringOr("id", "")));
                 return;
             }
             int containers = 0, withLoot = 0, nonEmpty = 0;
@@ -147,8 +148,8 @@ public final class LiveStationSurveyGameTest
             StationGameTest.cleanup(level, station);
             current[0] = null;
             index[0]++;
-            ctx.runAfterDelay(5, () -> poll[0].run());
+            TestWaits.loaded(ctx, () -> poll[0].run());
         };
-        ctx.runAfterDelay(5, () -> poll[0].run());
+        TestWaits.loaded(ctx, () -> poll[0].run());
     }
 }

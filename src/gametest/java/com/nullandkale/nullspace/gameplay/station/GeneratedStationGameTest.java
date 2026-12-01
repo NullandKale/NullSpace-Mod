@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.power.PowerBus;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.*;
 
@@ -62,7 +63,7 @@ public final class GeneratedStationGameTest
             {
                 if (++tries[0] > 40)
                     ctx.assertTrue(false, "The planned station was never published ready");
-                ctx.runAfterDelay(20, () -> poll[0].run());
+                TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, station.getStringOr("id", "")));
                 return;
             }
             var level = server.getLevel(TravelService.SPACE);
@@ -86,7 +87,7 @@ public final class GeneratedStationGameTest
                 StationGameTest.cleanup(level, station);
             }
         };
-        ctx.runAfterDelay(20, () -> poll[0].run());
+        TestWaits.loaded(ctx, () -> poll[0].run());
     }
 
     /** A visiting ship asks to dock at a planned, operational station: its ports have power and the capture completes. */
@@ -118,7 +119,7 @@ public final class GeneratedStationGameTest
                 {
                     if (++tries[0] > 60)
                         ctx.assertTrue(false, "The planned station was never published ready");
-                    ctx.runAfterDelay(20, () -> poll[0].run());
+                    TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, station.getStringOr("id", "")));
                     return;
                 }
                 var ports = DockingPorts.ports(space, station);
@@ -127,6 +128,12 @@ public final class GeneratedStationGameTest
                 ctx.assertTrue(ShipSystems.power(space, station, PowerBus.System.DOORS) > 0, "The station has door power");
                 for (var port : ports)
                     DockingPorts.readPort(space, station, port.controller(), true);
+                // The ship asks to dock once it can (its systems powered, its cabin's air filled): a request refused for that makes no dock at all.
+                if (!requested[0] && !DockingManeuver.readiness(player, ship).ready())
+                {
+                    TestWaits.until(ctx, () -> DockingManeuver.readiness(player, ship).ready(), () -> poll[0].run());
+                    return;
+                }
                 if (!requested[0])
                 {
                     requested[0] = true;
@@ -135,7 +142,8 @@ public final class GeneratedStationGameTest
                     ctx.assertTrue(com.nullandkale.nullspace.model.galaxy.LocalSpaces.together(ship, found), "Ship and station share a space: " + ship.getStringOr("localSpace", "") + " / " + found.getStringOr("localSpace", ""));
                     ctx.assertTrue(StationAccess.allowed(player, found), "A visitor is allowed: access " + found.getStringOr("access", ""));
                     ctx.assertTrue(StationAccess.ready(found) && !found.contains("dock"), "The station is idle: " + found.getCompoundOrEmpty("dock"));
-                    DockingManeuver.request(player, ship, station.getStringOr("id", ""), ports.getFirst().controller().subtract(WorldStore.pos(station, "base")));
+                    var asked = DockingManeuver.request(player, ship, station.getStringOr("id", ""), ports.getFirst().controller().subtract(WorldStore.pos(station, "base")));
+                    ctx.assertTrue(asked.ready(), "The station accepts the visit: " + asked.message());
                     tries[0] = 0;
                 }
                 var current = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
@@ -143,7 +151,7 @@ public final class GeneratedStationGameTest
                 {
                     if (++tries[0] > 120)
                         ctx.assertTrue(false, "The ship never captured and joined the berth: " + (current == null ? "record missing" : current.getStringOr("flightStatus", "") + " " + current.getCompoundOrEmpty("dock")));
-                    ctx.runAfterDelay(20, () -> poll[0].run());
+                    TestWaits.after(ctx, () -> poll[0].run(), () -> current == null ? java.util.Optional.empty() : DockingManeuver.begin(server, current), () -> com.nullandkale.nullspace.gameplay.travel.TravelService.transferOf(server, ship.getStringOr("id", "")));
                     return;
                 }
                 // The ship's blocks stand beside the generated station's berth, just outside its area, joined by a walkable arm.
@@ -169,7 +177,7 @@ public final class GeneratedStationGameTest
             StationGameTest.cleanup(space, ship);
             StationGameTest.cleanup(space, station);
         };
-        ctx.runAfterDelay(20, () -> poll[0].run());
+        TestWaits.loaded(ctx, () -> poll[0].run());
     }
 
     /**

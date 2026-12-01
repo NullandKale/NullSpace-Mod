@@ -28,18 +28,18 @@ import net.minecraft.world.level.block.*;
  */
 public final class ShipSystems
 {
-    private static final ServerContext.Key<Map<String, ShipRuntime>> KEY = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, ShipRuntime>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.<Map<String, ShipRuntime>>holding("ship-systems", server -> new java.util.HashMap<>())).workers(1, Thread.MIN_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.CANCEL);
 
     static Map<String, ShipRuntime> live(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, HashMap::new);
+        return KEY.state(server);
     }
 
     public static void edited(MinecraftServer server, ShipRepository.Change change)
     {
         if (!change.fields().contains("systems") && !change.fields().contains("base") && !change.fields().contains("dimension"))
             return;
-        var runtimes = ServerContext.get(server).existing(KEY);
+        var runtimes = KEY.existing(server);
         var r = runtimes == null ? null : runtimes.get(change.ship().value());
         if (r != null)
             r.source = null;
@@ -47,7 +47,7 @@ public final class ShipSystems
 
     public static void replaced(MinecraftServer server)
     {
-        var runtimes = ServerContext.get(server).existing(KEY);
+        var runtimes = KEY.existing(server);
         if (runtimes == null)
             return;
         // Only the vessels the replacement changed start over. A record the replacement left alone keeps its object (ShipRepository.replace), and
@@ -159,7 +159,7 @@ public final class ShipSystems
     /** Writes the air of every live large station into its saved systems; run before the store is saved (see {@link AirStore}). */
     public static void flushLargeAir(MinecraftServer server)
     {
-        var runtimes = ServerContext.get(server).existing(KEY);
+        var runtimes = KEY.existing(server);
         if (runtimes == null)
             return;
         for (var r : runtimes.values())
@@ -408,7 +408,7 @@ public final class ShipSystems
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.SYSTEMS, server ->
+        KEY.ticking(ServerContext.Phase.SYSTEMS, server ->
         {
             for (Tag t : WorldStore.get(server).ships())
             {
@@ -434,7 +434,6 @@ public final class ShipSystems
             if (server.getTickCount() % 200 == 0)
                 WorldStore.get(server).requestSave();
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(KEY));
     }
 
     private ShipSystems()

@@ -60,6 +60,8 @@ public final class NullSpace implements ModInitializer
     public void onInitialize()
     {
         LOGGER.info("Beginning NullSpace Initialization");
+        // The store is the first server system: it opens before every other system and closes after them (docs/design/lifecycle.md).
+        java.util.Objects.requireNonNull(WorldStore.SYSTEM);
         VersionCommand.initialize();
         ComputerTerminal.initialize();
         ShipControl.initialize();
@@ -83,6 +85,7 @@ public final class NullSpace implements ModInitializer
         ShipService.initialize();
         ShipDiagnostics.initialize();
         ShipIntegrity.initialize();
+        com.nullandkale.nullspace.core.operations.Operations.register(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.LOAD);
         com.nullandkale.nullspace.gameplay.systems.EngineEffects.initialize();
         TravelService.initialize();
         ShipStorage.initialize();
@@ -129,7 +132,7 @@ public final class NullSpace implements ModInitializer
         com.nullandkale.nullspace.gameplay.shipyard.SoundGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.HabGallery.initialize();
         SpaceStart.initialize();
-        ServerContext.initialize();
+        com.nullandkale.nullspace.core.systems.ServerSystems.initialize();
         LOGGER.info("NullSpace Initialized");
     }
 }

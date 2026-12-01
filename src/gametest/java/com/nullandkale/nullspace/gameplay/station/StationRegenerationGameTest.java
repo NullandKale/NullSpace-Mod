@@ -73,18 +73,19 @@ public final class StationRegenerationGameTest
         var station = store.repository().find(id);
         ctx.assertTrue(!StationAccess.ready(station), "Regeneration is a persisted construction job");
         ctx.assertTrue(store.repository().find(other.getStringOr("id", "")).equals(other), "Other ship records are untouched");
-        StationBuilds.tickBuilds(server);
+        var rebuild = com.nullandkale.nullspace.core.operations.Operations.current(server, StationBuilds.BUILD, id).orElseThrow();
+        StationBuilds.step(server, rebuild, id);
         long blocksBefore = java.util.stream.StreamSupport.stream(BlockPos.betweenClosed(base, base.offset(31, 31, 31)).spliterator(), false).filter(at -> !level.getBlockState(at).isAir()).count();
         var visitor = ctx.makeMockServerPlayerInLevel();
         visitor.teleportTo(base.getX() + 8.5, base.getY() + 3, base.getZ() + 8.5);
         for (int pause = 0; pause < 3; pause++)
-            StationBuilds.tickBuilds(server);
+            ctx.assertTrue(StationBuilds.step(server, rebuild, id) == com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING && rebuild.note().contains("players aboard"), "A visitor aboard makes the rebuild wait: " + rebuild);
         long blocksAfter = java.util.stream.StreamSupport.stream(BlockPos.betweenClosed(base, base.offset(31, 31, 31)).spliterator(), false).filter(at -> !level.getBlockState(at).isAir()).count();
         ctx.assertTrue(blocksBefore == blocksAfter, "An unexpected visitor pauses regeneration instead of being cleared with the station");
         visitor.teleportTo(base.getX() + 50, base.getY() + 3, base.getZ() + 8);
         server.getPlayerList().remove(visitor);
-        // The server's own build tick replays the station: a rebuild first waits for the entities of its area to load, which takes ticks of their own.
-        com.nullandkale.nullspace.testing.TestWaits.until(ctx, () -> StationAccess.ready(station), () ->
+        // The server's scheduler replays the station: a rebuild first waits for the entities of its area to load, then places its blocks.
+        com.nullandkale.nullspace.testing.TestWaits.onDone(ctx, rebuild, () ->
         {
             try
             {

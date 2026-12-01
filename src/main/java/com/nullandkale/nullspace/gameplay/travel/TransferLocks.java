@@ -31,14 +31,14 @@ public final class TransferLocks
     private record Occupancy(int tick, int ships, int pending, long generation, List<net.minecraft.world.phys.AABB> areas)
     {}
 
-    private static final com.nullandkale.nullspace.core.ServerContext.Key<Occupancy> OCCUPANCY = new com.nullandkale.nullspace.core.ServerContext.Key<>();
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Occupancy[]> OCCUPANCY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-occupancy", server -> new Occupancy[1]));
 
     private static Occupancy occupancy(MinecraftServer server)
     {
         var store = WorldStore.get(server);
         var pending = TravelService.pending(server);
-        var context = com.nullandkale.nullspace.core.ServerContext.get(server);
-        var known = context.existing(OCCUPANCY);
+        var holder = OCCUPANCY.state(server);
+        var known = holder[0];
         int tick = server.getTickCount(), ships = store.ships().size();
         long generation = store.repository().generation();
         // A reservation or a new ship changes a count, a move changes the generation: the cache then reads again.
@@ -60,7 +60,7 @@ public final class TransferLocks
                 areas.add(WorldStore.bounds(ship).box().inflate(128));
         }
         var built = new Occupancy(tick, ships, pending.size(), generation, areas);
-        context.put(OCCUPANCY, built);
+        holder[0] = built;
         return built;
     }
 

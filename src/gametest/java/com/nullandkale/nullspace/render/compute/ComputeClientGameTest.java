@@ -79,7 +79,7 @@ public final class ComputeClientGameTest implements FabricClientGameTest
         try (var world = ClientWaits.world(context))
         {
             ClientWaits.chunksRendered(world.getConnection());
-            context.waitTicks(5);
+            ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-gl43-native-world");
         }
         ClientTestEvidence.passed(getClass());

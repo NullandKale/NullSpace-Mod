@@ -33,6 +33,9 @@ import net.minecraft.world.phys.*;
  */
 public final class ShipCombat
 {
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("ship-combat");
+
     private static final ThreadLocal<Boolean> APPLYING = ThreadLocal.withInitial(() -> false);
 
     public record Hit(CompoundTag ship, Vec3 local, double distance)
@@ -271,7 +274,7 @@ public final class ShipCombat
 
     public static void initialize()
     {
-        ServerContext.tick(ServerContext.Phase.COMBAT, server ->
+        SYSTEM.ticking(ServerContext.Phase.COMBAT, server ->
         {
             var store = WorldStore.get(server);
             var pending = store.list("pendingImpacts");

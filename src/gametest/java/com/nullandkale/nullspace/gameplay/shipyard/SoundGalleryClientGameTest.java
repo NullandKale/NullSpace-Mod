@@ -54,7 +54,7 @@ public final class SoundGalleryClientGameTest implements FabricClientGameTest
                     p.teleportTo(server.overworld(), origin[0] + view[0], origin[1] + view[1], origin[2] + view[2], Set.of(), (float) view[3], (float) view[4], true);
                 });
                 ClientWaits.arrived(c, world);
-                c.waitTicks(30);
+                ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-sound-gallery-" + names[i]);
             }
             // The full engine's lever, heard from the middle of the hall: the loop plays on the client.

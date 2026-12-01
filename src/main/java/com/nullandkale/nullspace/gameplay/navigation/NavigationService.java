@@ -70,11 +70,11 @@ public final class NavigationService
         final Map<String, Jump> jumps = new HashMap<>();
     }
 
-    static final ServerContext.Key<Runtime> KEY = new ServerContext.Key<>();
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Runtime> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("navigation", server -> new Runtime()));
 
     static Runtime state(MinecraftServer server)
     {
-        return ServerContext.get(server).service(KEY, Runtime::new);
+        return KEY.state(server);
     }
 
     static CompoundTag ship(MinecraftServer server, String id)
@@ -264,6 +264,7 @@ public final class NavigationService
     static void finish(MinecraftServer server, Jump j, String message)
     {
         state(server).jumps.remove(j.ship);
+        j.outcome = message;
         broadcast(server, j, message, "", true);
         for (var id : j.crew)
         {
@@ -423,121 +424,157 @@ public final class NavigationService
             }
         }
         unattended(server, r);
-        // A jump moves no blocks and no players: the ship's saved region and the sky change. It is committed on the first tick after the request, and each crew
-        // client flashes while its sky changes; nothing waits for the clients and nobody is held.
-        for (var j : List.copyOf(r.jumps.values()))
-        {
-            j.ticks++;
-            if (!j.committed)
-            {
-                var pilot = server.getPlayerList().getPlayer(j.actor);
-                if (pilot == null)
-                {
-                    finish(server, j, "Fast travel cancelled: pilot disconnected");
-                    continue;
-                }
-                try
-                {
-                    var s = ship(server, j.ship);
-                    if (s == null || SceneService.observer(pilot) != s)
-                        throw new IllegalArgumentException("Pilot is no longer aboard this ship");
-                    // Into FTL the ship first turns to its heading and gathers speed; out of it, it simply arrives.
-                    if ((j.mode == Mode.START || j.mode == Mode.RESUME) && !JumpSpool.step(server, j, s))
-                        continue;
-                    if (j.mode == Mode.START)
-                        Jumps.jumpInspection(pilot, j.helm);
-                    else if (!crewAboard(pilot.level(), s))
-                        throw new IllegalArgumentException("Bring crew into safe cabins before changing regions");
-                    if (j.mode == Mode.START && !FuelSystem.spend(pilot.level(), s, j.journey.getIntOr("paid", 0)))
-                        throw new IllegalArgumentException("Shared fuel ran out before jump commitment");
-                    var before = s.copy();
-                    try
-                    {
-                        if (j.mode == Mode.START)
-                        {
-                            j.journey.putDouble("visualStarted", server.overworld().getGameTime() / 20.0);
-                            JourneyService.register(server, j.journey);
-                            s.put("journey", j.journey.copy());
-                        }
-                        else if (j.mode == Mode.ARRIVE)
-                        {
-                            s.remove("journey");
-                        }
-                        else
-                        {
-                            var journey = s.getCompoundOrEmpty("journey");
-                            journey.putString("state", j.mode == Mode.RESUME ? "CRUISE" : "STOPPED");
-                            if (j.mode == Mode.RESUME)
-                                journey.putDouble("visualStarted", server.overworld().getGameTime() / 20.0);
-                            if (j.mode == Mode.RESUME)
-                                s.put("destination", journey.contains("selection") ? journey.getCompoundOrEmpty("selection").copy() : ShipDestination.region(server, journey.getStringOr("destination", "")).save());
-                            if (j.mode == Mode.INVESTIGATE)
-                                journey.putBoolean("visited", true);
-                        }
-                        s.putString("flightStatus", "");
-                        s.putString("localSpace", j.destination);
-                        Piloting.stop(s);
-                        if (j.mode == Mode.ARRIVE || j.mode == Mode.INVESTIGATE)
-                        {
-                            Jumps.randomizeArrival(server, s);
-                            // The warp bubble closes now, with the jolt and the flash; the stars slow to a stop after it in the sky the ship arrives in (SceneService).
-                            s.putDouble(SceneService.BUBBLE_CLOSED, server.overworld().getGameTime() / 20.0);
-                        }
-                        else
-                            s.remove(SceneService.BUBBLE_CLOSED);
-                        var arrival = Jumps.arrivalOrigin(server, s);
-                        s.putDouble("simX", arrival.x);
-                        s.putDouble("simY", arrival.y);
-                        s.putDouble("simZ", arrival.z);
-                        if (j.mode == Mode.INVESTIGATE)
-                            JourneyService.selectEncounterDock(pilot, s);
-                        WorldStore.get(server).requestSave();
-                    }
-                    catch (RuntimeException save)
-                    {
-                        for (var key : List.copyOf(s.keySet()))
-                            s.remove(key);
-                        for (var key : before.keySet())
-                            s.put(key, before.get(key));
-                        throw save;
-                    }
-                    j.committed = true;
-                    SceneService.refresh(server);
-                    var target = SceneCatalog.forShip(server, s).getStringOr("id", "");
-                    // The flash: the scene to show is named so each client can hold the flash until its sky has changed.
-                    broadcast(server, j, switch (j.mode)
-                    {
-                        case START -> "Entering FTL";
-                        case RESUME -> "Resuming FTL";
-                        case INVESTIGATE -> "Reaching the signal";
-                        case ARRIVE -> "Arriving at " + LocalSpaces.label(server, s);
-                    }, "scene:" + target, false);
-                    com.nullandkale.nullspace.gameplay.sound.TravelSounds.jump(server, s);
-                    finish(server, j, underwayMessage(server, j));
-                }
-                catch (RuntimeException error)
-                {
-                    finish(server, j, "Fast travel cancelled: " + error.getMessage());
-                }
-            }
-        }
         if (!r.pilots.isEmpty() && server.getTickCount() % 100 == 0)
             WorldStore.get(server).requestSave();
     }
 
+    /**
+     * A jump (docs/design/operations.md): the run-up into FTL, then the change of the ship's saved region, committed in one tick. A jump moves no blocks and no
+     * players: the ship's saved region and the sky change, and each crew client flashes while its sky changes; nothing waits for the clients and nobody is
+     * held. Done with the message the crew were told; failed when it was cancelled. Its subject is the ship's id.
+     */
+    static final com.nullandkale.nullspace.core.operations.OperationKind<Jumps.Jump> JUMP = new com.nullandkale.nullspace.core.operations.OperationKind<>("jump", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
+    {
+        @Override
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Jumps.Jump j)
+        {
+            if (state(server).jumps.get(j.ship) == j)
+                stepJump(server, j);
+            if (state(server).jumps.get(j.ship) == j)
+            {
+                operation.running(j.committed ? "committed" : "spooling up");
+                return Step.PROGRESSED;
+            }
+            if (j.outcome == null || j.outcome.startsWith("Fast travel cancelled"))
+                operation.failed(j.outcome == null ? "the jump was dropped" : j.outcome);
+            else
+            {
+                operation.phase("COMMITTED");
+                operation.done(j.outcome);
+            }
+            return Step.FINISHED;
+        }
+    };
+
+    /** The jump of a ship in progress, if it has one. */
+    public static Optional<com.nullandkale.nullspace.core.operations.Operation> jumpOf(MinecraftServer server, String ship)
+    {
+        return com.nullandkale.nullspace.core.operations.Operations.current(server, JUMP, ship);
+    }
+
+    private static void stepJump(MinecraftServer server, Jumps.Jump j)
+    {
+        j.ticks++;
+        if (!j.committed)
+        {
+            var pilot = server.getPlayerList().getPlayer(j.actor);
+            if (pilot == null)
+            {
+                finish(server, j, "Fast travel cancelled: pilot disconnected");
+                return;
+            }
+            try
+            {
+                var s = ship(server, j.ship);
+                if (s == null || SceneService.observer(pilot) != s)
+                    throw new IllegalArgumentException("Pilot is no longer aboard this ship");
+                // Into FTL the ship first turns to its heading and gathers speed; out of it, it simply arrives.
+                if ((j.mode == Mode.START || j.mode == Mode.RESUME) && !JumpSpool.step(server, j, s))
+                    return;
+                if (j.mode == Mode.START)
+                    Jumps.jumpInspection(pilot, j.helm);
+                else if (!crewAboard(pilot.level(), s))
+                    throw new IllegalArgumentException("Bring crew into safe cabins before changing regions");
+                if (j.mode == Mode.START && !FuelSystem.spend(pilot.level(), s, j.journey.getIntOr("paid", 0)))
+                    throw new IllegalArgumentException("Shared fuel ran out before jump commitment");
+                var before = s.copy();
+                try
+                {
+                    if (j.mode == Mode.START)
+                    {
+                        j.journey.putDouble("visualStarted", server.overworld().getGameTime() / 20.0);
+                        JourneyService.register(server, j.journey);
+                        s.put("journey", j.journey.copy());
+                        JourneyService.JOURNEY.begin(server, s);
+                    }
+                    else if (j.mode == Mode.ARRIVE)
+                    {
+                        s.remove("journey");
+                    }
+                    else
+                    {
+                        var journey = s.getCompoundOrEmpty("journey");
+                        journey.putString("state", j.mode == Mode.RESUME ? "CRUISE" : "STOPPED");
+                        if (j.mode == Mode.RESUME)
+                            journey.putDouble("visualStarted", server.overworld().getGameTime() / 20.0);
+                        if (j.mode == Mode.RESUME)
+                            s.put("destination", journey.contains("selection") ? journey.getCompoundOrEmpty("selection").copy() : ShipDestination.region(server, journey.getStringOr("destination", "")).save());
+                        if (j.mode == Mode.INVESTIGATE)
+                            journey.putBoolean("visited", true);
+                    }
+                    s.putString("flightStatus", "");
+                    s.putString("localSpace", j.destination);
+                    Piloting.stop(s);
+                    if (j.mode == Mode.ARRIVE || j.mode == Mode.INVESTIGATE)
+                    {
+                        Jumps.randomizeArrival(server, s);
+                        // The warp bubble closes now, with the jolt and the flash; the stars slow to a stop after it in the sky the ship arrives in (SceneService).
+                        s.putDouble(SceneService.BUBBLE_CLOSED, server.overworld().getGameTime() / 20.0);
+                    }
+                    else
+                        s.remove(SceneService.BUBBLE_CLOSED);
+                    var arrival = Jumps.arrivalOrigin(server, s);
+                    s.putDouble("simX", arrival.x);
+                    s.putDouble("simY", arrival.y);
+                    s.putDouble("simZ", arrival.z);
+                    if (j.mode == Mode.INVESTIGATE)
+                        JourneyService.selectEncounterDock(pilot, s);
+                    WorldStore.get(server).requestSave();
+                }
+                catch (RuntimeException save)
+                {
+                    for (var key : List.copyOf(s.keySet()))
+                        s.remove(key);
+                    for (var key : before.keySet())
+                        s.put(key, before.get(key));
+                    throw save;
+                }
+                j.committed = true;
+                SceneService.refresh(server);
+                var target = SceneCatalog.forShip(server, s).getStringOr("id", "");
+                // The flash: the scene to show is named so each client can hold the flash until its sky has changed.
+                broadcast(server, j, switch (j.mode)
+                {
+                    case START -> "Entering FTL";
+                    case RESUME -> "Resuming FTL";
+                    case INVESTIGATE -> "Reaching the signal";
+                    case ARRIVE -> "Arriving at " + LocalSpaces.label(server, s);
+                }, "scene:" + target, false);
+                com.nullandkale.nullspace.gameplay.sound.TravelSounds.jump(server, s);
+                finish(server, j, underwayMessage(server, j));
+            }
+            catch (RuntimeException error)
+            {
+                finish(server, j, "Fast travel cancelled: " + error.getMessage());
+            }
+        }
+    }
+
     public static void initialize()
     {
+        com.nullandkale.nullspace.core.operations.Operations.register(JUMP);
+        com.nullandkale.nullspace.core.operations.Operations.register(JourneyService.JOURNEY);
+        com.nullandkale.nullspace.core.operations.Operations.register(com.nullandkale.nullspace.worldgen.encounters.EncounterSites.SITE);
         PayloadTypeRegistry.serverboundPlay().register(Input.TYPE, Input.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (p, c) -> c.server().execute(() -> Piloting.input(c.player(), p)));
-        ServerContext.tick(ServerContext.Phase.NAVIGATION, NavigationService::tick);
+        KEY.ticking(ServerContext.Phase.NAVIGATION, NavigationService::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> close(server, handler.player.getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPING.register(server ->
+        KEY.onStopping(server ->
         {
             for (var l : List.copyOf(state(server).leases.values()))
                 close(server, l.player);
             WorldStore.get(server).requestSave();
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(KEY));
     }
 
     private NavigationService()

@@ -276,7 +276,7 @@ public final class LooseBlocksGameTest
         var client = ConcurrentShipActionsGameTest.client(ctx, 91);
         var f = client.fixture();
         client.board();
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var controller = WorldStore.pos(f.ship(), "controller");
             var loose = f.base.offset(30, 10, 30);
@@ -346,7 +346,7 @@ public final class LooseBlocksGameTest
         var client = ConcurrentShipActionsGameTest.client(ctx, 95);
         var f = client.fixture();
         client.board();
-        TestWaits.afterLoaded(ctx, 20, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var controller = WorldStore.pos(f.ship(), "controller");
             var front = controller.relative(f.space.getBlockState(controller).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));

@@ -25,7 +25,6 @@ import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import java.util.*;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.*;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.*;
@@ -44,7 +43,10 @@ import net.minecraft.world.phys.*;
  */
 public final class StationService
 {
-    static final ServerContext.Key<Map<String, Integer>> PROGRESS = new ServerContext.Key<>();
+    /** Its place in the server's life (docs/design/lifecycle.md). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("stations");
+
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> PROGRESS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("station-build-progress", server -> new java.util.HashMap<>()));
     static final ThreadLocal<Boolean> PLACING = ThreadLocal.withInitial(() -> false);
 
     public static CompoundTag at(ServerPlayer p, BlockPos at)
@@ -291,7 +293,7 @@ public final class StationService
 
     public static void initialize()
     {
-        ServerLifecycleEvents.SERVER_STARTED.register(server ->
+        SYSTEM.onStarted(server ->
         {
             try
             {
@@ -318,7 +320,7 @@ public final class StationService
                 }
             }
         });
-        ServerContext.tick(ServerContext.Phase.SESSIONS, server ->
+        SYSTEM.ticking(ServerContext.Phase.SESSIONS, server ->
         {
             var ledger = WorldStore.get(server).section("stationReceipts");
             boolean changed = false;
@@ -337,8 +339,7 @@ public final class StationService
             if (changed)
                 server.getPlayerList().saveAll();
         });
-        ServerContext.tick(ServerContext.Phase.TRAVEL, StationBuilds::tickBuilds);
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerContext.get(server).remove(PROGRESS));
+        com.nullandkale.nullspace.core.operations.Operations.register(StationBuilds.BUILD);
         UseBlockCallback.EVENT.register((player, world, hand, hit) ->
         {
             if (StationDeployment.stationStartGesture(player, world, hand) && StationDeployment.stationStartTarget(world, hit.getBlockPos()))
