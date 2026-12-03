@@ -63,7 +63,7 @@ public final class JourneySignalGameTest
         ship.putInt("depth", 8);
         ship.putInt("height", 6);
         ship.putBoolean("salvage", true);
-        WorldStore.get(server).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
         for (int x = 0; x < 8; x++)
             for (int y = 0; y < 6; y++)
                 for (int z = 0; z < 8; z++)
@@ -125,8 +125,8 @@ public final class JourneySignalGameTest
         journey.putString("corridor", liveCorridor);
         traveller.put("journey", journey);
         var visitor = record(SPACE, visited);
-        store.ships().add(traveller);
-        store.ships().add(visitor);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, traveller);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, visitor);
         try
         {
             EncounterSites.vanish(server);
@@ -139,7 +139,7 @@ public final class JourneySignalGameTest
         }
         finally
         {
-            store.ships().removeIf(t -> vessels.containsValue(t) || t == traveller || t == visitor);
+            com.nullandkale.nullspace.testing.TestVessels.removeIf(store, t -> vessels.containsValue(t) || t == traveller || t == visitor);
             for (var id : List.of(faded, followed, visited, claimed, oldCorridor, liveCorridor))
             {
                 store.section("encounters").remove(id);
@@ -150,7 +150,7 @@ public final class JourneySignalGameTest
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 200)
+    @GameTest(maxTicks = 300)
     public void derelictsGetLostCrewAndRepairBotsByDangerOnce(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -159,7 +159,7 @@ public final class JourneySignalGameTest
         var base = new BlockPos(1_960_000, 96, 1_960_000);
         var safeBase = new BlockPos(1_960_064, 96, 1_960_000);
         for (var b : List.of(base, safeBase))
-            space.setChunkForced(b.getX() >> 4, b.getZ() >> 4, true);
+            com.nullandkale.nullspace.testing.TestWaits.hold(ctx, space, b.getX() >> 4, b.getZ() >> 4);
         var far = site(ctx, "e_threat_far", base);
         far.putInt("encounterDanger", 3);
         var home = site(ctx, "e_threat_home", safeBase);
@@ -189,7 +189,9 @@ public final class JourneySignalGameTest
             var patient = spawned.stream().filter(m -> m instanceof Zombie).findFirst().get();
             patient.teleportTo(bot.getX(), bot.getY(), bot.getZ());
             patient.setHealth(4);
-            TestWaits.afterTicks(ctx, 90, "the repair bot patching up the patient", () ->
+            // A repair bot patches up wounded crew near it: the patient's health rises (or it is gone).
+            TestWaits.describing(ctx, () -> "the repair bot patching up the patient: health " + patient.getHealth());
+            TestWaits.until(ctx, () -> !patient.isAlive() || patient.getHealth() > 4, () ->
             {
                 ctx.assertTrue(!patient.isAlive() || patient.getHealth() > 4, "A repair bot patches up wounded crew near it");
                 finish(ctx, store, far, home, base, safeBase, spawned);
@@ -237,7 +239,7 @@ public final class JourneySignalGameTest
         var space = server.getLevel(TravelService.SPACE);
         var store = WorldStore.get(server);
         var base = new BlockPos(1_960_192, 96, 1_960_000);
-        space.setChunkForced(base.getX() >> 4, base.getZ() >> 4, true);
+        com.nullandkale.nullspace.testing.TestWaits.hold(ctx, space, base.getX() >> 4, base.getZ() >> 4);
         var ship = site(ctx, "e_threat_pests", base);
         ship.putInt("encounterDanger", 3);
         var spawned = new ArrayList<>(SiteThreats.populate(space, ship));
@@ -259,7 +261,7 @@ public final class JourneySignalGameTest
         finally
         {
             spawned.forEach(Mob::discard);
-            store.ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, ship);
             clear(ctx, base);
         }
         ctx.succeed();
@@ -272,7 +274,7 @@ public final class JourneySignalGameTest
         var space = server.getLevel(TravelService.SPACE);
         var store = WorldStore.get(server);
         var base = new BlockPos(1_960_128, 96, 1_960_000);
-        space.setChunkForced(base.getX() >> 4, base.getZ() >> 4, true);
+        com.nullandkale.nullspace.testing.TestWaits.hold(ctx, space, base.getX() >> 4, base.getZ() >> 4);
         var ship = site(ctx, "e_threat_wait", base);
         ship.putInt("encounterDanger", 2);
         var spawned = new ArrayList<>(SiteThreats.populate(space, ship));
@@ -297,7 +299,7 @@ public final class JourneySignalGameTest
         finally
         {
             spawned.forEach(Mob::discard);
-            store.ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, ship);
             clear(ctx, base);
         }
         ctx.succeed();
@@ -306,8 +308,8 @@ public final class JourneySignalGameTest
     private static void finish(GameTestHelper ctx, WorldStore store, CompoundTag far, CompoundTag home, BlockPos base, BlockPos safeBase, List<Mob> spawned)
     {
         spawned.forEach(Mob::discard);
-        store.ships().remove(far);
-        store.ships().remove(home);
+        com.nullandkale.nullspace.testing.TestVessels.remove(store, far);
+        com.nullandkale.nullspace.testing.TestVessels.remove(store, home);
         clear(ctx, base);
         clear(ctx, safeBase);
     }

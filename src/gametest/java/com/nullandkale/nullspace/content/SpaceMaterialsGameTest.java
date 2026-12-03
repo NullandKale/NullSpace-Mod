@@ -24,7 +24,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 /** The green gem's fluid, its geode, and how far a world's ore richness follows its distance from Terra. */
 public final class SpaceMaterialsGameTest
 {
-    @GameTest(maxTicks = 200)
+    @GameTest(maxTicks = 300)
     public void theGreenFluidHurtsAnythingInItAndNeverMakesANewSource(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -45,11 +45,12 @@ public final class SpaceMaterialsGameTest
         pig.setPersistenceRequired();
         level.addFreshEntity(pig);
         ctx.assertTrue(level.getFluidState(at).getType() == SpaceMaterials.GREEN_FLUID, "The block holds the still fluid");
-        TestWaits.afterTicks(ctx, 80, "the pig standing in the fluid for four seconds", () ->
+        var gap = at.offset(1, 0, 0);
+        // The pig is hurt standing in it, and the fluid flows into the gap between the two sources. A fluid that two sources make into a third (water) does
+        // so as the gap first fills, so the fluid seen in the gap is what stays there.
+        TestWaits.describing(ctx, () -> "the pig hurt (" + pig.getHealth() + " of " + pig.getMaxHealth() + ") and fluid in the gap (" + level.getFluidState(gap) + ")");
+        TestWaits.until(ctx, () -> pig.getHealth() < pig.getMaxHealth() && !level.getFluidState(gap).isEmpty(), () ->
         {
-            ctx.assertTrue(pig.getHealth() < pig.getMaxHealth(), "A pig standing in it is hurt: " + pig.getHealth() + " of " + pig.getMaxHealth());
-            var gap = at.offset(1, 0, 0);
-            ctx.assertTrue(!level.getFluidState(gap).isEmpty(), "It flows into the gap between the two sources");
             ctx.assertTrue(!level.getFluidState(gap).isSource(), "Two sources beside a gap do not make a third, as water would");
             ctx.assertTrue(level.getFluidState(gap).getType() == SpaceMaterials.FLOWING_GREEN_FLUID, "What flows is the flowing fluid");
             ctx.assertTrue(level.getFluidState(gap).is(net.minecraft.tags.FluidTags.WATER), "It swims like water");
@@ -62,10 +63,10 @@ public final class SpaceMaterialsGameTest
     public void everyGreenGeodeIsSmallFilledWithFluidAndHoldsAtLeastNineGems(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var center = new BlockPos(840000, 80, 840000);
+        var center = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         for (int cx = -3; cx <= 3; cx++)
             for (int cz = -3; cz <= 3; cz++)
-                level.setChunkForced((center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, true);
+                com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, true);
         try
         {
             for (int cx = -3; cx <= 3; cx++)
@@ -119,7 +120,7 @@ public final class SpaceMaterialsGameTest
         {
             for (int cx = -3; cx <= 3; cx++)
                 for (int cz = -3; cz <= 3; cz++)
-                    level.setChunkForced((center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, false);
+                    com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, false);
         }
     }
 

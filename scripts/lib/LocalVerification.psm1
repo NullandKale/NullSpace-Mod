@@ -8,11 +8,16 @@ function Write-JavaArguments([string] $Path, [string[]] $Arguments) {
 function Write-VerificationJson([string] $Path, $Value) {
     [System.IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 12), [System.Text.UTF8Encoding]::new($false))
 }
-function Read-VerificationJson([string] $Path) {
+# Reads a whole file with delete sharing. The client and the scripts publish receipts and evidence by moving a complete copy over the old file, and Windows
+# refuses that move while any reader holds the file without delete sharing, which Get-Content and [IO.File]::ReadAllText leave out. Read such files here.
+function Read-SharedText([string] $Path) {
     $stream=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
     $reader=[IO.StreamReader]::new($stream)
-    try { return ($reader.ReadToEnd()|ConvertFrom-Json) }
+    try { return $reader.ReadToEnd() }
     finally {$reader.Dispose();$stream.Dispose()}
+}
+function Read-VerificationJson([string] $Path) {
+    return (Read-SharedText $Path | ConvertFrom-Json)
 }
 function Assert-VerificationMarker([string] $Path, [string] $Expected = 'passed') {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing success marker: $Path" }
@@ -87,7 +92,7 @@ function Get-VerificationDurations([string] $Root) {
             if ($directory -cne $job.name -and -not $directory.StartsWith($job.name + '-')) { continue }
             $evidence=Join-Path $run.FullName ($directory+'/nullspace-test-evidence.json')
             if(-not(Test-Path -LiteralPath $evidence)){continue}
-            try {$data=Get-Content -LiteralPath $evidence -Raw|ConvertFrom-Json}catch{continue}
+            try {$data=Read-VerificationJson $evidence}catch{continue}
             if(-not $data.PSObject.Properties['timings']){continue}
             foreach($entry in $data.timings.PSObject.Properties) {
                 if(-not $data.PSObject.Properties['completed'] -or $entry.Name -notin @($data.completed)){continue}
@@ -211,4 +216,4 @@ function Assert-VerificationNativeRegistration([string] $Workspace) {
     $mod = Read-VerificationJson (Join-Path $Workspace 'src/gametest/resources/fabric.mod.json')
     Assert-VerificationInventory $declared @($mod.entrypoints.'fabric-gametest')
 }
-Export-ModuleMember -Function Quote-JavaArgument,Write-JavaArguments,Read-VerificationJson,Write-VerificationJson,Assert-VerificationMarker,Get-VerificationFingerprint,Assert-VerificationFingerprint,Assert-VerificationInventory,Get-VerificationShards,Get-VerificationDurations,Get-VerificationNativeDurations,Invoke-VerificationScriptShards,Get-VerificationNativeInventory,Assert-VerificationNativeRegistration,Assert-VerificationDiskSpace,Get-VerificationLogSize,Wait-VerificationProcess
+Export-ModuleMember -Function Quote-JavaArgument,Write-JavaArguments,Read-SharedText,Read-VerificationJson,Write-VerificationJson,Assert-VerificationMarker,Get-VerificationFingerprint,Assert-VerificationFingerprint,Assert-VerificationInventory,Get-VerificationShards,Get-VerificationDurations,Get-VerificationNativeDurations,Invoke-VerificationScriptShards,Get-VerificationNativeInventory,Assert-VerificationNativeRegistration,Assert-VerificationDiskSpace,Get-VerificationLogSize,Wait-VerificationProcess

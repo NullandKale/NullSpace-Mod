@@ -208,6 +208,12 @@ public final class SpaceSceneRenderer
         return main && fadeEnd < 1e6f ? new float[]{fadeStart, fadeEnd} : new float[]{Float.MAX_VALUE, Float.MAX_VALUE};
     }
 
+    /** The simulation time of the newest scene frame the server sent, in seconds of overworld game time; -1 before any. */
+    public static double sceneTime()
+    {
+        return frame == null ? -1 : frame.scene().getDoubleOr("simulationTime", -1);
+    }
+
     public static boolean planetSkyReady()
     {
         return prepared && frame != null && frame.scene().getBooleanOr("planetSky", false);

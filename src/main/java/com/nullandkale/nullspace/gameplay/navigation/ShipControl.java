@@ -61,7 +61,7 @@ public final class ShipControl
         final BlockPos position;
         final String dimension, ship;
         final boolean scanner;
-        int expires, nextAction, nextSelection, response;
+        int expires, response;
         List<ShipDestination> catalog = List.of();
         String message, setupProblem = "";
         Action problemAction = Action.LAUNCH;
@@ -83,18 +83,17 @@ public final class ShipControl
     static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Session>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-control", server -> new java.util.HashMap<>()));
 
     /** The player's live ship controller session, or null: the one a controller screen must show to be served. */
+    /** How many controller inputs the server has handled for a player's controller session, refused ones included; 0 without a session. */
+    public static int responses(MinecraftServer server, UUID player)
+    {
+        var session = sessions(server).get(player);
+        return session == null ? 0 : session.response;
+    }
+
     public static UUID sessionOf(MinecraftServer server, UUID player)
     {
         var s = KEY.state(server).get(player);
         return s == null ? null : s.id;
-    }
-
-    /** Whether the player's ship controller would take an action and a selection now (one of each every two ticks). */
-    public static boolean ready(MinecraftServer server, UUID player)
-    {
-        var s = KEY.state(server).get(player);
-        int tick = server.getTickCount();
-        return s == null || tick >= s.nextAction && tick >= s.nextSelection;
     }
 
     static Map<UUID, Session> sessions(MinecraftServer server)
@@ -216,20 +215,6 @@ public final class ShipControl
         if (ship == null)
             return "Controller unavailable, moved, or out of range";
         int tick = p.level().getServer().getTickCount();
-        // Saving a destination must not throttle the travel click that follows its acknowledgement.
-        // Keep each category bounded independently so repeated packets still cannot flood the server.
-        if (packet.action() == Action.SELECT || packet.action() == Action.MARK)
-        {
-            if (tick < session.nextSelection)
-                return "Wait a moment before the next action";
-            session.nextSelection = tick + 2;
-        }
-        else
-        {
-            if (tick < session.nextAction)
-                return "Wait a moment before the next action";
-            session.nextAction = tick + 2;
-        }
         session.expires = tick + 1200;
         if (packet.action() == Action.EXPLAIN)
         {
@@ -320,7 +305,8 @@ public final class ShipControl
                         case JUMP -> Jumps.jump(p, session.position, target.region());
                         case INVESTIGATE ->
                         {
-                            Jumps.investigate(p, session.position);
+                            if (Jumps.investigate(p, session.position) == null)
+                                result = "The signal is still resolving; the ship goes to it as soon as it has.";
                         }
                         case RESUME -> result = CourseService.resumeJourney(p, ship);
                         case DOCK ->
@@ -425,7 +411,7 @@ public final class ShipControl
     {
         PayloadTypeRegistry.clientboundPlay().register(View.TYPE, View.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Input.TYPE, Input.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (packet, context) -> context.server().execute(() ->
+        ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (packet, context) -> context.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(context.server(), context.player().getUUID(), () ->
         {
             try
             {
@@ -450,12 +436,11 @@ public final class ShipControl
             {
                 NullSpace.LOGGER.error("Ship controls failed", error);
             }
-        }));
+        })));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> sessions(server).remove(handler.player.getUUID()));
+        // Once a second (the system's cadence): sessions are refreshed and expired.
         KEY.ticking(ServerContext.Phase.SESSIONS, server ->
         {
-            if (server.getTickCount() % 20 != 0)
-                return;
             var iterator = sessions(server).entrySet().iterator();
             while (iterator.hasNext())
             {
@@ -474,12 +459,11 @@ public final class ShipControl
                     iterator.remove();
                     continue;
                 }
-                if (server.getTickCount() % 20 == 0)
-                    ControllerScreen.refreshCatalog(p, s, own);
+                ControllerScreen.refreshCatalog(p, s, own);
                 s.expires = server.getTickCount() + 1200;
                 send(p, ControllerScreen.view(p, s, own, false));
             }
-        });
+        }).every(20);
     }
 
     private ShipControl()

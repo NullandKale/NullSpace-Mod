@@ -38,6 +38,14 @@ public abstract class ServerSystem<S>
     private Ticker<S> ticker;
     private int workerThreads, workerPriority = Thread.NORM_PRIORITY;
     private Shutdown shutdown;
+    /** How often its tick runs, in server ticks, and on which tick of that period: declared once ({@link #every}), never counted inside the tick. */
+    private int every = 1, offset;
+    /** Parts of its work that run less often than its tick ({@link #alsoEvery}). */
+    private final List<Periodic> periodic = new ArrayList<>();
+
+    private record Periodic(int every, java.util.function.Consumer<MinecraftServer> body)
+    {}
+
     private final List<java.util.function.Consumer<MinecraftServer>> onStarted = new ArrayList<>(), onStopping = new ArrayList<>(), onStopped = new ArrayList<>();
 
     /** A system ticked in {@code phase}, or never ticked if {@code phase} is null. */
@@ -84,6 +92,62 @@ public abstract class ServerSystem<S>
     {
         if (ticker != null)
             ticker.tick(server, state);
+        for (var part : periodic)
+            if (due(server, part.every()))
+                part.body().accept(server);
+    }
+
+    /**
+     * Declares how often the system's tick runs: every {@code ticks} server ticks, on the tick {@code offset} into the period (to spread systems of the same
+     * period over different ticks). The scheduler holds to it (ServerSystems), and the systems command shows it.
+     */
+    public final ServerSystem<S> every(int ticks, int offset)
+    {
+        if (ticks < 1 || offset < 0 || offset >= ticks)
+            throw new IllegalArgumentException("A system runs every tick or less often, on a tick within its period");
+        this.every = ticks;
+        this.offset = offset;
+        return this;
+    }
+
+    public final ServerSystem<S> every(int ticks)
+    {
+        return every(ticks, 0);
+    }
+
+    /** Declares a part of the system's work that runs every {@code ticks} server ticks, after its tick (a save request, a slow check). */
+    public final ServerSystem<S> alsoEvery(int ticks, java.util.function.Consumer<MinecraftServer> body)
+    {
+        if (ticks < 1)
+            throw new IllegalArgumentException("A part of a system runs every tick or less often");
+        periodic.add(new Periodic(ticks, body));
+        return this;
+    }
+
+    /** Whether the system's tick runs on this server tick (see {@link #every}). */
+    final boolean dueNow(MinecraftServer server)
+    {
+        return Math.floorMod(server.getTickCount() - offset, every) == 0;
+    }
+
+    /**
+     * For work inside the system that is done for each of its subjects less often than every tick (a player's air shown once a second, a ship's slow
+     * check): whether this server tick is one of those, on the system's own clock. Cadences are read here, never counted by hand in a tick.
+     */
+    public final boolean due(MinecraftServer server, int ticks)
+    {
+        return Math.floorMod(server.getTickCount() - offset, ticks) == 0;
+    }
+
+    /** Its cadence, for the systems command: empty when it ticks every tick and has no slower parts. */
+    final String cadence()
+    {
+        var out = new StringBuilder();
+        if (every > 1)
+            out.append(" every ").append(every).append(offset > 0 ? " (+" + offset + ")" : "");
+        for (var part : periodic)
+            out.append(out.isEmpty() ? " " : ", ").append("part every ").append(part.every());
+        return out.toString();
     }
 
     /** The server is stopping and the worlds are not saved yet: write what the state holds back to the records, release what it holds. */
@@ -200,7 +264,12 @@ public abstract class ServerSystem<S>
             var now = ServerContext.get(server).existing(workersKey);
             if (asked != null && now != asked)
                 return;
-            then.accept(result, failure);
+            // In jitter mode the result arrives a few ticks late, as from a busy worker (see Jitter).
+            com.nullandkale.nullspace.core.Jitter.later(server, () ->
+            {
+                if (ServerSystems.life(server) == ServerSystems.Life.RUNNING)
+                    then.accept(result, failure);
+            });
         }));
     }
 

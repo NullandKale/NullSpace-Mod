@@ -213,27 +213,27 @@ public final class GoldenTreeGameTest
     public void aTreeGivesAShutRoomAirWithNoAirSupplyOn(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(700, 6, 700));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
         var ship = dryShip(ctx, level, base);
         var inside = base.offset(3, 4, 3);
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         ctx.assertTrue(ShipAir.oxygen(level, ship, inside) < 5, "The room starts without air: " + ShipAir.oxygen(level, ship, inside));
         level.setBlock(base.offset(3, 3, 3), GoldenTrees.TRUNK.defaultBlockState(), 3);
         ShipSystems.loaded(level, ship);
-        var finish = new Runnable[1];
-        finish[0] = () ->
+        // The tree gives the shut room air on the systems' steps; the room itself is worked out on the ship systems' worker between ticks (AirSystem.refresh),
+        // so a step a tick until the room has a quarter: stepping within one tick never sees the worker's rooms.
+        TestWaits.loaded(ctx, () ->
         {
-            ShipSystems.tick(level, ship);
-            if (ShipAir.oxygen(level, ship, inside) >= 25)
+            TestWaits.describing(ctx, () -> "the tree filling the room with air: " + ShipAir.oxygen(level, ship, inside) + "%, rooms " + ShipAir.rooms(level, ship).size());
+            TestWaits.until(ctx, () ->
             {
-                WorldStore.get(level.getServer()).ships().remove(ship);
+                ShipSystems.stepNow(level, ship);
+                return ShipAir.oxygen(level, ship, inside) >= 25;
+            }, () ->
+            {
+                com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
                 ctx.succeed();
-            }
-            else if (ctx.getTick() > 1000)
-                ctx.fail("A tree should fill the room with air: " + ShipAir.oxygen(level, ship, inside));
-            else
-                TestWaits.afterTicks(ctx, 1, "the tree filling the room with air, a tick at a time", () -> finish[0].run());
-        };
-        TestWaits.loaded(ctx, () -> finish[0].run());
+            });
+        });
     }
 }

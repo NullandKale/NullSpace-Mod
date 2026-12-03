@@ -41,6 +41,7 @@ public final class SphereClientGameTest implements FabricClientGameTest
                 p.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
                 p.teleportTo(server.overworld(), base.getX() - 28, base.getY() + 36, base.getZ() - 35, java.util.Set.of(), -41.4f, 16.2f, true);
             });
+            ClientWaits.teleported(world);
             context.runOnClient(c ->
             {
                 c.options.renderDistance().set(12);
@@ -50,7 +51,7 @@ public final class SphereClientGameTest implements FabricClientGameTest
             });
             try
             {
-                ClientWaits.waitFor(context, c -> c.level.hasChunkAt(base) && c.level.hasChunkAt(base.offset(31, 32, 31)), 600);
+                ClientWaits.waitFor(context, c -> c.level.hasChunkAt(base) && c.level.hasChunkAt(base.offset(31, 32, 31)));
                 ClientWaits.rendered(context);
                 context.takeScreenshot("nullspace-meridian-exterior");
             }
@@ -97,6 +98,9 @@ public final class SphereClientGameTest implements FabricClientGameTest
             walk(context, base, 18.5, 17.5);
             walk(context, base, 16.5, 17.5);
             walk(context, base, 16.5, 23.5);
+            // The server has the walk once its copy of the player stands where the client stopped: then it must be up on the bridge deck.
+            var stopped = context.computeOnClient(c -> c.player.position());
+            ClientWaits.waitFor(world.getServer(), server -> world.getConnection().getServerPlayer().position().distanceToSqr(stopped) < .01);
             world.getServer().runOnServer(server ->
             {
                 var player = world.getConnection().getServerPlayer();
@@ -115,11 +119,11 @@ public final class SphereClientGameTest implements FabricClientGameTest
                 context.runOnClient(c -> c.gui.hud.toggle());
             }
             context.getInput().lookAt(annex.controller());
-            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(annex.controller()), 40);
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(annex.controller()));
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.terminal(context);
             ShipControlTestUi.action(context, ShipControl.Action.INSPECT);
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"), 200);
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"));
             context.takeScreenshot("nullspace-meridian-terminal");
             world.getServer().runOnServer(server ->
             {
@@ -158,13 +162,14 @@ public final class SphereClientGameTest implements FabricClientGameTest
                 double left = Math.hypot(c.player.getX() - targetX, c.player.getZ() - targetZ);
                 c.options.keyShift.setDown(left < 2);
                 return left < .4;
-            }, 240);
+            });
         }
         finally
         {
             context.getInput().releaseKey(InputConstants.KEY_W);
             context.runOnClient(c -> c.options.keyShift.setDown(false));
         }
-        ClientWaits.forTime(context, 2, "the player stopping after the keys are released");
+        // Stopped: no movement across the floor once the keys are up.
+        ClientWaits.waitFor(context, c -> c.player.getDeltaMovement().horizontalDistanceSqr() < 1e-6);
     }
 }

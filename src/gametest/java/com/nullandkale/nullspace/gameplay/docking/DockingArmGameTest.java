@@ -25,8 +25,8 @@ public final class DockingArmGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(2217000, 96, 2200000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(2218000, 96, 2200000), false);
+        var ship = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -40,8 +40,8 @@ public final class DockingArmGameTest
             dock.putBoolean("joined", true);
             dock.putDouble("gap", 0);
             com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, 0));
-            dock.putString("state", "CLAMPED");
-            DockingManeuver.tickMotion(server, ship);
+            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CLAMPED");
+            DockingManeuver.stepNow(server, ship);
             ctx.assertTrue(dock.contains("tunnel"), "A flush berth records its arm: " + dock);
             ctx.assertTrue(dock.getCompoundOrEmpty("tunnel").getCompoundOrEmpty("target").getListOrEmpty("blocks").isEmpty(), "The arm of a flush berth has no blocks");
             DockingTunnel.retract(server, dock);
@@ -50,8 +50,8 @@ public final class DockingArmGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -65,8 +65,8 @@ public final class DockingArmGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(2219000, 96, 2200000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(2220000, 96, 2200000), false);
+        var ship = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -87,8 +87,8 @@ public final class DockingArmGameTest
             dock.putBoolean("join", false);
             dock.putDouble("gap", 4.05);
             com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, 4.05));
-            dock.putString("state", "CLAMPED");
-            DockingManeuver.tickMotion(server, ship);
+            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CLAMPED");
+            DockingManeuver.stepNow(server, ship);
             com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
             for (int i = 0; i < 2; i++)
             {
@@ -106,8 +106,8 @@ public final class DockingArmGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }

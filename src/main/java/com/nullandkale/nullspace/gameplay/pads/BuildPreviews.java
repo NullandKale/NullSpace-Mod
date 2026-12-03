@@ -224,7 +224,7 @@ public final class BuildPreviews
             {
                 var a = entry.getValue();
                 boolean stop = server.getTickCount() >= a.expires || !p.isAlive() || !a.dimension.equals(p.level().dimension().identifier().toString()) || !computerInView(p, a.controller);
-                if (!stop && a.dirty && server.getTickCount() % 10 == 0)
+                if (!stop && a.dirty && KEY.due(server, 10))
                 {
                     try
                     {

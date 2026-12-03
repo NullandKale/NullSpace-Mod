@@ -191,13 +191,11 @@ public final class DerelictScenarioGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        int slot = 0;
         int tornSeen = 0;
         // A breach wreck of each kind, at danger 3, forced to tell the breach story so there is always a hull to tear.
         for (var v : vessels(1, 0xB0B1E5L))
         {
-            var base = new BlockPos(520_000 + slot * 4_000, 96, 520_000);
-            slot++;
+            var base = com.nullandkale.nullspace.testing.TestPlaces.space(server, 128, 128);
             var whole = v.whole();
             var wreck = DerelictDamage.apply(v.layout(), v.dz(), whole, v.seed(), 3, DerelictHistory.BREACH);
             var report = wreck.report();

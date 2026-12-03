@@ -30,8 +30,9 @@ import org.joml.Vector3d;
 /** Reproduces the November 4 remote playtest's construction-room and demolished-port traps. */
 public final class DockingRecoveryGameTest
 {
-    private static CompoundTag courier(GameTestHelper ctx, ServerLevel level, BlockPos base)
+    private static CompoundTag courier(GameTestHelper ctx, ServerLevel level)
     {
+        var base = com.nullandkale.nullspace.testing.TestPlaces.space(level.getServer());
         var preset = ShipBlueprints.get("halcyon_courier");
         var ship = new CompoundTag();
         ship.putString("id", UUID.randomUUID().toString());
@@ -43,7 +44,7 @@ public final class DockingRecoveryGameTest
         ship.putLong("base", base.asLong());
         ship.putLong("controller", base.offset(preset.helm()).asLong());
         ship.put("crew", new ListTag());
-        WorldStore.get(level.getServer()).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
         for (var e : ShipBlueprints.blocks(preset).entrySet())
         {
             level.setBlock(base.offset(e.getKey()), e.getValue(), 18);
@@ -52,7 +53,7 @@ public final class DockingRecoveryGameTest
         }
         SystemsUpgrade.upgrade(level, ship);
         ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         // In this test's lane of the shared space, beside its station (StationGameTest.lane).
         return StationGameTest.lane(ctx, ship);
     }
@@ -85,19 +86,17 @@ public final class DockingRecoveryGameTest
         var goal = DockingManeuver.matingPose(ship, source, station, target, dock.getDoubleOr("gap", .05));
         var normal = FlightDynamics.rotate(SceneService.pose(station).orientation(), DockingMotion.normal(target.facing()));
         com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, new ScenePose(goal.position().add(normal.scale(1)), goal.orientation()));
-        dock.putString("state", "CONNECTING");
-        for (int i = 0; i < 40 && !dock.getStringOr("state", "").equals("CLAMPED"); i++)
-            DockingManeuver.tickMotion(level.getServer(), ship);
+        com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CONNECTING");
+        com.nullandkale.nullspace.testing.TestWaits.stepUntil(ctx, () -> DockingManeuver.stepNow(level.getServer(), ship), () -> dock.getStringOr("state", "").equals("CLAMPED"), ship::copy, "the final approach clamping");
         ctx.assertTrue(dock.getStringOr("state", "").equals("CLAMPED"), "The real final approach clamps before the regression: " + ship.getStringOr("flightStatus", ""));
-        DockingManeuver.tickMotion(level.getServer(), ship);
+        DockingManeuver.stepNow(level.getServer(), ship);
         com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(level.getServer());
         return dock;
     }
 
     private static void finishDeparture(GameTestHelper ctx, ServerLevel level, CompoundTag ship, CompoundTag station)
     {
-        for (int i = 0; i < 340 && ship.contains("dock"); i++)
-            DockingManeuver.tickMotion(level.getServer(), ship);
+        com.nullandkale.nullspace.testing.TestWaits.stepUntil(ctx, () -> DockingManeuver.stepNow(level.getServer(), ship), () -> !ship.contains("dock"), ship::copy, "the departure finishing");
         com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(level.getServer());
         ctx.assertTrue(!ship.contains("dock") && station.getCompoundOrEmpty("dockLinks").isEmpty(), "Departure completes and releases the station reservation: " + ship.getStringOr("flightStatus", ""));
     }
@@ -109,8 +108,8 @@ public final class DockingRecoveryGameTest
         var level = server.getLevel(TravelService.SPACE);
         for (int damage = 0; damage < 3; damage++)
         {
-            var ship = courier(ctx, level, new BlockPos(2300000 + damage * 4096, 96, 2300000));
-            var station = StationGameTest.fixture(ctx, level, new BlockPos(2301024 + damage * 4096, 96, 2300000), false);
+            var ship = courier(ctx, level);
+            var station = StationGameTest.fixture(ctx, level, false);
             var player = board(ctx, level, ship);
             try
             {
@@ -137,7 +136,7 @@ public final class DockingRecoveryGameTest
                     dock.remove("escapeY");
                     dock.remove("escapeZ");
                 }
-                DockingManeuver.tickMotion(server, ship);
+                DockingManeuver.stepNow(server, ship);
                 var controller = ShipControl.open(player, WorldStore.pos(ship, "controller"), "Ready");
                 var result = ShipControl.input(player, new ControllerPackets.Input(controller.session(), ShipControl.Action.UNDOCK, ""));
                 ctx.assertTrue(dock.getStringOr("state", "").equals("UNDOCKING"), "The ordinary controller can undock with either or both damaged ports: " + result);
@@ -149,8 +148,8 @@ public final class DockingRecoveryGameTest
             finally
             {
                 server.getPlayerList().remove(player);
-                WorldStore.get(server).ships().remove(ship);
-                WorldStore.get(server).ships().remove(station);
+                com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+                com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
             }
         }
         ctx.succeed();
@@ -161,8 +160,8 @@ public final class DockingRecoveryGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = courier(ctx, level, new BlockPos(2320000, 96, 2300000));
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(2321024, 96, 2300000), false);
+        var ship = courier(ctx, level);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = board(ctx, level, ship);
         try
         {
@@ -175,10 +174,10 @@ public final class DockingRecoveryGameTest
             var dock = ship.getCompoundOrEmpty("dock");
             // Old platform connections used .05 even for a ship whose nose extends past its door.
             com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, .05));
-            dock.putString("state", "CLAMPED");
+            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CLAMPED");
             StationConstruction.commissionConstruction(server, station);
             ctx.assertTrue(!dock.getBooleanOr("construction", true) && dock.getDoubleOr("gap", 0) > 1, "Commissioning recalculates the finished room's real hull separation");
-            DockingManeuver.tickMotion(server, ship);
+            DockingManeuver.stepNow(server, ship);
             com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
             DockingService.perform(player, ship, WorldStore.pos(ship, "controller"), "DOCK_UNDOCK");
             finishDeparture(ctx, level, ship, station);
@@ -186,8 +185,8 @@ public final class DockingRecoveryGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -197,8 +196,8 @@ public final class DockingRecoveryGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = courier(ctx, level, new BlockPos(2330000, 96, 2300000));
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(2331024, 96, 2300000), false);
+        var ship = courier(ctx, level);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = board(ctx, level, ship);
         try
         {
@@ -208,7 +207,7 @@ public final class DockingRecoveryGameTest
             ctx.assertTrue(ready.ready(), ready.message());
             var dock = ship.getCompoundOrEmpty("dock");
             dock.putBoolean("join", false);
-            dock.putString("state", "CLAMPED");
+            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CLAMPED");
             dock.remove("gap");
             var oldGoal = DockingManeuver.matingPose(ship, source, station, target, .05);
             com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, oldGoal);
@@ -227,35 +226,35 @@ public final class DockingRecoveryGameTest
                             level.setBlock(targetBase.offset(x, y, z), Blocks.AIR.defaultBlockState(), 18);
             }
             DockingService.perform(player, ship, WorldStore.pos(ship, "controller"), "DOCK_UNDOCK");
-            DockingManeuver.tickMotion(server, ship);
+            DockingManeuver.stepNow(server, ship);
             ctx.assertTrue(SceneService.pose(ship).position().distanceTo(oldGoal.position()) > .3, "The saved pre-fix overlap can shrink without requiring a rebuilt station port");
             var obstruction = new CompoundTag();
             obstruction.putString("id", UUID.randomUUID().toString());
             obstruction.putString("dimension", TravelService.SPACE.identifier().toString());
             obstruction.putString("localSpace", "sol_terra");
-            var obstructionBase = new BlockPos(2332048, 96, 2300000);
+            var obstructionBase = com.nullandkale.nullspace.testing.TestPlaces.space(server);
             obstruction.putLong("base", obstructionBase.asLong());
             level.setBlock(obstructionBase, Blocks.IRON_BLOCK.defaultBlockState(), 18);
             var current = SceneService.pose(ship);
             var normal = FlightDynamics.rotate(SceneService.pose(station).orientation(), DockingMotion.normal(target.facing()));
             com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(obstruction, new ScenePose(current.position().add(normal.scale(50)), current.orientation()));
-            WorldStore.get(server).ships().add(obstruction);
+            com.nullandkale.nullspace.testing.TestVessels.add(server, obstruction);
             try
             {
-                DockingManeuver.tickMotion(server, ship);
+                DockingManeuver.stepNow(server, ship);
                 ctx.assertTrue(SceneService.pose(ship).position().distanceTo(current.position()) < 1e-6 && ship.getStringOr("flightStatus", "").contains("clear the departure corridor"), "Recovery cannot drive through a newly obstructing hull");
             }
             finally
             {
-                WorldStore.get(server).ships().remove(obstruction);
+                com.nullandkale.nullspace.testing.TestVessels.remove(server, obstruction);
             }
             finishDeparture(ctx, level, ship, station);
         }
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -265,13 +264,13 @@ public final class DockingRecoveryGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = courier(ctx, level, new BlockPos(2340000, 96, 2300000));
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(2341024, 96, 2300000), false);
+        var ship = courier(ctx, level);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = board(ctx, level, ship);
         try
         {
             SystemsUpgrade.resizeStation(level, station, 128, 128);
-            ShipSystems.tick(level, station);
+            ShipSystems.stepNow(level, station);
             var source = DockingPorts.firstPort(level, ship);
             var target = DockingPorts.ports(level, station).stream().filter(p -> p.facing() == Direction.EAST).findFirst().orElseThrow();
             capture(ctx, level, ship, station, player, target);
@@ -289,8 +288,8 @@ public final class DockingRecoveryGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }

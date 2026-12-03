@@ -330,7 +330,7 @@ final class ShipTransfer
         for (int x = targetMin.getX() >> 4; x <= targetMax.getX() >> 4; x++)
             for (int z = targetMin.getZ() >> 4; z <= targetMax.getZ() >> 4; z++)
                 target.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new ChunkPos(x, z), 2);
-        if (!HullEntities.loaded(target, new HullScan.Bounds(targetMin, targetMax)))
+        if (!HullEntities.ready(target, new HullScan.Bounds(targetMin, targetMax)))
             return Result.waiting();
         var found = HullEntities.inBounds(target, new HullScan.Bounds(targetMin, targetMax));
         // A painting or frame with nothing behind it is a leftover of a vessel that is gone (it would pop off at its next survival check, but a slot that
@@ -387,7 +387,7 @@ final class ShipTransfer
     /** Crew still match the loading screen, recall moves no one, and launch fuel is paid. */
     private Result checkPassengersAndFuel()
     {
-        if (!HullEntities.loaded(source, scan.bounds()))
+        if (!HullEntities.ready(source, scan.bounds()))
             return Result.waiting();
         // A docking move takes whoever is in the hull, wherever they stand in it: the docking checks put the crew in sealed cabins.
         var occupants = Occupants.inspect(source, scan, recall, dock != null);
@@ -589,9 +589,7 @@ final class ShipTransfer
         {
             Jumps.randomizeArrival(server, next);
             var arrival = Jumps.arrivalOrigin(server, next);
-            next.putDouble("simX", arrival.x);
-            next.putDouble("simY", arrival.y);
-            next.putDouble("simZ", arrival.z);
+            com.nullandkale.nullspace.core.save.ShipRepository.setPosition(next, arrival);
         }
         next.putLong("controller", transform.apply(controller).asLong());
         if (!mainEntrance.isEmpty())

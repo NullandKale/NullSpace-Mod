@@ -34,19 +34,6 @@ import com.mojang.brigadier.arguments.*;
 
 public final class ShipService
 {
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<com.nullandkale.nullspace.core.ActionLimit> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-action-limits", server -> new com.nullandkale.nullspace.core.ActionLimit()));
-
-    /** Whether the player's next ship action would be accepted (one every half second). */
-    public static boolean ready(net.minecraft.server.MinecraftServer server, java.util.UUID player)
-    {
-        return requests(server).ready(server, player, 10);
-    }
-
-    private static com.nullandkale.nullspace.core.ActionLimit requests(net.minecraft.server.MinecraftServer server)
-    {
-        return KEY.state(server);
-    }
-
     public record Inspection(HullScan.Result scan, PadRegistry.Pad pad, net.minecraft.nbt.CompoundTag vessel, BlockPos base)
     {}
 
@@ -79,12 +66,6 @@ public final class ShipService
         }
         if (TransferLocks.busy(player) || TransferLocks.locked(player.level(), pos))
             return 0;
-        // One action every half second, a system action every tenth of a second: ten or two server ticks, or that much real time on a server that lags (see ActionLimit).
-        if (requests(player.level().getServer()).refuse(player.level().getServer(), player.getUUID(), systemAction ? 2 : 10))
-        {
-            feedback(player, pos, "Please wait a moment before the next action", systemAction);
-            return 0;
-        }
         try
         {
             if (action.equals("docks"))
@@ -162,7 +143,11 @@ public final class ShipService
     public static Inspection preflight(ServerLevel level, BlockPos controller)
     {
         var inspected = inspect(level, controller);
-        Occupants.inspect(level, inspected.scan());
+        // Who is aboard is checked again when the move starts, which waits for an area still loading; a request is never refused because it is.
+        if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, inspected.scan().bounds()))
+            Occupants.inspect(level, inspected.scan());
+        else
+            com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.load(level, inspected.scan().bounds());
         return inspected;
     }
 

@@ -24,7 +24,9 @@
     "ExplosionSoundMixin",
     "VioletBlazeSmokeMixin",
     "PlantAirMixin",
-    "BoneMealAirMixin"
+    "BoneMealAirMixin",
+    "EntityLoadsMixin",
+    "ContainerCloseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

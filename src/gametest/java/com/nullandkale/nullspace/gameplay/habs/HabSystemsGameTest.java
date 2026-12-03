@@ -30,7 +30,7 @@ import net.minecraft.world.level.block.PressurePlateBlock;
  */
 public final class HabSystemsGameTest
 {
-    @GameTest(maxTicks = 200)
+    @GameTest(maxTicks = 300)
     public void aDoorPanelSignalsOnlyWhileAGeneratorOfTheHabHasFuelAndFuelIsBurnedToOpenIt(GameTestHelper ctx)
     {
         for (int x = 0; x < 6; x++)
@@ -45,14 +45,22 @@ public final class HabSystemsGameTest
         ctx.assertTrue(machine != null && machine.generator(), "A generator stands in the test");
         ctx.assertTrue(HabDoors.link(level, ctx.absolutePos(panel), List.of(ctx.absolutePos(generator))), "The panel has a block entity to link");
         ctx.assertTrue(!HabDoors.powered(level, ctx.absolutePos(panel)), "A hab with no fuel in its generators has no power");
-        ctx.spawnWithNoFreeWill(EntityTypes.ZOMBIE, new BlockPos(4, 2, 1));
-        TestWaits.afterTicks(ctx, 15, "the zombie stepping onto the panel", () ->
+        var zombie = ctx.spawnWithNoFreeWill(EntityTypes.ZOMBIE, new BlockPos(4, 2, 1));
+        // The panel judges whoever stands in it during that one's own tick: wait for the zombie to stand on it, then for one tick of it standing there.
+        int[] landed = {-1};
+        TestWaits.until(ctx, () ->
+        {
+            if (landed[0] < 0 && zombie.onGround() && zombie.blockPosition().equals(ctx.absolutePos(panel)))
+                landed[0] = zombie.tickCount;
+            return landed[0] >= 0 && zombie.tickCount > landed[0];
+        }, () ->
         {
             ctx.assertTrue(!level.getBlockState(ctx.absolutePos(panel)).getValue(PressurePlateBlock.POWERED), "Somebody standing on a panel does nothing without power");
             machine.setItem(3, new ItemStack(Items.COAL, 4));
             ctx.assertTrue(HabDoors.powered(level, ctx.absolutePos(panel)), "Coal in a generator gives the hab power");
             int before = machine.available();
-            TestWaits.afterTicks(ctx, 15, "the powered panel reacting to the zombie", () ->
+            TestWaits.describing(ctx, () -> "the powered panel signalling under the zombie");
+            TestWaits.until(ctx, () -> level.getBlockState(ctx.absolutePos(panel)).getValue(PressurePlateBlock.POWERED), () ->
             {
                 ctx.assertTrue(level.getBlockState(ctx.absolutePos(panel)).getValue(PressurePlateBlock.POWERED), "With power the panel signals under somebody's feet");
                 ctx.assertTrue(machine.available() < before, "Opening a door burned some fuel: " + before + " then " + machine.available());

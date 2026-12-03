@@ -37,7 +37,8 @@ public final class ManufacturerRoleGameTest
         {
             if (preset.role().equals("Scout") || preset.role().equals("Testbed") || preset.tiny())
                 continue;
-            var base = new BlockPos(1500000 + i++ * 4096, 80, 1500000);
+            i++;
+            var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
             ShipYard.buildPad(level, base, 32, 32, "Role " + preset.id());
             var pad = new PadScanner.Pad(base.getX(), base.getX() + 31, base.getY(), base.getZ(), base.getZ() + 31);
             var origin = ShipBlueprints.origin(preset, pad, 32);
@@ -57,10 +58,10 @@ public final class ManufacturerRoleGameTest
                 FuelSystem.provision(level, at, 64);
             SystemsUpgrade.upgrade(level, ship);
             ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
-            ShipSystems.tick(level, ship);
+            ShipSystems.stepNow(level, ship);
             ctx.assertTrue(ShipSensors.installed(level, ship, false) && ShipSystems.power(level, ship, PowerBus.System.CAMERAS) == 2 * scan.blocks().stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.CAMERA) || level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.MONITOR) || level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.LOCAL_SCANNER)).count(), preset.name() + " powers its scanner and camera with stock generators and empty batteries: " + ShipSystems.power(level, ship, PowerBus.System.CAMERAS));
             ship.putInt("thrustDemand", 3);
-            ShipSystems.tick(level, ship);
+            ShipSystems.stepNow(level, ship);
             ctx.assertTrue(ShipSensors.installed(level, ship, false) && NavigationService.propulsion(level, ship) > 0, "Navigation sensors stay powered while propulsion uses the remaining output");
             ship.putInt("thrustDemand", 0);
             var port = DockingPorts.firstPort(level, ship);

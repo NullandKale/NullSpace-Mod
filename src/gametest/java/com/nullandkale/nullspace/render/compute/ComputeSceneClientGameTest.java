@@ -638,7 +638,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                 surviving[0].render(frame(definition(40, List.of()), new int[32768]), 0, 0, 70);
                 reload.set(client.reloadResourcePacks());
             });
-            ClientWaits.waitFor(context, client -> reload.get().isDone(), 6000);
+            ClientWaits.waitFor(context, client -> reload.get().isDone());
             context.runOnClient(client ->
             {
                 try
@@ -765,7 +765,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                         image.close();
                     }
                 }));
-                ClientWaits.waitFor(context, client -> captured.get(), 200);
+                ClientWaits.waitFor(context, client -> captured.get());
             }
             finally
             {

@@ -111,7 +111,7 @@ public final class ClientLifecycleGameTest implements FabricClientGameTest
                     ship.putString("id", "lifecycle-same-id");
                     ship.putString("dimension", "minecraft:overworld");
                     ship.putLong("base", new BlockPos(-300, 100, -300).asLong());
-                    store.ships().add(ship);
+                    com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
                     store.document("lifecycle-marker", StringTag.valueOf("world-" + number));
                     var terminal = new BlockPos(310, 100, 310);
                     server.overworld().setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
@@ -121,8 +121,10 @@ public final class ClientLifecycleGameTest implements FabricClientGameTest
                     var session = ComputerService.session(player);
                     check(!session.equals(new UUID(0, 0)), "Lifecycle test needs an actual active computer session");
                     ComputerService.input(player, new ComputerService.Input(session, "echo shutdown_flush > lifecycle\r", false));
+                    ComputerService.takeInput(server);
                     previous.set(server);
                 });
+                ClientWaits.teleported(world);
                 context.runOnClient(client ->
                 {
                     int baseline = ResourceGroup.liveEntries(), views = SpaceComputeRenderer.liveViews();

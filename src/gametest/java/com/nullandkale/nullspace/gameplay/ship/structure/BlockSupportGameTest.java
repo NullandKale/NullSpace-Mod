@@ -78,7 +78,7 @@ public final class BlockSupportGameTest
     public void everyPortableBlockEntityVariantPreservesNbtWithoutDrops(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
-        var source = ctx.absolutePos(new BlockPos(41000, 70, 41000));
+        var source = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         var target = source.offset(32, 0, 0);
         var types = new HashSet<String>();
         int variants = 0;
@@ -127,7 +127,7 @@ public final class BlockSupportGameTest
     public void unopenedLootSeedAndContentsAreNotRerolled(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var from = ctx.absolutePos(new BlockPos(42000, 70, 42000));
+        var from = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         var to = from.east(32);
         level.setBlock(from, Blocks.CHEST.defaultBlockState(), FLAGS);
         var nbt = data(level, from);
@@ -148,7 +148,7 @@ public final class BlockSupportGameTest
     public void transferDoesNotIgniteTntOrTriggerPoweredPistons(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var from = ctx.absolutePos(new BlockPos(42500, 70, 42500));
+        var from = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         var to = from.east(32);
         var states = List.of(Blocks.REDSTONE_BLOCK.defaultBlockState(), Blocks.TNT.defaultBlockState(), Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.SOUTH));
         for (int i = 0; i < states.size(); i++)
@@ -167,7 +167,7 @@ public final class BlockSupportGameTest
     public void settledRedstonePistonsSoilAndFallingBlocksPassButActiveStatesFail(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(43000, 70, 43000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         var helm = ShipTestFixture.build(level, base);
         var pad = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
         var at = base.offset(2, 3, 3);
@@ -237,7 +237,7 @@ public final class BlockSupportGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = ctx.absolutePos(new BlockPos(44000, 70, 44000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         var helm = ShipTestFixture.build(level, base);
         var pad = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
         String name = "Workshop " + UUID.randomUUID().toString().substring(0, 8);
@@ -265,7 +265,7 @@ public final class BlockSupportGameTest
                 TestWaits.hold(ctx, level, x, z);
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
-        TestWaits.launchSlot(ctx, 10, slot ->
+        TestWaits.launchSlot(ctx, slot ->
         {
             var previous = TravelService.failureInjector;
             try

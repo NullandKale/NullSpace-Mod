@@ -40,7 +40,7 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
                 if (!save.getSaveDirectory().getFileName().toString().equals("NullSpace-Lab"))
                     throw new AssertionError("Regression must use the actual lab login handler");
                 playerId = world.getServer().computeOnServer(server -> world.getConnection().getServerPlayer().getUUID());
-                ClientWaits.waitFor(context, c -> Files.exists(save.getSaveDirectory().resolve("nullspace-lab-boarded-" + playerId)), 6000);
+                ClientWaits.waitFor(context, c -> Files.exists(save.getSaveDirectory().resolve("nullspace-lab-boarded-" + playerId)));
                 launch(context, world, 1);
                 world.getServer().runOnServer(LabArrivalClientGameTest::checkTracking);
             }
@@ -57,7 +57,7 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
             });
             try (var world = save.open())
             {
-                ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && Files.exists(root.resolve("nullspace-lab-boarded-" + playerId)), 6000);
+                ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && Files.exists(root.resolve("nullspace-lab-boarded-" + playerId)));
                 world.getServer().runOnServer(server ->
                 {
                     var player = world.getConnection().getServerPlayer();
@@ -97,19 +97,19 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
             player.teleportTo(server.overworld(), base.getX() + 6.5, base.getY() + 2, base.getZ() + 7.5, Set.of(), 0, 0, true);
             ShipService.open(player, gallery.controller(plot), "Inspect lab arrival regression ship");
         });
+        ClientWaits.teleported(world);
         ClientWaits.terminal(context);
         // A launch takes the ship's passengers, which load after their chunks: wait for the ship's area to load, as the launch itself would refuse otherwise.
         var controller = world.getServer().computeOnServer(server -> ShipGallery.ensure(server).controller(plot));
         ClientWaits.operation(world.getServer(), server -> java.util.Optional.of(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.load(server.overworld(), com.nullandkale.nullspace.core.save.WorldStore.bounds(com.nullandkale.nullspace.core.save.WorldStore.get(server).at(server.overworld(), controller)))));
         send(context, ComputerTerminal.Action.INSPECT);
-        ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"), 6000);
+        ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"));
         send(context, ComputerTerminal.Action.LAUNCH);
-        ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null, 6000);
+        ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null);
     }
 
     private static void send(ClientGameTestContext context, ComputerTerminal.Action action)
     {
-        ClientWaits.actionsReady(context);
         ShipControlTestUi.action(context, ShipControl.Action.valueOf(action.name()));
     }
 

@@ -49,7 +49,7 @@ public final class CreativeSpawnsGameTest
     {
         var server = ctx.getLevel().getServer();
         var space = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(space, new BlockPos(1500000, 96, 1500000), true);
+        var ship = StationGameTest.fixture(space, true);
         var original = StarSystems.galaxy(server);
         try
         {
@@ -79,7 +79,7 @@ public final class CreativeSpawnsGameTest
     {
         var server = ctx.getLevel().getServer();
         var space = server.getLevel(TravelService.SPACE);
-        var source = StationGameTest.fixture(space, new BlockPos(1600000, 96, 1600000), true);
+        var source = StationGameTest.fixture(space, true);
         var original = StarSystems.galaxy(server);
         String line = CreativeSpawns.encounter(server, source, 3, 2);
         var zone = StarSystems.galaxy(server).features().getLast();
@@ -98,14 +98,11 @@ public final class CreativeSpawnsGameTest
         var sites = SpacePopulation.plan(server, zone.id());
         ctx.assertTrue(sites.size() == 1 && sites.getFirst().role().equals("creative"), "The zone holds only the spawned encounter");
         var poll = new Runnable[1];
-        var tries = new int[1];
         poll[0] = () ->
         {
             var station = WorldStore.get(server).repository().find(sites.getFirst().id());
             if (station == null || !StationAccess.ready(station) || BuildJournal.pending(server, sites.getFirst().id()))
             {
-                if (++tries[0] > 1150)
-                    ctx.assertTrue(false, "The spawned encounter was never built");
                 TestWaits.after(ctx, () -> poll[0].run(), () -> station == null ? SpacePopulation.populationOf(server, zone.id()) : com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, sites.getFirst().id()));
                 return;
             }

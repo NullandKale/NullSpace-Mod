@@ -69,18 +69,17 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
                 if (WorldStore.get(server).at(level, helm) != null)
                     throw new AssertionError("Unregistered setup must not allocate a ship");
             });
+            ClientWaits.teleported(world);
             ClientWaits.chunksRendered(world.getConnection());
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.shipController() && t.status().contains("Register the pad"), 200);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.shipController() && t.status().contains("Register the pad"));
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
             world.getServer().runOnServer(server -> PadComputers.open(world.getConnection().getServerPlayer(), pad, "Check and register this pad"));
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("PAD COMPUTER"), 100);
-            ClientWaits.actionsReady(c);
+            ClientWaits.terminal(c);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("PAD COMPUTER"));
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 4, 7));
-            ClientWaits.waitFor(world.getServer(), server -> PadRegistry.read(server).stream().anyMatch(p -> p.name().equals("Home")), 100);
+            ClientWaits.waitFor(world.getServer(), server -> PadRegistry.read(server).stream().anyMatch(p -> p.name().equals("Home")));
             c.takeScreenshot("nullspace-first-trip-pad");
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
             world.getServer().runOnServer(server -> ShipControl.open(world.getConnection().getServerPlayer(), helm, "First launch"));
             ClientWaits.controller(c);
             c.runOnClient(mc ->
@@ -99,21 +98,19 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Fuel repair must be visible before a blocked launch click: " + rows);
             });
             ShipControlTestUi.action(c, ShipControl.Action.LAUNCH);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().contains("blocked"), 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().contains("blocked"));
             world.getServer().runOnServer(server ->
             {
                 if (TransferLocks.active(server))
                     throw new AssertionError("No-fuel click must not start travel");
             });
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
             world.getServer().runOnServer(server -> MachineMenus.open(world.getConnection().getServerPlayer(), generator));
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getStringOr("mode", "").equals("generator"), 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getStringOr("mode", "").equals("generator"));
             MachineTestUi.shiftItem(c, Items.COAL);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getIntOr("fuelHere", 0) > 0, 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getIntOr("fuelHere", 0) > 0);
             c.takeScreenshot("nullspace-first-trip-fuel");
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
             world.getServer().runOnServer(server ->
             {
                 server.overworld().setBlock(obstruction, Blocks.COBBLESTONE.defaultBlockState(), 18);
@@ -121,7 +118,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
             });
             ClientWaits.controller(c);
             ShipControlTestUi.action(c, ShipControl.Action.LAUNCH);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().toLowerCase(Locale.ROOT).contains("exhaust"), 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().toLowerCase(Locale.ROOT).contains("exhaust"));
             world.getServer().runOnServer(server ->
             {
                 if (TransferLocks.active(server))
@@ -130,7 +127,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
             });
             c.takeScreenshot("nullspace-first-trip-repair");
             ShipControlTestUi.action(c, ShipControl.Action.LAUNCH);
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.level().dimension().equals(TravelService.SPACE) && mc.level == mc.player.level() && (mc.gui.screen() == null || mc.gui.screen() instanceof TerminalScreen), 1500);
+            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.level().dimension().equals(TravelService.SPACE) && mc.level == mc.player.level() && (mc.gui.screen() == null || mc.gui.screen() instanceof TerminalScreen));
             ClientWaits.chunksRendered(world.getConnection());
             world.getServer().runOnServer(server ->
             {
@@ -140,11 +137,9 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
             });
             ClientWaits.controller(c);
             ShipControlTestUi.action(c, ShipControl.Action.CAMERA);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen, 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen);
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
             // Closing a pilot or camera view hands the player back to the ship controller: wait for the server to have reopened it.
-            ClientWaits.controller(c);
             ClientWaits.controller(c);
             c.runOnClient(mc ->
             {
@@ -152,7 +147,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Home must stay selected without a second picker trip");
             });
             ShipControlTestUi.action(c, ShipControl.Action.LAND);
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD) && mc.level == mc.player.level() && (mc.gui.screen() == null || mc.gui.screen() instanceof TerminalScreen), 1500);
+            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD) && mc.level == mc.player.level() && (mc.gui.screen() == null || mc.gui.screen() instanceof TerminalScreen));
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();

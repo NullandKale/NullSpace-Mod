@@ -148,29 +148,7 @@ class WorldStoreDurabilityTest
 
     @Test
     @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
-    void aWindowsSharingLockLongerThanFiftyMillisecondsCanClearWithoutLosingState() throws Exception
-    {
-        var temp = directory.resolve("sharing.tmp");
-        var destination = directory.resolve("sharing");
-        Files.writeString(destination, "old");
-        Files.writeString(temp, "new");
-        try (var locked = java.nio.channels.FileChannel.open(destination, StandardOpenOption.READ, com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE); var release = java.util.concurrent.Executors.newSingleThreadScheduledExecutor())
-        {
-            var closed = release.schedule(() ->
-            {
-                locked.close();
-                return true;
-            }, 150, java.util.concurrent.TimeUnit.MILLISECONDS);
-            AtomicFiles.promote(temp, destination);
-            assertTrue(closed.get(2, java.util.concurrent.TimeUnit.SECONDS));
-        }
-        assertEquals("new", Files.readString(destination));
-        assertFalse(Files.exists(temp));
-    }
-
-    @Test
-    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
-    void aPersistentSharingLockFailsWithBothOriginalAndTemporaryContentsIntact() throws Exception
+    void aHolderWithoutDeleteSharingFailsTheMoveAtOnceNamingTheFileWithBothCopiesIntact() throws Exception
     {
         var temp = directory.resolve("blocked.tmp");
         var destination = directory.resolve("blocked");
@@ -178,44 +156,31 @@ class WorldStoreDurabilityTest
         Files.writeString(temp, "new");
         try (var locked = java.nio.channels.FileChannel.open(destination, StandardOpenOption.READ, com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE))
         {
-            assertThrows(AccessDeniedException.class, () -> AtomicFiles.promote(temp, destination));
+            var failure = assertThrows(AccessDeniedException.class, () -> AtomicFiles.promote(temp, destination));
+            assertEquals(destination.toString(), failure.getFile());
+            assertTrue(failure.getMessage().contains("delete sharing"), failure.getMessage());
         }
         assertEquals("old", Files.readString(destination));
         assertEquals("new", Files.readString(temp));
     }
 
     @Test
-    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
-    void interruptionCancelsSharingRetriesAndKeepsTheInterruptFlag() throws Exception
+    void aReaderThatSharesDeleteDoesNotStopTheReplace() throws Exception
     {
-        var temp = directory.resolve("interrupt.tmp");
-        var destination = directory.resolve("interrupt");
+        var temp = directory.resolve("shared.tmp");
+        var destination = directory.resolve("shared");
         Files.writeString(destination, "old");
         Files.writeString(temp, "new");
-        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
-        var interrupted = new java.util.concurrent.atomic.AtomicBoolean();
-        try (var locked = java.nio.channels.FileChannel.open(destination, StandardOpenOption.READ, com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE))
+        // Java opens files with delete sharing, as the scripts' readers do.
+        try (var reader = java.nio.channels.FileChannel.open(destination, StandardOpenOption.READ))
         {
-            var worker = Thread.ofPlatform().start(() ->
-            {
-                Thread.currentThread().interrupt();
-                try
-                {
-                    AtomicFiles.promote(temp, destination);
-                }
-                catch (IOException error)
-                {
-                    failure.set(error);
-                    interrupted.set(Thread.currentThread().isInterrupted());
-                }
-            });
-            worker.join(2000);
-            assertFalse(worker.isAlive());
+            AtomicFiles.promote(temp, destination);
+            var buffer = java.nio.ByteBuffer.allocate(16);
+            reader.read(buffer);
+            assertEquals("old", new String(buffer.array(), 0, buffer.position(), java.nio.charset.StandardCharsets.UTF_8), "The open reader keeps the file it opened");
         }
-        assertInstanceOf(IOException.class, failure.get());
-        assertTrue(interrupted.get());
-        assertEquals("old", Files.readString(destination));
-        assertEquals("new", Files.readString(temp));
+        assertEquals("new", Files.readString(destination));
+        assertFalse(Files.exists(temp));
     }
 
     @Test

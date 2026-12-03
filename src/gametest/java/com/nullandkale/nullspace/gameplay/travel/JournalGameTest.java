@@ -61,7 +61,7 @@ public final class JournalGameTest
             if (!(entity instanceof net.minecraft.world.entity.player.Player))
                 entity.discard();
         TransferRecovery.clear(level, bounds.min(), bounds.max());
-        store.ships().remove(record);
+        com.nullandkale.nullspace.testing.TestVessels.remove(store, record);
         store.requestSave();
     }
 
@@ -85,31 +85,17 @@ public final class JournalGameTest
     {
         var server = ctx.getLevel().getServer();
         var planet = server.overworld();
-        var base = new BlockPos(8192, 96, 8192);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         var controller = ship(ctx, base, "Journal Prune");
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
         var store = WorldStore.get(server);
         var shipId = new String[]{store.at(planet, controller).getStringOr("id", "")};
-        var started = new boolean[1];
-        TestWaits.eachTick(ctx, () ->
+        // Launched once the ship's area and the orbit slot it takes have loaded (the chunks held in ship()).
+        TestWaits.launchSlot(ctx, slot ->
         {
-            if (started[0])
-                return;
-            try
-            {
-                var result = TravelService.transfer(player, controller, "", ShipService.preflight(planet, controller));
-                started[0] = result.outcome() == TravelService.Outcome.COMPLETED;
-                if (!started[0])
-                    ctx.assertTrue(result.message().contains("loading"), "Launch must complete: " + result.message());
-            }
-            catch (IllegalArgumentException loading)
-            {
-                ctx.assertTrue(loading.getMessage().contains("loading"), "Launch must complete: " + loading.getMessage());
-                return;
-            }
-            if (!started[0])
-                return;
+            var result = TravelService.transfer(player, controller, "", ShipService.preflight(planet, controller));
+            ctx.assertTrue(result.outcome() == TravelService.Outcome.COMPLETED, "Launch must complete: " + result.message());
             try
             {
                 var finished = new ArrayList<Path>();
@@ -156,8 +142,8 @@ public final class JournalGameTest
         var server = ctx.getLevel().getServer();
         var planet = server.overworld();
         var space = server.getLevel(TravelService.SPACE);
-        var base = new BlockPos(8192, 96, 8448);
-        var otherBase = new BlockPos(8192, 96, 8704);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var otherBase = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         var controller = ship(ctx, base, "Journal Mover");
         var otherController = ship(ctx, otherBase, "Journal Bystander");
         var store = WorldStore.get(server);
@@ -165,11 +151,8 @@ public final class JournalGameTest
         var moverId = store.at(planet, controller).getStringOr("id", "");
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
-        var done = new boolean[1];
-        TestWaits.eachTick(ctx, () ->
+        TestWaits.launchSlot(ctx, slot ->
         {
-            if (done[0])
-                return;
             // The journal is written before the first world change. A failure after the source is cleared and before the
             // commit is rolled back, and a change made to another ship in between must survive that rollback.
             TravelService.failureInjector = stage ->
@@ -183,19 +166,10 @@ public final class JournalGameTest
             try
             {
                 var result = TravelService.transfer(player, controller, "", ShipService.preflight(planet, controller));
-                if (result.outcome() == TravelService.Outcome.WAITING)
-                    return; // Passengers are still loading: try again next tick.
                 ctx.fail("The injected failure must stop the move, but it returned " + result.outcome() + ": " + result.message());
-            }
-            catch (IllegalArgumentException loading)
-            {
-                TravelService.failureInjector = stage ->
-                {};
-                return;
             }
             catch (IllegalStateException expected)
             {
-                done[0] = true;
             }
             finally
             {
@@ -267,7 +241,7 @@ public final class JournalGameTest
         var newerFile = Journals.file(store.directory, newer);
         WorldStore.write(newerFile, newer);
         // 4. A journal whose hull cannot be restored: it waits for entities, then fails, and its area stays locked throughout.
-        var min = new BlockPos(9300, 96, 9300);
+        var min = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         var broken = fake(store.directory, "landing", List.of("ship-broken-hull"), "minecraft:overworld", min, min.offset(31, 31, 31));
         broken.putLong("sequence", sequence + 2);
         var template = new CompoundTag();
@@ -301,11 +275,8 @@ public final class JournalGameTest
         ctx.assertTrue(UnresolvedJournals.get(server, brokenId) != null && TransferLocks.areaBusy(planet, area), "A journal that is waiting or failing keeps its area locked");
 
         // The waiting journal is retried by itself every few ticks and fails once its entities are in.
-        TestWaits.eachTick(ctx, () ->
+        TestWaits.until(ctx, () -> UnresolvedJournals.get(server, brokenId) != null && UnresolvedJournals.get(server, brokenId).state() == UnresolvedJournals.State.SET_ASIDE, () ->
         {
-            var entry = UnresolvedJournals.get(server, brokenId);
-            if (entry == null || entry.state() != UnresolvedJournals.State.SET_ASIDE)
-                return;
             try
             {
                 ctx.assertTrue(Files.exists(quarantine.resolve(brokenFile.getFileName())), "The journal that could not restore its hull is in quarantine");
@@ -333,7 +304,7 @@ public final class JournalGameTest
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
         var store = WorldStore.get(server);
-        var origin = new BlockPos(9600, 96, 9600);
+        var origin = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         var region = new HullScan.Bounds(origin, origin.offset(3, 3, 3));
         for (int x = origin.getX() >> 4; x <= (origin.getX() + 3) >> 4; x++)
             for (int z = origin.getZ() >> 4; z <= (origin.getZ() + 3) >> 4; z++)
@@ -521,8 +492,8 @@ public final class JournalGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
-        // A place for each of the two tests, which run side by side.
-        var sourceFloor = new BlockPos(toSpace ? 11776 : 11264, 96, 11264);
+        // Places of this test's own: the two variants run side by side.
+        var sourceFloor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         var controller = ship(ctx, sourceFloor, toSpace ? "Restore Source to space" : "Restore Source");
         var store = WorldStore.get(server);
         var record = store.at(level, controller);
@@ -578,7 +549,7 @@ public final class JournalGameTest
         var file = Journals.file(store.directory, journal);
         TransferRecovery.checkpoint(file, journal, "SOURCE_CLEARED");
         TransferRecovery.setAside(server, file, new IllegalStateException("operator rescue fixture"));
-        var targetFloor = sourceFloor.offset(128, 0, 0);
+        var targetFloor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         String targetName = toSpace ? "Restore Target to space" : "Restore Target";
         com.nullandkale.nullspace.gameplay.shipyard.ShipYard.buildPad(level, targetFloor, 8, 8, targetName);
         var targetBase = targetFloor.above();
@@ -603,12 +574,18 @@ public final class JournalGameTest
         var occupiedBlock = occupiedSlot.offset(min.subtract(WorldStore.pos(record, "base")));
         if (toSpace)
             rescueLevel.setBlock(occupiedBlock, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
-        var completed = new boolean[1];
         var interruptedOnce = new boolean[1];
-        TestWaits.eachTick(ctx, () ->
+        // A restore refused because an area is still loading names the operations it waits for: the attempt runs again once they have finished.
+        Runnable[] attempt = {null};
+        @SuppressWarnings("unchecked")
+        java.util.List<com.nullandkale.nullspace.core.operations.Operation>[] waits = new java.util.List[]{java.util.List.of()};
+        Runnable again = () ->
         {
-            if (completed[0])
-                return;
+            ctx.assertTrue(!waits[0].isEmpty(), "A refused restore names what it waits for");
+            TestWaits.onAll(ctx, waits[0], attempt[0]);
+        };
+        attempt[0] = () ->
+        {
             try
             {
                 if (!interruptedOnce[0])
@@ -621,7 +598,17 @@ public final class JournalGameTest
                             if (stage.equals("PLACED"))
                                 throw new IllegalStateException("rescue commit interrupted");
                         };
-                        JournalRestore.restore(server, UnresolvedJournals.get(server, entry.id()), destination);
+                        try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+                        {
+                            try
+                            {
+                                JournalRestore.restore(server, UnresolvedJournals.get(server, entry.id()), destination);
+                            }
+                            finally
+                            {
+                                waits[0] = needs.needed();
+                            }
+                        }
                         ctx.fail("The rescue commit must be interrupted");
                     }
                     catch (IllegalStateException interrupted)
@@ -639,12 +626,19 @@ public final class JournalGameTest
                 var source = server.createCommandSourceStack();
                 server.getCommands().performPrefixedCommand(source, "nullspace recovery show " + entry.id());
                 server.getCommands().performPrefixedCommand(source, "nullspace recovery export " + entry.id());
-                server.getCommands().performPrefixedCommand(source, "nullspace recovery restore " + entry.id() + " " + destination);
+                try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+                {
+                    server.getCommands().performPrefixedCommand(source, "nullspace recovery restore " + entry.id() + " " + destination);
+                    waits[0] = needs.needed();
+                }
                 var restored = store.repository().find(id);
                 var rescuedBase = WorldStore.pos(restored, "base");
                 if (toSpace ? !restored.getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) : !rescuedBase.equals(targetBase))
-                    return; // The command reports ordinary saved-entity loading; retry on another tick.
-                completed[0] = true;
+                {
+                    // The command reports ordinary saved-entity loading.
+                    again.run();
+                    return;
+                }
                 ctx.assertTrue(restored.getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) && (toSpace ? !rescuedBase.equals(occupiedSlot) : rescuedBase.equals(targetBase)), "The operator command chooses the requested pad or a clear space slot");
                 ctx.assertTrue(level.getBlockState(controller).isAir() && rescueLevel.getEntity(uuid) != null && rescueLevel.getEntity(uuid).getX() >= rescuedBase.getX(), "The old hull is cleared and one authoritative passenger is at the destination");
                 if (toSpace)
@@ -652,8 +646,8 @@ public final class JournalGameTest
                 ctx.assertTrue(store.list("targets").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(offline.toString()) && ((CompoundTag) t).getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) && ((CompoundTag) t).getDoubleOr("x", 0) >= rescuedBase.getX()), "Offline passengers receive saved arrival targets at the rescued ship");
                 ctx.assertTrue(UnresolvedJournals.get(server, entry.id()) == null && !TransferLocks.busy(server, restored), "A successful rescue archives the original and releases its locks");
                 ctx.assertTrue(Files.exists(store.directory.resolve("rescue").resolve(entry.id()).resolve("hull.nbt")), "Export retains a vanilla structure for manual recovery");
-                completed[0] = true;
-                TestWaits.afterTicks(ctx, 3, "the restored pig entering the level", () ->
+                // The rescued pig ties itself to its post on its own first tick in the level: wait for that.
+                TestWaits.until(ctx, () -> rescueLevel.getEntity(uuid) != null && rescueLevel.getEntity(uuid).tickCount > 0, () ->
                 {
                     var restoredPig = (net.minecraft.world.entity.animal.pig.Pig) rescueLevel.getEntity(uuid);
                     var expectedFence = fence.offset(rescuedBase.subtract(WorldStore.pos(record, "base")));
@@ -667,12 +661,14 @@ public final class JournalGameTest
             catch (IllegalArgumentException loading)
             {
                 ctx.assertTrue(loading.getMessage().contains("loading"), "Only saved entity loading can delay rescue: " + loading.getMessage());
+                again.run();
             }
             catch (java.io.IOException error)
             {
                 throw new java.io.UncheckedIOException(error);
             }
-        });
+        };
+        TestWaits.loaded(ctx, attempt[0]);
     }
 
 }

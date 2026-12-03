@@ -29,11 +29,12 @@ public final class StationGalleryClientGameTest implements FabricClientGameTest
             player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
             player.teleportTo(server.overworld(), eye.x, eye.y - 1.62, eye.z, Set.of(), yaw, pitch, true);
         });
-        ClientWaits.waitFor(context, client -> client.player != null && client.player.getEyePosition().distanceToSqr(eye) < 4, 300);
+        ClientWaits.teleported(world);
+        ClientWaits.waitFor(context, client -> client.player != null && client.player.getEyePosition().distanceToSqr(eye) < 4);
         // Wait for the station's own meshes, not every background section at distance 16.
-        ClientWaits.waitFor(context, client -> client.level != null && client.level.hasChunkAt(probe), 600);
+        ClientWaits.waitFor(context, client -> client.level != null && client.level.hasChunkAt(probe));
         long section = net.minecraft.core.SectionPos.asLong(probe.getX() >> 4, probe.getY() >> 4, probe.getZ() >> 4);
-        ClientWaits.waitFor(context, client -> client.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers()), 900);
+        ClientWaits.waitFor(context, client -> client.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers()));
         ClientWaits.rendered(context);
     }
 

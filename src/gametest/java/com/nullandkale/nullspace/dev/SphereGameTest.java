@@ -21,7 +21,7 @@ public final class SphereGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = ctx.absolutePos(new BlockPos(4096, 64, 4096));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         String name = "Sphere " + java.util.UUID.randomUUID().toString().substring(0, 8), destination = name + " XL";
         SphereLab.buildPad(level, base, name);
         SphereLab.buildShip(level, base);
@@ -78,7 +78,7 @@ public final class SphereGameTest
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 31) >> 4; z++)
                 TestWaits.hold(ctx, level, x, z);
         var space = server.getLevel(TravelService.SPACE);
-        TestWaits.launchSlot(ctx, 20, slot ->
+        TestWaits.launchSlot(ctx, slot ->
         {
             TravelService.transfer(player, controller, "", ShipService.preflight(level, controller));
             ctx.assertTrue(player.level() == space, "Full 32-cube sphere must launch");

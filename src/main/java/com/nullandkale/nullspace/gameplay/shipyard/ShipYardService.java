@@ -46,32 +46,29 @@ public final class ShipYardService
     public static IntConsumer placementObserver = count ->
     {};
     private static final String ORDERS = "shipyardOrders";
-    private static final String LOADING = "The delivery area's creatures and items are still loading. Wait a moment, then call the ship" + " again.";
+    private static final String LOADING = "The delivery area's creatures and items are loading.";
     /**
-     * The deliveries a server found unfinished when it started, from versions before build journals (docs/design/operations.md): resumed then, and again each
-     * second, up to three more times, for a delivery area whose creatures and items were still loading. Done once no such order is left; failed if some still
-     * are after the last try. Its subject is "orders".
+     * The deliveries a server found unfinished when it started, from versions before build journals (docs/design/operations.md): resumed then, and again
+     * whenever the delivery areas they wait for have loaded (area-load operations, see {@link HullEntities#ready}). Done once no such order is left; failed if
+     * some are left that wait for nothing, with the reason they cannot resume. Its subject is "orders".
      */
-    private static final com.nullandkale.nullspace.core.operations.OperationKind<int[]> DELIVERIES = new com.nullandkale.nullspace.core.operations.OperationKind<>("delivery-recovery", ServerContext.Phase.SESSIONS, 1)
+    private static final com.nullandkale.nullspace.core.operations.OperationKind<String> DELIVERIES = new com.nullandkale.nullspace.core.operations.OperationKind<>("delivery-recovery", ServerContext.Phase.SESSIONS, 1)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, int[] tries)
+        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String subject)
         {
+            recover(server);
             if (!legacyOrders(server))
             {
                 operation.done("every delivery finished");
                 return Step.FINISHED;
             }
-            if (server.getTickCount() % 20 != 0)
-                return Step.WAITING;
-            if (tries[0]-- <= 0)
+            if (operation.awaited().isEmpty())
             {
                 operation.failed("deliveries remain pending; restore the original pad and select the same ship at its beacon to resume");
                 return Step.FINISHED;
             }
-            recover(server);
-            operation.running("resuming deliveries");
-            return Step.PROGRESSED;
+            return Step.WAITING;
         }
 
         @Override
@@ -79,7 +76,7 @@ public final class ShipYardService
         {
             recover(server);
             if (legacyOrders(server))
-                com.nullandkale.nullspace.core.operations.Operations.start(server, this, "orders", new int[]{3});
+                com.nullandkale.nullspace.core.operations.Operations.start(server, this, "orders", "orders");
         }
     };
 
@@ -88,7 +85,7 @@ public final class ShipYardService
         return WorldStore.get(server).list(ORDERS).stream().anyMatch(tag -> !((CompoundTag) tag).contains("journal"));
     }
 
-    private static final class AreaLoading extends IllegalArgumentException
+    private static final class AreaLoading extends com.nullandkale.nullspace.core.operations.NotReady
     {
         AreaLoading()
         {
@@ -166,15 +163,19 @@ public final class ShipYardService
 
     public static void action(ServerPlayer player, BlockPos beacon, String preset, boolean purchase)
     {
-        String notice = "";
-        if (purchase)
+        if (!purchase)
         {
-            var delivered = deliver(player, beacon, preset);
-            CrewRelease.authorize(delivered, player);
-            WorldStore.get(player.level().getServer()).requestSave();
-            notice = "DELIVERED: " + ShipBlueprints.get(preset).name() + ". Walk in, close the door, inspect and launch at the ship controller.";
+            open(player, beacon, preset, "");
+            return;
         }
-        open(player, beacon, preset, notice);
+        // A delivery area still loading is waited for, never refused: the call runs again the moment it has loaded.
+        com.nullandkale.nullspace.core.operations.Requests.whenReady(player, buyer ->
+        {
+            var delivered = deliver(buyer, beacon, preset);
+            CrewRelease.authorize(delivered, buyer);
+            WorldStore.get(buyer.level().getServer()).requestSave();
+            open(buyer, beacon, preset, "DELIVERED: " + ShipBlueprints.get(preset).name() + ". Walk in, close the door, inspect and launch at the ship controller.");
+        }, buyer -> open(buyer, beacon, preset, "Loading the delivery area; the ship is called as soon as it has loaded."), (buyer, refused) -> open(buyer, beacon, preset, ShipMessages.failure(refused)));
     }
 
     public static CompoundTag deliver(ServerPlayer player, BlockPos beacon, String presetId)
@@ -244,11 +245,11 @@ public final class ShipYardService
         var b = pad.bounds();
         if (origin.getY() < level.getMinY() || origin.getY() + preset.height() - 1 > level.getMaxY() || !level.getWorldBorder().isWithinBounds(origin) || !level.getWorldBorder().isWithinBounds(origin.offset(preset.width() - 1, 0, preset.depth() - 1)))
             return "This delivery would cross the world's height or border. Choose another pad.";
+        if (!HullEntities.ready(level, new HullScan.Bounds(new BlockPos(b.minX(), b.y(), b.minZ()), new BlockPos(b.maxX(), level.getMaxY(), b.maxZ()))))
+            return LOADING;
         for (int x = b.minX(); x <= b.maxX(); x++)
             for (int z = b.minZ(); z <= b.maxZ(); z++)
             {
-                if (!level.hasChunkAt(new BlockPos(x, b.y(), z)))
-                    return "Part of the pad is still loading. Move closer and try again.";
                 for (int y = b.y() + 1; y <= level.getMaxY(); y++)
                 {
                     var at = new BlockPos(x, y, z);
@@ -265,7 +266,7 @@ public final class ShipYardService
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
                 level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new net.minecraft.world.level.ChunkPos(x, z), 2);
-        if (!HullEntities.loaded(level, bounds))
+        if (!HullEntities.ready(level, bounds))
             return LOADING;
         var volume = bounds.box();
         var entities = HullEntities.inBounds(level, bounds);
@@ -300,18 +301,14 @@ public final class ShipYardService
         var bounds = WorldStore.bounds(ship);
         if (bounds.max().getX() - bounds.min().getX() < 0 || bounds.max().getX() - bounds.min().getX() > 31 || bounds.max().getZ() - bounds.min().getZ() < 0 || bounds.max().getZ() - bounds.min().getZ() > 31 || bounds.max().getY() < bounds.min().getY())
             return assigned;
-        for (var pos : BlockPos.betweenClosed(bounds.min(), bounds.max()))
-        {
-            if (!level.hasChunkAt(pos))
-                return LOADING;
-            if (!level.getBlockState(pos).isAir())
-                return "The previous ship still has " + ShipMessages.block(level, pos) + " at " + pos.toShortString() + ". Clear its whole area before replacing it.";
-        }
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
                 level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new net.minecraft.world.level.ChunkPos(x, z), 2);
-        if (!HullEntities.loaded(level, bounds))
+        if (!HullEntities.ready(level, bounds))
             return LOADING;
+        for (var pos : BlockPos.betweenClosed(bounds.min(), bounds.max()))
+            if (!level.getBlockState(pos).isAir())
+                return "The previous ship still has " + ShipMessages.block(level, pos) + " at " + pos.toShortString() + ". Clear its whole area before replacing it.";
         var occupants = HullEntities.inBounds(level, bounds);
         if (!occupants.isEmpty())
             return "Move " + ShipMessages.entity(occupants.getFirst()) + " out of the previous ship's area before calling another ship.";

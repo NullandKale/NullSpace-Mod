@@ -16,10 +16,11 @@ public final class StairWalkGameTest
     {
         var level = ctx.getLevel().getServer().overworld();
         int tested = 0;
+        var ground = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 150);
         for (var spec : new Spec[]{new Spec(Spec.Maker.BASTION, Spec.Shape.SPINE, Spec.Tier.MEDIUM, Spec.Role.SCOUT, 1), new Spec(Spec.Maker.HALCYON, Spec.Shape.SPINE, Spec.Tier.LARGE, Spec.Role.SCOUT, 2)})
         {
             var ship = ShipGenerator.build(spec);
-            var at = new BlockPos(3000 + tested * 64, 150, 3000);
+            var at = ground.offset(tested * 64, 0, 0);
             for (int dx = -2; dx < 40; dx++)
                 for (int dy = -1; dy < 30; dy++)
                     for (int dz = -2; dz < 40; dz++)
@@ -58,11 +59,12 @@ public final class StairWalkGameTest
     {
         var level = ctx.getLevel().getServer().overworld();
         int tested = 0;
+        var ground = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 150);
         for (var piece : com.nullandkale.nullspace.worldgen.stations.StationPieces.ALL)
         {
             if (piece.windows() != 1 || piece.role() == com.nullandkale.nullspace.worldgen.stations.StationLayout.Role.CORRIDOR && !piece.id().equals("tunnel_cross"))
                 continue;
-            var at = new BlockPos(3300 + tested * 24, 150, 3300);
+            var at = ground.offset(tested * 24, 0, 0);
             for (int dx = -2; dx < 20; dx++)
                 for (int dy = -1; dy < 20; dy++)
                     for (int dz = -2; dz < 20; dz++)

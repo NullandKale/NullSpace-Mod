@@ -232,7 +232,7 @@ public final class LifeSupport
         if (player.isUnderWater())
             return meter; // vanilla owns air bubbles underwater
         player.setAirSupply(meter * player.getMaxAirSupply() / 1000);
-        if (meter == 0 && player.level().getServer().getTickCount() % 20 == 0)
+        if (meter == 0 && SYSTEM.due(player.level().getServer(), 20))
             player.hurtServer(player.level(), player.damageSources().source(VACUUM), 2);
         return meter;
     }
@@ -257,7 +257,7 @@ public final class LifeSupport
             cabin = ShipAir.breathable(player.level(), ship, BlockPos.containing(player.getEyePosition()));
         int local = localOxygen(player, ship);
         int meter = breathe(player, suitTarget(player, local, source), savedAir);
-        if (player.level().getServer().getTickCount() % 20 == 0)
+        if (SYSTEM.due(player.level().getServer(), 20))
             showAirStatus(player, cabin, source, local, meter);
     }
 
@@ -390,7 +390,7 @@ public final class LifeSupport
                         suitAir(server).remove(player.getUUID());
                     breathe(player, construction ? 100 : suitTarget(player, local, source), savedAir);
                 }
-                if (server.getTickCount() % 20 == 0)
+                if (SYSTEM.due(server, 20))
                 {
                     showAirStatus(player, cabin || construction, source || construction, construction ? 100 : localOxygen(player, vessel), air(server).getOrDefault(player.getUUID(), 1000));
                     // Record offline crew offsets without replacing or refilling their inventories or

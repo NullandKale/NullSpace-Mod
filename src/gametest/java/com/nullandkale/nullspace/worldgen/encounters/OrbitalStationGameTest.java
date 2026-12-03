@@ -35,7 +35,7 @@ public final class OrbitalStationGameTest
         // The smallest orbital station, in a zone the chart gives no other site, so the build is quick and no other test shares it.
         var others = GalaxyPlan.population(galaxy).keySet();
         String address = galaxy.zones().stream().filter(z -> !others.contains(z) && OrbitalStations.placed(seed, galaxy, z)).min(Comparator.comparingInt(z -> OrbitalStations.spec(seed, z).size().ordinal())).orElseThrow();
-        var source = StationGameTest.fixture(space, new BlockPos(1400000, 96, 1400000), true);
+        var source = StationGameTest.fixture(space, true);
         source.putString("localSpace", address);
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "orbital-visitor"), false);
         var player = new net.minecraft.server.level.ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
@@ -47,15 +47,13 @@ public final class OrbitalStationGameTest
         player.teleportTo(space, at.x, at.y, at.z, Set.of(), 0, 0, true);
         var site = SpacePopulation.plan(server, address).stream().filter(s -> s.role().equals("orbital")).findFirst().orElseThrow();
         var poll = new Runnable[1];
-        var tries = new int[1];
         poll[0] = () ->
         {
             {
                 var station = WorldStore.get(server).repository().find(site.id());
                 if (station == null || !StationAccess.ready(station) || BuildJournal.pending(server, site.id()))
                 {
-                    if (++tries[0] > 1150)
-                        ctx.assertTrue(false, "The orbital station was never published ready: " + OrbitalStations.spec(seed, address).description() + ", " + com.nullandkale.nullspace.worldgen.stations.StationStructure.build(com.nullandkale.nullspace.worldgen.stations.StationPlanner.generate(OrbitalStations.spec(seed, address))).blocks().size() + " blocks" + ", record " + (station != null) + ", building " + (station != null && !StationAccess.ready(station)));
+                    com.nullandkale.nullspace.testing.TestWaits.describing(ctx, () -> "The orbital station was never published ready: " + OrbitalStations.spec(seed, address).description() + ", " + com.nullandkale.nullspace.worldgen.stations.StationStructure.build(com.nullandkale.nullspace.worldgen.stations.StationPlanner.generate(OrbitalStations.spec(seed, address))).blocks().size() + " blocks" + ", record " + (station != null) + ", building " + (station != null && !StationAccess.ready(station)));
                     TestWaits.after(ctx, () -> poll[0].run(), () -> station == null ? SpacePopulation.populationOf(server, address) : com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, site.id()));
                     return;
                 }

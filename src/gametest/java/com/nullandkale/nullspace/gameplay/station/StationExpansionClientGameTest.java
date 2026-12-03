@@ -45,7 +45,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 station[0].putBoolean("buildPaid", true);
                 p.getInventory().add(new ItemStack(ModBlocks.STATION_MODULE, 28));
             });
-            ClientWaits.waitFor(world.getServer(), server -> StationAccess.ready(station[0]) && !TransferLocks.inTransit(server, station[0]), 600);
+            built(world, station);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -53,116 +53,175 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 p.teleportTo(server.getLevel(TravelService.SPACE), core.getX() + .5, core.getY(), core.getZ() + 1.5, Set.of(), 180, 0, true);
                 StationService.open(p, core, "");
             });
+            ClientWaits.teleported(world);
             ClientWaits.terminal(c);
-            ClientWaits.actionsReady(c);
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 50, 4));
-            ClientWaits.waitFor(world.getServer(), server -> station[0].getIntOr("width", 32) == 128, 200);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(4).contains("1/16"), 200);
+            ClientWaits.waitFor(world.getServer(), server -> station[0].getIntOr("width", 32) == 128);
+            ClientWaits.terminal(c);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(4).contains("1/16"));
             c.takeScreenshot("nullspace-expanded-station-core");
-            ClientWaits.actionsReady(c);
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 43, 12));
-            ClientWaits.waitFor(world.getServer(), server -> station[0].contains("stationBuild"), 200);
+            ClientWaits.waitFor(world.getServer(), server -> station[0].contains("stationBuild"));
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
-            ClientWaits.waitFor(world.getServer(), server -> StationAccess.ready(station[0]) && !TransferLocks.inTransit(server, station[0]), 1600);
+            built(world, station);
             world.getServer().runOnServer(server ->
             {
                 if (station[0].getCompoundOrEmpty("roomPieces").size() != 28)
                     throw new AssertionError("All 28 room kits must be recorded");
-                var p = world.getConnection().getServerPlayer();
-                var base = WorldStore.pos(station[0], "base");
-                p.setGameMode(GameType.SPECTATOR);
-                p.teleportTo(p.level(), base.getX() + 64, base.getY() + 92, base.getZ() - 36, Set.of(), 0, 0, true);
             });
-            c.runOnClient(mc ->
-            {
-                mc.options.renderDistance().set(12);
-                mc.options.broadcastOptions();
-            });
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.isSpectator() && mc.player.distanceToSqr(64, 188, -36) < 1, 200);
             var base = world.getServer().computeOnServer(server -> WorldStore.pos(station[0], "base"));
             // The far-side berth: the easternmost port, whichever tile the generated ring puts it on.
             var far = world.getServer().computeOnServer(server -> DockingPorts.ports(server.getLevel(TravelService.SPACE), station[0]).stream().max(Comparator.comparingInt(port -> port.controller().getX())).orElseThrow().controller().subtract(WorldStore.pos(station[0], "base")));
-            c.getInput().lookAt(base.offset(64, 4, 64));
-
-            ClientWaits.waitFor(c, mc -> mc.level != null && java.util.stream.Stream.of(base.offset(8, 4, 8), base.offset(120, 4, 8), base.offset(8, 4, 120), base.offset(120, 4, 120)).allMatch(at ->
+            String stationId = world.getServer().computeOnServer(server -> station[0].getStringOr("id", ""));
+            // The far berth's air fills while the player is still at the station: a station nobody is near is not simulated, and its air never fills.
+            ClientWaits.waitFor(world.getServer(), server -> ShipAir.breathable(server.getLevel(TravelService.SPACE), station[0], base.offset(far).offset(-1, 2, 0)));
+            String shipId = world.getServer().computeOnServer(server ->
             {
-                long section = net.minecraft.core.SectionPos.asLong(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
-                return mc.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers());
-            }), 600);
-            ClientWaits.rendered(c);
-            c.takeScreenshot("nullspace-full-station-ring");
-            ClientWaits.waitFor(world.getServer(), server -> ShipAir.breathable(server.getLevel(TravelService.SPACE), station[0], base.offset(far).offset(-1, 2, 0)), 2400);
-
-            world.getServer().runOnServer(server ->
-            {
-                var level = server.getLevel(TravelService.SPACE);
-                ship[0] = StationGameTest.fixture(level, new BlockPos(4096, 96, 0), true);
-                var p = world.getConnection().getServerPlayer();
-                p.setGameMode(GameType.CREATIVE);
-                station[0].getListOrEmpty("crew").removeIf(tag -> ((CompoundTag) tag).getStringOr("id", "").equals(p.getUUID().toString()));
-                var member = new CompoundTag();
-                member.putString("id", p.getUUID().toString());
-                ship[0].getListOrEmpty("crew").add(member);
-                p.teleportTo(level, 4130, 112, 16, Set.of(), 90, 0, true);
-                doors[0] = DockingPorts.firstPort(level, ship[0]).controller();
-                doors[1] = DockingPorts.ports(level, station[0]).stream().filter(port -> port.controller().equals(base.offset(far))).findFirst().orElseThrow().controller();
+                ship[0] = StationGameTest.fixture(server.getLevel(TravelService.SPACE), true);
+                return ship[0].getStringOr("id", "");
             });
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.distanceToSqr(4130, 112, 16) < 1 && mc.level.hasChunkAt(new BlockPos(4096, 96, 0)), 200);
-            c.getInput().lookAt(new BlockPos(3960, 100, 64));
-            ClientWaits.forTime(c, 50, "the far station's scene drawn in at its distance");
-            c.takeScreenshot("nullspace-full-station-remote");
-            ClientWaits.waitFor(world.getServer(), server -> ShipAir.breathable(server.getLevel(TravelService.SPACE), station[0], doors[1].above().west().above()), 2400);
-            world.getServer().runOnServer(server ->
+            var shipBase = world.getServer().computeOnServer(server -> WorldStore.pos(ship[0], "base"));
+            // Each phase starts from the state it needs, made by a fixture when the phase before it did not leave it there, so one run shows every broken step.
+            var phases = new com.nullandkale.nullspace.testing.ClientPhases(c, getClass());
+            phases.run("the whole ring seen from above", () ->
             {
-                var p = world.getConnection().getServerPlayer();
-                var at = StationGameTest.boardingPoint(p.level(), ship[0]);
-                p.setGameMode(GameType.SURVIVAL);
-                p.teleportTo(p.level(), at.x, at.y, at.z, Set.of(), 0, 0, true);
+                world.getServer().runOnServer(server ->
+                {
+                    var p = world.getConnection().getServerPlayer();
+                    p.setGameMode(GameType.SPECTATOR);
+                    p.teleportTo(p.level(), base.getX() + 64, base.getY() + 92, base.getZ() - 36, Set.of(), 0, 0, true);
+                });
+                ClientWaits.teleported(world);
+                c.runOnClient(mc ->
+                {
+                    mc.options.renderDistance().set(12);
+                    mc.options.broadcastOptions();
+                });
+                ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.isSpectator() && mc.player.distanceToSqr(64, 188, -36) < 1);
+                c.getInput().lookAt(base.offset(64, 4, 64));
+                ClientWaits.waitFor(c, mc -> mc.level != null && java.util.stream.Stream.of(base.offset(8, 4, 8), base.offset(120, 4, 8), base.offset(8, 4, 120), base.offset(120, 4, 120)).allMatch(at ->
+                {
+                    long section = net.minecraft.core.SectionPos.asLong(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
+                    return mc.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers());
+                }));
+                ClientWaits.rendered(c);
+                c.takeScreenshot("nullspace-full-station-ring");
             });
-            // Aboard a ship in space the client has the hull's own chunks, not the empty ones round it: wait for the player to be where the server put them.
-            var boarded = world.getServer().computeOnServer(server -> world.getConnection().getServerPlayer().position());
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.position().distanceToSqr(boarded) < 1, 1200);
-            world.getServer().runOnServer(server ->
+            phases.run("the far station seen from a ship and its far port docked", () ->
             {
-                var p = world.getConnection().getServerPlayer();
-                ShipService.open(p, WorldStore.pos(ship[0], "controller"), "Choose the far-side station port");
+                world.getServer().runOnServer(server ->
+                {
+                    var level = server.getLevel(TravelService.SPACE);
+                    var p = world.getConnection().getServerPlayer();
+                    p.setGameMode(GameType.CREATIVE);
+                    station[0].getListOrEmpty("crew").removeIf(tag -> ((CompoundTag) tag).getStringOr("id", "").equals(p.getUUID().toString()));
+                    var member = new CompoundTag();
+                    member.putString("id", p.getUUID().toString());
+                    ship[0].getListOrEmpty("crew").add(member);
+                    var beside = shipBase.offset(34, 16, 16);
+                    p.teleportTo(level, beside.getX(), beside.getY(), beside.getZ(), Set.of(), 90, 0, true);
+                });
+                ClientWaits.teleported(world);
+                var beside = shipBase.offset(34, 16, 16);
+                ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.distanceToSqr(beside.getX(), beside.getY(), beside.getZ()) < 1 && mc.level.hasChunkAt(shipBase));
+                c.getInput().lookAt(shipBase.offset(-136, 4, 64));
+                // The far station is drawn from the scene the server sends: wait for the space view to have its mesh, then for the frame.
+                ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.scene.SpaceSceneRenderer.viewport() != null && com.nullandkale.nullspace.render.scene.SpaceSceneRenderer.viewport().meshed(stationId));
+                ClientWaits.rendered(c);
+                c.takeScreenshot("nullspace-full-station-remote");
+                world.getServer().runOnServer(server ->
+                {
+                    var p = world.getConnection().getServerPlayer();
+                    var at = StationGameTest.boardingPoint(p.level(), ship[0]);
+                    p.setGameMode(GameType.SURVIVAL);
+                    p.teleportTo(p.level(), at.x, at.y, at.z, Set.of(), 0, 0, true);
+                });
+                ClientWaits.teleported(world);
+                // Aboard a ship in space the client has the hull's own chunks, not the empty ones round it: wait for the player to be where the server put them.
+                var boarded = world.getServer().computeOnServer(server -> world.getConnection().getServerPlayer().position());
+                ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.position().distanceToSqr(boarded) < 1);
+                world.getServer().runOnServer(server -> ShipService.open(world.getConnection().getServerPlayer(), WorldStore.pos(ship[0], "controller"), "Choose the far-side station port"));
+                ClientWaits.controller(c);
+                ShipControlTestUi.destination(c, world, far.getX() + "," + far.getY() + "," + far.getZ(), "Ports");
+                c.takeScreenshot("nullspace-far-station-port-discovery");
+                ShipControlTestUi.action(c, ShipControl.Action.DOCK);
+                StationClientGameTest.docked(c, world, shipId);
             });
-            ClientWaits.controller(c);
-            ShipControlTestUi.destination(c, world, far.getX() + "," + far.getY() + "," + far.getZ(), "Ports");
-            c.takeScreenshot("nullspace-far-station-port-discovery");
-            ShipControlTestUi.action(c, ShipControl.Action.DOCK);
-            String shipId = world.getServer().computeOnServer(server -> ship[0].getStringOr("id", ""));
-            var docked = StationClientGameTest.docked(c, world, shipId, 1800);
-            // Joining moved the ship's blocks beside the far berth and replaced the saved records: read them again.
-            world.getServer().runOnServer(server ->
+            phases.run("the far side of the station boarded", () ->
             {
-                ship[0] = WorldStore.get(server).repository().find(shipId);
-                station[0] = WorldStore.get(server).repository().find(docked.host());
-                doors[0] = docked.visitorDoor();
-                doors[1] = docked.hostDoor();
+                farBerth(c, world, shipId, stationId, base.offset(far), doors);
+                StationClientGameTest.walkThrough(c, world, shipId, doors[0], stationId, doors[1]);
+                ClientWaits.waitFor(c, mc -> mc.player != null && mc.level != null && mc.player.getX() > base.getX() + 96 && mc.player.getX() < base.getX() + 128 && mc.level.hasChunkAt(base.offset(far).above()));
+                ClientWaits.rendered(c);
+                c.takeScreenshot("nullspace-full-station-far-berth");
+                world.getServer().runOnServer(server ->
+                {
+                    var p = world.getConnection().getServerPlayer();
+                    if (!WorldStore.bounds(WorldStore.get(server).repository().find(stationId)).contains(p.blockPosition()) || p.getX() < base.getX() + 96)
+                        throw new AssertionError("Boarded far side of station");
+                });
             });
-            StationClientGameTest.walkThrough(c, world, shipId, doors[0], docked.host(), doors[1]);
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.level != null && mc.player.getX() > base.getX() + 96 && mc.player.getX() < base.getX() + 128 && mc.level.hasChunkAt(base.offset(far).above()), 200);
-            ClientWaits.rendered(c);
-            c.takeScreenshot("nullspace-full-station-far-berth");
-            world.getServer().runOnServer(server ->
+            phases.run("the walk back and the undock", () ->
             {
-                var p = world.getConnection().getServerPlayer();
-                if (!WorldStore.bounds(station[0]).contains(p.blockPosition()) || p.getX() < base.getX() + 96)
-                    throw new AssertionError("Boarded far side of station");
+                farBerth(c, world, shipId, stationId, base.offset(far), doors);
+                world.getServer().runOnServer(server ->
+                {
+                    var p = world.getConnection().getServerPlayer();
+                    var host = WorldStore.get(server).repository().find(stationId);
+                    if (!WorldStore.bounds(host).contains(p.blockPosition()))
+                    {
+                        var at = DockingPorts.readPort(p.level(), host, doors[1], false).anchors().getFirst();
+                        com.nullandkale.nullspace.gameplay.docking.DockingFixtures.aboard(p, WorldStore.get(server).repository().find(shipId), host, Vec3.atBottomCenterOf(at));
+                    }
+                });
+                StationClientGameTest.walkThrough(c, world, stationId, doors[1], shipId, doors[0]);
+                world.getServer().runOnServer(server -> ShipService.open(world.getConnection().getServerPlayer(), WorldStore.pos(WorldStore.get(server).repository().find(shipId), "controller"), ""));
+                ClientWaits.terminal(c);
+                ShipControlTestUi.action(c, ShipControl.Action.UNDOCK);
+                ClientWaits.waitFor(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.UNDOCKING, shipId).isPresent() || !WorldStore.get(server).repository().find(shipId).contains("dock"));
+                ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.UNDOCKING, shipId));
+                world.getServer().runOnServer(server ->
+                {
+                    if (WorldStore.get(server).repository().find(shipId).contains("dock"))
+                        throw new AssertionError("The undocking finished with the dock still held");
+                });
             });
-            StationClientGameTest.walkThrough(c, world, docked.host(), doors[1], shipId, doors[0]);
-            world.getServer().runOnServer(server ->
-            {
-                var p = world.getConnection().getServerPlayer();
-                ShipService.open(p, WorldStore.pos(ship[0], "controller"), "");
-            });
-            ClientWaits.terminal(c);
-            ShipControlTestUi.action(c, ShipControl.Action.UNDOCK);
-            ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).repository().find(shipId) != null && !WorldStore.get(server).repository().find(shipId).contains("dock"), 1200);
             world.getServer().runOnServer(server -> WorldStore.get(server).save());
+            phases.finish();
             ClientTestEvidence.passed(getClass());
         }
+    }
+
+    /**
+     * Waits for the station's build operation (begun here if it is only queued: a queued build has no operation until something begins it), then for the save
+     * that releases its area, then for the station ready with nothing moving it.
+     */
+    private static void built(TestSingleplayerContext world, CompoundTag[] station)
+    {
+        String id = world.getServer().computeOnServer(server -> station[0].getStringOr("id", ""));
+        ClientWaits.operation(world.getServer(), server -> StationBuilds.begin(server, station[0]));
+        ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
+        ClientWaits.waitFor(world.getServer(), server -> StationAccess.ready(station[0]) && !TransferLocks.inTransit(server, station[0]));
+    }
+
+    /** The ship docked at the station's far berth, as the docking left it or made now from two blocks out by the docking fixture; updates the doors. */
+    private static void farBerth(ClientGameTestContext c, TestSingleplayerContext world, String shipId, String stationId, BlockPos farPort, BlockPos[] doors)
+    {
+        var fixture = world.getServer().computeOnServer(server -> com.nullandkale.nullspace.gameplay.docking.DockingFixtures.atBerth(server, world.getConnection().getServerPlayer(), shipId, stationId, farPort).orElse(null));
+        if (fixture != null)
+            ClientWaits.operation(world.getServer(), server -> java.util.Optional.of(fixture));
+        ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TravelScreen));
+        world.getServer().runOnServer(server ->
+        {
+            var v = WorldStore.get(server).repository().find(shipId);
+            var d = v.getCompoundOrEmpty("dock");
+            doors[0] = WorldStore.pos(v, "base").offset(WorldStore.pos(d, "sourcePort"));
+            doors[1] = WorldStore.pos(WorldStore.get(server).repository().find(stationId), "base").offset(WorldStore.pos(d, "targetPort"));
+        });
+        c.runOnClient(mc ->
+        {
+            if (mc.gui.screen() != null)
+                mc.gui.screen().onClose();
+        });
     }
 }

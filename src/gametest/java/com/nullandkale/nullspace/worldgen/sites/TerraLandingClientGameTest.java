@@ -21,39 +21,43 @@ public final class TerraLandingClientGameTest implements FabricClientGameTest
             return;
         try (var world = ClientWaits.world(c))
         {
-            world.getServer().runOnServer(server ->
+            var pad = world.getServer().computeOnServer(server ->
             {
                 var level = server.overworld();
-                TerrainPadFixture.build(level);
+                var built = TerrainPadFixture.build(level);
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set day");
                 var p = world.getConnection().getServerPlayer();
                 p.setGameMode(GameType.CREATIVE);
                 p.getAbilities().flying = true;
                 p.onUpdateAbilities();
-                p.teleportTo(level, TerrainPadFixture.X - 25.5, 96, TerrainPadFixture.Z - 35.5, Set.of(), 0, 0, true);
+                p.teleportTo(level, built.x() - 25.5, 96, built.z() - 35.5, Set.of(), 0, 0, true);
+                return built;
             });
-            ClientWaits.chunksRendered(world.getConnection());
-            c.getInput().lookAt(new BlockPos(TerrainPadFixture.X + 12, 73, TerrainPadFixture.Z - 6));
+            ClientWaits.arrived(c, world);
+            c.getInput().lookAt(new BlockPos(pad.x() + 12, 73, pad.z() - 6));
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-raised-pad-grounded-stairs");
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
                 p.setGameMode(GameType.SURVIVAL);
-                p.teleportTo(server.overworld(), TerrainPadFixture.X + 16.5, TerrainPadFixture.TOP + 1, TerrainPadFixture.Z + 1.5, Set.of(), 180, 0, true);
+                p.teleportTo(server.overworld(), pad.x() + 16.5, TerrainPadFixture.TOP + 1, pad.z() + 1.5, Set.of(), 180, 0, true);
             });
             ClientWaits.arrived(c, world);
             c.getInput().lookAt(180, 0);
             c.getInput().holdKey(InputConstants.KEY_W);
             try
             {
-                ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.getZ() < TerrainPadFixture.Z - 23 && mc.player.getY() <= TerrainPadFixture.GROUND + 1.1, 300);
+                ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.getZ() < pad.z() - 23 && mc.player.getY() <= TerrainPadFixture.GROUND + 1.1);
             }
             finally
             {
                 c.getInput().releaseKey(InputConstants.KEY_W);
             }
-            ClientWaits.forTime(c, 5, "the player stopping after the key is released");
+            // The player stopped on the ground, and the server has the place it stopped at.
+            ClientWaits.waitFor(c, mc -> mc.player.onGround() && mc.player.getDeltaMovement().horizontalDistanceSqr() < 1e-6);
+            var stopped = c.computeOnClient(mc -> mc.player.position());
+            ClientWaits.waitFor(world.getServer(), server -> world.getConnection().getServerPlayer().position().distanceToSqr(stopped) < 1e-4);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();

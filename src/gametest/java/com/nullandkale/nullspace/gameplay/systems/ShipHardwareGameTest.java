@@ -36,7 +36,7 @@ public final class ShipHardwareGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var original = StationGameTest.fixture(ctx, level, new BlockPos(780000, 96, 780000), true);
+        var original = StationGameTest.fixture(ctx, level, true);
         var ship = original.copy();
         var air = ship.getCompoundOrEmpty("systems").getIntArray("air").orElseThrow();
         for (int i = 0; i < air.length; i++)
@@ -47,8 +47,8 @@ public final class ShipHardwareGameTest
         var local = outlet.subtract(WorldStore.pos(ship, "base"));
         air[Atmosphere.index(local.getX(), local.getY(), local.getZ())] = 2500;
         ship.getCompoundOrEmpty("systems").putIntArray("air", air);
-        WorldStore.get(server).ships().remove(original);
-        WorldStore.get(server).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.remove(server, original);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -84,7 +84,7 @@ public final class ShipHardwareGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
         }
     }
 
@@ -92,7 +92,7 @@ public final class ShipHardwareGameTest
     public void modulesImproveRealOutputAndThrustWithoutFreeChargeOrInspectionFuelUse(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(220, 6, 220));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
         var helm = ShipTestFixture.build(level, base);
         TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Module performance");
         var scanner = base.offset(2, 3, 1);
@@ -101,7 +101,7 @@ public final class ShipHardwareGameTest
         level.setBlock(battery, ModBlocks.BATTERY.defaultBlockState(), 18);
         var ship = ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ship);
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         int initialOutput = ShipSystems.powerStats(level, ship)[0];
         int initialThrust = NavigationService.propulsion(level, ship);
         int charge = ShipSystems.deviceEnergy(ship, battery);
@@ -119,12 +119,12 @@ public final class ShipHardwareGameTest
         ctx.assertTrue(ShipSensors.installed(level, ship, true) && ShipSensors.range(level, ship) == 8192, "An upgraded powered Scanner unlocks distant targets and real contact range");
         ShipSystems.powerStats(level, ship);
         ctx.assertTrue(FuelSystem.available(level, ship) == fuel, "Inspecting upgraded power, propulsion and sensors consumes no fuel");
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         int actualOutput = ShipSystems.powerStats(level, ship)[0];
         ctx.assertTrue(actualOutput > initialOutput && ShipSystems.deviceEnergy(ship, battery) > charge, "Real output and battery charging increase");
         ctx.assertTrue(fuel - FuelSystem.available(level, ship) < actualOutput, "Generator modules reduce fuel per electricity produced");
         ctx.assertTrue(FuelSystem.travelCost(level, ship, 1000) < 1000, "Engine modules reduce the actual travel fuel quote");
-        WorldStore.get(level.getServer()).ships().remove(ship);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
@@ -132,7 +132,7 @@ public final class ShipHardwareGameTest
     public void batteryModulesChangeCapacityWithoutCreatingChargeOrDiscardingIt(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(120, 6, 120));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
         var helm = ShipTestFixture.build(level, base);
         TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Battery modules");
         var at = base.offset(2, 3, 6);
@@ -152,7 +152,7 @@ public final class ShipHardwareGameTest
         battery.setItem(0, new ItemStack(ModBlocks.SYSTEM_UPGRADE));
         battery.setItem(2, new ItemStack(ModBlocks.EXOTIC_UPGRADE));
         ctx.assertTrue(FuelSystem.capacity(level, at) == 4800 && ShipSystems.deviceEnergy(ship, at) == 2399, "Three modules with an exotic one reach Tier III without refilling the battery");
-        WorldStore.get(level.getServer()).ships().remove(ship);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
@@ -160,7 +160,7 @@ public final class ShipHardwareGameTest
     public void rectangularMonitorsShareStableCameraIdentityAndOldTilesKeepHullSeals(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(160, 6, 160));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
         var helm = ShipTestFixture.build(level, base);
         TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Monitor wall");
         var camera = base.offset(5, 3, 5);
@@ -178,7 +178,7 @@ public final class ShipHardwareGameTest
         String expected = "id:" + ShipSystems.deviceId(ship, camera);
         ctx.assertTrue(tiles.stream().allMatch(p -> ((MachineBlockEntity) level.getBlockEntity(p)).camera.equals(expected)), "Feed selection applies to every tile using the camera's persistent device identity");
         ctx.assertTrue(!level.getBlockState(first).isCollisionShapeFullBlock(level, first), "New wall monitor is physically thin");
-        WorldStore.get(level.getServer()).ships().remove(ship);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
@@ -208,7 +208,7 @@ public final class ShipHardwareGameTest
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(maxTicks = 300)
     public void standardHoppersInsertFuelAndExtractReturns(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -221,7 +221,16 @@ public final class ShipHardwareGameTest
         input.setItem(1, new ItemStack(Items.DIAMOND, 3));
         var generator = (MachineBlockEntity) level.getBlockEntity(at);
         generator.setItem(9, new ItemStack(Items.BUCKET));
-        TestWaits.afterTicks(ctx, 32, "the generator taking the bucket and burning", () ->
+        // The hoppers move one stack at a time on their cooldown: wait until the generator holds both coal and the bottom hopper the bucket.
+        java.util.function.IntSupplier coalIn = () ->
+        {
+            int n = 0;
+            for (int i = 3; i < 9; i++)
+                if (generator.getItem(i).is(Items.COAL))
+                    n += generator.getItem(i).getCount();
+            return n;
+        };
+        TestWaits.until(ctx, () -> coalIn.getAsInt() == 2 && generator.getItem(9).isEmpty() && ((HopperBlockEntity) level.getBlockEntity(at.below())).countItem(Items.BUCKET) == 1, () ->
         {
             int coal = 0;
             for (int i = 3; i < 9; i++)
@@ -279,7 +288,7 @@ public final class ShipHardwareGameTest
             ctx.assertTrue(found.outer().equals(found.inner()) && !found.anchors().isEmpty(), "A standard door and one base need no separate chamber hardware");
             var d = new CompoundTag();
             d.putString("source", ship.getStringOr("id", ""));
-            d.putString("state", "CLAMPED");
+            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(d, "CLAMPED");
             ship.put("dock", d);
             ShipDoors.setOpen(level, door, true);
             ctx.assertTrue(DockingPorts.sealedMate(level, door) && HullScan.seals(level, door), "Captured open doorway remains a pressure seal");
@@ -287,7 +296,7 @@ public final class ShipHardwareGameTest
             ctx.assertTrue(!HullScan.seals(level, door), "An open undocked doorway exposes real vacuum");
             ShipDoors.setOpen(level, door, false);
         }
-        WorldStore.get(level.getServer()).ships().remove(ship);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 }

@@ -49,11 +49,12 @@ public final class VillagePortClientGameTest implements FabricClientGameTest
                 p.setGameMode(GameType.SPECTATOR);
                 p.teleportTo(server.overworld(), village.getX(), 120, village.getZ(), Set.of(), 0, 60, true);
             });
+            ClientWaits.teleported(world);
             String key = Long.toString(ChunkPos.containing(village).pack());
             long[] computer = {0};
-            for (int wait = 0; wait < 60 && computer[0] == 0; wait++)
+            // The port is decided as the village's terrain loads: wait for the decision, however long the loading takes.
+            ClientWaits.until(c, () -> computer[0] != 0, "the village port being decided as its terrain loads", () ->
             {
-                ClientWaits.forTime(c, 20, "the village port being generated as its terrain loads");
                 computer[0] = world.getServer().computeOnServer(server ->
                 {
                     var record = WorldStore.get(server).section("villagePorts").getCompoundOrEmpty(key);
@@ -61,15 +62,13 @@ public final class VillagePortClientGameTest implements FabricClientGameTest
                         return -1L;
                     return record.getLongOr("computer", 0);
                 });
-            }
+            });
             if (computer[0] == -1L)
             {
                 // Some villages sit on water or cliffs; the decision is still recorded once.
                 ClientTestEvidence.passed(getClass());
                 return;
             }
-            if (computer[0] == 0)
-                throw new AssertionError("The chosen village never got a port");
             var at = BlockPos.of(computer[0]);
             world.getServer().runOnServer(server ->
             {
@@ -77,7 +76,7 @@ public final class VillagePortClientGameTest implements FabricClientGameTest
                 // Above and behind the hut, looking over it to the pad.
                 p.teleportTo(server.overworld(), at.getX() - 10, at.getY() + 12, at.getZ() - 14, Set.of(), -35, 35, true);
             });
-            ClientWaits.chunksRendered(world.getConnection());
+            ClientWaits.arrived(c, world);
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-village-port");
             world.getServer().runOnServer(server ->
@@ -87,6 +86,7 @@ public final class VillagePortClientGameTest implements FabricClientGameTest
                 p.setGameMode(GameType.CREATIVE);
                 p.teleportTo(server.overworld(), at.getX() - 2.5, at.getY(), at.getZ() + 0.5, Set.of(), 90, 10, true);
             });
+            ClientWaits.arrived(c, world);
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-village-port-hut");
             ClientTestEvidence.passed(getClass());

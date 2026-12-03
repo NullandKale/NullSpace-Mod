@@ -232,9 +232,7 @@ public final class SpaceStart
             ship.putString("localSpace", record.getStringOr("planet", LocalSpaces.HOME));
             ship.put("crew", new ListTag());
             var arrival = Jumps.arrivalOrigin(server, ship);
-            ship.putDouble("simX", arrival.x);
-            ship.putDouble("simY", arrival.y);
-            ship.putDouble("simZ", arrival.z);
+            com.nullandkale.nullspace.core.save.ShipRepository.setPosition(ship, arrival);
             construction = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "starting-ship", List.of(ship.getStringOr("id", "")), new HullScan.Bounds(base, base.offset(31, 31, 31)));
             var allocated = ship;
             var prepared = construction;

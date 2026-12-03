@@ -44,7 +44,7 @@ public final class Turrets
 
     static void tick(ServerLevel level, CompoundTag ship, ShipRuntime r)
     {
-        if (r.turrets.isEmpty() || level.getGameTime() % SCAN != 0 || grant(r, PowerBus.System.CONTROLS) < 1)
+        if (r.turrets.isEmpty() || !ShipSystems.KEY.due(level.getServer(), SCAN) || grant(r, PowerBus.System.CONTROLS) < 1)
             return;
         var bounds = WorldStore.bounds(ship);
         for (var pos : r.turrets)
@@ -55,6 +55,7 @@ public final class Turrets
     private static void work(ServerLevel level, CompoundTag ship, TurretBlockEntity turret, BlockPos pos, HullScan.Bounds bounds)
     {
         gather(level, turret, pos);
+        turret.scanned();
         boolean hostile = turret.hostile() && com.nullandkale.nullspace.worldgen.encounters.SiteDefences.guarded(ship);
         var target = target(level, hostile, pos, bounds);
         if (target != null)

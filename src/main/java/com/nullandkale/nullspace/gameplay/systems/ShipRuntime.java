@@ -20,6 +20,8 @@ final class ShipRuntime
     boolean dirty = true;
     /** The server tick a large vessel's systems and its device list were last rebuilt: they are rebuilt at most every few seconds (see ShipSystems.tick). */
     long rebuiltAt = -1_000_000, devicesAt = -1_000_000;
+    /** The server tick its systems were last stepped, by the system's tick or by {@link ShipSystems#stepNow}: never twice in one tick by the system. */
+    long steppedAt = -1;
     /**
      * What a large vessel keeps instead of finding its blocks again: the positions of its own blocks, and of the few among them that are devices,
      * turrets, bays or trees (the candidates). Both are changed a block at a time as blocks change, so a rebuild reads a few thousand cells, not all of them.

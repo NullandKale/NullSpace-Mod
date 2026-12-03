@@ -51,27 +51,24 @@ public final class CourseClientGameTest implements FabricClientGameTest
                 }
                 if (!registered.startsWith("Registered"))
                     throw new AssertionError(registered);
-                vessels[0] = StationGameTest.fixture(level, floor.above(), true);
+                vessels[0] = StationGameTest.fixtureAt(level, floor.above(), true);
                 id[0] = vessels[0].getStringOr("id", "");
                 var space = server.getLevel(TravelService.SPACE);
-                vessels[1] = StationGameTest.fixture(space, new BlockPos(730000, 96, 730000), false);
+                vessels[1] = StationGameTest.fixture(space, false);
                 vessels[1].putString("localSpace", "sol_luna");
                 vessels[1].putString("home", "Course Outpost");
-                vessels[1].putDouble("simX", -320);
-                vessels[1].putDouble("simZ", -280);
+                com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(vessels[1], -320, -280);
                 var p = world.getConnection().getServerPlayer();
                 var at = StationGameTest.boardingPoint(level, vessels[0]);
                 p.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
                 ShipControl.open(p, WorldStore.pos(vessels[0], "controller"), "Course round trip");
             });
+            ClientWaits.teleported(world);
             ClientWaits.chunksRendered(world.getConnection());
             ClientWaits.terminal(c);
             ShipControlTestUi.destination(c, world, "Course Outpost", "Stations");
             c.takeScreenshot("nullspace-course-outbound");
             ShipControlTestUi.action(c, ShipControl.Action.ENGAGE);
-            // Keep real journey time short in automation; every transfer and docking tick stays real.
-            world.getServer().runOnServer(server ->
-            {});
             // The course is waited for on the server, and its journeys hurried each tick: every transfer and docking tick stays real.
             ClientWaits.waitFor(world.getServer(), server ->
             {
@@ -84,9 +81,9 @@ public final class CourseClientGameTest implements FabricClientGameTest
                 if (ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("PAUSED"))
                     throw new AssertionError(CourseService.summary(ship));
                 return ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("ARRIVED");
-            }, 2200);
+            });
             // The course arrives once the hull has joined the berth; the crew's arrival behind the loading screen finishes before the helm opens.
-            com.nullandkale.nullspace.gameplay.station.StationClientGameTest.docked(c, world, id[0], 900);
+            com.nullandkale.nullspace.gameplay.station.StationClientGameTest.docked(c, world, id[0]);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -96,12 +93,12 @@ public final class CourseClientGameTest implements FabricClientGameTest
                 ShipControl.open(p, WorldStore.pos(ship, "controller"), "Return home");
             });
             // The controller this opened, not the one still showing from before.
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Return home"), 200);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Return home"));
             ShipControlTestUi.destination(c, world, "Course Home", "Pads");
             c.takeScreenshot("nullspace-course-return");
             ShipControlTestUi.action(c, ShipControl.Action.ENGAGE);
             // The return is a new course: wait for it to be engaged, so the outbound course's arrival cannot pass for it.
-            ClientWaits.waitFor(world.getServer(), server -> CourseService.active(WorldStore.get(server).repository().find(id[0])), 200);
+            ClientWaits.waitFor(world.getServer(), server -> CourseService.active(WorldStore.get(server).repository().find(id[0])));
             // The course is waited for on the server, and its journeys hurried each tick: every transfer and docking tick stays real.
             ClientWaits.waitFor(world.getServer(), server ->
             {
@@ -114,7 +111,7 @@ public final class CourseClientGameTest implements FabricClientGameTest
                 if (ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("PAUSED"))
                     throw new AssertionError(CourseService.summary(ship));
                 return ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("ARRIVED");
-            }, 2200);
+            });
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();

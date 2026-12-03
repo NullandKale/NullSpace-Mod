@@ -100,9 +100,10 @@ public final class SaveCoordinatorGameTest
         }
         com.nullandkale.nullspace.gameplay.travel.TransferRecovery.recover(server);
         ctx.assertTrue(level.getBlockState(c).is(net.minecraft.world.level.block.Blocks.EMERALD_BLOCK), "General recovery does not roll back a live batch awaiting its commit retry");
-        TestWaits.afterTicks(ctx, 35, "the ordinary save phase coming round", () ->
+        // Only the ordinary save phase releases the lock, by flushing the queued batch: no other operator action does.
+        TestWaits.describing(ctx, () -> "the ordinary save phase flushing the queued batch and releasing its lock");
+        TestWaits.until(ctx, () -> !com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, c), () ->
         {
-            ctx.assertTrue(!com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, c), "The ordinary save phase flushes a queued batch without another operator action");
             ctx.assertTrue(level.getBlockState(c).is(net.minecraft.world.level.block.Blocks.EMERALD_BLOCK), "The timer commits the placed hull rather than rolling it back");
             for (var at : java.util.List.of(a, b, c))
                 level.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
@@ -325,7 +326,7 @@ public final class SaveCoordinatorGameTest
                     entered.countDown();
                     try
                     {
-                        if (!release.await(5, TimeUnit.SECONDS))
+                        if (!release.await(TestWaits.LIMIT_MINUTES, TimeUnit.MINUTES))
                             throw new AssertionError("First save was not released");
                     }
                     catch (InterruptedException interrupted)
@@ -336,16 +337,25 @@ public final class SaveCoordinatorGameTest
                 }
             };
             first.start();
-            ctx.assertTrue(entered.await(5, TimeUnit.SECONDS), "First save reached the actual file write");
+            ctx.assertTrue(entered.await(TestWaits.LIMIT_MINUTES, TimeUnit.MINUTES), "First save reached the actual file write");
             second.start();
-            ctx.assertTrue(secondAttempt.await(5, TimeUnit.SECONDS), "Second save attempted concurrently");
-            overlapped = secondWrite.await(200, TimeUnit.MILLISECONDS);
+            ctx.assertTrue(secondAttempt.await(TestWaits.LIMIT_MINUTES, TimeUnit.MINUTES), "Second save attempted concurrently");
+            // The second save either parks on the save lock while the first holds it, or (with a broken lock) writes: wait for whichever happens, however
+            // long the machine takes to get there, then see which it was.
+            long limit = System.nanoTime() + TestWaits.LIMIT_MINUTES * 60_000_000_000L;
+            while (secondWrite.getCount() > 0 && second.getState() != Thread.State.BLOCKED && second.getState() != Thread.State.WAITING && second.getState() != Thread.State.TIMED_WAITING && second.isAlive())
+            {
+                if (System.nanoTime() > limit)
+                    throw new AssertionError("The second save neither parked nor wrote");
+                Thread.onSpinWait();
+            }
+            overlapped = secondWrite.getCount() == 0;
         }
         finally
         {
             release.countDown();
-            first.join(5000);
-            second.join(5000);
+            first.join(TestWaits.LIMIT_MINUTES * 60_000L);
+            second.join(TestWaits.LIMIT_MINUTES * 60_000L);
             WorldStore.writeObserver = observer;
         }
         ctx.assertTrue(!first.isAlive() && !second.isAlive(), "Both save callers finish");

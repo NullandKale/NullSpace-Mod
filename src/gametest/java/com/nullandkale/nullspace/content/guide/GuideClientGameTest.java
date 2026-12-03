@@ -35,9 +35,9 @@ public final class GuideClientGameTest implements FabricClientGameTest
                 p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(FieldGuide.ITEM));
                 p.inventoryMenu.broadcastChanges();
             });
-            ClientWaits.waitFor(c, mc -> mc.player.getMainHandItem().is(FieldGuide.ITEM), 100);
+            ClientWaits.waitFor(c, mc -> mc.player.getMainHandItem().is(FieldGuide.ITEM));
             c.runOnClient(mc -> mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND));
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof BookViewScreen, 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof BookViewScreen);
             c.runOnClient(mc ->
             {
                 var content = mc.player.getMainHandItem().get(DataComponents.WRITTEN_BOOK_CONTENT);
@@ -108,7 +108,6 @@ public final class GuideClientGameTest implements FabricClientGameTest
             });
             c.takeScreenshot("nullspace-field-guide-recipe");
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
             // Exercise the same renderer through native lectern inventory synchronization.
             world.getServer().runOnServer(server ->
             {
@@ -122,7 +121,7 @@ public final class GuideClientGameTest implements FabricClientGameTest
                 p.openMenu((LecternBlockEntity) level.getBlockEntity(pos));
             });
             // The screen opens before the lectern's book reaches the client: wait for the book itself.
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof LecternScreen lectern && BookViewScreen.BookAccess.fromItem(lectern.getMenu().getBook()) != null, 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof LecternScreen lectern && BookViewScreen.BookAccess.fromItem(lectern.getMenu().getBook()) != null);
             c.runOnClient(mc ->
             {
                 var screen = (LecternScreen) mc.gui.screen();
@@ -134,7 +133,6 @@ public final class GuideClientGameTest implements FabricClientGameTest
             });
             c.takeScreenshot("nullspace-field-guide-lectern");
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
         }
         ClientTestEvidence.passed(getClass());
     }

@@ -28,7 +28,7 @@ public final class PlaytestThreeGameTest
     public void travelKeepsInteriorDoorsOpenWhileExteriorSealsRemainRequired(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(14000, 80, 14000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         var helm = com.nullandkale.nullspace.testing.ShipTestFixture.build(level, base);
         com.nullandkale.nullspace.testing.TestPads.register(level, base.offset(-1, 1, 3), new com.nullandkale.nullspace.gameplay.pads.PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Interior doors " + UUID.randomUUID().toString().substring(0, 8), false);
         for (var at : BlockPos.betweenClosed(base.offset(1, 3, 4), base.offset(5, 5, 4)))
@@ -56,7 +56,7 @@ public final class PlaytestThreeGameTest
         }
         ctx.assertTrue(unsafe, "An open exterior exit still makes travel unsafe");
         ShipDoors.setOpen(level, exterior, false);
-        WorldStore.get(level.getServer()).ships().remove(ship);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
@@ -64,7 +64,7 @@ public final class PlaytestThreeGameTest
     public void doorwaysBreatheTheRoomEngageClosesDoorsAndFuelDrawsEvenly(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(7168, 64, 7168));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         String name = "Playtest " + UUID.randomUUID().toString().substring(0, 8);
         SphereLab.buildPad(level, base, name);
         SphereLab.buildShip(level, base);
@@ -79,8 +79,13 @@ public final class PlaytestThreeGameTest
         FuelSystem.provision(level, second, 16);
         var ship = ShipTopology.resolve(level, base.offset(18, 6, 21));
         SystemsUpgrade.upgrade(level, ship);
-        for (int i = 0; i < 20; i++)
-            ShipSystems.tick(level, ship);
+        // The air settles over the systems' steps: step until some interior door has aired rooms on both sides, each step adding air.
+        var doors = ShipSystems.connected(level, ship).stream().filter(p -> level.getBlockState(p).getBlock() instanceof DoorBlock && level.getBlockState(p).getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
+        com.nullandkale.nullspace.testing.TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(level, ship), () -> doors.stream().anyMatch(door ->
+        {
+            var facing = level.getBlockState(door).getValue(DoorBlock.FACING);
+            return ShipAir.oxygen(level, ship, door.relative(facing)) > 0 && ShipAir.oxygen(level, ship, door.relative(facing.getOpposite())) > 0;
+        }), () -> ShipAir.rooms(level, ship).stream().mapToLong(ShipAir.RoomReading::quantity).sum(), "an interior door with aired rooms on both sides");
 
         // Fuel: a draw comes out of every generator in proportion to what each holds.
         var generators = FuelSystem.generators(level, ship);
@@ -100,7 +105,6 @@ public final class PlaytestThreeGameTest
         ctx.assertTrue(((MachineBlockEntity) level.getBlockEntity(second)).available() < before[generators.indexOf((MachineBlockEntity) level.getBlockEntity(second))], "The smaller generator is drawn from too, not left until the first is empty");
 
         // Doorway: an open door cell takes the air of the room beside it, not vacuum.
-        var doors = ShipSystems.connected(level, ship).stream().filter(p -> level.getBlockState(p).getBlock() instanceof DoorBlock && level.getBlockState(p).getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
         ctx.assertTrue(!doors.isEmpty(), "The lab ship has doors");
         BlockPos tested = null;
         for (var door : doors)
@@ -111,7 +115,7 @@ public final class PlaytestThreeGameTest
                 continue;
             // A closed door is a thin panel: you can stand in its block, which belongs to no room.
             ShipDoors.setOpen(level, door, false);
-            ShipSystems.tick(level, ship);
+            ShipSystems.stepNow(level, ship);
             ctx.assertTrue(ShipAir.roomAt(level, ship, door) == null, "A closed door cell is in no room");
             ctx.assertTrue(ShipAir.oxygen(level, ship, door) > 0 && ShipAir.oxygen(level, ship, door.above()) > 0, "Standing in a closed doorway breathes the room beside it: door " + ShipAir.oxygen(level, ship, door) + "/" + ShipAir.oxygen(level, ship, door.above()) + " sides " + ShipAir.oxygen(level, ship, door.relative(facing)) + "/" + ShipAir.oxygen(level, ship, door.relative(facing.getOpposite())) + " room " + ShipAir.roomAt(level, ship, door) + " open " + level.getBlockState(door).getValue(DoorBlock.OPEN));
             tested = door;
@@ -140,7 +144,7 @@ public final class PlaytestThreeGameTest
         var stuck = SystemsConsole.closeDoorsNow(level, ship);
         ctx.assertTrue(stuck.size() == 1 && stuck.getFirst().equals(held), "A door held open by redstone is reported: " + stuck);
         level.setBlock(power, Blocks.AIR.defaultBlockState(), 3);
-        WorldStore.get(level.getServer()).ships().remove(ship);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
@@ -148,7 +152,7 @@ public final class PlaytestThreeGameTest
     public void snowOnTheHullAndPadDoesNotBlockLaunchAndIsLeftBehind(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(8192, 64, 8192));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         SphereLab.buildPad(level, base, "Snow " + UUID.randomUUID().toString().substring(0, 8));
         SphereLab.buildShip(level, base);
         var helm = SphereLab.controller(base);

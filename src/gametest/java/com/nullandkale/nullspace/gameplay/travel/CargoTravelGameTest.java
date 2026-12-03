@@ -66,7 +66,7 @@ public final class CargoTravelGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = ctx.absolutePos(new BlockPos(10240, 64, 10240));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         var controller = ShipTestFixture.build(level, base);
         String name = "Cargo " + UUID.randomUUID().toString().substring(0, 6);
         registerPad(ctx, base, name);
@@ -95,7 +95,7 @@ public final class CargoTravelGameTest
 
         var occupants = List.of(trader, llama, cow, boat, pig, stand);
         var ids = occupants.stream().map(Entity::getUUID).toList();
-        TestWaits.launchSlot(ctx, 10, slot ->
+        TestWaits.launchSlot(ctx, slot ->
         {
             var scan = ShipService.inspect(level, controller);
             var cargo = Occupants.inspect(level, scan.scan()).cargo();

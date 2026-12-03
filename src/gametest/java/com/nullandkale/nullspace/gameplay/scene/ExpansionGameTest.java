@@ -38,10 +38,10 @@ public final class ExpansionGameTest
     private record Fixture(BlockPos base, BlockPos helm, BlockPos terminal, CompoundTag ship)
     {}
 
-    private static Fixture fixture(GameTestHelper ctx, int offset)
+    private static Fixture fixture(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(offset, 64, offset));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         level.setBlock(base.offset(1, 3, 6), ModBlocks.GENERATOR.defaultBlockState(), 18);
         level.setBlock(base.offset(2, 3, 6), ModBlocks.BATTERY.defaultBlockState(), 18);
@@ -59,7 +59,7 @@ public final class ExpansionGameTest
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
         ship.put("crew", new ListTag());
-        WorldStore.get(level.getServer()).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
         SystemsUpgrade.upgrade(level, ship);
         SystemsConsole.automation(level, ship, terminal, "power engines 0");
         SystemsConsole.automation(level, ship, terminal, "power cameras 2");
@@ -95,7 +95,7 @@ public final class ExpansionGameTest
     @GameTest
     public void sensorsUseTheConnectedBusAndExposeDistinctReadings(GameTestHelper ctx)
     {
-        var f = fixture(ctx, 48000);
+        var f = fixture(ctx);
         var level = ctx.getLevel();
         ctx.assertTrue(ShipSensors.scan(level, f.ship, false).contains("LOCAL SPACE") && ShipSensors.scan(level, f.ship, true).contains(TestZones.otherSystem(level.getServer())), "Local and long-range scanners expose their own domains");
         SystemsConsole.automation(level, f.ship, f.terminal, "power cameras 0");
@@ -115,7 +115,7 @@ public final class ExpansionGameTest
     @GameTest
     public void computerSessionsAndDiskAreServerOwned(GameTestHelper ctx)
     {
-        var f = fixture(ctx, 49000);
+        var f = fixture(ctx);
         var level = ctx.getLevel();
         var p = ctx.makeMockServerPlayerInLevel();
         var stranger = ctx.makeMockServerPlayerInLevel();
@@ -125,9 +125,11 @@ public final class ExpansionGameTest
         var id = ComputerService.session(p);
         ctx.assertTrue(!id.equals(new UUID(0, 0)), "Opening a computer must issue a real session");
         ComputerService.input(p, new ComputerService.Input(id, "echo original > flightlog\r", false));
+        ComputerService.takeInput(level.getServer());
         ComputerService.flush(level.getServer());
         String before = f.ship.getCompoundOrEmpty("computers").toString();
         ComputerService.input(stranger, new ComputerService.Input(id, "rm flightlog\r", false));
+        ComputerService.takeInput(level.getServer());
         ComputerService.flush(level.getServer());
         ctx.assertTrue(before.equals(f.ship.getCompoundOrEmpty("computers").toString()), "A second player cannot use another viewer's keyboard session");
         var saved = f.ship.getCompoundOrEmpty("computers");
@@ -188,11 +190,11 @@ public final class ExpansionGameTest
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 80)
+    @GameTest(maxTicks = 300)
     public void scriptFlightExpiresAndStopsWhenTheComputerIsRemoved(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
-        var base = ctx.absolutePos(new BlockPos(62000, 90, 62000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 90);
         var helm = ShipTestFixture.build(level, base);
         var terminal = base.offset(4, 3, 6);
         level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
@@ -203,9 +205,9 @@ public final class ExpansionGameTest
         ship.putLong("controller", helm.asLong());
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
-        ship.putDouble("simX", -2500);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(ship, -2500, com.nullandkale.nullspace.gameplay.scene.SceneService.pose(ship).position().z);
         ship.put("crew", new ListTag());
-        WorldStore.get(level.getServer()).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
         for (int x = -1; x <= 8; x++)
             for (int z = -1; z <= 8; z++)
             {
@@ -220,24 +222,36 @@ public final class ExpansionGameTest
             Piloting.automate(level, current.get(), terminal, "native-script-test", FlightDynamics.FORWARD, 4);
             double[] peak = {0}, before = {0};
             java.util.function.ToDoubleFunction<CompoundTag> speed = t -> Math.sqrt(Math.pow(t.getDoubleOr("simVX", 0), 2) + Math.pow(t.getDoubleOr("simVY", 0), 2) + Math.pow(t.getDoubleOr("simVZ", 0), 2));
-            TestWaits.afterTicks(ctx, 2, "two ticks of scripted thrust", () ->
+            var server = level.getServer();
+            java.util.function.Supplier<net.minecraft.world.phys.Vec3> at = () -> SceneService.pose(current.get()).position();
+            // Script thrust uses real flight dynamics: the ship moves under it.
+            TestWaits.until(ctx, () -> at.get().x > -2499.99, () ->
             {
-                ctx.assertTrue(SceneService.pose(current.get()).position().x > -2499.99, "Script thrust must use real flight dynamics");
                 peak[0] = speed.applyAsDouble(current.get());
-            });
-            TestWaits.afterTicks(ctx, 4, "the script's command running out", () -> peak[0] = Math.max(peak[0], speed.applyAsDouble(current.get())));
-            TestWaits.afterTicks(ctx, 6, "assist braking after the command expired", () ->
-            {
-                ctx.assertTrue(speed.applyAsDouble(current.get()) <= peak[0] + 1e-9, "Expired commands stop pushing, and assist brakes the ship: it is no faster than it was (server elapsed=" + (level.getServer().getTickCount() - started) + ", velocity=" + current.get().getDoubleOr("simVX", 1) + ")");
-                Piloting.automate(level, current.get(), terminal, "native-script-test", FlightDynamics.FORWARD, 20);
-                level.setBlock(terminal, Blocks.AIR.defaultBlockState(), 18);
-                before[0] = speed.applyAsDouble(current.get());
-            });
-            TestWaits.afterTicks(ctx, 9, "the ship coasting without its computer", () ->
-            {
-                ctx.assertTrue(speed.applyAsDouble(current.get()) <= before[0] + 1e-9, "Removing a computer must revoke its flight command: the ship keeps no thrust");
-                WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(shipId));
-                ctx.succeed();
+                // The command runs out on its own (four ticks), and the navigation tick drops it; then a step of the flight must not be faster.
+                TestWaits.until(ctx, () -> !com.nullandkale.nullspace.gameplay.navigation.NavigationService.automated(server, shipId), () ->
+                {
+                    peak[0] = Math.max(peak[0], speed.applyAsDouble(current.get()));
+                    var expiredAt = at.get();
+                    TestWaits.until(ctx, () -> at.get().distanceToSqr(expiredAt) > 0 || speed.applyAsDouble(current.get()) == 0, () ->
+                    {
+                        ctx.assertTrue(speed.applyAsDouble(current.get()) <= peak[0] + 1e-9, "Expired commands stop pushing, and assist brakes the ship: it is no faster than it was (server elapsed=" + (server.getTickCount() - started) + ", velocity=" + current.get().getDoubleOr("simVX", 1) + ")");
+                        Piloting.automate(level, current.get(), terminal, "native-script-test", FlightDynamics.FORWARD, 20);
+                        level.setBlock(terminal, Blocks.AIR.defaultBlockState(), 18);
+                        // Removing the computer revokes its command; then a step of the flight must give the ship no thrust.
+                        TestWaits.until(ctx, () -> !com.nullandkale.nullspace.gameplay.navigation.NavigationService.automated(server, shipId), () ->
+                        {
+                            before[0] = speed.applyAsDouble(current.get());
+                            var revokedAt = at.get();
+                            TestWaits.until(ctx, () -> at.get().distanceToSqr(revokedAt) > 0 || speed.applyAsDouble(current.get()) == 0, () ->
+                            {
+                                ctx.assertTrue(speed.applyAsDouble(current.get()) <= before[0] + 1e-9, "Removing a computer must revoke its flight command: the ship keeps no thrust");
+                                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(shipId));
+                                ctx.succeed();
+                            });
+                        });
+                    });
+                });
             });
         });
     }
@@ -264,7 +278,7 @@ public final class ExpansionGameTest
     public void partialHullAvailabilityNeverLoadsTheMissingChunks(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
-        var base = ctx.absolutePos(new BlockPos(7200000, 90, 7200000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 90);
         var terminal = base.offset(2, 2, 2);
         var missing = base.offset(31, 0, 31);
         level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
@@ -276,7 +290,7 @@ public final class ExpansionGameTest
         ship.putInt("width", 32);
         ship.putInt("depth", 32);
         ctx.assertTrue(!level.hasChunkAt(missing), "Cold test needs an unloaded hull corner");
-        WorldStore.get(level.getServer()).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
         ctx.assertTrue(!ShipTopology.loaded(level, ship), "A loaded terminal alone is insufficient for world actions");
         boolean waiting = false;
         try
@@ -294,14 +308,14 @@ public final class ExpansionGameTest
         ctx.assertTrue(ComputerService.session(player).equals(new UUID(0, 0)), "Partial hulls must defer equipment access");
         ctx.assertTrue(!level.hasChunkAt(missing), "Availability queries and computer validation must never load the missing hull corner");
         level.getServer().getPlayerList().remove(player);
-        WorldStore.get(level.getServer()).ships().remove(ship);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
     @GameTest
     public void automationCannotOperateAcrossDisconnectedHardware(GameTestHelper ctx)
     {
-        var f = fixture(ctx, 50000);
+        var f = fixture(ctx);
         var level = ctx.getLevel();
         SystemsConsole.automation(level, f.ship, f.terminal, "power air 0");
         ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == 0, "Native commands update actual grants");

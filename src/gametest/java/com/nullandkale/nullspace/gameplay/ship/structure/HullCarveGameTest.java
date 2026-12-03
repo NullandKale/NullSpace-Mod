@@ -26,7 +26,7 @@ public final class HullCarveGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
-        var base = new BlockPos(10368, 96, 10368);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         for (int x = base.getX() >> 4; x <= (base.getX() + 31) >> 4; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 31) >> 4; z++)
                 TestWaits.hold(ctx, level, x, z);
@@ -93,7 +93,7 @@ public final class HullCarveGameTest
             server.getPlayerList().remove(player);
             var bounds = WorldStore.bounds(current);
             TransferRecovery.clear(destination, bounds.min(), bounds.max());
-            store.ships().remove(current);
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, current);
             ctx.succeed();
         });
     }

@@ -198,15 +198,24 @@ public final class JourneyService
         return (!cruising(ship) ? "Journey paused" : "FTL " + remaining / 60 + ":" + String.format(java.util.Locale.ROOT, "%02d", remaining % 60)) + " to " + to + (contact(ship) ? " | Signal: " + j.getStringOr("contact", "") + " (Trip: Visit signal)" : "");
     }
 
+    /** Why this journey's signal cannot be visited, or "" if it can. A signal still resolving can: the visit waits for it (see {@link #resolving}). */
     public static String stopReason(MinecraftServer server, CompoundTag ship)
     {
         if (!contact(ship))
             return "No unvisited signal on this journey";
         var site = WorldStore.get(server).section("encounters").getCompoundOrEmpty(ship.getCompoundOrEmpty("journey").getStringOr("encounter", ""));
         var vessel = WorldStore.get(server).repository().find(site.getStringOr("vessel", ""));
-        if (vessel == null)
-            return !site.getStringOr("state", "").equals("planned") ? "This site has already been salvaged" : "Signal resolving; try again shortly";
-        return StationAccess.ready(vessel) && !com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, vessel.getStringOr("id", "")) ? "" : "Signal resolving; try again shortly";
+        if (vessel == null && !site.getStringOr("state", "").equals("planned"))
+            return "This site has already been salvaged";
+        return "";
+    }
+
+    /** Whether the journey's signal is still being placed and built: a visit asked for now goes as soon as it is done. */
+    public static boolean resolving(MinecraftServer server, CompoundTag ship)
+    {
+        var site = WorldStore.get(server).section("encounters").getCompoundOrEmpty(ship.getCompoundOrEmpty("journey").getStringOr("encounter", ""));
+        var vessel = WorldStore.get(server).repository().find(site.getStringOr("vessel", ""));
+        return vessel == null || !StationAccess.ready(vessel) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, vessel.getStringOr("id", ""));
     }
 
     /** Select the investigated site's berth once; the paid destination stays in journey.selection. */
@@ -267,9 +276,8 @@ public final class JourneyService
     /** The signal sites of the regions ships travel through are kept up from the navigation tick. */
     public static void tick(MinecraftServer server)
     {
-        if (server.getTickCount() % 20 != 0)
-            return;
-        EncounterSites.tick(server);
+        if (NavigationService.KEY.due(server, 20))
+            EncounterSites.tick(server);
     }
 
     private static void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
@@ -301,11 +309,23 @@ public final class JourneyService
                     p.sendSystemMessage(Component.literal("Signal: " + j.getStringOr("contact", "") + ". In the ship controller's Trip panel, choose Visit signal, or keep travelling."));
                 EncounterSites.begin(server, ship);
             }
-            if (j.getBooleanOr("autoVisit", false) && contact(ship) && stopReason(server, ship).isEmpty())
+            if (j.getBooleanOr("autoVisit", false) && contact(ship) && stopReason(server, ship).isEmpty() && !resolving(server, ship))
                 Jumps.autoVisit(crew.getFirst(), ship);
             else if (elapsed >= j.getIntOr("duration", 0))
                 Jumps.arrive(crew.getFirst(), ship);
             WorldStore.get(server).requestSave();
+        }
+        else if (!j.getBooleanOr("encounterDockSelected", false) && LocalSpaces.address(ship).equals(j.getStringOr("encounter", "")))
+        {
+            // Visiting a signal docks at its vessel. The berth is chosen at arrival; if the vessel's berths had not loaded then, the journey loads them and
+            // chooses it now, not when the pilot next opens the controller.
+            if (!selectEncounterDock(crew.getFirst(), ship))
+            {
+                var vessel = WorldStore.get(server).repository().find(WorldStore.get(server).section("encounters").getCompoundOrEmpty(j.getStringOr("encounter", "")).getStringOr("vessel", ""));
+                if (vessel != null)
+                    com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.ready(WorldStore.level(server, vessel.getStringOr("dimension", "")), WorldStore.bounds(vessel));
+                operation.waiting("the signal vessel's berths loading");
+            }
         }
         if (active(ship))
             for (var p : crew)

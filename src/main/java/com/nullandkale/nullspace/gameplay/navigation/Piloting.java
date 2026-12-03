@@ -105,9 +105,7 @@ public final class Piloting
     public static void apply(CompoundTag s, FlightDynamics.State next)
     {
         var origin = next.center().subtract(FlightDynamics.rotate(FlightDynamics.orientation(next.yaw(), next.pitch(), next.roll()), new Vec3(16, 16, 16)));
-        s.putDouble("simX", origin.x);
-        s.putDouble("simY", origin.y);
-        s.putDouble("simZ", origin.z);
+        com.nullandkale.nullspace.core.save.ShipRepository.setPosition(s, origin);
         s.putDouble("simYaw", next.yaw());
         s.putDouble("simPitch", next.pitch());
         s.putDouble("simRoll", next.roll());

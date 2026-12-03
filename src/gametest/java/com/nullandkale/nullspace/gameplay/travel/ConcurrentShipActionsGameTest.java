@@ -125,18 +125,10 @@ public final class ConcurrentShipActionsGameTest
         var controller = origin.offset(preset.helm());
         var ship = ShipTopology.resolve(f.surface, controller);
         SystemsUpgrade.upgrade(f.surface, ship);
-        ShipSystems.tick(f.surface, ship);
+        ShipSystems.stepNow(f.surface, ship);
         var at = StationGameTest.boardingPoint(f.surface, ship);
         client.player().teleportTo(f.surface, at.x, at.y, at.z, Set.of(), 0, 0, true);
         return ship;
-    }
-
-    private static void waitUntil(GameTestHelper ctx, java.util.function.BooleanSupplier condition, int ticks, Runnable then)
-    {
-        if (condition.getAsBoolean() || ticks <= 0)
-            then.run();
-        else
-            TestWaits.until(ctx, condition, then);
     }
 
     @GameTest(maxTicks = 900)
@@ -171,10 +163,10 @@ public final class ConcurrentShipActionsGameTest
             ctx.assertTrue(refused, "The same ship cannot queue another transfer");
             a.ready(tokenA, false);
             b.ready(tokenB, false);
-            // The space region is loaded as the launch begins, which takes as long as the machine takes: wait for both ships to arrive.
-            waitUntil(ctx, () -> a.player().level() == a.fixture.space && b.player().level() == b.fixture.space, 600, () ->
+            // The space region is loaded as the launch begins, which takes as long as the machine takes: wait for both ships to arrive, each commit
+            // putting its player in space.
+            TestWaits.until(ctx, () -> a.player().level() == a.fixture.space && b.player().level() == b.fixture.space, () ->
             {
-                ctx.assertTrue(a.player().level() == a.fixture.space && b.player().level() == b.fixture.space, "Both ships launch independently");
                 var store = WorldStore.get(server);
                 var movedA = store.at(a.player().level(), a.player().blockPosition());
                 var movedB = store.at(b.player().level(), b.player().blockPosition());
@@ -259,14 +251,12 @@ public final class ConcurrentShipActionsGameTest
             var tokenB = b.land(b.pad());
             double previousX = c.fixture.ship().getDoubleOr("simX", 0);
             double previousZ = c.fixture.ship().getDoubleOr("simZ", 0);
-            c.fixture.ship().putDouble("simX", -2800);
-            c.fixture.ship().putDouble("simZ", -2800);
+            com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(c.fixture.ship(), -2800, -2800);
             ctx.assertTrue(DockingManeuver.readiness(c.player(), c.fixture.ship()).ready(), "A third ship's docking controls remain available during two landings and station" + " construction");
             // This is only a local-flight readiness probe. Keep later tests' docking area clear,
             // including when another test explicitly saves and reloads the vessel repository.
-            c.fixture.ship().putDouble("simX", previousX);
-            c.fixture.ship().putDouble("simZ", previousZ);
-            WorldStore.get(server).ships().remove(station); // Cancel the unpaid test plan before any blocks are built.
+            com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(c.fixture.ship(), previousX, previousZ);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station); // Cancel the unpaid test plan before any blocks are built.
             ctx.assertTrue(!tokenA.equals(tokenB) && TransferLocks.physicalBusy(a.player()) && TransferLocks.physicalBusy(b.player()), "Both ships hold independent preparation jobs");
             ctx.assertTrue(TransferLocks.locked(a.fixture.space, WorldStore.pos(a.fixture.ship(), "controller")) && TransferLocks.locked(b.fixture.surface, b.fixture.padBase.above()), "Source hull and destination pad are reserved throughout preparation");
             a.ready(tokenA, false);
@@ -341,33 +331,7 @@ public final class ConcurrentShipActionsGameTest
         var b = client(ctx, 27);
         var c = client(ctx, 28);
         var server = ctx.getLevel().getServer();
-        int[] phase = {-1};
         UUID[] token = {null};
-        // Register the poller before the test begins ticking: onEachTick installs
-        // callbacks for the full remaining range and must not rehash the live tick queue.
-        TestWaits.eachTick(ctx, () ->
-        {
-            if (phase[0] == 0 && !ShipStorage.active(a.player()) && !ShipStorage.active(b.player()))
-            {
-                ctx.assertTrue(a.fixture.ship().getStringOr("dimension", "").equals("minecraft:overworld") && b.fixture.ship().getStringOr("dimension", "").equals("minecraft:overworld"), "Both recalls commit without overwriting each other's metadata");
-                ctx.assertTrue(TransferLocks.physicalBusy(c.player()), "Unrelated recall completion never clears the third ship's travel job");
-                c.ready(token[0], false);
-                phase[0] = 1;
-            }
-            else if (phase[0] == 1 && c.player().level() == c.fixture.surface)
-            {
-                c.ready(token[0], true);
-                phase[0] = 2;
-            }
-            else if (phase[0] == 2 && !TransferLocks.physicalBusy(c.player()))
-            {
-                phase[0] = 3;
-                a.close();
-                b.close();
-                c.close();
-                ctx.succeed();
-            }
-        });
         TestWaits.loaded(ctx, () ->
         {
             var menu = ComputerTerminal.issue(a.player(), a.fixture.computer, "Ready", "recall", "");
@@ -380,7 +344,25 @@ public final class ConcurrentShipActionsGameTest
             ctx.assertTrue(ShipStorage.request(a.player(), a.fixture.computer, a.fixture.selection(), null).startsWith("Recall requested"), "Cancelled reservations are immediately reusable");
             c.board();
             token[0] = c.land(c.pad());
-            phase[0] = 0;
+            // Both recalls finish (each player's recall is over once it has committed), then the third ship's landing goes on: committed, then finished.
+            TestWaits.until(ctx, () -> !ShipStorage.active(a.player()) && !ShipStorage.active(b.player()), () ->
+            {
+                ctx.assertTrue(a.fixture.ship().getStringOr("dimension", "").equals("minecraft:overworld") && b.fixture.ship().getStringOr("dimension", "").equals("minecraft:overworld"), "Both recalls commit without overwriting each other's metadata");
+                ctx.assertTrue(TransferLocks.physicalBusy(c.player()), "Unrelated recall completion never clears the third ship's travel job");
+                c.ready(token[0], false);
+                TestWaits.onPhase(ctx, TravelService.transferOf(server, c.fixture.id).orElseThrow(), "COMMITTED", () ->
+                {
+                    c.ready(token[0], true);
+                    TestWaits.after(ctx, java.util.List.of(() -> TravelService.transferOf(server, c.fixture.id)), () ->
+                    {
+                        ctx.assertTrue(!TransferLocks.physicalBusy(c.player()), "The landing releases its job");
+                        a.close();
+                        b.close();
+                        c.close();
+                        ctx.succeed();
+                    });
+                });
+            });
         });
     }
 }

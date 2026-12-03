@@ -6,10 +6,12 @@
     "GameTestServerQueueMixin",
     "GameTestServerStopMixin",
     "GameTestHelperAccessor",
-    "ThreadedLightEngineAccessor"
+    "GameTestClockMixin",
+    "TeleportAwaitAccessor"
   ],
   "client": [
     "ClientGameTestQueueMixin",
+    "ClientClosingMixin",
     "DedicatedServerStartMixin"
   ],
   "injectors": {

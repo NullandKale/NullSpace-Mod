@@ -24,7 +24,7 @@ public final class CombatGameTest
     public void nativeTntDamagesSimulatedNeighbor(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
-        var anchor = ctx.absolutePos(new BlockPos(24576, 0, 24576));
+        var anchor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 0);
         var base = new BlockPos(anchor.getX(), 96, anchor.getZ());
         var target = base.offset(8192, 0, 0);
         double simY = base.getX() * 64.0, simZ = base.getZ() * 64.0;
@@ -36,14 +36,16 @@ public final class CombatGameTest
         for (var center : List.of(base, target, isolatedBase))
             for (int x = center.getX() >> 4; x <= (center.getX() + 33) >> 4; x++)
                 for (int z = center.getZ() >> 4; z <= (center.getZ() + 31) >> 4; z++)
-                    level.setChunkForced(x, z, true);
+                    com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
         var hull = target.offset(0, 15, 16);
         ctx.assertTrue(!level.getBlockState(hull).isAir(), "TNT target must start with a real hull");
         var bomb = new net.minecraft.world.entity.item.PrimedTnt[1];
-        int[] ticks = {0};
+        // The loop starts once this test's areas have loaded, not after a number of ticks.
+        boolean[] loaded = {false};
+        TestWaits.loaded(ctx, () -> loaded[0] = true);
         TestWaits.eachTick(ctx, () ->
         {
-            if (++ticks[0] < 20)
+            if (!loaded[0])
                 return;
             if (bomb[0] == null)
             {
@@ -64,12 +66,12 @@ public final class CombatGameTest
         });
     }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(maxTicks = 300)
     public void rotatedRemoteHullHitAndBlastIsolation(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var anchor = ctx.absolutePos(new BlockPos(8192, 0, 8192));
+        var anchor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 0);
         var base = new BlockPos(anchor.getX(), 96, anchor.getZ());
         var target = base.offset(8192, 0, 0);
         double simY = base.getX() * 64.0, simZ = base.getZ() * 64.0;
@@ -88,10 +90,11 @@ public final class CombatGameTest
         for (var center : List.of(base, target))
             for (int x = center.getX() >> 4; x <= (center.getX() + 31) >> 4; x++)
                 for (int z = center.getZ() >> 4; z <= (center.getZ() + 31) >> 4; z++)
-                    level.setChunkForced(x, z, true);
+                    com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
         var unrelated = target.offset(15, 15, -1);
         level.setBlock(unrelated, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
-        TestWaits.afterTicks(ctx, 20, "a second of combat", () ->
+        // Fire once both hulls' areas have loaded and the ship's systems have powered the cannon.
+        TestWaits.loaded(ctx, () -> TestWaits.until(ctx, () -> com.nullandkale.nullspace.gameplay.systems.ShipSystems.power(level, a, com.nullandkale.nullspace.model.power.PowerBus.System.WEAPONS) > 0, () ->
         {
             var origin = new Vec3(1000032.1, simY + 15.5, simZ + 16.5);
             var hit = ShipCombat.trace(level, b, origin, new Vec3(1, 0, 0), 1000);
@@ -104,12 +107,10 @@ public final class CombatGameTest
                 var tag = new CompoundTag();
                 tag.putString("id", UUID.randomUUID().toString());
                 tag.putString("dimension", TravelService.SPACE.identifier().toString());
-                tag.putLong("base", base.offset(16384 + n * 64, 0, 0).asLong());
-                tag.putDouble("simX", 1000100);
-                tag.putDouble("simY", simY + 100000 + n * 64);
-                tag.putDouble("simZ", simZ);
+                tag.putLong("base", base.offset(n % 16 * 64, 0, 64 + n / 16 * 64).asLong());
+                com.nullandkale.nullspace.testing.TestPlaces.sceneAt(tag, new net.minecraft.world.phys.Vec3(1000100, simY + 100000 + n * 64, simZ));
                 distant.add(tag);
-                WorldStore.get(server).ships().add(tag);
+                com.nullandkale.nullspace.testing.TestVessels.add(server, tag);
             }
             String result;
             try
@@ -172,25 +173,23 @@ public final class CombatGameTest
             ctx.assertTrue(rejected, "A full arrival queue must reject new cannon fire before accepting an impact");
             server.getPlayerList().remove(player);
             ctx.succeed();
-        });
+        }));
     }
 
     private static CompoundTag build(net.minecraft.server.level.ServerLevel level, BlockPos base, double x, double y, double z, double yaw)
     {
         var store = WorldStore.get(level.getServer());
-        store.ships().removeIf(t -> ((CompoundTag) t).getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()) && WorldStore.pos((CompoundTag) t, "base").equals(base));
+        com.nullandkale.nullspace.testing.TestVessels.removeIf(store, t -> ((CompoundTag) t).getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()) && WorldStore.pos((CompoundTag) t, "base").equals(base));
         SphereLab.buildShip(level, base.below());
         var ship = new CompoundTag();
         ship.putString("id", UUID.randomUUID().toString());
         ship.putString("dimension", TravelService.SPACE.identifier().toString());
         ship.putLong("base", base.asLong());
         ship.putLong("controller", SphereLab.controller(base.below()).asLong());
-        ship.putDouble("simX", x);
-        ship.putDouble("simY", y);
-        ship.putDouble("simZ", z);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneAt(ship, new net.minecraft.world.phys.Vec3(x, y, z));
         ship.putDouble("simYaw", yaw);
         ship.put("crew", new ListTag());
-        store.ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
         return ship;
     }
 }

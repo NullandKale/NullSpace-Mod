@@ -59,7 +59,7 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
             });
             // The observer ship carries the real player into space.
             move(context, world, fixture, 0);
-            ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null, 6000);
+            ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -75,9 +75,10 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
                 // Above and behind the ship, looking along the grid, close enough that every ship is well framed against open stars.
                 p.teleportTo(server.getLevel(TravelService.SPACE), base.getX() + 16.5, base.getY() + 30, base.getZ() + 36, java.util.Set.of(), 180, 12, true);
             });
+            ClientWaits.teleported(world);
             // A wider view, so the whole grid fits close in.
             context.runOnClient(mc -> mc.options.fov().set(85));
-            ClientWaits.chunksRendered(world.getConnection());
+            ClientWaits.arrived(context, world);
             ClientWaits.rendered(context);
             context.takeScreenshot("nullspace-space-grid-0-empty");
             // Every frame of the video is one screenshot, two game ticks apart: ten frames per real second.
@@ -118,10 +119,11 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
         }
     }
 
-    /** One real launch or landing. A launch waits for the chunks' saved entities to load, so it is retried. */
+    /** One real launch or landing. A launch that needs its areas loaded first is tried again once they have. */
     private static void move(ClientGameTestContext context, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world, PerfWorld fixture, int index)
     {
-        for (int attempt = 0; attempt < 200; attempt++)
+        // Tried again each time the operations a refusal named have finished: each refusal that names some is progress, one that names none fails.
+        while (true)
         {
             String problem = world.getServer().computeOnServer(server ->
             {
@@ -133,11 +135,13 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
             });
             if (problem.isEmpty())
                 return;
-            if (!problem.contains("still loading"))
+            var needed = world.getServer().computeOnServer(server -> fixture.needed);
+            if (needed.isEmpty())
                 throw new AssertionError("Ship " + index + " could not move: " + problem);
-            ClientWaits.forTime(context, 2, "trying the move again while the ship's area loads");
+            // The move waits for what it needs (its areas loading) and is tried again once that is done.
+            for (var operation : needed)
+                ClientWaits.operation(world.getServer(), server -> java.util.Optional.of(operation));
         }
-        throw new AssertionError("Ship " + index + " never finished loading");
     }
 
     /** Puts a launched ship on its cell of the grid in front of the observer (toward negative z), in simulated space. */

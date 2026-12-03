@@ -44,6 +44,8 @@ public final class StationCoreTerminal implements ControllerApplication
     }
 
     private boolean waiting;
+    /** A click made while the last request was out: sent when its answer comes, never dropped. */
+    private ControllerTerminal.Action queued;
 
     public StationCoreTerminal(String status, List<TerminalPackets.Destination> catalog)
     {
@@ -97,6 +99,7 @@ public final class StationCoreTerminal implements ControllerApplication
     {
         waiting = false;
         notice = "";
+        sendQueued();
     }
 
     public void rejected(String reason)
@@ -104,15 +107,30 @@ public final class StationCoreTerminal implements ControllerApplication
         waiting = false;
         notice = reason;
         scroll = 0;
+        sendQueued();
     }
 
+    /** One request is out at a time; a click meanwhile is kept (the last one) and sent when the answer comes. */
     private void send(String verb, String arg)
     {
-        if (waiting)
-            return;
-        waiting = true;
+        var action = new ControllerTerminal.Action(verb, arg);
         notice = "Waiting for server...";
-        actions.add(new ControllerTerminal.Action(verb, arg));
+        if (waiting)
+        {
+            queued = action;
+            return;
+        }
+        waiting = true;
+        actions.add(action);
+    }
+
+    private void sendQueued()
+    {
+        if (queued == null)
+            return;
+        var next = queued;
+        queued = null;
+        send(next.verb(), next.argument());
     }
 
     private String setting(String id, String fallback)

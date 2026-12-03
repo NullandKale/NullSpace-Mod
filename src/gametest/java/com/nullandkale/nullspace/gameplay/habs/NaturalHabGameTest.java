@@ -53,7 +53,7 @@ public final class NaturalHabGameTest
             var bounds = WorldStore.bounds(vessel);
             if (!held[0])
             {
-                force(level, bounds, true);
+                force(ctx, level, bounds, true);
                 held[0] = true;
                 TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
@@ -79,7 +79,8 @@ public final class NaturalHabGameTest
             WorldStore.get(server).save();
             WorldStore.get(server).reload();
             NaturalHabs.consider(level, cell[0], 40);
-            TestWaits.afterTicks(ctx, 45, "two passes of the hab system, which must not rebuild the stripped core", () ->
+            // Two passes of the natural hab system, which would have rebuilt the stripped core if it were going to.
+            TestWaits.nextPass(ctx, "natural-habs", () -> TestWaits.nextPass(ctx, "natural-habs", () ->
             {
                 try
                 {
@@ -90,9 +91,9 @@ public final class NaturalHabGameTest
                 }
                 finally
                 {
-                    force(level, bounds, false);
+                    force(ctx, level, bounds, false);
                 }
-            });
+            }));
         };
         TestWaits.loaded(ctx, () -> poll[0].run());
     }
@@ -178,7 +179,7 @@ public final class NaturalHabGameTest
             var bounds = WorldStore.bounds(vessel);
             if (!held[0])
             {
-                force(level, bounds, true);
+                force(ctx, level, bounds, true);
                 held[0] = true;
                 TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
@@ -195,7 +196,7 @@ public final class NaturalHabGameTest
             }
             finally
             {
-                force(level, bounds, false);
+                force(ctx, level, bounds, false);
             }
         };
         TestWaits.loaded(ctx, () -> poll[0].run());
@@ -231,12 +232,12 @@ public final class NaturalHabGameTest
         return new Built(core, inventories);
     }
 
-    private static void force(ServerLevel level, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds bounds, boolean on)
+    private static void force(net.minecraft.gametest.framework.GameTestHelper ctx, ServerLevel level, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds bounds, boolean on)
     {
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
             {
-                level.setChunkForced(x, z, on);
+                com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, x, z, on);
                 if (on)
                     level.getChunk(x, z);
             }

@@ -27,10 +27,16 @@ final class PerfRun
     static final double[] RAMP = {0.1, 0.25, 0.5, 1, 2};
     private static final Identifier LAST = Identifier.fromNamespaceAndPath("nullspace-test", "perf_last");
 
-    /** One operation of a scenario. Returns an empty string, or why it did not run. */
+    /** One operation of a scenario. Returns an empty string, or why it did not run, or {@link #PENDING} while it waits for {@link #awaiting}. */
     interface Operation
     {
         String run(int count);
+
+        /** The game's operations a pending run waits for (a build, its save, an area loading): it runs again once they have all finished. */
+        default java.util.List<com.nullandkale.nullspace.core.operations.Operation> awaiting()
+        {
+            return java.util.List.of();
+        }
     }
 
     private record Step(String name, double rate, int ticks)
@@ -51,7 +57,6 @@ final class PerfRun
     private double credit;
     private long tickStart, lastStage, operationStart, stepStart, lastSchedule, backgroundAt, bytesWritten;
     private boolean pending, measuring;
-    private long pendingStarted;
     private final Map<Path, Long> writeBytes = new HashMap<>();
     private java.util.function.Consumer<WorldStore.WriteProgress> previousWriter;
     private java.util.function.Consumer<String> previousStages;
@@ -250,13 +255,15 @@ final class PerfRun
     private void run()
     {
         attempts++;
-        operationStart = pendingStarted = lastStage = System.nanoTime();
+        operationStart = lastStage = System.nanoTime();
         pending = true;
         poll();
     }
 
     private void poll()
     {
+        if (!operation.awaiting().stream().allMatch(com.nullandkale.nullspace.core.operations.Operation::finished))
+            return;
         measuring = true;
         String problem;
         try
@@ -268,11 +275,7 @@ final class PerfRun
             measuring = false;
         }
         if (problem.equals(PENDING))
-        {
-            if (System.nanoTime() - pendingStarted > 180_000_000_000L)
-                throw new IllegalStateException("A performance operation did not complete within three minutes");
             return;
-        }
         pending = false;
         ordinal++;
         if (problem.isEmpty())

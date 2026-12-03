@@ -63,8 +63,10 @@ public final class SoundGalleryGameTest
         var lever = level.getBlockState(engineAt.above());
         ((LeverBlock) lever.getBlock()).pull(lever, level, engineAt.above(), null);
         String key = "synth:" + level.dimension().identifier() + ":" + engineAt.asLong();
-        TestWaits.until(ctx, () -> ShipSounds.playing(listener).contains(key), () ->
+        // The loop is sent on the ship sounds' next pass after the lever.
+        TestWaits.nextPass(ctx, "ship-sounds", () ->
         {
+            ctx.assertTrue(ShipSounds.playing(listener).contains(key), "The lever starts the loop: " + ShipSounds.playing(listener));
             ctx.assertTrue(ShipSounds.recent(server).contains("gallery-listener engine.hum muffle 0.0"), "The lever plays the engine cue itself: " + ShipSounds.recent(server));
             var pulled = level.getBlockState(engineAt.above());
             ((LeverBlock) pulled.getBlock()).pull(pulled, level, engineAt.above(), null);

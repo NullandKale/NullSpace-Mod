@@ -169,9 +169,7 @@ public final class HabVessels
         s.putInt("width", width);
         s.putInt("depth", depth);
         s.putInt("height", Math.clamp(height, 32, Atmosphere.MAX_HEIGHT));
-        s.putDouble("simX", 0);
-        s.putDouble("simY", 0);
-        s.putDouble("simZ", 0);
+        com.nullandkale.nullspace.core.save.ShipRepository.setPosition(s, new net.minecraft.world.phys.Vec3(0, 0, 0));
         s.put("crew", new ListTag());
         s.putBoolean("foundation", false);
         s.putInt("stationVersion", 1);

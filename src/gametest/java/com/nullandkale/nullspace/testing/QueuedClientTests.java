@@ -125,7 +125,7 @@ public final class QueuedClientTests implements FabricClientGameTest
         }
         if (ThreadingImpl.isServerRunning)
             return "finished while a server is still running";
-        return context.computeOnClient(client ->
+        String leftover = context.computeOnClient(client ->
         {
             if (client.level != null)
                 return "finished while still connected to a server";
@@ -133,5 +133,13 @@ public final class QueuedClientTests implements FabricClientGameTest
                 return "did not finish on the title screen (" + (client.gui.screen() == null ? "no screen" : client.gui.screen().getClass().getName()) + ")";
             return null;
         });
+        // A test can see its world closed (no level, no server) while the client is still inside the disconnect that closes it (ClientClosing). The next
+        // class starts once that disconnect has returned; its last step shows its saving screen again over the title screen the test finished on.
+        if (leftover == null && context.computeOnClient(client -> ClientClosing.inProgress()))
+        {
+            ClientWaits.waitFor(context, client -> !ClientClosing.inProgress());
+            context.setScreen(TitleScreen::new);
+        }
+        return leftover;
     }
 }

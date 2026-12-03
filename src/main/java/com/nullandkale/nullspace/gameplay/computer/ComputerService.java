@@ -131,16 +131,22 @@ public final class ComputerService
         }
     }
 
+    /**
+     * A player's terminal session: it lives while the screen is open and the player can use the computer ({@link #valid}), and ends on the close packet, on
+     * disconnect, or when that check fails. Typed input waits in {@link #queued}, at most {@link #QUEUE} characters (the client's own limit); the computer
+     * takes up to {@link #TAKEN} of it each tick, and a full queue refuses more until it has.
+     */
     private static final class Session
     {
+        static final int QUEUE = 32768, TAKEN = 512;
         final UUID id = UUID.randomUUID();
         final Machine machine;
-        int expires, window, bytes, lastRevision = -1;
+        final StringBuilder queued = new StringBuilder();
+        int lastRevision = -1;
 
-        Session(Machine m, int tick)
+        Session(Machine m)
         {
             machine = m;
-            expires = tick + 100;
         }
     }
 
@@ -336,7 +342,7 @@ public final class ComputerService
             r.machines.put(machine.id, machine);
             save(machine);
         }
-        var session = new Session(machine, server.getTickCount());
+        var session = new Session(machine);
         r.sessions.put(player.getUUID(), session);
         ServerPlayNetworking.send(player, new Screen(session.id, snapshot(machine.computer), true));
         session.lastRevision = machine.computer.revision();
@@ -344,7 +350,7 @@ public final class ComputerService
 
     private static boolean valid(ServerPlayer p, Session s)
     {
-        if (p == null || !p.isAlive() || p.level().getServer().getTickCount() > s.expires || TransferLocks.busy(p))
+        if (p == null || !p.isAlive() || TransferLocks.busy(p))
             return false;
         try
         {
@@ -368,19 +374,37 @@ public final class ComputerService
             state(p.level().getServer()).sessions.remove(p.getUUID());
             return;
         }
-        if (s.machine.imageFault)
+        if (s.machine.imageFault || s.queued.length() + input.text.length() > Session.QUEUE)
             return;
-        int tick = p.level().getServer().getTickCount();
-        if (s.window != tick / 20)
+        s.queued.append(input.text);
+    }
+
+    /** Typed input of a player's session the computer has not taken yet, in characters; 0 without a session. */
+    public static int queuedInput(ServerPlayer player)
+    {
+        var s = state(player.level().getServer()).sessions.get(player.getUUID());
+        return s == null ? 0 : s.queued.length();
+    }
+
+    /**
+     * Each computer takes the next part of its sessions' typed input, up to {@link Session#TAKEN} characters each. The system does this every tick, before
+     * the computers run; a test that types calls it to have the input taken now.
+     */
+    public static void takeInput(MinecraftServer server)
+    {
+        for (var e : state(server).sessions.entrySet())
         {
-            s.window = tick / 20;
-            s.bytes = 0;
+            var s = e.getValue();
+            if (s.queued.isEmpty() || s.machine.imageFault || !valid(server.getPlayerList().getPlayer(e.getKey()), s))
+                continue;
+            int n = Math.min(s.queued.length(), Session.TAKEN);
+            // Never split a character outside the basic plane between two takes.
+            if (n < s.queued.length() && Character.isHighSurrogate(s.queued.charAt(n - 1)))
+                n--;
+            String text = s.queued.substring(0, n);
+            s.queued.delete(0, n);
+            s.machine.computer.input(text);
         }
-        s.bytes += input.text.length();
-        if (s.bytes > 8192)
-            return;
-        s.expires = tick + 100;
-        s.machine.computer.input(input.text);
     }
 
     private static String snapshot(VirtualComputer c)
@@ -579,6 +603,7 @@ public final class ComputerService
         KEY.ticking(ServerContext.Phase.COMPUTERS, server ->
         {
             hydrate(server);
+            takeInput(server);
             var r = state(server);
             r.executionTick = server.getTickCount();
             int budget = 4096, remaining = r.machines.size();
@@ -616,15 +641,13 @@ public final class ComputerService
                     sessions.remove();
                     continue;
                 }
-                if (server.getTickCount() % 2 == 0 && s.lastRevision != s.machine.computer.revision())
+                if (KEY.due(server, 2) && s.lastRevision != s.machine.computer.revision())
                 {
                     ServerPlayNetworking.send(p, new Screen(s.id, snapshot(s.machine.computer), false));
                     s.lastRevision = s.machine.computer.revision();
                 }
             }
-            if (server.getTickCount() % 20 == 0)
-                flush(server);
-        });
+        }).alsoEvery(20, ComputerService::flush);
         KEY.onStopping(server ->
         {
             flush(server);

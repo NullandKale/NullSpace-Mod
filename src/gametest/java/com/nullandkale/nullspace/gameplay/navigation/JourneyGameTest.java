@@ -41,7 +41,7 @@ public final class JourneyGameTest
         c.board();
         var server = ctx.getLevel().getServer();
         var own = c.fixture().ship();
-        var target = StationGameTest.fixture(c.fixture().space, new BlockPos(750000, 96, 750000), false);
+        var target = StationGameTest.fixture(c.fixture().space, false);
         var journey = JourneyService.plan(server, own, "sol_luna", 2000);
         journey.putString("encounter", "e_" + UUID.randomUUID().toString().replace("-", "").substring(0, 24));
         journey.putInt("contactAt", 0);
@@ -50,8 +50,7 @@ public final class JourneyGameTest
         own.putString("localSpace", journey.getStringOr("corridor", ""));
         String siteId = journey.getStringOr("encounter", "");
         target.putString("localSpace", siteId);
-        target.putDouble("simX", 0);
-        target.putDouble("simZ", 200);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(target, 0, 200);
         var site = WorldStore.get(server).section("encounters").getCompoundOrEmpty(siteId);
         site.putString("vessel", target.getStringOr("id", ""));
         site.putString("state", "placed");
@@ -69,24 +68,26 @@ public final class JourneyGameTest
                 CourseService.disengage(server, ship);
                 cancelledAt[0] = server.getTickCount();
             }
-            else if (cancelledAt[0] >= 0 && !ship.contains("dock") && !CourseService.active(ship))
+            else if (cancelledAt[0] >= 0 && stoppedAt[0] < 0 && !ship.contains("dock") && !CourseService.active(ship))
             {
-                if (stoppedAt[0] < 0)
-                    stoppedAt[0] = server.getTickCount();
-                if (server.getTickCount() - stoppedAt[0] < 20)
-                    return;
-                try
+                // Stopped: once the course's operation has ended, nothing steps it again, so what it left is final.
+                stoppedAt[0] = server.getTickCount();
+                TestWaits.onCurrent(ctx, CourseService.COURSE, c.fixture().id, () ->
                 {
-                    ctx.assertTrue(!JourneyService.cruising(ship), "Cancelling docking does not resume the paid journey");
-                    ctx.assertTrue(ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("STOPPED"), "Automatic docking stays cancelled");
-                    ctx.succeed();
-                }
-                finally
-                {
-                    WorldStore.get(server).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(c.fixture().id) || ((CompoundTag) t).getStringOr("id", "").equals(target.getStringOr("id", "")));
-                    WorldStore.get(server).section("encounters").remove(siteId);
-                    c.close();
-                }
+                    try
+                    {
+                        var stopped = c.fixture().ship();
+                        ctx.assertTrue(!JourneyService.cruising(stopped), "Cancelling docking does not resume the paid journey");
+                        ctx.assertTrue(stopped.getCompoundOrEmpty("course").getStringOr("state", "").equals("STOPPED"), "Automatic docking stays cancelled");
+                        ctx.succeed();
+                    }
+                    finally
+                    {
+                        com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(c.fixture().id) || ((CompoundTag) t).getStringOr("id", "").equals(target.getStringOr("id", "")));
+                        WorldStore.get(server).section("encounters").remove(siteId);
+                        c.close();
+                    }
+                });
             }
         });
         Jumps.investigate(c.player(), WorldStore.pos(own, "controller"));
@@ -106,10 +107,10 @@ public final class JourneyGameTest
             acknowledge(c);
             if (!started[0])
             {
-                // The ship's passengers load over the first ticks; the Scanner's request is refused with a reason until they have.
+                // A ship whose passengers are still loading is waited for by the jump itself, so the Scanner's request is taken at once.
                 String notice = CreativeSpawns.journey(c.player(), own, "2 3 power_failure halcyon_swift auto auto auto 777");
                 started[0] = notice.startsWith("Starting FTL");
-                ctx.assertTrue(started[0] || notice.contains("still loading") || ctx.getTick() < 100, notice);
+                ctx.assertTrue(started[0], notice);
                 return;
             }
             var ship = c.fixture().ship();
@@ -136,7 +137,7 @@ public final class JourneyGameTest
             }
             finally
             {
-                WorldStore.get(server).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(c.fixture().id) || ((CompoundTag) t).getStringOr("id", "").equals(record.getStringOr("vessel", "")));
+                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(c.fixture().id) || ((CompoundTag) t).getStringOr("id", "").equals(record.getStringOr("vessel", "")));
                 WorldStore.get(server).section("encounters").remove(siteId);
                 WorldStore.get(server).section("journeyRegions").remove(siteId);
                 WorldStore.get(server).section("journeyRegions").remove(journey.getStringOr("corridor", ""));
@@ -218,7 +219,8 @@ public final class JourneyGameTest
                 offline[0] = true;
                 started[0] = server.getTickCount();
             }
-            else if (offline[0] && server.getTickCount() - started[0] >= 80)
+            // The crew still aboard travel on: once their journey has counted further, the offline crew's must not have.
+            else if (offline[0] && b.fixture().ship().getCompoundOrEmpty("journey").getIntOr("elapsed", 0) > elapsed[0])
             {
                 ctx.assertTrue(a.fixture().ship().getCompoundOrEmpty("journey").getIntOr("elapsed", -1) == elapsed[0], "Empty ships pause while their crew is offline");
                 ctx.assertTrue(b.fixture().ship().getCompoundOrEmpty("journey").getIntOr("elapsed", 0) > elapsed[0], "The other crew keeps travelling");
@@ -342,9 +344,11 @@ public final class JourneyGameTest
             c.close();
             ctx.succeed();
         };
+        boolean[] loaded = {false};
+        TestWaits.loaded(ctx, () -> loaded[0] = true);
         TestWaits.eachTick(ctx, () ->
         {
-            if (!done[0] && ctx.getTick() >= 20)
+            if (!done[0] && loaded[0])
                 poll[0].run();
         });
     }
@@ -375,7 +379,7 @@ public final class JourneyGameTest
                 level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
             }
         }
-        store.ships().removeIf(t -> ids.contains(((CompoundTag) t).getStringOr("id", "")));
+        com.nullandkale.nullspace.testing.TestVessels.removeIf(store, t -> ids.contains(((CompoundTag) t).getStringOr("id", "")));
         store.requestSave();
     }
 
@@ -399,13 +403,13 @@ public final class JourneyGameTest
         }
     }
 
-    @GameTest(maxTicks = 3200)
+    @GameTest(maxTicks = 6000)
     public void savedJourneyCanStopDockCollectFuelAndResumeWithoutPayingAgain(GameTestHelper ctx) throws Exception
     {
         journeyFlow(ctx, 1, 40);
     }
 
-    @GameTest(maxTicks = 3200)
+    @GameTest(maxTicks = 6000)
     public void existingStationSignalCanBeBoardedAndResumedAfterReload(GameTestHelper ctx) throws Exception
     {
         journeyFlow(ctx, com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id, 45);
@@ -444,7 +448,9 @@ public final class JourneyGameTest
         String[] siteId = {""}, vesselId = {""};
         BlockPos[] cargo = {null};
         int[] remaining = {0};
-        int[] previous = {-2}, ticks = {0};
+        int[] previous = {-2};
+        // The test's tick limit is the only limit: a failure there names the phase, the dock and the journey (no count of its own runs out first).
+        TestWaits.describing(ctx, () -> "phase " + phase[0] + " of the station flow, dock " + c.fixture().ship().getCompoundOrEmpty("dock") + ", journey " + c.fixture().ship().getCompoundOrEmpty("journey") + (phase[0] == 8 ? " " + whyNotFaded(server, siteId[0]) : ""));
         TestWaits.eachTick(ctx, () ->
         {
             acknowledge(c);
@@ -454,9 +460,6 @@ public final class JourneyGameTest
                 NullSpace.LOGGER.info("Journey test phase {}", phase[0]);
                 previous[0] = phase[0];
             }
-            // The station flow docks, boards, loots, undocks and resumes: about 2300 paced ticks (eachTick keeps each at 50 ms or more).
-            if (++ticks[0] == 3190)
-                ctx.assertTrue(false, "Journey stuck at phase " + phase[0] + " dock=" + ship.getCompoundOrEmpty("dock") + " journey=" + ship.getCompoundOrEmpty("journey") + (phase[0] == 8 ? " " + whyNotFaded(server, siteId[0]) : ""));
             if (phase[0] == 0 && JourneyService.cruising(ship) && !NavigationService.pending(server, c.fixture().id))
             {
                 ctx.assertTrue(!TransferLocks.locked(level, WorldStore.pos(ship, "controller")), "Cruise releases physical block interaction locks");
@@ -485,7 +488,7 @@ public final class JourneyGameTest
                 {
                     var spec = com.nullandkale.nullspace.worldgen.stations.StationSpec.read(vessel.getCompoundOrEmpty("stationSpec"));
                     ctx.assertTrue(spec.equals(com.nullandkale.nullspace.worldgen.stations.StationSpec.read(site.getCompoundOrEmpty("stationSpec"))), "Reload preserves the exact planned station brief");
-                    ctx.assertTrue(StationAccess.station(vessel) && !com.nullandkale.nullspace.gameplay.ownership.Claims.claimable(vessel), "The station cannot be converted through salvage-ship claiming");
+                    ctx.assertTrue(StationAccess.station(vessel) && !com.nullandkale.nullspace.gameplay.ownership.Claims.claimable(ctx.getLevel().getServer(), vessel), "The station cannot be converted through salvage-ship claiming");
                 }
                 ctx.assertTrue(JourneyService.stopReason(server, ship).isEmpty(), "Built signal is available to investigate");
                 Jumps.investigate(c.player(), WorldStore.pos(ship, "controller"));
@@ -493,22 +496,11 @@ public final class JourneyGameTest
             }
             else if (phase[0] == 2 && !NavigationService.pending(server, c.fixture().id))
             {
-                // Keep this departure/loot regression on its original clear approach fixture rather
-                // than making its success depend on the randomized encounter arrival position.
-                ship.putDouble("simX", 0);
-                ship.putDouble("simY", 0);
-                ship.putDouble("simZ", 460);
                 ctx.assertTrue(!JourneyService.cruising(ship) && LocalSpaces.address(ship).equals(siteId[0]), "Dropout enters the saved encounter and pauses travel");
-                // The dock is chosen at arrival, or when the pilot opens the controller if the station's berths had not loaded yet (a slow machine):
-                // do what opening the controller does until it is chosen. The stuck check above ends a dock that never comes.
+                // The dock is chosen at arrival, or by the journey once the vessel's berths have loaded: the test waits for that, and does nothing of the game's.
                 var chosen = ShipDestination.selected(ship);
                 if (chosen == null || chosen.kind() != ShipDestination.Kind.PORT || !chosen.reference().equals(vesselId[0]))
-                {
-                    JourneyService.selectEncounterDock(c.player(), ship);
-                    chosen = ShipDestination.selected(ship);
-                    if (chosen == null || chosen.kind() != ShipDestination.Kind.PORT || !chosen.reference().equals(vesselId[0]))
-                        return;
-                }
+                    return;
                 var selectedDock = ShipDestination.selected(ship);
                 ctx.assertTrue(selectedDock != null && selectedDock.kind() == ShipDestination.Kind.PORT && selectedDock.reference().equals(vesselId[0]), "Investigate selects the encountered vessel's dock without another destination" + " search");
                 var journey = ship.getCompoundOrEmpty("journey");

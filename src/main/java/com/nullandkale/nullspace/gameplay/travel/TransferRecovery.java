@@ -102,7 +102,6 @@ public final class TransferRecovery
     }
 
     /** How long a journal waits for the saved entities of its chunks before it counts as stuck. */
-    static final int WAIT_LIMIT_TICKS = 600;
 
     /** Recovery cannot finish this journal and waiting will not help. The whole journal is set aside. */
     static final class Unrecoverable extends RuntimeException
@@ -212,8 +211,9 @@ public final class TransferRecovery
     }
 
     /**
-     * A transfer journal that could not be finished yet because its entities had not loaded (docs/design/operations.md): tried again every five ticks until it
-     * is recovered (done) or set aside for an operator (failed, with the reason). Its subject is the journal's id.
+     * A transfer journal that could not be finished yet because its entities had not loaded (docs/design/operations.md): it waits for the loads of its areas
+     * (area-load operations, see {@link HullEntities#ready}) and tries again when they are done, until it is recovered (done) or set aside for an operator
+     * (failed, with the reason). Its subject is the journal's id.
      */
     public static final com.nullandkale.nullspace.core.operations.OperationKind<String> RECOVERY = new com.nullandkale.nullspace.core.operations.OperationKind<>("recovery", ServerContext.Phase.TRAVEL, Integer.MAX_VALUE)
     {
@@ -221,7 +221,7 @@ public final class TransferRecovery
         protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
         {
             var entry = UnresolvedJournals.get(server, id);
-            if (entry != null && entry.state() == UnresolvedJournals.State.WAITING && server.getTickCount() % 5 == 0)
+            if (entry != null && entry.state() == UnresolvedJournals.State.WAITING)
             {
                 if (Files.exists(entry.file()))
                     handle(server, WorldStore.get(server), entry.file());
@@ -293,7 +293,7 @@ public final class TransferRecovery
 
     /**
      * True when both ends of the move are loaded and their saved entities are in. Otherwise the journal is tracked as
-     * waiting or as missing a dimension, keeps its areas locked, and runs again later. Waiting too long is unrecoverable.
+     * waiting or as missing a dimension, keeps its areas locked, and runs again when its areas have loaded.
      */
     private static boolean ready(MinecraftServer server, Path file, CompoundTag journal)
     {
@@ -322,8 +322,8 @@ public final class TransferRecovery
         if (journal.getStringOr("kind", "MOVE").equals("BUILD") && !journal.contains("entityChanges"))
             return true;
         BlockPos min = WorldStore.pos(journal, "min"), max = WorldStore.pos(journal, "max"), delta = WorldStore.pos(journal, "delta");
-        // Entities load from disk after their chunk does. Restoring a passenger before that finishes leaves it
-        // unregistered, so a journal waits (and is retried every few ticks) until both ends of the move are ready.
+        // Entities load from disk after their chunk does. Restoring a passenger before that finishes leaves it unregistered, so a journal waits for the
+        // loads of both ends of the move and runs again when they are done.
         boolean extraReady = true;
         for (var tag : journal.getListOrEmpty("regions"))
         {
@@ -334,8 +334,6 @@ public final class TransferRecovery
         {
             var prior = UnresolvedJournals.get(server, id);
             int since = prior != null && prior.state() == UnresolvedJournals.State.WAITING ? prior.sinceTick() : tick;
-            if (tick - since > WAIT_LIMIT_TICKS)
-                throw new Unrecoverable("The saved entities of the chunks did not finish loading within " + WAIT_LIMIT_TICKS + " ticks");
             UnresolvedJournals.put(server, UnresolvedJournals.describe(journal, UnresolvedJournals.State.WAITING, "waiting for saved entities to load", since, file));
             return false;
         }
@@ -525,7 +523,7 @@ public final class TransferRecovery
         for (int x = (bounds.min().getX() - 2) >> 4; x <= (bounds.max().getX() + 2) >> 4; x++)
             for (int z = (bounds.min().getZ() - 2) >> 4; z <= (bounds.max().getZ() + 2) >> 4; z++)
                 level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, new ChunkPos(x, z), 2);
-        return HullEntities.loaded(level, bounds);
+        return HullEntities.ready(level, bounds);
     }
 
     public static void resolveArrival(ServerPlayer player)

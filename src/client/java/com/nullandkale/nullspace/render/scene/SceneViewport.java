@@ -195,6 +195,12 @@ public final class SceneViewport implements AutoCloseable
         return reusedFrames;
     }
 
+    /** Whether this view has built the mesh of the scene subject {@code id} (a vessel the server sends in its scene): it is drawn from then on. */
+    public boolean meshed(String id)
+    {
+        return meshes.containsKey(id);
+    }
+
     public int cachedSubjects()
     {
         return (int) meshes.keySet().stream().filter(id -> !id.contains("/")).count();

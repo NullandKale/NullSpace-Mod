@@ -54,9 +54,10 @@ public final class PerformanceGameTest
         int[] built = {0}, launched = {0};
         boolean[] stations = {false}, started = {false};
         PerfBuilds[] builds = {null};
-        int[] quietTicks = {0};
-        long setupStarted = System.nanoTime();
         String[] lastProgress = {""};
+        // What the setup waits for before its next step: the operations a refused launch or crew parking named.
+        @SuppressWarnings("unchecked")
+        java.util.List<com.nullandkale.nullspace.core.operations.Operation>[] waiting = new java.util.List[]{java.util.List.of()};
         ctx.onEachTick(() ->
         {
             if (started[0])
@@ -70,8 +71,8 @@ public final class PerformanceGameTest
                     System.getLogger(PerformanceGameTest.class.getName()).log(System.Logger.Level.INFO, "Performance setup: " + progress);
                     lastProgress[0] = progress;
                 }
-                if (System.nanoTime() - setupStarted > 600_000_000_000L)
-                    throw new IllegalStateException("Performance fixture did not finish within ten minutes: " + progress);
+                if (!waiting[0].stream().allMatch(com.nullandkale.nullspace.core.operations.Operation::finished))
+                    return;
                 if (built[0] < mobileCount)
                 {
                     var ship = world.build(built[0]++);
@@ -97,20 +98,31 @@ public final class PerformanceGameTest
                     if (problem.isEmpty())
                         launched[0]++;
                     else
-                        ctx.assertTrue(problem.contains("loading"), "Fixture launch must complete: " + problem);
+                    {
+                        ctx.assertTrue(problem.contains("loading") && !world.needed.isEmpty(), "Fixture launch must complete: " + problem);
+                        waiting[0] = world.needed;
+                    }
                     return;
                 }
-                if (world.stations.stream().anyMatch(s -> !StationAccess.ready(s)) || builds[0] != null && !builds[0].prepare())
-                    return;
-                if (StationAccess.building(server))
+                if (world.stations.stream().anyMatch(s -> !StationAccess.ready(s)))
                 {
-                    quietTicks[0] = 0;
+                    // The stations build as operations: wait for those still running.
+                    waiting[0] = world.stations.stream().filter(s -> !StationAccess.ready(s)).flatMap(s -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, s).stream()).toList();
                     return;
                 }
-                if (++quietTicks[0] < 40)
+                if (builds[0] != null && !builds[0].prepare())
+                {
+                    waiting[0] = builds[0].awaiting();
+                    return;
+                }
+                // Once nothing is being built, the fixture is still.
+                if (StationAccess.building(server))
                     return;
                 if (!world.parkCrew())
+                {
+                    waiting[0] = world.needed;
                     return;
+                }
                 started[0] = true;
                 server.saveEverything(true, true, true);
                 if (scenario.equals("startup-fixture"))

@@ -13,8 +13,7 @@ public final class MachineTestUi
 {
     public static void clickLabel(ClientGameTestContext context, String label)
     {
-        ClientWaits.waitFor(context, mc -> mc.gui.screen() instanceof MachineScreen s && s.children().stream().anyMatch(w -> w instanceof net.minecraft.client.gui.components.Button b && b.visible && b.active && b.getMessage().getString().equals(label)), 200);
-        ClientWaits.actionsReady(context);
+        ClientWaits.waitFor(context, mc -> mc.gui.screen() instanceof MachineScreen s && s.children().stream().anyMatch(w -> w instanceof net.minecraft.client.gui.components.Button b && b.visible && b.active && b.getMessage().getString().equals(label)));
         context.runOnClient(mc ->
         {
             var screen = (MachineScreen) mc.gui.screen();
@@ -25,7 +24,6 @@ public final class MachineTestUi
 
     public static void click(ClientGameTestContext context, int x, int y)
     {
-        ClientWaits.actionsReady(context);
         context.runOnClient(mc ->
         {
             var screen = (MachineScreen) mc.gui.screen();
@@ -33,6 +31,10 @@ public final class MachineTestUi
         });
     }
 
+    /**
+     * Shift-clicks the first stack of {@code item} in the player's inventory into the machine, as a player does. The client shows the move at once (it
+     * predicts it); what the server makes of it comes back in the machine's reading, which the caller waits for.
+     */
     public static void shiftItem(ClientGameTestContext context, Item item)
     {
         context.runOnClient(mc ->
@@ -49,7 +51,6 @@ public final class MachineTestUi
                 throw new AssertionError("Missing inventory item " + item);
             mc.gameMode.handleContainerInput(menu.containerId, source, 0, ContainerInput.QUICK_MOVE, mc.player);
         });
-        ClientWaits.forTime(context, 4, "the moved item coming back from the server");
     }
 
     private MachineTestUi()

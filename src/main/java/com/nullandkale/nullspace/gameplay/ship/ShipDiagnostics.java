@@ -74,7 +74,7 @@ public final class ShipDiagnostics
             var h = e.getValue();
             if (p == null || server.getTickCount() > h.expires || !p.level().dimension().identifier().toString().equals(h.dimension))
                 return true;
-            if (server.getTickCount() % 10 == 0)
+            if (KEY.due(server, 10))
                 draw(p, h.points);
             return false;
         }));

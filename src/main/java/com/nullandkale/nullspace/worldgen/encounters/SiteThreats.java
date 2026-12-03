@@ -48,7 +48,7 @@ public final class SiteThreats
         com.nullandkale.nullspace.content.entity.Stowaways.initialize();
         com.nullandkale.nullspace.content.entity.SuitedCrew.initialize();
         com.nullandkale.nullspace.content.entity.Stowaways.place(REPAIR_BOT, false);
-        SYSTEM.ticking(ServerContext.Phase.TRAVEL, SiteThreats::tick);
+        SYSTEM.ticking(ServerContext.Phase.TRAVEL, SiteThreats::tick).every(20, 10);
     }
 
     /** How many of each threat a site of this danger gets: zombies, skeletons, repair bots. */
@@ -63,10 +63,9 @@ public final class SiteThreats
         };
     }
 
+    /** Once a second, half a second after the population's (the system's cadence). */
     static void tick(MinecraftServer server)
     {
-        if (server.getTickCount() % 20 != 10)
-            return;
         var occupied = new HashSet<String>();
         for (var player : server.getPlayerList().getPlayers())
             if (player.level().dimension().equals(TravelService.SPACE))

@@ -31,7 +31,7 @@ public final class OwnershipGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = ctx.absolutePos(new BlockPos(39000, 70, 39000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         for (int x = -1; x <= 8; x++)
             for (int z = -1; z <= 8; z++)
                 level.setBlock(base.offset(x, 0, z), (x < 0 || x > 7 || z < 0 || z > 7 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
@@ -56,15 +56,15 @@ public final class OwnershipGameTest
         }
         for (int x = (base.getX() - 1) >> 4; x <= (base.getX() + 8) >> 4; x++)
             for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + 8) >> 4; z++)
-                level.setChunkForced(x, z, true);
+                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
         boolean[] completed = {false};
-        int[] polls = {0};
+        boolean[] first = {true};
         TestWaits.eachTick(ctx, () ->
         {
             if (completed[0])
                 return;
             ctx.assertTrue(PadStatus.lastReads(server) <= PadStatus.READS_PER_TICK, "The entire catalog respects one global read budget");
-            if (++polls[0] == 1)
+            if (first[0] && !(first[0] = false))
                 ctx.assertTrue(PadRegistry.state(server, pads.getLast()).state() == PadRegistry.State.UNKNOWN, "Unprocessed work remains UNKNOWN");
             // Other concurrent GameTests legitimately reload the server-wide catalog. Keep requesting
             // advisory work, just as a live destinations page does, rather than assuming no reloads.
@@ -84,7 +84,7 @@ public final class OwnershipGameTest
     public void warmRuntimeRebindsAirAndDevicesToReplacementRecords(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(40000, 70, 40000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         var controller = ShipTestFixture.build(level, base);
         var ship = new CompoundTag();
         ship.putString("id", UUID.randomUUID().toString());
@@ -107,7 +107,7 @@ public final class OwnershipGameTest
     public void shipAndTerrainShareBoundedVisualUpdateTags(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(41000, 70, 41000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         level.setBlock(base, Blocks.OAK_SIGN.defaultBlockState(), 18);
         var snapshot = SceneSnapshots.capture(level, base, new HullScan.Bounds(base, base.offset(31, 31, 31)));
         var decoded = SceneVolumes.decode(snapshot.geometry());
@@ -121,7 +121,7 @@ public final class OwnershipGameTest
     public void denseVisualSourcesNeverProducePacketsTheirOwnClientRejects(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(42000, 70, 42000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         var collector = new VisualSnapshot.Collector();
         for (int i = 0; i < 64; i++)
         {

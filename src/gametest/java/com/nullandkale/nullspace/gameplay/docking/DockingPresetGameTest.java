@@ -35,8 +35,8 @@ public final class DockingPresetGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(2213000, 96, 2200000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(2214000, 96, 2200000), false);
+        var ship = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -50,10 +50,10 @@ public final class DockingPresetGameTest
             dock.putBoolean("join", false);
             dock.putDouble("gap", 4.05);
             com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, 4.05));
-            dock.putString("state", "CLAMPED");
+            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CLAMPED");
             var existing = source.outer().below().relative(source.facing());
             level.setBlock(existing, net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
-            DockingManeuver.tickMotion(server, ship);
+            DockingManeuver.stepNow(server, ship);
             ctx.assertTrue(dock.contains("tunnel") && DockingTunnel.sections(level, ship) == 1 && DockingTunnel.sections(level, station) == 1, "Both storage frames have persistent, rendered boarding collars");
             com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
             var cells = dock.getCompoundOrEmpty("tunnel").getCompoundOrEmpty("source").getListOrEmpty("blocks");
@@ -75,10 +75,10 @@ public final class DockingPresetGameTest
             for (var vessel : List.of(ship, station))
             {
                 vessel.getCompoundOrEmpty("systems").putIntArray("requests", new int[6]);
-                ShipSystems.tick(level, vessel);
+                ShipSystems.stepNow(level, vessel);
                 ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) == 0, "Fixture is fully unpowered");
             }
-            DockingManeuver.tickMotion(server, ship);
+            DockingManeuver.stepNow(server, ship);
             boolean noPropulsion = false;
             try
             {
@@ -114,7 +114,7 @@ public final class DockingPresetGameTest
             }
             player.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
             // Cancel an interrupted departure to exercise durable collar removal.
-            dock.putString("state", "UNDOCKING");
+            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "UNDOCKING");
             DockingService.perform(player, ship, source.controller(), "DOCK_CANCEL");
             com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
             ctx.assertTrue(level.getBlockState(WorldStore.pos(floor, "at")).isAir() && level.getBlockState(existing).is(net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK), "Retraction removes only temporary collar blocks, retaining the original hull");
@@ -122,8 +122,8 @@ public final class DockingPresetGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -133,8 +133,8 @@ public final class DockingPresetGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(2210000, 96, 2200000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(2211000, 96, 2200000), false);
+        var ship = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -148,15 +148,15 @@ public final class DockingPresetGameTest
             var target = DockingPorts.ports(level, station).getFirst();
             var requested = DockingManeuver.request(player, ship, station.getStringOr("id", ""), target.controller().subtract(WorldStore.pos(station, "base")));
             ctx.assertTrue(requested.ready() && ship.contains("dock"), "An inward-facing ordinary door can start docking");
-            WorldStore.get(server).ships().remove(station);
-            DockingManeuver.tickMotion(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            DockingManeuver.stepNow(server, ship);
             ctx.assertTrue(!ship.contains("dock") && ship.getStringOr("flightStatus", "").equals("Target unavailable; maneuver cancelled") && ship.getIntOr("thrustDemand", -1) == 0, "A failure after starting stops safely and retains the logged reason without an open" + " controller");
         }
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -191,10 +191,8 @@ public final class DockingPresetGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(2200000, 96, 2200000), false);
-        station.putDouble("simX", 3000);
-        station.putDouble("simY", 1000);
-        station.putDouble("simZ", -3000);
+        var station = StationGameTest.fixture(ctx, level, false);
+        com.nullandkale.nullspace.testing.TestPlaces.scene(ctx, station, 3000, 1000, -3000);
         station.putDouble("simYaw", 31);
         var target = DockingPorts.ports(level, station).getFirst();
         var player = ctx.makeMockServerPlayerInLevel();
@@ -217,7 +215,7 @@ public final class DockingPresetGameTest
         var preset = ShipBlueprints.PRESETS.get(i);
         visitMark = ShipSounds.mark(server);
         var station = find(server, stationId);
-        var base = new BlockPos(2201024 + i * 128, 96, 2200000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.space(server);
         var ship = new CompoundTag();
         String id = UUID.randomUUID().toString();
         ship.putString("id", id);
@@ -235,14 +233,14 @@ public final class DockingPresetGameTest
         member.putString("id", player.getUUID().toString());
         crew.add(member);
         ship.put("crew", crew);
-        WorldStore.get(server).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
         for (var e : ShipBlueprints.blocks(preset).entrySet())
             level.setBlock(base.offset(e.getKey()), e.getValue(), 18);
         for (var p : ShipBlueprints.blocks(preset).keySet())
             FuelSystem.provision(level, base.offset(p), 64);
         SystemsUpgrade.upgrade(level, ship);
         ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         var helm = WorldStore.pos(ship, "controller");
         var front = helm.relative(level.getBlockState(helm).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));
         player.teleportTo(level, front.getX() + .5, front.getY(), front.getZ() + .5, Set.of(), 0, 0, true);
@@ -255,27 +253,26 @@ public final class DockingPresetGameTest
         var goal = DockingManeuver.matingPose(ship, source, station, target, gap);
         var normal = SceneService.pose(station).toUniverse(DockingMotion.normal(target.facing())).subtract(SceneService.pose(station).position());
         com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, new ScenePose(goal.position().add(normal.scale(2)), goal.orientation()));
-        d.putString("state", "CONNECTING");
+        com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(d, "CONNECTING");
         // The first step in: the engines burn (their plume and hum) and a maneuvering jet puffs, heard through the hull.
-        DockingManeuver.tickMotion(server, ship);
+        DockingManeuver.stepNow(server, ship);
         ctx.assertTrue(ship.getIntOr("thrustDemand", 0) > 0 && !EngineEffects.exhausts(level, ship).isEmpty() && EngineSounds.hum(level, ship) != null, preset.name() + " burns its engines as it closes in: demand " + ship.getIntOr("thrustDemand", 0) + ", " + ship.getStringOr("flightStatus", ""));
         ctx.assertTrue(ShipSounds.recent(server).getLast().contains("rcs.puff"), preset.name() + " fires a maneuvering jet: " + ShipSounds.recent(server));
-        // The final approach glides in, easing up and down: a few more steps than at a constant speed.
-        for (int step = 0; step < 40 && !ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"); step++)
-            DockingManeuver.tickMotion(server, ship);
+        // The final approach glides in, easing up and down: stepped until it clamps, each step changing the ship (its pose, its dock), however many it takes.
+        TestWaits.stepUntil(ctx, () -> DockingManeuver.stepNow(server, ship), () -> ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), ship::copy, preset.name() + " clamping");
         ctx.assertTrue(ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), preset.name() + " clamps: " + ship.getStringOr("flightStatus", ""));
         ctx.assertTrue(ship.getIntOr("thrustDemand", 0) == 0, preset.name() + " shuts its engines once clamped");
         // The clamp waits for the hull to join the berth: played now, the move behind the loading screen would leave it behind.
         ctx.assertTrue(ship.getCompoundOrEmpty("dock").getBooleanOr("clampSound", false) && !lastDockSound(server, player).equals("dock.clamp"), preset.name() + " holds its clamp sound until it has joined: " + ShipSounds.recent(server));
         // Clamped, it asks to join; the mock player has no client to show the fade, so the move goes ahead at once.
-        DockingManeuver.tickMotion(server, ship);
+        DockingManeuver.stepNow(server, ship);
         TestWaits.until(ctx, () -> find(server, id) != null && find(server, id).getCompoundOrEmpty("dock").getBooleanOr("joined", false) && !TransferLocks.busy(server, find(server, id)) || find(server, id) != null && !find(server, id).getCompoundOrEmpty("dock").getBooleanOr("join", true), () ->
         {
             var visitor = find(server, id);
             var host = find(server, stationId);
             var dock = visitor.getCompoundOrEmpty("dock");
             ctx.assertTrue(dock.getBooleanOr("joined", false), preset.name() + " joins the berth: " + visitor.getStringOr("flightStatus", ""));
-            DockingManeuver.tickMotion(server, visitor);
+            DockingManeuver.stepNow(server, visitor);
             ctx.assertTrue(!visitor.getCompoundOrEmpty("dock").contains("clampSound") && lastDockSound(server, player).equals("dock.clamp"), preset.name() + "'s crew hear the clamp beside the berth: " + ShipSounds.recent(server));
             var area = WorldStore.bounds(visitor).box();
             var hostArea = WorldStore.bounds(host).box();
@@ -289,7 +286,7 @@ public final class DockingPresetGameTest
             var berth = DockingPorts.readPort(level, host, target.controller(), false);
             var port = DockingPorts.readPort(level, visitor, WorldStore.pos(visitor, "base").offset(WorldStore.pos(dock, "sourcePort")), false);
             ctx.assertTrue(port.facing() == berth.facing().getOpposite() && port.outer().equals(berth.outer().relative(berth.facing(), gap + 1)), preset.name() + "'s door faces the berth's door across the arm: " + port.outer() + " and " + berth.outer());
-            DockingManeuver.tickMotion(server, visitor);
+            DockingManeuver.stepNow(server, visitor);
             com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
             for (int k = 1; k <= gap; k++)
             {
@@ -329,7 +326,7 @@ public final class DockingPresetGameTest
                     {
                         var apart = find(server, id);
                         var gone = apart.getCompoundOrEmpty("dock");
-                        DockingManeuver.tickMotion(server, apart);
+                        DockingManeuver.stepNow(server, apart);
                         ctx.assertTrue(gone.getStringOr("state", "").equals(emergency ? "EMERGENCY_BACKOFF" : "UNDOCKING"), preset.name() + " leaves the berth: " + gone + " " + apart.getStringOr("flightStatus", ""));
                         ctx.assertTrue(!gone.contains("releaseSound") && lastDockSound(server, player).equals("dock.release"), preset.name() + "'s crew hear the release once they are back in their own area: " + ShipSounds.recent(server));
                         var own = WorldStore.pos(apart, "base");
@@ -337,7 +334,7 @@ public final class DockingPresetGameTest
                         ctx.assertTrue(WorldStore.bounds(apart).box().contains(player.position()), preset.name() + " carries its crew away: " + player.position());
                         ctx.assertTrue(!DockingTunnel.walkway(level, berth.outer().relative(berth.facing())), preset.name() + "'s docking arm is retracted");
                         for (int step = 0; step < 8; step++)
-                            DockingManeuver.tickMotion(server, apart);
+                            DockingManeuver.stepNow(server, apart);
                         ctx.assertTrue(SceneService.pose(apart).position().distanceTo(joinedAt) > 1, preset.name() + " backs away without collision");
                         ctx.assertTrue(apart.getIntOr("thrustDemand", 0) > 0, preset.name() + " burns its engines to back away");
                         DockingService.perform(player, apart, WorldStore.pos(apart, "controller"), "DOCK_CANCEL");

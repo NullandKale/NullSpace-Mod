@@ -15,7 +15,6 @@ import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import java.nio.file.*;
 public final class EvidenceProbe {
   public static void main(String[] args) throws Exception {
-    Files.writeString(Path.of(args[1]), "ready");
     ClientTestEvidence.publishReceipt(Path.of(args[0]), "{\"completed\":[\"probe\"]}");
   }
 }
@@ -26,43 +25,30 @@ $compileArgs = Join-Path $artifactPath 'compile.args'
 Write-JavaArguments $compileArgs @('-cp',$spec.classpath,'-d',$classes,$source,$probe)
 & $javac ('@' + $compileArgs)
 if ($LASTEXITCODE -ne 0) { throw 'Evidence probe compilation failed' }
-foreach ($mode in @('unlocked','temporary-lock','persistent-lock')) {
+# unlocked: nothing holds the receipt. shared-reader: a reader of ours (delete sharing, as Read-SharedText opens) holds it: the move goes through.
+# held: a reader without delete sharing holds it: the move is refused at once, naming the file, and the last complete receipt stays.
+foreach ($mode in @('unlocked','shared-reader','held')) {
     $work = Join-Path $artifactPath $mode
     $null = New-Item -ItemType Directory -Path $work
     $receipt = Join-Path $work 'evidence.json'
-    $ready = Join-Path $work 'ready'
     $previous = '{"completed":[]}'
     [IO.File]::WriteAllText($receipt,$previous)
     $handle = $null
     $process = $null
     try {
-        if ($mode -ne 'unlocked') {
-            # Deny delete/rename, matching transient Windows readers and scanners.
-            $handle = [IO.File]::Open($receipt,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
-        }
+        if ($mode -eq 'shared-reader') { $handle = [IO.File]::Open($receipt,[IO.FileMode]::Open,[IO.FileAccess]::Read,([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)) }
+        if ($mode -eq 'held') { $handle = [IO.File]::Open($receipt,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite) }
         $argFile = Join-Path $work 'java.args'
-        Write-JavaArguments $argFile @('-cp',($classes + [IO.Path]::PathSeparator + $spec.classpath),'com.nullandkale.nullspace.EvidenceProbe',$receipt,$ready)
+        Write-JavaArguments $argFile @('-cp',($classes + [IO.Path]::PathSeparator + $spec.classpath),'com.nullandkale.nullspace.EvidenceProbe',$receipt)
         $process = Start-Process -FilePath $spec.executable -ArgumentList ('@"' + $argFile + '"') -WorkingDirectory $work -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $work 'test.log') -RedirectStandardError (Join-Path $work 'test.err.log')
         $null = $process.Handle
-        $deadline = [DateTime]::UtcNow.AddSeconds(15)
-        while (-not (Test-Path -LiteralPath $ready)) {
-            if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'Evidence probe did not start' }
-            Start-Sleep -Milliseconds 20
-        }
-        if ($mode -eq 'temporary-lock') {
-            while (-not (Test-Path -LiteralPath ($receipt + '.tmp'))) {
-                if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'Evidence probe did not attempt publication' }
-                Start-Sleep -Milliseconds 20
-            }
-            Start-Sleep -Milliseconds 200
-            if ($process.HasExited -or [IO.File]::ReadAllText($receipt) -ne $previous) { throw 'A temporary lock did not preserve the previous complete receipt' }
-            $handle.Dispose(); $handle = $null
-        }
-        if (-not $process.WaitForExit(15000)) { throw 'Evidence retry exceeded its bounded deadline' }
+        # The probe publishes once and exits; five minutes is the one real-time limit the tests use (TestWaits.LIMIT_MINUTES).
+        if (-not $process.WaitForExit(300000)) { throw "Evidence probe did not exit: $mode" }
         if ($handle) { $handle.Dispose(); $handle = $null }
-        if ($mode -eq 'persistent-lock') {
-            if ($process.ExitCode -eq 0 -or [IO.File]::ReadAllText($receipt) -ne $previous) { throw 'A persistent lock must fail without publishing success' }
-            if ([IO.File]::ReadAllText((Join-Path $work 'test.err.log')) -notmatch 'AccessDeniedException') { throw 'Persistent-lock failure did not report its cause' }
+        if ($mode -eq 'held') {
+            if ($process.ExitCode -eq 0 -or (Read-SharedText $receipt) -ne $previous) { throw 'A held receipt must fail without publishing' }
+            $errors = Read-SharedText (Join-Path $work 'test.err.log')
+            if ($errors -notmatch 'AccessDeniedException' -or $errors -notmatch [regex]::Escape('evidence.json') -or $errors -notmatch 'delete sharing') { throw 'A refused move did not name the file and its cause' }
         } else {
             if ($process.ExitCode -ne 0) { throw "Evidence probe failed: $mode" }
             $actual = Read-VerificationJson $receipt
@@ -73,5 +59,5 @@ foreach ($mode in @('unlocked','temporary-lock','persistent-lock')) {
         if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
     }
 }
-Write-VerificationJson (Join-Path $artifactPath 'result.json') @{status='passed';cases=@('unlocked','temporary-lock','persistent-lock');sourceSha256=(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()}
-Write-Host "Client evidence lock regressions passed: $artifactPath"
+Write-VerificationJson (Join-Path $artifactPath 'result.json') @{status='passed';cases=@('unlocked','shared-reader','held');sourceSha256=(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()}
+Write-Host "Client evidence publication checks passed: $artifactPath"

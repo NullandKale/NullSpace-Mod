@@ -47,17 +47,25 @@ public final class SiteLeftoversGameTest
         item.setNoGravity(true);
         item.setUnlimitedLifetime();
         space.addFreshEntity(item);
-        TestWaits.until(ctx, () ->
+        // The site's build, then its journal's release at a save: wait for those operations, as the station tests do.
+        Runnable[] poll = {null};
+        poll[0] = () ->
         {
             var current = WorldStore.get(server).repository().find(id);
-            return current != null && StationAccess.ready(current) && !BuildJournal.pending(server, id);
-        }, () ->
-        {
-            var current = WorldStore.get(server).repository().find(id);
+            if (current == null || !StationAccess.ready(current) || BuildJournal.pending(server, id))
+            {
+                var build = StationBuilds.begin(server, current);
+                var saving = BuildJournal.savingOf(server, id);
+                if (build.isEmpty() && saving.isEmpty())
+                    throw new AssertionError("The site is not built, and neither its build nor its journal's save is running");
+                TestWaits.after(ctx, () -> poll[0].run(), () -> build, () -> BuildJournal.savingOf(server, id));
+                return;
+            }
             ctx.assertTrue(stand.isRemoved() && item.isRemoved(), "The new place cleared what the earlier one left: stand removed " + stand.isRemoved() + ", item removed " + item.isRemoved());
             ctx.assertTrue(space.getEntitiesOfClass(ArmorStand.class, bounds.box()).isEmpty() && space.getEntitiesOfClass(ItemEntity.class, bounds.box()).isEmpty(), "Nothing of the earlier place stands in the new one");
             SpacePopulation.dispose(server, current);
             ctx.succeed();
-        });
+        };
+        poll[0].run();
     }
 }

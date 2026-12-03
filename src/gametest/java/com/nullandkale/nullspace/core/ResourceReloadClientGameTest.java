@@ -55,7 +55,7 @@ public final class ResourceReloadClientGameTest implements FabricClientGameTest
     {
         var future = new AtomicReference<CompletableFuture<Void>>();
         context.runOnClient(client -> future.set(client.reloadResourcePacks()));
-        ClientWaits.waitFor(context, client -> future.get().isDone(), 6000);
+        ClientWaits.waitFor(context, client -> future.get().isDone());
         context.runOnClient(client -> future.get().join());
     }
 
@@ -155,7 +155,7 @@ public final class ResourceReloadClientGameTest implements FabricClientGameTest
                 packs.add("file/nullspace-guide-regression");
                 dataReload.set(server.reloadResources(packs));
             });
-            ClientWaits.waitFor(context, client -> dataReload.get().isDone(), 6000);
+            ClientWaits.waitFor(context, client -> dataReload.get().isDone());
             world.getServer().runOnServer(server ->
             {
                 dataReload.get().join();

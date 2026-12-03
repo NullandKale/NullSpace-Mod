@@ -76,42 +76,16 @@ public final class ClientTestEvidence
         }
     }
 
+    /**
+     * Publishes a receipt by moving a complete copy over the old one ({@link com.nullandkale.nullspace.core.save.AtomicFiles#promote}), so a reader sees the
+     * last complete receipt or the new one. The scripts read receipts with delete sharing, which the move lets through; a reader without it makes the move fail
+     * at once, naming the file.
+     */
     public static void publishReceipt(Path file, String contents) throws java.io.IOException
     {
         var temporary = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(temporary, contents);
-        long deadline = System.nanoTime() + 2_000_000_000L;
-        while (true)
-        {
-            try
-            {
-                try
-                {
-                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                }
-                catch (AtomicMoveNotSupportedException unsupported)
-                {
-                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-                }
-                return;
-            }
-            catch (AccessDeniedException locked)
-            {
-                // Windows scanners/readers can briefly hold a handle without FILE_SHARE_DELETE.
-                // Keep the last complete receipt and fail if the lock persists.
-                if (System.nanoTime() >= deadline)
-                    throw locked;
-                try
-                {
-                    Thread.sleep(50);
-                }
-                catch (InterruptedException interrupted)
-                {
-                    Thread.currentThread().interrupt();
-                    throw new java.io.IOException("Interrupted while publishing test evidence", interrupted);
-                }
-            }
-        }
+        com.nullandkale.nullspace.core.save.AtomicFiles.promote(temporary, file);
     }
 
     private ClientTestEvidence()

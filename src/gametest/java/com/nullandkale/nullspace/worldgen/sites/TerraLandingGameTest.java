@@ -22,14 +22,14 @@ public final class TerraLandingGameTest
     public void raisedPadStairsReachTerrainAndFoundationsLeaveNoOpenCavity(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        TerrainPadFixture.build(level);
+        var pad = TerrainPadFixture.build(level);
         for (int x = -1; x <= 32; x++)
             for (int z = -1; z <= 32; z++)
                 for (int y = TerrainPadFixture.GROUND; y < TerrainPadFixture.TOP; y++)
-                    ctx.assertTrue(!level.getBlockState(new BlockPos(TerrainPadFixture.X + x, y, TerrainPadFixture.Z + z)).isAir(), "No open spawning cavity below the raised platform");
+                    ctx.assertTrue(!level.getBlockState(new BlockPos(pad.x() + x, y, pad.z() + z)).isAir(), "No open spawning cavity below the raised platform");
         for (int step = 1; step <= 20; step++)
         {
-            var at = new BlockPos(TerrainPadFixture.X + 16, TerrainPadFixture.TOP - step + 1, TerrainPadFixture.Z - 1 - step);
+            var at = new BlockPos(pad.x() + 16, TerrainPadFixture.TOP - step + 1, pad.z() - 1 - step);
             ctx.assertTrue(level.getBlockState(at).is(Blocks.COBBLESTONE_STAIRS), "Stairs continue past the former nine-step limit");
             ctx.assertTrue(!level.getBlockState(at.below()).isAir(), "Each stair has a foundation");
         }
@@ -56,18 +56,35 @@ public final class TerraLandingGameTest
         var f = client.fixture();
         client.board();
         var controller = WorldStore.pos(f.ship(), "controller");
-        int[] ticks = {0};
-        TestWaits.eachTick(ctx, () ->
+        // Once this test's areas have loaded, land once; a landing refused while something still loads names the operations it waits for, and it is tried
+        // again when those have finished.
+        Runnable[] land = {null};
+        land[0] = () ->
         {
-            if (++ticks[0] < 20)
-                return;
-            var result = TravelService.transfer(f.player, controller, "id:" + pad.id(), ShipService.preflight(f.space, controller));
+            TravelService.Result result;
+            java.util.List<com.nullandkale.nullspace.core.operations.Operation> needed;
+            try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+            {
+                try
+                {
+                    result = TravelService.transfer(f.player, controller, "id:" + pad.id(), ShipService.preflight(f.space, controller));
+                }
+                finally
+                {
+                    needed = needs.needed();
+                }
+            }
             if (result.outcome() == TravelService.Outcome.WAITING)
+            {
+                ctx.assertTrue(!needed.isEmpty(), "A landing that waits names what it waits for: " + result.message());
+                TestWaits.onAll(ctx, needed, land[0]);
                 return;
+            }
             ctx.assertTrue(result.outcome() == TravelService.Outcome.COMPLETED, result.message());
             ctx.assertTrue(f.player.level() == terra && WorldStore.pos(f.ship(), "base").equals(new BlockPos(b.minX(), b.y() + 1, b.minZ())), "The real ship, identity and passenger arrive on Terra");
             client.close();
             ctx.succeed();
-        });
+        };
+        TestWaits.loaded(ctx, land[0]);
     }
 }

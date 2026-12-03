@@ -61,17 +61,13 @@ public final class AirSoundsGameTest
         ctx.assertTrue(ship != null, "The space start builds its ship");
         var level = (net.minecraft.server.level.ServerLevel) player.level();
         var state = new String[]{"starting"};
-        var done = new boolean[1];
-        TestWaits.afterTicks(ctx, 1150, "the test's own limit, to say how far it got", () ->
-        {
-            if (!done[0])
-                ctx.fail("Timed out: " + state[0]);
-        });
+        TestWaits.describing(ctx, () -> state[0]);
+        // Left to run its air until every room is full and nothing is filling: then it must be quiet and sealed.
         TestWaits.until(ctx, () ->
         {
             var r = ShipSystems.runtime(level, ship);
-            state[0] = "player in " + player.level().dimension().identifier() + " at " + player.blockPosition() + ", air steps " + r.airStep;
-            return r.airStep >= 80;
+            state[0] = "player in " + player.level().dimension().identifier() + " at " + player.blockPosition() + ", air steps " + r.airStep + ", rooms " + r.rooms.stream().map(room -> ShipAir.roomPercent(r, room.cells()[0]) + "%").toList();
+            return !r.rooms.isEmpty() && r.rooms.stream().allMatch(room -> ShipAir.roomPercent(r, room.cells()[0]) >= 100);
         }, () ->
         {
             var r = ShipSystems.runtime(level, ship);
@@ -89,7 +85,6 @@ public final class AirSoundsGameTest
             }
             var exterior = r.flows.stream().filter(f -> f.exterior()).limit(6).map(f -> "cell " + f.cell() + " amount " + f.amount()).toList();
             ctx.assertTrue(noisy.isEmpty() && leaking.isEmpty(), "A freshly started ship with nothing broken is quiet and sealed: sounds " + noisy.stream().map(l -> l.key() + " " + l.cue() + " at " + l.at()).toList() + ", leaking rooms " + leaking + ", exterior flows " + exterior + " of " + r.flows.stream().filter(f -> f.exterior()).count());
-            done[0] = true;
             ctx.succeed();
         });
     }
@@ -99,7 +94,7 @@ public final class AirSoundsGameTest
     {
         var server = ctx.getLevel().getServer();
         var luna = server.getLevel(PlanetSurfaces.dimension(server, "sol_luna"));
-        var base = new BlockPos(21000, 150, 21000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 150);
         var helm = ShipTestFixture.build(luna, base);
         TestPads.register(luna, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Air sound test");
         var ship = ShipTopology.resolve(luna, helm);
@@ -143,7 +138,7 @@ public final class AirSoundsGameTest
                         {
                             ctx.assertTrue(loops(server, crew).stream().noneMatch(l -> l.key().startsWith("air.breach:") || l.key().startsWith("air.refill:")), "An emptied room is silent: " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList());
                             server.getPlayerList().remove(crew);
-                            WorldStore.get(server).ships().remove(ship);
+                            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
                             ctx.succeed();
                         });
                     });
@@ -157,7 +152,7 @@ public final class AirSoundsGameTest
     {
         var server = ctx.getLevel().getServer();
         var luna = server.getLevel(PlanetSurfaces.dimension(server, "sol_luna"));
-        var base = new BlockPos(23000, 150, 23000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 150);
         var helm = ShipTestFixture.build(luna, base);
         TestPads.register(luna, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Air supply sound test");
         var ship = ShipTopology.resolve(luna, helm);
@@ -174,15 +169,10 @@ public final class AirSoundsGameTest
         crew.teleportTo(luna, base.getX() + 3.5, base.getY() + 3, base.getZ() + 2.5, Set.of(), 0, 0, true);
         // A wait that never finishes says what it saw instead of timing out silently.
         var state = new String[]{"starting"};
-        var done = new boolean[1];
-        TestWaits.afterTicks(ctx, 2350, "the test's own limit, to say how far it got", () ->
-        {
-            if (!done[0])
-                ctx.fail("Timed out: " + state[0]);
-        });
+        TestWaits.describing(ctx, () -> state[0]);
         var supplies = ShipSystems.connected(luna, ship).stream().filter(p -> luna.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.AIR_SUPPLY)).toList();
         // The fixture's cabin starts full: empty it, so the supply has a room to fill.
-        ShipSystems.tick(luna, ship);
+        ShipSystems.stepNow(luna, ship);
         java.util.Arrays.fill(ShipSystems.runtime(luna, ship).air, 0);
         // Filling the empty cabin, the supply is heard; switched off, it is silent though the room's air still settles around its outlet.
         TestWaits.until(ctx, () ->
@@ -194,18 +184,15 @@ public final class AirSoundsGameTest
         {
             for (var supply : supplies)
                 ShipSystems.setEnabled(luna, ship, supply, false);
-            TestWaits.until(ctx, () ->
+            // The switch takes effect on the ship systems' next pass, and the loops a player hears are decided on the ship sounds' pass after it.
+            TestWaits.nextPass(ctx, "ship-systems", () -> TestWaits.nextPass(ctx, "ship-sounds", () ->
             {
-                state[0] = "switched off, loops " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList();
-                return loops(server, crew).stream().noneMatch(l -> l.key().startsWith(refill));
-            }, () ->
-            {
+                ctx.assertTrue(loops(server, crew).stream().noneMatch(l -> l.key().startsWith(refill)), "A switched-off supply is silent: " + loops(server, crew).stream().map(ShipSounds.Loop::key).toList());
                 ctx.assertTrue(AirSounds.outputLoudness(SpatialAirOutput.LOW) < AirSounds.outputLoudness(SpatialAirOutput.NORMAL) && AirSounds.outputLoudness(SpatialAirOutput.NORMAL) < AirSounds.outputLoudness(SpatialAirOutput.HIGH), "A supply sounds louder the more it puts out");
                 server.getPlayerList().remove(crew);
-                WorldStore.get(server).ships().remove(ship);
-                done[0] = true;
+                com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
                 ctx.succeed();
-            });
+            }));
         });
     }
 

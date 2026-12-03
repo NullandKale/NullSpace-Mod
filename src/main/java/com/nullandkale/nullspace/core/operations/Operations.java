@@ -101,10 +101,84 @@ public final class Operations
         return live(server).unfinished.values().stream().filter(o -> !o.finished() && o.subject().equals(subject)).toList();
     }
 
+    /** The unfinished operations of one kind, in the order they are stepped: for the event that wakes the ones asleep. */
+    public static List<Operation> unfinished(MinecraftServer server, OperationKind<?> kind)
+    {
+        var live = SYSTEM.existing(server);
+        if (live == null)
+            return List.of();
+        return live.byKind.getOrDefault(kind, List.of()).stream().filter(o -> !o.finished()).toList();
+    }
+
     /** Every unfinished operation, for the operations command. */
     public static List<Operation> running(MinecraftServer server)
     {
         return live(server).byKind.values().stream().flatMap(List::stream).filter(o -> !o.finished()).toList();
+    }
+
+    /** Where the work running now reports what it needs (see {@link #needs}): the operation being stepped, a request's {@link Needs}, or nowhere. */
+    private static Consumer<Operation> needing;
+
+    /**
+     * Says that the work running now cannot go on until {@code other} has finished: an area it reads still loading, a save it depends on. Called from an
+     * operation's step, that operation waits for {@code other} and is not stepped meanwhile ({@link Operation#await}); called within a request's
+     * {@link #collect}, the request learns what to wait for before it runs again. True if {@code other} is already over (or there is none). Server thread
+     * only.
+     */
+    public static boolean needs(Operation other)
+    {
+        if (other == null || other.finished())
+            return true;
+        if (needing != null)
+            needing.accept(other);
+        return false;
+    }
+
+    /** What a request needed that was not finished: collected while it is open, by {@link #needs}. */
+    public static final class Needs implements AutoCloseable
+    {
+        private final List<Operation> needed = new ArrayList<>();
+        private final Consumer<Operation> outer = needing;
+
+        private Needs()
+        {
+            needing = needed::add;
+        }
+
+        /** The operations the request said it needs that have not finished. */
+        public List<Operation> needed()
+        {
+            return needed.stream().filter(o -> !o.finished()).distinct().toList();
+        }
+
+        @Override
+        public void close()
+        {
+            needing = outer;
+        }
+    }
+
+    /** Collects what a request needs, for one that cannot go on yet to run again when it has it (see {@link #whenAllFinished}). */
+    public static Needs collect()
+    {
+        return new Needs();
+    }
+
+    /** Runs {@code then} once every one of the operations has finished, done or failed; at once if they all have. */
+    public static void whenAllFinished(List<Operation> operations, Runnable then)
+    {
+        var left = new java.util.concurrent.atomic.AtomicInteger(operations.size());
+        if (operations.isEmpty())
+        {
+            then.run();
+            return;
+        }
+        for (var operation : operations)
+            operation.whenFinished(finished ->
+            {
+                if (left.decrementAndGet() == 0)
+                    then.run();
+            });
     }
 
     /** Runs {@code then} when the operation is done or failed; at once if it already is. */
@@ -143,9 +217,16 @@ public final class Operations
                 drop(live, list, operation);
                 continue;
             }
-            if (turns <= 0)
+            // Asleep until an event, or waiting for work it started: passed over, using no turn, until that ends.
+            if (turns <= 0 || operation.held())
+                continue;
+            // Jitter mode (a focused test run that shakes out hidden timing): now and then an operation is held back a tick, as a busy server would.
+            if (com.nullandkale.nullspace.core.Jitter.skip())
                 continue;
             OperationKind.Step result;
+            // What the step needs that is not finished (an area loading, a save), it waits for: see needs().
+            var outer = needing;
+            needing = operation::await;
             try
             {
                 result = kind.step(server, operation, operation.job());
@@ -156,6 +237,10 @@ public final class Operations
                 operation.failed(failure.getMessage() == null ? failure.toString() : failure.getMessage());
                 drop(live, list, operation);
                 continue;
+            }
+            finally
+            {
+                needing = outer;
             }
             switch (result)
             {

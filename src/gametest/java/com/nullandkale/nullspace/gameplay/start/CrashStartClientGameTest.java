@@ -55,7 +55,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
             com.nullandkale.nullspace.ui.screen.WorldStartDefaults.playersDefault(true);
             CreateWorldScreen.openFresh(mc, () -> mc.gui.setScreen(new TitleScreen()));
         });
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen, 1200);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen);
         c.runOnClient(mc ->
         {
             var screen = (CreateWorldScreen) mc.gui.screen();
@@ -72,19 +72,23 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
         });
         c.takeScreenshot("nullspace-crash-start-options");
         // Opened a second time in one client, world creation can still be loading its data packs behind a message screen: wait until it is back.
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen, 1200);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen);
         c.runOnClient(mc -> click(mc.gui.screen(), "Create New World"));
         ClientWaits.waitFor(c, mc ->
         {
             if (mc.gui.screen() instanceof ConfirmScreen screen)
                 screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b -> java.util.Set.of("Proceed", "Yes").contains(b.getMessage().getString())).findFirst().ifPresent(b -> click(screen, b.getMessage().getString()));
-            return mc.getSingleplayerServer() != null && mc.level != null && mc.player != null && mc.player.level() == mc.level;
-        }, 6000);
+            return mc.getSingleplayerServer() != null && mc.level != null && mc.player != null && mc.player.level() == mc.level && !(mc.gui.screen() instanceof LevelLoadingScreen);
+        });
         // The start finishes a few ticks after login: the ship is built in orbit, lands on Terra's pad, and is wrecked.
         var done = new AtomicBoolean();
+        var looking = new AtomicBoolean();
         var shots = new AtomicReference<List<Shot>>();
-        for (int attempt = 0; attempt < 120 && !done.get() && failure.get() == null; attempt++)
+        // One look at the server's record of the start at a time, the next once the last has been answered.
+        ClientWaits.until(c, () -> done.get() || failure.get() != null, "the crash start finishing: the ship built, landed and wrecked", () ->
         {
+            if (!looking.compareAndSet(false, true))
+                return;
             c.runOnClient(mc -> mc.getSingleplayerServer().execute(() ->
             {
                 try
@@ -164,24 +168,30 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                 {
                     failure.set(error);
                 }
+                finally
+                {
+                    looking.set(false);
+                }
             }));
-            ClientWaits.forTime(c, 10, "the next shot");
-        }
+        });
         if (failure.get() != null)
             throw new AssertionError("Crash start validation failed", failure.get());
         if (!done.get())
             throw new AssertionError("The crash start never finished");
         // The cover goes up once vanilla's own terrain screen closes, which can be after the server has finished the start.
-        for (int i = 0; i < 200 && c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) == 0; i++)
-            ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers() > 0, 400);
-        if (c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) == 0)
-            throw new AssertionError("The start cover must hide the spawn while the wreck is built: " + c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.state()));
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && mc.level != null && mc.player != null && mc.level.dimension().equals(Level.OVERWORLD) && !mc.level.getBlockState(mc.player.blockPosition().below()).isAir(), 1200);
-        ClientWaits.forTime(c, 60, "the crash's smoke and sparks starting");
+        // The start cover hides the spawn while the wreck is built.
+        ClientWaits.until(c, () -> c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) > 0, "the start cover going up", () ->
+        {});
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && mc.level != null && mc.player != null && mc.level.dimension().equals(Level.OVERWORLD) && !mc.level.getBlockState(mc.player.blockPosition().below()).isAir());
+        ClientWaits.rendered(c);
+        // The wrecks' smoke builds up on screen: a large puff from a third of their ticks, each rising for a few seconds.
+        ClientWaits.forTime(c, 60, "the wrecks' smoke building up");
         c.takeScreenshot("nullspace-crash-cabin");
         // The air view in the wrecked cabin: grey fog, thinning toward the breaches (docs/design/ship-systems-and-viewports.md, seeing the air).
         c.runOnClient(mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.set(true));
-        ClientWaits.forTime(c, 40, "the air view fading in");
+        // The air view draws the field the server sends twice a second: wait for the first, then for it on screen.
+        ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.drawing());
+        ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-crash-air-view");
         c.runOnClient(mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.set(false));
         c.runOnClient(mc ->
@@ -202,17 +212,13 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                 float pitch = (float) -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z)));
                 player.teleportTo(mc.getSingleplayerServer().overworld(), shot.eye().x, shot.eye().y - 1.62, shot.eye().z, java.util.Set.of(), yaw, pitch, true);
             }));
-            ClientWaits.forTime(c, 80, "the shot's effect playing out");
+            // At the shot once the client has taken the teleport (the server no longer awaits it, and the player is there), then drawn (the wrecks' smoke runs
+            // all the while).
+            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.getEyePosition().distanceToSqr(shot.eye()) < 1 && ((com.nullandkale.nullspace.testing.mixin.TeleportAwaitAccessor) mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst().connection).nullspace$awaitingPosition() == null);
+            ClientWaits.rendered(c);
             c.takeScreenshot(shot.name());
         }
-        var closing = new AtomicReference<net.minecraft.client.server.IntegratedServer>();
-        c.runOnClient(mc ->
-        {
-            closing.set(mc.getSingleplayerServer());
-            mc.disconnectWithSavingScreen();
-        });
-        ClientWaits.waitFor(c, mc -> mc.level == null && mc.getSingleplayerServer() == null && closing.get().isShutdown(), 1200);
-        c.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
+        ClientWaits.closeWorld(c);
         ClientTestEvidence.passed(getClass());
     }
 }

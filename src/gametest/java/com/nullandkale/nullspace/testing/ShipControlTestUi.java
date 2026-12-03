@@ -95,8 +95,7 @@ public final class ShipControlTestUi
             wanted[0] = label;
         });
         // A committed docking collar can still be waiting for the batched save boundary.
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen screen && visible(screen, wanted[0]), 100);
-        ClientWaits.actionsReady(c);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen screen && visible(screen, wanted[0]));
         c.runOnClient(mc ->
         {
             if (!clickLabel((TerminalScreen) mc.gui.screen(), wanted[0]))
@@ -111,7 +110,6 @@ public final class ShipControlTestUi
     public static void destination(ClientGameTestContext c, String name, String kind)
     {
         ClientWaits.withoutOverlay(c);
-        ClientWaits.actionsReady(c);
         c.runOnClient(mc ->
         {
             var screen = (TerminalScreen) mc.gui.screen();
@@ -132,7 +130,7 @@ public final class ShipControlTestUi
             }
             throw new AssertionError("Not a place here; set it at the Scanner: " + name + " (" + kind + ")");
         });
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SHIP CONTROLLER") && t.buffer().row(14).contains(name), 100);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SHIP CONTROLLER") && t.buffer().row(14).contains(name));
     }
 
     /**
@@ -141,14 +139,13 @@ public final class ShipControlTestUi
      */
     public static void farRegion(ClientGameTestContext c, String region, String name)
     {
-        ClientWaits.actionsReady(c);
         c.runOnClient(mc ->
         {
             var screen = (TerminalScreen) mc.gui.screen();
             var id = new com.nullandkale.nullspace.gameplay.navigation.ShipDestination(com.nullandkale.nullspace.gameplay.navigation.ShipDestination.Kind.REGION, region, net.minecraft.core.BlockPos.ZERO, region, name, "").id();
             net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new com.nullandkale.nullspace.gameplay.navigation.ControllerPackets.Input(screen.sessionId(), ShipControl.Action.SELECT, id));
         });
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(14).contains(name.contains(" / ") ? name.substring(name.indexOf(" / ") + 3) : name), 100);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(14).contains(name.contains(" / ") ? name.substring(name.indexOf(" / ") + 3) : name));
     }
 
     public static void destination(ClientGameTestContext c, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world, String name, String kind)
@@ -163,6 +160,7 @@ public final class ShipControlTestUi
             p.teleportTo(scanner.getX() + .5, scanner.getY(), scanner.getZ() + 1.5);
             p.gameMode.useItemOn(p, p.level(), net.minecraft.world.item.ItemStack.EMPTY, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(scanner), net.minecraft.core.Direction.SOUTH, scanner, false));
         });
+        ClientWaits.teleported(world);
         scannerDestination(c, name, kind);
         world.getServer().runOnServer(server ->
         {
@@ -172,13 +170,15 @@ public final class ShipControlTestUi
             p.teleportTo(at.x, at.y, at.z);
             ShipService.open(p, WorldStore.pos(ship, "controller"), "Scanner destination selected");
         });
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SHIP CONTROLLER") && t.buffer().row(14).contains(name), 100);
+        ClientWaits.teleported(world);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SHIP CONTROLLER") && t.buffer().row(14).contains(name));
     }
 
     /** Selects from the existing Scanner session without toggling the physical block again. */
     public static void scannerDestination(ClientGameTestContext c, String name, String kind)
     {
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"), 100);
+        ClientWaits.terminal(c);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"));
         ClientWaits.withoutOverlay(c);
         c.runOnClient(mc ->
         {
@@ -189,7 +189,7 @@ public final class ShipControlTestUi
             click(screen, 3, 3);
             click(screen, 3, 23);
         });
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().contains("Destination set:"), 100);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().contains("Destination set:"));
     }
 
     /** Opens the Scanner, backs out to the star map (P9), screenshots it and closes. */
@@ -205,8 +205,9 @@ public final class ShipControlTestUi
             p.teleportTo(scanner.getX() + .5, scanner.getY(), scanner.getZ() + 1.5);
             p.gameMode.useItemOn(p, p.level(), net.minecraft.world.item.ItemStack.EMPTY, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(scanner), net.minecraft.core.Direction.SOUTH, scanner, false));
         });
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"), 100);
-        ClientWaits.actionsReady(c);
+        ClientWaits.teleported(world);
+        ClientWaits.terminal(c);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"));
         c.runOnClient(mc ->
         {
             var screen = (TerminalScreen) mc.gui.screen();
@@ -241,7 +242,7 @@ public final class ShipControlTestUi
         ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-star-map-selected");
         c.runOnClient(mc -> click((TerminalScreen) mc.gui.screen(), 67, 24));
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() == null, 100);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() == null);
         world.getServer().runOnServer(server ->
         {
             var p = world.getConnection().getServerPlayer();
@@ -249,6 +250,7 @@ public final class ShipControlTestUi
             var at = StationGameTest.boardingPoint(p.level(), ship);
             p.teleportTo(at.x, at.y, at.z);
         });
+        ClientWaits.teleported(world);
     }
 
     private static void search(ClientGameTestContext c, TerminalScreen screen, String name, String kind)
@@ -301,7 +303,7 @@ public final class ShipControlTestUi
             var req = java.util.Arrays.copyOf(systems.getIntArray("requests").orElse(new int[]{1, 2, 1, 3, 1, 0}), 6);
             req[PowerBus.System.CAMERAS.ordinal()] = 8;
             systems.putIntArray("requests", req);
-            ShipSystems.tick(level, ship);
+            ShipSystems.stepNow(level, ship);
         });
     }
 }

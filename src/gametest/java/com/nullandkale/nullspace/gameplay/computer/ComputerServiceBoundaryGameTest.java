@@ -19,9 +19,12 @@ public final class ComputerServiceBoundaryGameTest
 {
     private static final UUID NONE = new UUID(0, 0);
 
+    /** Each test's own square of ground, where all its terminals stand together. */
+    private static final java.util.Map<GameTestHelper, BlockPos> GROUND = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
     private static BlockPos terminal(GameTestHelper ctx, int index)
     {
-        var pos = ctx.absolutePos(new BlockPos(96000 + index % 20 * 2, 80, 96000 + index / 20 * 2));
+        var pos = GROUND.computeIfAbsent(ctx, test -> com.nullandkale.nullspace.testing.TestPlaces.ground(test, 80)).offset(index % 20 * 2, 0, index / 20 * 2);
         ctx.getLevel().setBlock(pos, ModBlocks.TERMINAL.defaultBlockState(), 18);
         return pos;
     }
@@ -143,11 +146,11 @@ public final class ComputerServiceBoundaryGameTest
     }
 
     @GameTest
-    public void inputBeyondThePerSecondByteBudgetIsDropped(GameTestHelper ctx) throws Exception
+    public void inputBeyondAFullQueueIsRefusedUntilTheComputerTakesIt(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var pos = ctx.absolutePos(new BlockPos(97000, 80, 97000));
+        var pos = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         level.setBlock(pos, ModBlocks.TERMINAL.defaultBlockState(), 18);
         var player = ctx.makeMockServerPlayerInLevel();
         String key = key(ctx, pos);
@@ -158,16 +161,23 @@ public final class ComputerServiceBoundaryGameTest
             ComputerService.open(player, pos);
             var session = ComputerService.session(player);
             ctx.assertTrue(!session.equals(NONE), "The terminal must open");
-            for (int i = 0; i < 3; i++)
+            // Fill the session's queue to exactly 32768 characters: 32000, then a line that writes a file, then spaces to the brim.
+            for (int i = 0; i < 16; i++)
                 ComputerService.input(player, new ComputerService.Input(session, "x".repeat(2000), false));
             ComputerService.input(player, new ComputerService.Input(session, "\u0003", false));
             ComputerService.input(player, new ComputerService.Input(session, "echo ok > ok\r", false));
-            ComputerService.input(player, new ComputerService.Input(session, " ".repeat(2000), false));
-            ComputerService.input(player, new ComputerService.Input(session, " ".repeat(300), false));
+            ComputerService.input(player, new ComputerService.Input(session, " ".repeat(32768 - 32014), false));
+            ctx.assertTrue(ComputerService.queuedInput(player) == 32768, "The queue holds everything typed up to its size: " + ComputerService.queuedInput(player));
             ComputerService.input(player, new ComputerService.Input(session, "echo late > late\r", false));
+            ctx.assertTrue(ComputerService.queuedInput(player) == 32768, "A full queue refuses more input");
+            // The computer takes the queue a part at a time; each take must shorten it.
+            com.nullandkale.nullspace.testing.TestWaits.stepUntil(ctx, () -> ComputerService.takeInput(server), () -> ComputerService.queuedInput(player) == 0, () -> ComputerService.queuedInput(player), "the computer taking the queued input");
+            ComputerService.input(player, new ComputerService.Input(session, "\u0003echo again > again\r", false));
+            ComputerService.takeInput(server);
             var disk = durable(ctx, key).files.files();
-            ctx.assertTrue(disk.containsKey("/home/crew/ok"), "Input inside the budget is processed");
-            ctx.assertTrue(!disk.containsKey("/home/crew/late"), "Input after 8192 characters in one second is dropped, not queued");
+            ctx.assertTrue(disk.containsKey("/home/crew/ok"), "Input that fit in the queue is processed");
+            ctx.assertTrue(!disk.containsKey("/home/crew/late"), "Input sent while the queue was full was refused, not kept");
+            ctx.assertTrue(disk.containsKey("/home/crew/again"), "Once the computer has taken the queue, input is accepted again");
         }
         finally
         {
@@ -181,7 +191,7 @@ public final class ComputerServiceBoundaryGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var pos = ctx.absolutePos(new BlockPos(98000, 80, 98000));
+        var pos = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         level.setBlock(pos, ModBlocks.TERMINAL.defaultBlockState(), 18);
         var player = ctx.makeMockServerPlayerInLevel();
         var bystander = ctx.makeMockServerPlayerInLevel();
@@ -202,6 +212,7 @@ public final class ComputerServiceBoundaryGameTest
             ComputerService.input(player, new ComputerService.Input(UUID.randomUUID(), "echo forged > forged\r", false));
             ComputerService.input(bystander, new ComputerService.Input(session, "echo stolen > stolen\r", false));
             ComputerService.input(player, new ComputerService.Input(session, "echo real > real\r", false));
+            ComputerService.takeInput(server);
 
             var disk = durable(ctx, key).files.files();
             ctx.assertTrue(disk.containsKey("/home/crew/real"), "The real session works");
@@ -211,6 +222,7 @@ public final class ComputerServiceBoundaryGameTest
             player.teleportTo(pos.getX() + 20.5, pos.getY(), pos.getZ() + .5);
             ComputerService.input(player, new ComputerService.Input(session, "echo far > far\r", false));
             player.teleportTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
+            ComputerService.takeInput(server);
             ctx.assertTrue(!durable(ctx, key).files.files().containsKey("/home/crew/far"), "Input from beyond the interaction range is ignored");
         }
         finally

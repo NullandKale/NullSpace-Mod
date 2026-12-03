@@ -258,15 +258,20 @@ final class PerfWorld
             for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
                 for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
                     level.setChunkForced(x, z, true);
-            try
+            try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
             {
-                boardings.add(ShipService.preflight(level, WorldStore.pos(record, "controller")).scan().boarding());
-            }
-            catch (IllegalArgumentException loading)
-            {
-                if (loading.getMessage().contains("loading"))
+                try
+                {
+                    boardings.add(ShipService.preflight(level, WorldStore.pos(record, "controller")).scan().boarding());
+                }
+                catch (IllegalArgumentException loading)
+                {
+                    if (!loading.getMessage().contains("loading"))
+                        throw loading;
+                    // Its area is still loading: the caller waits for the operations named here, then asks again.
+                    needed = needs.needed();
                     return false;
-                throw loading;
+                }
             }
         }
         var ids = crew.stream().map(p -> p.getUUID().toString()).collect(java.util.stream.Collectors.toSet());
@@ -302,7 +307,20 @@ final class PerfWorld
     }
 
     /** Launches or lands the ship with its own actor. Returns the outcome message when the move did not complete. */
+    /** What the last move waited for when it could not run yet (an area loading): the operations a caller waits for before trying it again. */
+    java.util.List<com.nullandkale.nullspace.core.operations.Operation> needed = java.util.List.of();
+
     String move(Ship ship)
+    {
+        try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+        {
+            String problem = moveNow(ship);
+            needed = needs.needed();
+            return problem;
+        }
+    }
+
+    private String moveNow(Ship ship)
     {
         var server = planet.getServer();
         var record = record(ship);

@@ -62,7 +62,7 @@ public final class PlantAirGameTest
         var server = ctx.getLevel().getServer();
         ServerLevel ares = server.getLevel(PlanetSurfaces.dimension(server, "sol_ares"));
         ctx.assertTrue(ares != null && !PlanetSurfaces.breathable(ares), "Ares exists and has no air");
-        var base = new BlockPos(6000, 160, 6000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 160);
         for (int x = -2; x <= 2; x++)
             for (int z = -2; z <= 2; z++)
                 TestWaits.hold(ctx, ares, (base.getX() >> 4) + x, (base.getZ() >> 4) + z);
@@ -101,11 +101,8 @@ public final class PlantAirGameTest
         var later = base.offset(4, 4, 4);
         ares.setBlock(later.below(), Blocks.DIRT.defaultBlockState(), 18);
         ShipSystems.loaded(ares, ship);
-        TestWaits.until(ctx, () ->
-        {
-            ShipSystems.tick(ares, ship);
-            return ShipAir.breathable(ares, ship, room);
-        }, () ->
+        // Step the systems until the room has air, each step adding some.
+        TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(ares, ship), () -> ShipAir.breathable(ares, ship, room), () -> ShipAir.rooms(ares, ship).stream().mapToLong(ShipAir.RoomReading::quantity).sum(), "the room filling");
         {
             ctx.assertTrue(meal(ares, room) && age(ares, room) > 0, "Wheat in a room with air grows");
             ctx.assertTrue(mealSapling(ares, growing), "A sapling in a room with air grows");
@@ -116,9 +113,12 @@ public final class PlantAirGameTest
             ares.setBlock(base.offset(2, 4, 0), Blocks.AIR.defaultBlockState(), 18);
             ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 0, 1, 3, 2, 0});
             ShipSystems.loaded(ares, ship);
+            // The breach changes the seals, and the room is worked out again on the ship systems' worker between ticks (AirSystem.refresh): step the systems
+            // once a tick until the room has vented; stepping within one tick never sees the worker's rooms.
+            TestWaits.describing(ctx, () -> "the room venting: " + ShipAir.rooms(ares, ship).stream().mapToLong(ShipAir.RoomReading::quantity).sum() + " air");
             TestWaits.until(ctx, () ->
             {
-                ShipSystems.tick(ares, ship);
+                ShipSystems.stepNow(ares, ship);
                 return !ShipAir.breathable(ares, ship, room);
             }, () ->
             {
@@ -129,6 +129,6 @@ public final class PlantAirGameTest
                 StationGameTest.cleanup(ares, ship);
                 ctx.succeed();
             });
-        });
+        }
     }
 }

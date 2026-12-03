@@ -135,11 +135,35 @@ public final class Boarding
             return "Finish your current boarding first";
         if (!StationAccess.ready(source) || !StationAccess.ready(target))
             return "Wait for vessel construction to finish before boarding";
-        if (com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, DockingService.id(source)) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, DockingService.id(target)))
-            return "Securing the docking connection; boarding will be available shortly";
+        // A berth still being made fast (the join, the arm and its save) is waited for by the boarding itself, never refused (see BOARDING).
+        if (securing(server, source) || securing(server, target))
+            return "";
         if (TransferLocks.inTransit(server, source) || TransferLocks.inTransit(server, target))
             return "A vessel is reserved by travel or recovery; finish that operation before boarding";
         return "";
+    }
+
+    /** Whether a vessel's dock is still being made fast: its docking operation running, or a build of its waiting for the save that keeps it. */
+    private static boolean securing(MinecraftServer server, CompoundTag vessel)
+    {
+        String id = DockingService.id(vessel);
+        return DockingManeuver.dockingOf(server, id).isPresent() || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, id) || dockingTarget(server, id).isPresent();
+    }
+
+    /** The docking operation of the ship docking to a vessel (a station's visitor), if one is running. */
+    private static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> dockingTarget(MinecraftServer server, String id)
+    {
+        for (var tag : WorldStore.get(server).ships())
+        {
+            var dock = ((CompoundTag) tag).getCompoundOrEmpty("dock");
+            if (dock.getStringOr("target", "").equals(id))
+            {
+                var docking = DockingManeuver.dockingOf(server, dock.getStringOr("source", ""));
+                if (docking.isPresent())
+                    return docking;
+            }
+        }
+        return java.util.Optional.empty();
     }
 
     static boolean captured(CompoundTag a, CompoundTag b)
@@ -203,6 +227,19 @@ public final class Boarding
         protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, UUID token)
         {
             var record = intent(server, token);
+            if (record != null && !record.getBooleanOr("committed", false))
+            {
+                // A boarding asked for while the berth is still being made fast waits for that work: the docking, and the save that keeps a build.
+                for (var side : List.of("source", "target"))
+                {
+                    String vessel = record.getStringOr(side, "");
+                    DockingManeuver.dockingOf(server, vessel).ifPresent(operation::await);
+                    dockingTarget(server, vessel).ifPresent(operation::await);
+                    com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, vessel).ifPresent(operation::await);
+                }
+                if (!operation.awaited().isEmpty())
+                    return Step.WAITING;
+            }
             if (record != null)
             {
                 Boarding.step(server, record);

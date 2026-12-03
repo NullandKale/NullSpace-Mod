@@ -59,11 +59,15 @@ public final class OxygenGameTest
         long started = ctx.getLevel().getServer().getTickCount();
         // It fills from the supply's power, over 30 seconds of ticks, and takes all of the supply's output: the room gets none meanwhile.
         var roomFed = new boolean[1];
+        var stepped = new boolean[1];
         com.nullandkale.nullspace.testing.TestWaits.until(ctx, () ->
         {
-            // The air steps every fifth tick: judge only steps taken with the canister already in, not the one before it went in.
-            if (machine.canisterFilling() && ctx.getLevel().getServer().getTickCount() - started > 5 && com.nullandkale.nullspace.gameplay.systems.ShipSystems.supplyOutput(f.space, f.ship(), supply) > 0)
+            // Judge only air steps taken with the canister already in, not the one before it went in: from the air's first step after this one.
+            var server = ctx.getLevel().getServer();
+            if (stepped[0] && machine.canisterFilling() && com.nullandkale.nullspace.gameplay.systems.ShipSystems.supplyOutput(f.space, f.ship(), supply) > 0)
                 roomFed[0] = true;
+            if (server.getTickCount() != started && com.nullandkale.nullspace.gameplay.systems.ShipSystems.airStepsNow(server))
+                stepped[0] = true;
             return !machine.canisterFilling();
         }, () ->
         {
@@ -144,8 +148,6 @@ public final class OxygenGameTest
             int meter = LifeSupport.breathe(player, 0, saved);
             if (ticks[0] == 200)
                 ctx.assertTrue(meter == 0, "The meter reaches 0 after about 10 s, got " + meter / 10);
-            if (ticks[0] > 600)
-                ctx.fail("Still alive after 30 s without air");
         });
     }
 }

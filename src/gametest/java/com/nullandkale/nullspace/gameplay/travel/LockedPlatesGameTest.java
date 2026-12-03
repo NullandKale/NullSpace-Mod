@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
  */
 public final class LockedPlatesGameTest
 {
-    @GameTest(maxTicks = 200)
+    @GameTest(maxTicks = 300)
     public void aPlateAndAButtonHeldDownByALockComeUpAfterIt(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -35,20 +35,22 @@ public final class LockedPlatesGameTest
         // As a press leaves them: each comes up on its own tick once nothing holds it down.
         level.scheduleTick(plate, Blocks.STONE_PRESSURE_PLATE, 20);
         level.scheduleTick(button, Blocks.STONE_BUTTON, 20);
+        long due = level.getGameTime() + 20;
         // The same lock a ship's move leaves on its area until it is resolved, over just these two blocks.
         String dimension = level.dimension().identifier().toString(), id = "locked-plates-" + UUID.randomUUID();
         UnresolvedJournals.put(server, new UnresolvedJournals.Entry(id, 0, "MOVE", "locked-plates-test", List.of(), dimension, dimension, plate.offset(-1, -1, -1), button.offset(1, 1, 1), BlockPos.ZERO, UnresolvedJournals.State.SET_ASIDE, "test lock", server.getTickCount(), null));
-        TestWaits.afterTicks(ctx, 40, "the plate's and button's own release ticks passing while the lock holds", () ->
+        // Their own release ticks come due and run while the lock holds (the level runs a tick at its due game time); the lock refuses the release and
+        // schedules a retry (TransferLocks.retryRelease), so a tick is always scheduled while it holds. Once the due time has passed, both must still be down.
+        TestWaits.describing(ctx, () -> "the plate's and button's release ticks coming due at game time " + due + ", now " + level.getGameTime());
+        TestWaits.until(ctx, () -> level.getGameTime() > due, () ->
         {
             boolean held = powered(level, plate) && powered(level, button);
+            ctx.assertTrue(level.getBlockTicks().hasScheduledTick(plate, Blocks.STONE_PRESSURE_PLATE) && level.getBlockTicks().hasScheduledTick(button, Blocks.STONE_BUTTON), "The lock refused the releases and scheduled their retries");
             UnresolvedJournals.remove(server, id);
             ctx.assertTrue(held, "The lock holds the plate and the button down past their own release tick");
-            TestWaits.afterTicks(ctx, 30, "the plate and button releasing once the lock ends", () ->
-            {
-                ctx.assertTrue(!powered(level, plate), "The plate comes up once the lock ends: " + level.getBlockState(plate));
-                ctx.assertTrue(!powered(level, button), "The button comes up once the lock ends: " + level.getBlockState(button));
-                ctx.succeed();
-            });
+            // Once the lock ends, both come up.
+            TestWaits.describing(ctx, () -> "the plate and the button coming up once the lock ended: " + level.getBlockState(plate) + ", " + level.getBlockState(button));
+            TestWaits.until(ctx, () -> !powered(level, plate) && !powered(level, button), ctx::succeed);
         });
     }
 

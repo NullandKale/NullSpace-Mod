@@ -96,7 +96,6 @@ public final class StationPreviewGameTest
         return null;
     }
 
-    /** The light engine works on the server thread's spare time, so a busy server settles later: poll until it is lit or time runs out. */
     @GameTest(maxTicks = 1500)
     public void torchesLightPlacedStationsInTheRealLightEngine(GameTestHelper ctx) throws Exception
     {
@@ -105,20 +104,23 @@ public final class StationPreviewGameTest
         for (var maker : Maker.values())
             specs.add(new StationSpec(maker, StationSpec.Purpose.RESEARCH, StationSpec.Size.STANDARD, StationSpec.Condition.OPERATIONAL, 77));
         var placed = StationPreview.build(server, specs);
-        var attempts = new int[1];
-        var poll = new Runnable[1];
-        poll[0] = () ->
+        // The stations are built in this tick; the light engine says when it has worked out their light.
+        int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE, maxY = 0, minY = Integer.MAX_VALUE;
+        for (var p : placed)
+        {
+            minX = Math.min(minX, p.origin().getX());
+            minZ = Math.min(minZ, p.origin().getZ());
+            minY = Math.min(minY, p.origin().getY());
+            maxX = Math.max(maxX, p.origin().getX() + p.planned().width());
+            maxZ = Math.max(maxZ, p.origin().getZ() + p.planned().depth());
+            maxY = Math.max(maxY, p.origin().getY() + p.planned().height());
+        }
+        var area = new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(new net.minecraft.core.BlockPos(minX, minY, minZ), new net.minecraft.core.BlockPos(maxX, maxY, maxZ));
+        TestWaits.lit(ctx, server.overworld(), area, () ->
         {
             var failure = lightFailure(server, placed);
-            if (failure == null)
-            {
-                ctx.succeed();
-                return;
-            }
-            if (++attempts[0] >= 18)
-                ctx.assertTrue(false, failure + " after " + (300 + attempts[0] * 60) + " ticks");
-            TestWaits.lit(ctx, server.overworld(), () -> poll[0].run());
-        };
-        TestWaits.lit(ctx, server.overworld(), () -> poll[0].run());
+            ctx.assertTrue(failure == null, String.valueOf(failure));
+            ctx.succeed();
+        });
     }
 }

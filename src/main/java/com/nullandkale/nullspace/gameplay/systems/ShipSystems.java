@@ -80,6 +80,12 @@ public final class ShipSystems
         return out;
     }
 
+    /** Whether vessels' air takes a step this server tick (it steps on the ship systems' clock, every fifth tick; see AirSystem.tick). */
+    public static boolean airStepsNow(net.minecraft.server.MinecraftServer server)
+    {
+        return KEY.due(server, 5);
+    }
+
     public static boolean enabled(CompoundTag ship)
     {
         return ship != null && ship.contains("systems");
@@ -184,6 +190,12 @@ public final class ShipSystems
         if (enabled(ship) && r.dirty)
             rebuild(level, ship, r, false);
         return r.revision;
+    }
+
+    /** How many doors the ship has queued to move: those a command asked for that its steps have not moved yet. */
+    public static int doorsQueued(ServerLevel level, CompoundTag ship)
+    {
+        return runtime(level, ship).doors.size();
     }
 
     public static void cancel(ServerPlayer player, BlockPos controller)
@@ -296,12 +308,23 @@ public final class ShipSystems
         return d == null || d.getBooleanOr("enabled", true);
     }
 
-    public static void tick(ServerLevel level, CompoundTag ship)
+    /**
+     * Steps a vessel's systems now, for a caller that needs them to take a change at once (new power requests, an upgrade, a blast) rather than at the next
+     * tick: the system's own tick then passes this vessel over for the rest of the tick, so its systems are never stepped twice in one tick by accident. A
+     * caller that steps it several times in one tick (a survey fast-forwarding a minute) means to.
+     */
+    public static void stepNow(ServerLevel level, CompoundTag ship)
+    {
+        tick(level, ship);
+    }
+
+    static void tick(ServerLevel level, CompoundTag ship)
     {
         if (!enabled(ship) || !StationAccess.ready(ship) || TransferLocks.locked(level, WorldStore.pos(ship, "base")))
             return;
         var r = runtime(level, ship);
         long now = level.getServer().getTickCount();
+        r.steppedAt = now;
         if (large(ship))
         {
             // Many blocks change at once in a large vessel, and its air takes a pass over millions of cells: it is rebuilt at most every two seconds, and the
@@ -429,11 +452,11 @@ public final class ShipSystems
                             if (!level.hasChunk(x, z))
                                 loaded = false;
                 if (loaded)
-                    tick(level, ship);
+                    // A vessel a caller stepped this tick already (stepNow) is passed over: its systems never run twice in one tick.
+                    if (runtime(level, ship).steppedAt != server.getTickCount())
+                        tick(level, ship);
             }
-            if (server.getTickCount() % 200 == 0)
-                WorldStore.get(server).requestSave();
-        });
+        }).alsoEvery(200, server -> WorldStore.get(server).requestSave());
     }
 
     private ShipSystems()

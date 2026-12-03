@@ -59,7 +59,6 @@ public final class LiveStationSurveyGameTest
         int zoneDanger = StarSystems.danger(server, zone);
         var results = new JsonArray();
         var index = new int[1];
-        var tries = new int[1];
         var current = new CompoundTag[1];
         var meta = new JsonObject[1];
         var poll = new Runnable[1];
@@ -106,7 +105,6 @@ public final class LiveStationSurveyGameTest
                 meta[0].addProperty("size", spec.size().name());
                 meta[0].addProperty("planLootChests", blueprint.points().stream().filter(p -> p.name().equals("roomloot")).count());
                 meta[0].addProperty("planFrames", blueprint.points().stream().filter(p -> p.name().equals("frame")).count());
-                tries[0] = 0;
                 TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current[0]), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, current[0].getStringOr("id", "")));
                 return;
             }
@@ -114,8 +112,6 @@ public final class LiveStationSurveyGameTest
             var station = WorldStore.get(server).repository().find(id);
             if (station == null || !StationAccess.ready(station) || BuildJournal.pending(server, id))
             {
-                if (++tries[0] > 4000)
-                    ctx.assertTrue(false, "Survey station " + index[0] + " was never ready");
                 TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current[0]), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, current[0].getStringOr("id", "")));
                 return;
             }

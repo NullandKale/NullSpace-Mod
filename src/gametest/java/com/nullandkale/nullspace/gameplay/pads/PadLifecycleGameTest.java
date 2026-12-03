@@ -23,8 +23,8 @@ public final class PadLifecycleGameTest
     public void missingComputerAndChangedFloorReturnPadStatus(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(96000, 85, 96000));
-        var registered = pad(level, base, 8);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85);
+        var registered = pad(ctx, level, base, 8);
         ctx.assertTrue(PadRegistry.check(level, registered).state() == PadRegistry.State.READY, "Valid pad produces a ready result");
         var state = level.getBlockState(registered.computer());
         level.setBlock(registered.computer(), Blocks.AIR.defaultBlockState(), 18);
@@ -39,13 +39,13 @@ public final class PadLifecycleGameTest
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(maxTicks = 300)
     public void completedRingExpansionAutomaticallyRetainsRegistration(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
         var repo = PadRepository.get(level.getServer());
-        var base = ctx.absolutePos(new BlockPos(93000, 85, 93000));
-        var original = pad(level, base, 8);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85);
+        var original = pad(ctx, level, base, 8);
         var registered = new PadRegistry.Pad(original.id(), "Auto " + original.id().substring(0, 8), original.dimension(), original.computer(), original.bounds());
         var next = new ArrayList<>(repo.all());
         next.add(registered);
@@ -58,14 +58,16 @@ public final class PadLifecycleGameTest
             for (int z = -1; z <= 12; z++)
                 if (x > 8 || z > 8)
                     level.setBlock(base.offset(x, 0, z), (x == -1 || z == -1 || x == 12 || z == 12 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
-        TestWaits.afterTicks(ctx, 12, "the pad refresh noticing the edited ring", () ->
+        // Each edit marks the pad for its refresh; once it is no longer marked, the refresh has looked at the ring as it is.
+        TestWaits.until(ctx, () -> !PadRefresh.pending(level.getServer(), registered.id()), () ->
         {
             ctx.assertTrue(repo.id(registered.id()).bounds().equals(registered.bounds()), "A surviving complete inner ring still defines the original pad");
             for (int x = 0; x < 12; x++)
                 for (int z = 0; z < 12; z++)
                     if (x == 8 || z == 8)
                         level.setBlock(base.offset(x, 0, z), Blocks.DIRT.defaultBlockState(), 18);
-            TestWaits.afterTicks(ctx, 12, "the pad refresh noticing the larger ring", () ->
+            TestWaits.describing(ctx, () -> "the pad refresh registering the larger ring: " + repo.id(registered.id()).bounds());
+            TestWaits.until(ctx, () -> !PadRefresh.pending(level.getServer(), registered.id()) && repo.id(registered.id()).bounds().width() == 12, () ->
             {
                 var expanded = repo.id(registered.id());
                 ctx.assertTrue(expanded.bounds().width() == 12 && expanded.bounds().depth() == 12 && expanded.id().equals(registered.id()) && expanded.name().equals(registered.name()) && expanded.computer().equals(registered.computer()), "Removing the inner ring publishes the expanded footprint without manual" + " registration");
@@ -77,7 +79,7 @@ public final class PadLifecycleGameTest
                 repo.reload();
                 ctx.assertTrue(repo.id(expanded.id()).equals(expanded), "Automatic resize survives registry reload");
                 level.setBlock(base.offset(12, 0, 12), Blocks.AIR.defaultBlockState(), 18);
-                TestWaits.afterTicks(ctx, 12, "the pad refresh noticing the broken corner", () ->
+                TestWaits.until(ctx, () -> !PadRefresh.pending(level.getServer(), expanded.id()), () ->
                 {
                     ctx.assertTrue(repo.id(expanded.id()).equals(expanded), "Incomplete construction cannot overwrite the last valid registration");
                     ctx.succeed();
@@ -91,8 +93,8 @@ public final class PadLifecycleGameTest
     {
         var level = ctx.getLevel();
         var repo = PadRepository.get(level.getServer());
-        var base = ctx.absolutePos(new BlockPos(94000, 85, 94000));
-        var actual = pad(level, base, 12);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85);
+        var actual = pad(ctx, level, base, 12);
         var stale = new PadRegistry.Pad(actual.id(), "Stale " + actual.id().substring(0, 8), actual.dimension(), actual.computer(), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7));
         var next = new ArrayList<>(repo.all());
         next.add(stale);
@@ -102,14 +104,14 @@ public final class PadLifecycleGameTest
         ctx.succeed();
     }
 
-    private static PadRegistry.Pad pad(ServerLevel level, BlockPos base, int size)
+    private static PadRegistry.Pad pad(net.minecraft.gametest.framework.GameTestHelper ctx, ServerLevel level, BlockPos base, int size)
     {
         for (int x = -1; x <= size; x++)
             for (int z = -1; z <= size; z++)
                 level.setBlock(base.offset(x, 0, z), (x == -1 || z == -1 || x == size || z == size ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
         for (int x = (base.getX() - 1) >> 4; x <= (base.getX() + size) >> 4; x++)
             for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + size) >> 4; z++)
-                level.setChunkForced(x, z, true);
+                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
         var controller = base.offset(-1, 1, 2);
         level.setBlock(controller, PadComputers.BLOCK.defaultBlockState(), 18);
         return new PadRegistry.Pad(UUID.randomUUID().toString(), "Lifecycle", level.dimension().identifier().toString(), controller, new PadScanner.Pad(base.getX(), base.getX() + size - 1, base.getY(), base.getZ(), base.getZ() + size - 1));
@@ -120,7 +122,7 @@ public final class PadLifecycleGameTest
     {
         var server = ctx.getLevel().getServer();
         var repo = PadRepository.get(server);
-        var p = pad(ctx.getLevel(), ctx.absolutePos(new BlockPos(90000, 85, 90000)), 8);
+        var p = pad(ctx, ctx.getLevel(), com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85), 8);
         var next = new ArrayList<>(repo.all());
         next.add(p);
         repo.replace(next);
@@ -192,10 +194,10 @@ public final class PadLifecycleGameTest
         var level = ctx.getLevel();
         var server = level.getServer();
         var repo = PadRepository.get(server);
-        var base = ctx.absolutePos(new BlockPos(91000, 85, 91000));
-        var large = pad(level, base, 32);
-        var upper = pad(level, base.above(48), 8);
-        var other = pad(level, base.offset(64, 0, 0), 8);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85);
+        var large = pad(ctx, level, base, 32);
+        var upper = pad(ctx, level, base.above(48), 8);
+        var other = pad(ctx, level, base.offset(64, 0, 0), 8);
         var next = new ArrayList<>(repo.all());
         next.addAll(List.of(large, upper, other));
         repo.replace(next);
@@ -211,11 +213,6 @@ public final class PadLifecycleGameTest
                     PadRegistry.state(server, p);
             ctx.assertTrue(PadStatus.lastReads(server) <= PadStatus.READS_PER_TICK, "All registered inspections respect the global budget");
         });
-        TestWaits.afterTicks(ctx, 2, "a new tick's read budget", () ->
-        {
-            for (var p : List.of(large, upper, other))
-                PadRegistry.state(server, p);
-        });
         // Every wait for an inspection waits for the inspection itself: the read budget is the whole server's, and other tests' pads queue beside these.
         TestWaits.until(ctx, () -> List.of(large, upper, other).stream().noneMatch(p -> PadRegistry.state(server, p).state() == PadRegistry.State.UNKNOWN), () ->
         {
@@ -228,9 +225,10 @@ public final class PadLifecycleGameTest
             inspected(ctx, server, other, PadRegistry.State.OCCUPIED, "Reinspection sees the new obstruction", () ->
             {
                 level.setBlock(obstruction, Blocks.AIR.defaultBlockState(), 18);
-                inspected(ctx, server, other, PadRegistry.State.READY, "Removing the obstruction restores readiness", () -> TestWaits.afterTicks(ctx, 42, "the advisory result expiring after 40 ticks", () ->
+                // The result stands for PadStatus.FRESH_TICKS from when it was cached; the pad list is the whole server's, and another test's change to it clears
+                // the cache, so a later read starts the result's time again. Wait for the game to say this result is no longer fresh, then a read inspects again.
+                inspected(ctx, server, other, PadRegistry.State.READY, "Removing the obstruction restores readiness", () -> TestWaits.until(ctx, () -> !PadStatus.fresh(server, other), () ->
                 {
-                    // Expiry is about time passing, so this one wait is a number of ticks.
                     ctx.assertTrue(PadRegistry.state(server, other).state() == PadRegistry.State.UNKNOWN, "Expired advisory results must be inspected again");
                     inspected(ctx, server, other, PadRegistry.State.READY, "Expired work eventually refreshes", () ->
                     {
@@ -259,14 +257,15 @@ public final class PadLifecycleGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = new BlockPos(7600000, 100, 7600000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 100);
         var controller = base.offset(-1, 1, 2);
         var p = new PadRegistry.Pad(UUID.randomUUID().toString(), "Cold", TravelService.SPACE.identifier().toString(), controller, new PadScanner.Pad(base.getX(), base.getX() + 31, base.getY(), base.getZ(), base.getZ() + 31));
         var next = new ArrayList<>(PadRepository.get(server).all());
         next.add(p);
         PadRepository.get(server).replace(next);
         PadRegistry.state(server, p);
-        TestWaits.afterTicks(ctx, 8, "the queued inspection meeting unloaded terrain, which it must not load", () ->
+        // Once the queued inspection has run, it has met the unloaded terrain: it must say UNKNOWN and have loaded nothing.
+        TestWaits.on(ctx, PadStatus.inspection(server, p.id()).orElseThrow(), () ->
         {
             ctx.assertTrue(PadRegistry.state(server, p).state() == PadRegistry.State.UNKNOWN && !level.hasChunkAt(controller) && !level.hasChunkAt(base.offset(31, 0, 31)), "Queued inspection of remote terrain remains UNKNOWN without generating chunks");
             ctx.succeed();

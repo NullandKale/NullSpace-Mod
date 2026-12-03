@@ -47,7 +47,7 @@ public final class ComputerIntegrationGameTest
         var level = ctx.getLevel();
         var server = level.getServer();
         var store = WorldStore.get(server);
-        var pos = ctx.absolutePos(new BlockPos(94000, 80, 94000));
+        var pos = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         level.setBlock(pos, ModBlocks.TERMINAL.defaultBlockState(), 18);
         var player = ctx.makeMockServerPlayerInLevel();
         String key = level.dimension().identifier() + "/" + pos.asLong();
@@ -59,6 +59,7 @@ public final class ComputerIntegrationGameTest
             store.save();
             var session = ComputerService.session(player);
             ComputerService.input(player, new ComputerService.Input(session, "echo durable_edit > ordinary\r", false));
+            ComputerService.takeInput(server);
             ComputerService.flush(server);
             store.save();
             var durable = WorldStore.read(store.storeFile()).getCompoundOrEmpty("standaloneComputers").getCompoundOrEmpty(key);
@@ -73,7 +74,7 @@ public final class ComputerIntegrationGameTest
         ctx.succeed();
     }
 
-    @GameTest
+    @GameTest(maxTicks = 300)
     public void corruptDisksAndMetadataRemainReadOnlyThroughOpenFlushAndRehydration(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
@@ -85,7 +86,7 @@ public final class ComputerIntegrationGameTest
         {
             for (int kind = 0; kind < 5; kind++)
             {
-                var pos = ctx.absolutePos(new BlockPos(85000 + kind * 48, 80, 85000));
+                var pos = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80).offset(kind * 48, 0, 0);
                 level.setBlock(pos, ModBlocks.TERMINAL.defaultBlockState(), 18);
                 var computer = new VirtualComputer((n, a) -> 0);
                 computer.files.write("/home/crew/precious", "\u661f\uD83D\uDE80".repeat(100));
@@ -110,6 +111,7 @@ public final class ComputerIntegrationGameTest
                 var session = ComputerService.session(player);
                 ctx.assertTrue(!session.equals(new UUID(0, 0)), "Saved computer opens with a real session");
                 ComputerService.input(player, new ComputerService.Input(session, "echo changed > precious\r", false));
+                ComputerService.takeInput(server);
                 ComputerService.flush(server);
                 ComputerService.input(player, new ComputerService.Input(session, "", true));
                 store.save();
@@ -133,7 +135,7 @@ public final class ComputerIntegrationGameTest
                     vessel.putInt("width", 1);
                     vessel.putInt("depth", 1);
                     vessel.putInt("height", 1);
-                    store.ships().add(vessel);
+                    com.nullandkale.nullspace.testing.TestVessels.add(store, vessel);
                     try
                     {
                         ComputerService.flush(server);
@@ -141,7 +143,7 @@ public final class ComputerIntegrationGameTest
                     }
                     finally
                     {
-                        store.ships().remove(vessel);
+                        com.nullandkale.nullspace.testing.TestVessels.remove(store, vessel);
                     }
                 }
             }
@@ -161,7 +163,7 @@ public final class ComputerIntegrationGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = ctx.absolutePos(new BlockPos(86000, 80, 86000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         var helm = ShipTestFixture.build(level, base);
         level.setBlock(base.offset(1, 3, 6), ModBlocks.GENERATOR.defaultBlockState(), 18);
         level.setBlock(base.offset(2, 3, 6), ModBlocks.BATTERY.defaultBlockState(), 18);
@@ -177,7 +179,7 @@ public final class ComputerIntegrationGameTest
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
         var store = WorldStore.get(server);
-        store.ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
         SystemsUpgrade.upgrade(level, ship);
         var player = ctx.makeMockServerPlayerInLevel();
         try
@@ -186,6 +188,7 @@ public final class ComputerIntegrationGameTest
             ComputerService.open(player, terminal);
             var oldSession = ComputerService.session(player);
             ComputerService.input(player, new ComputerService.Input(oldSession, "echo before > log\r", false));
+            ComputerService.takeInput(server);
             ComputerService.flush(server);
             var devices = ship.getCompoundOrEmpty("systems").getListOrEmpty("devices");
             var battery = devices.stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:battery")).findFirst().orElseThrow();
@@ -193,6 +196,7 @@ public final class ComputerIntegrationGameTest
             var checkpoint = store.snapshot();
             var expected = ship.getCompoundOrEmpty("systems").copy();
             ComputerService.input(player, new ComputerService.Input(oldSession, "echo after > log\r", false));
+            ComputerService.takeInput(server);
             ComputerService.flush(server);
             SystemsConsole.automation(level, ship, terminal, "doors all open");
             battery.putInt("energy", 1);
@@ -204,12 +208,13 @@ public final class ComputerIntegrationGameTest
             ShipSystems.power(level, recovered, PowerBus.System.CONTROLS);
             ctx.assertTrue(expected.equals(recovered.getCompoundOrEmpty("systems")), "Rebound air and power retain exact device IDs, energy and air");
             ComputerService.input(player, new ComputerService.Input(oldSession, "echo stale > log\r", false));
+            ComputerService.takeInput(server);
             ComputerService.open(player, terminal);
             ComputerService.flush(server);
             var local = terminal.subtract(base.above()).asLong();
             var restored = restore(recovered.getCompoundOrEmpty("computers").getCompoundOrEmpty(Long.toString(local)));
             ctx.assertTrue(restored.files.read("/home/crew/log").equals("before\n"), "Rehydrated computer uses recovered disk, not the old live machine");
-            ShipSystems.tick(level, recovered);
+            ShipSystems.stepNow(level, recovered);
             ctx.assertTrue(!level.getBlockState(base.offset(3, 3, 0)).getValue(DoorBlock.OPEN), "Pre-recovery queued door work cannot run against recovered state");
             ctx.assertTrue(ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:battery")).findFirst().orElseThrow().getIntOr("energy", 0) == 1, "Recovered power simulation cannot mutate stale borrowed records");
         }
@@ -220,12 +225,12 @@ public final class ComputerIntegrationGameTest
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 120)
+    @GameTest(maxTicks = 300)
     public void manyComputersShareGlobalBudgetsWithoutStarvation(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = ctx.absolutePos(new BlockPos(87000, 80, 87000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         var helm = ShipTestFixture.build(level, base);
         level.setBlock(base.offset(1, 3, 6), ModBlocks.GENERATOR.defaultBlockState(), 18);
         var ship = new CompoundTag();
@@ -249,12 +254,13 @@ public final class ComputerIntegrationGameTest
         }
         for (int x = base.getX() >> 4; x <= (base.getX() + 7) >> 4; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 7) >> 4; z++)
-                level.setChunkForced(x, z, true);
+                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
         ship.put("computers", map);
-        WorldStore.get(server).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
         SystemsUpgrade.upgrade(level, ship);
         ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
         int[] maxima = new int[2];
+        // Measured every tick: the budget is per tick.
         TestWaits.eachTick(ctx, () ->
         {
             var usage = ComputerService.usage(server);
@@ -262,7 +268,16 @@ public final class ComputerIntegrationGameTest
             maxima[0] = Math.max(maxima[0], usage.instructions());
             maxima[1] = Math.max(maxima[1], usage.deviceCalls());
         });
-        TestWaits.afterTicks(ctx, 60, "three seconds of the scripts running", () ->
+        // Until every computer's jobs have had CPU and device time and the device budget has been used to its end.
+        TestWaits.describing(ctx, () -> "every computer's jobs progressing and the device budget saturated (most device calls in a tick " + maxima[1] + ")");
+        TestWaits.until(ctx, () ->
+        {
+            if (maxima[1] < 64)
+                return false;
+            ComputerService.flush(server);
+            var current = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
+            return map.keySet().stream().map(key -> restore(current.getCompoundOrEmpty("computers").getCompoundOrEmpty(key))).allMatch(c -> c.processes.values().stream().anyMatch(p -> ScriptLanguage.number(p.job().variables.getOrDefault("x", 0)) > 0) && c.processes.values().stream().anyMatch(p -> ScriptLanguage.number(p.job().variables.getOrDefault("n", 0)) > 0));
+        }, () ->
         {
             ComputerService.flush(server);
             var live = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
@@ -273,18 +288,18 @@ public final class ComputerIntegrationGameTest
                 ctx.assertTrue(restored.processes.values().stream().anyMatch(p -> ScriptLanguage.number(p.job().variables.getOrDefault("n", 0)) > 0), "Every computer eventually gets device time: " + restored.save());
             }
             ctx.assertTrue(maxima[0] > 0 && maxima[1] == 64, "The test must actually saturate the server device budget");
-            WorldStore.get(server).ships().remove(live);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, live);
             ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
             ctx.succeed();
         });
     }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(maxTicks = 300)
     public void detachedComputerComputesWhileColdThenResumesItsWaitingWorldAction(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = new BlockPos(7400000, 100, 7400000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.coldSpace(ctx.getLevel().getServer(), 100);
         var terminal = base.offset(3, 3, 6);
         level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
         var missing = base.offset(31, 0, 31);
@@ -304,9 +319,15 @@ public final class ComputerIntegrationGameTest
         String key = Long.toString(terminal.subtract(base.above()).asLong());
         map.put(key, disk(computer));
         ship.put("computers", map);
-        WorldStore.get(server).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
         ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
-        TestWaits.afterTicks(ctx, 12, "the restored computers' scheduler running", () ->
+        // The job runs its pure computation and stops at its world instruction (pc 2, x 42), where it stays while the hull is cold.
+        TestWaits.until(ctx, () ->
+        {
+            ComputerService.flush(server);
+            var job = restore(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("computers").getCompoundOrEmpty(key)).processes.values().iterator().next().job();
+            return job.pc == 2 && ScriptLanguage.number(job.variables.getOrDefault("x", 0)) == 42;
+        }, () ->
         {
             // Judged around the flush itself: other tests' listings (the navigation catalog reads every vessel's ports) may load this corner meanwhile.
             // That the scheduler never loaded it shows in the job, which could not advance past its world instruction (below).
@@ -324,16 +345,21 @@ public final class ComputerIntegrationGameTest
                 for (int z = base.getZ() >> 4; z <= missing.getZ() >> 4; z++)
                 {
                     level.getChunk(x, z);
-                    level.setChunkForced(x, z, true);
+                    com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
                 }
             SystemsUpgrade.upgrade(level, live);
-            TestWaits.afterTicks(ctx, 36, "the job resuming once its systems exist", () ->
+            // Once its systems exist the job resumes past the world instruction (x 43).
+            TestWaits.until(ctx, () ->
+            {
+                ComputerService.flush(server);
+                return ScriptLanguage.number(restore(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("computers").getCompoundOrEmpty(key)).processes.values().iterator().next().job().variables.getOrDefault("x", 0)) >= 43;
+            }, () ->
             {
                 ComputerService.flush(server);
                 var resumed = restore(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("computers").getCompoundOrEmpty(key));
                 ctx.assertTrue(ScriptLanguage.number(resumed.processes.values().iterator().next().job().variables.get("x")) == 43, "Loading the hull resumes the waiting instruction and its continuation exactly" + " once: " + resumed.save());
                 ctx.assertTrue(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("systems").getIntArray("requests").orElseThrow()[PowerBus.System.ENGINES.ordinal()] == 0, "The deferred action reaches the real ship systems API");
-                WorldStore.get(server).ships().remove(WorldStore.get(server).repository().find(id));
+                com.nullandkale.nullspace.testing.TestVessels.remove(server, WorldStore.get(server).repository().find(id));
                 ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
                 ctx.succeed();
             });

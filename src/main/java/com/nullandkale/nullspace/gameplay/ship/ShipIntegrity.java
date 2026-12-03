@@ -55,12 +55,7 @@ public final class ShipIntegrity
         // The callback runs inside the chunk pipeline, where an exception is swallowed and leaves the chunk half loaded.
         // It only notes the chunk; the check runs from the server tick, where a failure is logged and harmless.
         ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> QUEUE.state(level.getServer()).add(new Loaded(level.dimension(), chunk.getPos().x(), chunk.getPos().z())));
-        QUEUE.ticking(ServerContext.Phase.FIXTURES, server ->
-        {
-            checkQueued(server);
-            if (server.getTickCount() % 200 == 0)
-                stampLoaded(server);
-        });
+        QUEUE.ticking(ServerContext.Phase.FIXTURES, ShipIntegrity::checkQueued).alsoEvery(200, ShipIntegrity::stampLoaded);
     }
 
     /** Checks the chunks that loaded since the last tick, a bounded number each tick. */

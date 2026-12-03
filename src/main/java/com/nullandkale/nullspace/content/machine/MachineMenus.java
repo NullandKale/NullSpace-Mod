@@ -70,11 +70,11 @@ public final class MachineMenus
     {
         PayloadTypeRegistry.clientboundPlay().register(View.TYPE, View.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Edit.TYPE, Edit.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Edit.TYPE, (packet, context) -> context.server().execute(() ->
+        ServerPlayNetworking.registerGlobalReceiver(Edit.TYPE, (packet, context) -> context.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(context.server(), context.player().getUUID(), () ->
         {
             if (context.player().containerMenu instanceof MachineMenu menu && menu.containerId == packet.container && menu.stillValid(context.player()))
                 menu.edit(context.player(), packet.action, packet.value);
-        }));
+        })));
     }
 
     private MachineMenus()

@@ -44,6 +44,18 @@ public final class SpaceSettingsScreen extends OptionsSubScreen
         minecraft.gui.setScreen(new SpaceSettingsScreen(lastScreen, list.scrollAmount()));
     }
 
+    /** How far the list is scrolled down (the review test). */
+    public double scrolled()
+    {
+        return list == null ? 0 : list.scrollAmount();
+    }
+
+    /** True when the list is scrolled to its end (the review test). */
+    public boolean atEnd()
+    {
+        return list != null && list.scrollAmount() >= list.maxScrollAmount();
+    }
+
     @Override
     protected void init()
     {

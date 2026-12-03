@@ -105,7 +105,7 @@ public final class OurMobsGameTest
         for (int k = 0; k < KILLS; k++)
             spawn(ares, EntityTypes.ZOMBIE, aresAt).hurtServer(ares, ares.damageSources().playerAttack(player), 1000f);
 
-        TestWaits.afterTicks(ctx, 2, "the killed mobs' drops entering the level", () ->
+        // A mob drops its loot as it dies, inside hurtServer: the items are in the level now.
         {
             var kinds = new java.util.HashSet<Item>();
             int raw = 0;
@@ -123,6 +123,6 @@ public final class OurMobsGameTest
             ctx.assertTrue(collect(level, columns.get(unseen)).isEmpty(), "A kill no player made drops no raw item");
             ctx.assertTrue(collect(ares, aresAt).isEmpty(), "A vanilla zombie killed on an airless planet drops no raw item: drops belong to the mob, not the place");
             ctx.succeed();
-        });
+        }
     }
 }

@@ -32,6 +32,12 @@ public final class PadRefresh
         }
     }
 
+    /** Whether a change to the pad's ring is waiting for its refresh: once it is not, the refresh has looked at the ring as it is now. */
+    public static boolean pending(MinecraftServer server, String pad)
+    {
+        return KEY.state(server).dirty.containsKey(pad);
+    }
+
     public static void refresh(ServerLevel level, PadRegistry.Pad pad)
     {
         if (!level.hasChunkAt(pad.computer()) || !level.getBlockState(pad.computer()).is(PadComputers.BLOCK) || TransferLocks.locked(level, pad.computer()) || TransferLocks.locked(level, new BlockPos(pad.bounds().minX(), pad.bounds().y() + 1, pad.bounds().minZ())))
@@ -82,7 +88,7 @@ public final class PadRefresh
         {
             // One background scan per second catches chunk reloads and pre-existing saved edits.
             var pads = repository.all();
-            if (server.getTickCount() % 20 != 0 || pads.isEmpty())
+            if (!PadRefresh.KEY.due(server, 20) || pads.isEmpty())
                 return;
             pad = pads.get(Math.floorMod(cursor++, pads.size()));
         }

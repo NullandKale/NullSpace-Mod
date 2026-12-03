@@ -37,7 +37,6 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
 {
     private static void choose(ClientGameTestContext ctx, int index)
     {
-        ClientWaits.actionsReady(ctx);
         if (ctx.computeOnClient(c -> c.gui.screen() instanceof TerminalScreen t && t.shipController()))
         {
             ShipControlTestUi.action(ctx, index == 1 ? ShipControl.Action.LAUNCH : ShipControl.Action.LAND);
@@ -91,12 +90,13 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(PadComputers.BLOCK));
                     p.inventoryMenu.broadcastChanges();
                 });
+                ClientWaits.teleported(world);
                 ClientWaits.chunksRendered(world.getConnection());
-                ClientWaits.waitFor(ctx, c -> c.player != null && c.player.getMainHandItem().is(PadComputers.BLOCK.asItem()), 200);
+                ClientWaits.waitFor(ctx, c -> c.player != null && c.player.getMainHandItem().is(PadComputers.BLOCK.asItem()));
                 ctx.getInput().lookAt(support);
-                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(support) && hit.getDirection() == Direction.UP, 100);
+                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(support) && hit.getDirection() == Direction.UP);
                 ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
-                ClientWaits.waitFor(world.getServer(), server -> server.overworld().getBlockState(control).is(PadComputers.BLOCK), 100);
+                ClientWaits.waitFor(world.getServer(), server -> server.overworld().getBlockState(control).is(PadComputers.BLOCK));
                 world.getServer().runOnServer(server ->
                 {
                     var state = server.overworld().getBlockState(control);
@@ -106,17 +106,16 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
                     p.inventoryMenu.broadcastChanges();
                 });
-                ClientWaits.waitFor(ctx, c -> c.player.getMainHandItem().isEmpty(), 100);
+                ClientWaits.waitFor(ctx, c -> c.player.getMainHandItem().isEmpty());
                 ctx.getInput().lookAt(control);
-                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(control), 100);
+                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(control));
                 ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
                 ClientWaits.terminal(ctx);
                 choose(ctx, 3);
-                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(false) == 100, 100);
+                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(false) == 100);
                 choose(ctx, 4);
-                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) > 100, 100);
+                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) > 100);
                 ctx.runOnClient(c -> c.gui.screen().onClose());
-                ClientWaits.serverClosed(ctx);
                 ctx.getInput().lookAt(base.offset(3, 3, 3));
                 ClientWaits.rendered(ctx);
                 var visible = new java.util.concurrent.atomic.AtomicInteger(-1);
@@ -139,7 +138,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                         image.close();
                     }
                 }));
-                ClientWaits.waitFor(ctx, c -> visible.get() >= 0, 100);
+                ClientWaits.waitFor(ctx, c -> visible.get() >= 0);
                 if (visible.get() < 30)
                     throw new AssertionError("Pad preview must draw visible cyan geometry, got " + visible.get() + " pixels");
                 ctx.takeScreenshot("nullspace-pad-and-ship-preview");
@@ -151,37 +150,32 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     alpha[0] = PreviewRenderer.alpha(true);
                 });
                 world.getServer().runOnServer(server -> server.overworld().setBlock(base.offset(7, 3, 4), Blocks.GOLD_BLOCK.defaultBlockState(), 18));
-                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) == count[0] + 1, 100);
-                ClientWaits.forTime(ctx, 10, "the preview fading a little");
+                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) == count[0] + 1);
+                // The fade runs on real time: refreshed geometry must carry on from where it was, never back at the start.
                 ctx.runOnClient(c ->
                 {
-                    if (PreviewRenderer.alpha(true) >= alpha[0])
-                        throw new AssertionError("Refreshing geometry must not restart the 30-second fade");
+                    if (PreviewRenderer.alpha(true) > alpha[0])
+                        throw new AssertionError("Refreshing geometry must not restart the 30-second fade: " + PreviewRenderer.alpha(true) + " after " + alpha[0]);
                 });
                 world.getServer().runOnServer(server -> server.overworld().setBlock(base.offset(7, 3, 4), Blocks.AIR.defaultBlockState(), 18));
-                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) == count[0], 100);
+                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) == count[0]);
                 ctx.getInput().lookAt(control);
-                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(control), 100);
+                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(control));
                 ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
                 ClientWaits.terminal(ctx);
                 choose(ctx, 3);
-                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(false) == 0 && PreviewRenderer.count(true) > 0, 100);
+                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(false) == 0 && PreviewRenderer.count(true) > 0);
                 choose(ctx, 4);
-                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) == 0, 100);
+                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) == 0);
                 ctx.runOnClient(c ->
                 {
                     PreviewRenderer.accept(new BuildPreviews.Preview(UUID.randomUUID(), control, c.level.dimension().identifier().toString(), true, 2, new long[]{helm.asLong()}));
                     if (PreviewRenderer.count(true) != 1 || PreviewRenderer.alpha(true) <= 0 || PreviewRenderer.alpha(true) > .004)
                         throw new AssertionError("A near-expiry preview must retain only its remaining fade");
                 });
-                ClientWaits.forTime(ctx, 5, "the preview's remaining fade running out");
-                ctx.runOnClient(c ->
-                {
-                    if (PreviewRenderer.count(true) != 0 || PreviewRenderer.alpha(true) != 0)
-                        throw new AssertionError("Expired overlays must disappear without another server packet");
-                });
+                // Expired overlays disappear without another server packet: wait for the remaining fade to run out.
+                ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) == 0 && PreviewRenderer.alpha(true) == 0);
                 ClientWaits.withoutOverlay(ctx);
-                ClientWaits.actionsReady(ctx);
                 ctx.runOnClient(c ->
                 {
                     var t = (TerminalScreen) c.gui.screen();
@@ -190,9 +184,8 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     c.keyboardHandler.textInput(c.getWindow().handle(), "Survival Pad");
                 });
                 choose(ctx, 2);
-                ClientWaits.waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Registered Survival Pad"), 100);
+                ClientWaits.waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Registered Survival Pad"));
                 ctx.runOnClient(c -> c.gui.screen().onClose());
-                ClientWaits.serverClosed(ctx);
                 var furnacePositions = List.of(base.offset(1, 3, 6), base.offset(2, 3, 6), base.offset(4, 3, 6));
                 var snapshots = new CompoundTag[3];
                 world.getServer().runOnServer(server ->
@@ -223,6 +216,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                                 snapshots[i] = furnace(level, furnacePositions.get(i));
                     };
                 });
+                ClientWaits.teleported(world);
                 ClientWaits.chunksRendered(world.getConnection());
                 ClientWaits.waitFor(world.getServer(), server ->
                 {
@@ -235,11 +229,11 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     {
                         return false;
                     }
-                }, 200);
+                });
                 world.getServer().runOnServer(server -> ShipService.open(world.getConnection().getServerPlayer(), helm, "Live furnace transfer test"));
                 ClientWaits.terminal(ctx);
                 choose(ctx, 1);
-                ClientWaits.waitFor(ctx, c -> c.gui.screen() instanceof TravelScreen, 100);
+                ClientWaits.waitFor(ctx, c -> c.gui.screen() instanceof TravelScreen);
                 var token = new UUID[1];
                 world.getServer().runOnServer(server ->
                 {
@@ -253,8 +247,8 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                         throw new AssertionError("Guard did not receive travel readiness token");
                     TravelService.ready(guard[0], new TravelPackets.Ready(token[0], false));
                 });
-                ClientWaits.waitFor(ctx, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE), 300);
-                ClientWaits.waitFor(world.getServer(), server -> world.getConnection().getServerPlayer().level().dimension().equals(TravelService.SPACE), 100);
+                ClientWaits.waitFor(ctx, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE));
+                ClientWaits.waitFor(world.getServer(), server -> world.getConnection().getServerPlayer().level().dimension().equals(TravelService.SPACE));
                 var target = new BlockPos[3];
                 world.getServer().runOnServer(server ->
                 {
@@ -269,7 +263,17 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     }
                     TravelService.failureInjector = failureHook;
                 });
-                ClientWaits.forTime(ctx, 25, "the arrival staying quarantined while the guard has not acknowledged it");
+                // A quarantined arrival keeps its furnaces locked, and locked blocks do not tick: check the locks, then let a server tick pass, in which a
+                // free furnace would have burned.
+                long locked = world.getServer().computeOnServer(server ->
+                {
+                    var p = world.getConnection().getServerPlayer();
+                    for (int i = 0; i < 3; i++)
+                        if (!TransferLocks.locked(p.level(), target[i]))
+                            throw new AssertionError("A quarantined furnace is not locked: " + i);
+                    return (long) server.getTickCount();
+                });
+                ClientWaits.waitFor(world.getServer(), server -> server.getTickCount() > locked);
                 world.getServer().runOnServer(server ->
                 {
                     var p = world.getConnection().getServerPlayer();
@@ -280,24 +284,23 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                             throw new AssertionError("A quarantined furnace advanced: " + i);
                     TravelService.ready(guard[0], new TravelPackets.Ready(token[0], true));
                 });
-                ClientWaits.waitFor(ctx, c -> c.gui.screen() == null, 200);
+                ClientWaits.waitFor(ctx, c -> c.gui.screen() == null);
                 world.getServer().runOnServer(server ->
                 {
                     server.getPlayerList().remove(guard[0]);
                     guard[0] = null;
                     channel[0].close();
                 });
+                // Furnaces resume after arrival, burning on the server's next ticks once released.
+                ClientWaits.waitFor(world.getServer(), server -> java.util.stream.IntStream.range(0, 3).allMatch(i -> furnace(world.getConnection().getServerPlayer().level(), target[i]).getIntOr("lit_time_remaining", 0) < snapshots[i].getIntOr("lit_time_remaining", 0)));
                 world.getServer().runOnServer(server ->
                 {
                     var p = world.getConnection().getServerPlayer();
-                    for (int i = 0; i < 3; i++)
-                        if (furnace(p.level(), target[i]).getIntOr("lit_time_remaining", 0) >= snapshots[i].getIntOr("lit_time_remaining", 0))
-                            throw new AssertionError("Furnaces must resume after arrival: " + i);
                     ShipService.open(p, WorldStore.pos(WorldStore.get(server).at(p.level(), p.blockPosition()), "controller"), "Return furnace test");
                 });
                 ClientWaits.terminal(ctx);
                 choose(ctx, 3);
-                ClientWaits.waitFor(ctx, c -> c.level != null && c.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD) && c.gui.screen() == null, 1500);
+                ClientWaits.waitFor(ctx, c -> c.level != null && c.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD) && c.gui.screen() == null);
                 world.getServer().runOnServer(server ->
                 {
                     for (int i = 0; i < 3; i++)

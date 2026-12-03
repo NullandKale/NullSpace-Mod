@@ -23,11 +23,8 @@ public final class AirViewGameTest
         player.getAbilities().invulnerable = true;
         var at = StationGameTest.boardingPoint(space, f.ship());
         player.teleportTo(space, at.x, at.y, at.z, java.util.Set.of(), 0, 0, true);
-        TestWaits.until(ctx, () ->
-        {
-            ShipSystems.tick(space, f.ship());
-            return ShipAir.breathable(space, f.ship(), BlockPos.containing(player.getEyePosition())) && ShipAir.oxygen(space, f.ship(), BlockPos.containing(player.getEyePosition())) >= 90;
-        }, () ->
+        // Step the systems until the cabin is full at the player's eyes, each step adding air.
+        TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(space, f.ship()), () -> ShipAir.breathable(space, f.ship(), BlockPos.containing(player.getEyePosition())) && ShipAir.oxygen(space, f.ship(), BlockPos.containing(player.getEyePosition())) >= 90, () -> ShipAir.rooms(space, f.ship()).stream().mapToLong(ShipAir.RoomReading::quantity).sum(), "the cabin filling");
         {
             var field = AirView.field(player);
             ctx.assertTrue(field.sx() > 0 && field.sy() > 0 && field.sz() > 0, "Inside the ship the field has cells");
@@ -40,6 +37,6 @@ public final class AirViewGameTest
             ctx.assertTrue(AirView.field(player).sx() == 0, "Outside every vessel the field is empty");
             f.close();
             ctx.succeed();
-        });
+        }
     }
 }

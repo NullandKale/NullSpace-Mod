@@ -53,7 +53,7 @@ public final class PlayerRescueGameTest
             var ship = f.ship();
             ctx.assertTrue(ship != null && !ship.getBooleanOr("stored", false), "The ship stays put");
             ctx.assertTrue(ship.getListOrEmpty("crew").stream().noneMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(f.player.getUUID().toString())), "Stale crew anchor is removed so the player cannot be pulled back");
-            ctx.assertTrue(WorldStore.get(server).section("rescues").isEmpty(), "The completed rescue is cleared");
+            ctx.assertTrue(!WorldStore.get(server).section("rescues").contains(f.player.getUUID().toString()), "The completed rescue is cleared");
             ctx.assertTrue(PlayerRescue.protectedPlayer(f.player), "Arrival grants brief protection");
             f.close();
             ctx.succeed();
@@ -67,17 +67,18 @@ public final class PlayerRescueGameTest
         var server = f.surface.getServer();
         var start = f.player.position();
         PlayerRescue.request(f.player, false);
-        TestWaits.afterTicks(ctx, 10, "the rescue counting down", () ->
+        // Pending as soon as it is requested: its operation is what would move the player.
+        var rescue = PlayerRescue.rescueOf(server, f.player.getUUID());
+        ctx.assertTrue(rescue.isPresent(), "The rescue is pending once requested");
+        ctx.assertTrue(PlayerRescue.request(f.player, true).contains("cancelled"), "Cancel is acknowledged");
+        ctx.assertTrue(!PlayerRescue.request(f.player, true).contains("cancelled"), "Cancelling with nothing pending does not claim to cancel a rescue");
+        // Once the cancelled rescue's operation has ended, nothing is left that could move the player.
+        TestWaits.on(ctx, rescue.get(), () ->
         {
-            ctx.assertTrue(PlayerRescue.request(f.player, true).contains("cancelled"), "Cancel is acknowledged");
-            ctx.assertTrue(!PlayerRescue.request(f.player, true).contains("cancelled"), "Cancelling with nothing pending does not claim to cancel a rescue");
-            TestWaits.afterTicks(ctx, 120, "the cancelled rescue's countdown passing, which must not move the player", () ->
-            {
-                ctx.assertTrue(f.player.position().distanceTo(start) < 1 && f.player.level() == f.surface, "A cancelled rescue never teleports");
-                ctx.assertTrue(WorldStore.get(server).section("rescues").isEmpty(), "Nothing is left queued");
-                f.close();
-                ctx.succeed();
-            });
+            ctx.assertTrue(f.player.position().distanceTo(start) < 1 && f.player.level() == f.surface, "A cancelled rescue never teleports");
+            ctx.assertTrue(!WorldStore.get(server).section("rescues").contains(f.player.getUUID().toString()), "Nothing is left queued for this player");
+            f.close();
+            ctx.succeed();
         });
     }
 

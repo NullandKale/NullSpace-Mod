@@ -45,6 +45,12 @@ public final class GroundPalette
         return version;
     }
 
+    /** True once the ring of ground heights near the edge of the loaded terrain is full: the height the ground past it sits at is known. */
+    public static boolean heightsKnown()
+    {
+        return heightCount == HEIGHTS.length;
+    }
+
     public static void clear()
     {
         LEARNED.clear();

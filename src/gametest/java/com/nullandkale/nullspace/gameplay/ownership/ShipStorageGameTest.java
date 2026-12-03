@@ -56,7 +56,7 @@ public final class ShipStorageGameTest
         var crew = new ListTag();
         crew.add(visitor);
         visited.put("crew", crew);
-        WorldStore.get(f.surface.getServer()).ships().add(visited);
+        com.nullandkale.nullspace.testing.TestVessels.add(f.surface.getServer(), visited);
         CrewRelease.rememberDeath(f.player);
         ctx.assertTrue(f.ship().getCompoundOrEmpty("recallUsers").getBooleanOr(f.player.getUUID().toString(), false), "A visiting crew member retains their own home ship");
         ctx.assertTrue(!visited.getCompoundOrEmpty("recallUsers").getBooleanOr(f.player.getUUID().toString(), false), "Visiting another mobile ship never grants ownership by dying there");
@@ -68,10 +68,12 @@ public final class ShipStorageGameTest
     public void interruptedRecallRollsBackWithoutDuplicatingShipOrTeleportingRequester(GameTestHelper ctx) throws Exception
     {
         var f = new Fixture(ctx, 6);
-        int[] ticks = {0};
+        // The loop starts once this test's areas have loaded, not after a number of ticks.
+        boolean[] loaded = {false};
+        TestWaits.loaded(ctx, () -> loaded[0] = true);
         TestWaits.eachTick(ctx, () ->
         {
-            if (++ticks[0] < 20)
+            if (!loaded[0])
                 return;
             TravelService.failureInjector = stage ->
             {
@@ -128,8 +130,8 @@ public final class ShipStorageGameTest
         {
             surface = ctx.getLevel();
             space = surface.getServer().getLevel(TravelService.SPACE);
-            base = ctx.absolutePos(new BlockPos(180000 + index * 4096, 96, 180000));
-            padBase = ctx.absolutePos(new BlockPos(120000 + index * 4096, 70, 120000));
+            base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+            padBase = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
             // Keep this rectangular recall pad aligned with the generated north entrance.
             computer = padBase.offset(3, 1, -1);
             // Big enough for the smallest generated ship (23 x 29), with room for loose blocks beside it.
@@ -138,10 +140,9 @@ public final class ShipStorageGameTest
                     surface.setBlock(padBase.offset(x, 0, z), (x == -1 || z == -1 || x == 26 || z == 32 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
             surface.setBlock(computer, PadComputers.BLOCK.defaultBlockState(), 18);
             TestPads.register(surface, computer, new PadScanner.Pad(padBase.getX(), padBase.getX() + 25, padBase.getY(), padBase.getZ(), padBase.getZ() + 31), "Recall " + index + " " + java.util.UUID.randomUUID().toString().substring(0, 6));
-            // Its place in space comes from its index (simX below), apart from every other fixture; it takes no lane.
-            var ship = StationGameTest.fixture(space, base, true);
-            ship.putDouble("simX", 10000000 + index * 1000);
-            ship.putDouble("simZ", 10000000);
+            // Its place in Terra's space is far from every other test's vessels (TestPlaces.farScene); it takes no lane.
+            var ship = StationGameTest.fixtureAt(space, base, true);
+            com.nullandkale.nullspace.testing.TestPlaces.sceneAt(ship, com.nullandkale.nullspace.testing.TestPlaces.farScene(ctx.getLevel().getServer()));
             id = ship.getStringOr("id", "");
             player = player(ctx, index);
             CrewRelease.authorize(ship, player);
@@ -195,10 +196,12 @@ public final class ShipStorageGameTest
         var controller = WorldStore.pos(f.ship(), "controller");
         f.space.setBlock(controller, Blocks.AIR.defaultBlockState(), 18);
         var origin = f.player.position();
-        int[] ticks = {0};
+        // The loop starts once this test's areas have loaded, not after a number of ticks.
+        boolean[] loaded = {false};
+        TestWaits.loaded(ctx, () -> loaded[0] = true);
         TestWaits.eachTick(ctx, () ->
         {
-            if (++ticks[0] < 20)
+            if (!loaded[0])
                 return;
             var result = ShipStorage.move(f.player, f.computer, f.ship());
             if (result.outcome() == TravelService.Outcome.WAITING)
@@ -224,10 +227,12 @@ public final class ShipStorageGameTest
         var obstacle = f.padBase.offset(2, 4, 2);
         f.surface.setBlock(obstacle, Blocks.COBBLESTONE.defaultBlockState(), 18);
         int fuel = FuelSystem.available(f.space, f.ship());
-        int[] ticks = {0};
+        // The loop starts once this test's areas have loaded, not after a number of ticks.
+        boolean[] loaded = {false};
+        TestWaits.loaded(ctx, () -> loaded[0] = true);
         TestWaits.eachTick(ctx, () ->
         {
-            if (++ticks[0] < 20)
+            if (!loaded[0])
                 return;
             var result = ShipStorage.move(f.player, f.computer, f.ship());
             if (result.outcome() == TravelService.Outcome.WAITING)

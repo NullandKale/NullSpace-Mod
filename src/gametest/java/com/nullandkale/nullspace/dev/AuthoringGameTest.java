@@ -17,7 +17,7 @@ public final class AuthoringGameTest
     public void piecesSaveLoadPreviewAndAppearInTheGallery(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(9216, 64, 9216));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         String tag = UUID.randomUUID().toString().substring(0, 8);
         SphereLab.buildPad(level, base, "Authoring " + tag);
         var player = ctx.makeMockServerPlayerInLevel();

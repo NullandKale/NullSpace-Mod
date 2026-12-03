@@ -71,12 +71,19 @@ public final class SpaceSettingsClientGameTest implements FabricClientGameTest
         c.setScreen(() -> new SpaceSettingsScreen(null));
         ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-space-settings-top");
-        for (int i = 0; i < 12; i++)
+        // Scroll down until the list is at its end; each scroll moves it at once, and one that leaves it where it was is a failure.
+        while (!c.computeOnClient(mc -> ((SpaceSettingsScreen) mc.gui.screen()).atEnd()))
         {
-            c.runOnClient(mc -> mc.gui.screen().mouseScrolled(mc.gui.screen().width / 2., mc.gui.screen().height / 2., 0, -3));
-            c.waitTick();
+            double before = c.computeOnClient(mc -> ((SpaceSettingsScreen) mc.gui.screen()).scrolled());
+            double after = c.computeOnClient(mc ->
+            {
+                mc.gui.screen().mouseScrolled(mc.gui.screen().width / 2., mc.gui.screen().height / 2., 0, -3);
+                return ((SpaceSettingsScreen) mc.gui.screen()).scrolled();
+            });
+            if (after <= before)
+                throw new AssertionError("Scrolling the settings list down left it at " + after + " before its end");
         }
-        ClientWaits.forTime(c, 3, "the settings list scrolling down");
+        ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-space-settings-bottom");
         c.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);
         ClientTestEvidence.passed(getClass());

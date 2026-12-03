@@ -112,6 +112,12 @@ public final class NavigationService
         return !state(server).pilots.isEmpty() || !state(server).computers.isEmpty();
     }
 
+    /** Whether a computer's flight command holds the ship: it ends when its ticks run out or its computer is gone, on the navigation tick. */
+    public static boolean automated(MinecraftServer server, String ship)
+    {
+        return state(server).computers.containsKey(ship);
+    }
+
     public static int propulsion(ServerLevel level, CompoundTag s)
     {
         if (FuelSystem.available(level, s) == 0)
@@ -391,7 +397,7 @@ public final class NavigationService
                     }
                 }
             }
-            if (server.getTickCount() % 2 == 0)
+            if (KEY.due(server, 2))
                 send(p, l, s);
         }
         var computers = r.computers.entrySet().iterator();
@@ -424,7 +430,7 @@ public final class NavigationService
             }
         }
         unattended(server, r);
-        if (!r.pilots.isEmpty() && server.getTickCount() % 100 == 0)
+        if (!r.pilots.isEmpty() && KEY.due(server, 100))
             WorldStore.get(server).requestSave();
     }
 
@@ -524,9 +530,7 @@ public final class NavigationService
                     else
                         s.remove(SceneService.BUBBLE_CLOSED);
                     var arrival = Jumps.arrivalOrigin(server, s);
-                    s.putDouble("simX", arrival.x);
-                    s.putDouble("simY", arrival.y);
-                    s.putDouble("simZ", arrival.z);
+                    com.nullandkale.nullspace.core.save.ShipRepository.setPosition(s, arrival);
                     if (j.mode == Mode.INVESTIGATE)
                         JourneyService.selectEncounterDock(pilot, s);
                     WorldStore.get(server).requestSave();
@@ -566,7 +570,7 @@ public final class NavigationService
         com.nullandkale.nullspace.core.operations.Operations.register(JourneyService.JOURNEY);
         com.nullandkale.nullspace.core.operations.Operations.register(com.nullandkale.nullspace.worldgen.encounters.EncounterSites.SITE);
         PayloadTypeRegistry.serverboundPlay().register(Input.TYPE, Input.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (p, c) -> c.server().execute(() -> Piloting.input(c.player(), p)));
+        ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (p, c) -> c.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(c.server(), c.player().getUUID(), () -> Piloting.input(c.player(), p))));
         KEY.ticking(ServerContext.Phase.NAVIGATION, NavigationService::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> close(server, handler.player.getUUID()));
         KEY.onStopping(server ->

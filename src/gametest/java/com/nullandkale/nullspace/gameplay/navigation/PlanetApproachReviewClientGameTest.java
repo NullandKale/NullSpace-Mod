@@ -62,6 +62,7 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
                     throw new java.io.UncheckedIOException(e);
                 }
             });
+            ClientWaits.teleported(world);
             ClientWaits.terminal(c);
             ClientWaits.chunksRendered(world.getConnection());
             ClientWaits.waitFor(world.getServer(), server ->
@@ -75,9 +76,9 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
                 {
                     return false;
                 }
-            }, 200);
+            });
             ShipControlTestUi.action(c, ShipControl.Action.LAUNCH);
-            ClientWaits.waitFor(c, mc -> mc.level != null && mc.level.dimension().equals(TravelService.SPACE) && mc.gui.screen() == null, 600);
+            ClientWaits.waitFor(c, mc -> mc.level != null && mc.level.dimension().equals(TravelService.SPACE) && mc.gui.screen() == null);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -85,19 +86,16 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
             });
             ClientWaits.terminal(c);
             ShipControlTestUi.action(c, ShipControl.Action.PILOT);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen s && s.viewport() != null && s.viewport().compute() != null, 200);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen s && s.viewport() != null && s.viewport().compute() != null);
             for (int height : HEIGHTS)
             {
-                world.getServer().runOnServer(server -> place(server, world.getConnection().getServerPlayer(), height));
-                // Long enough for the scene to reach the client and the history to settle.
-                ClientWaits.forTime(c, 60, "the approach render's frame history settling");
+                moved(c, world, height);
                 c.takeScreenshot("nullspace-approach-" + height + "-a");
                 ClientWaits.forTime(c, 3, "a second frame a few frames after the first, to compare");
                 c.takeScreenshot("nullspace-approach-" + height + "-b");
             }
             // At one height, each part of the planet's rendering turned off in turn, to see which one draws what (each put back after).
-            world.getServer().runOnServer(server -> place(server, world.getConnection().getServerPlayer(), 500));
-            ClientWaits.forTime(c, 40, "the planet render at the new height settling");
+            moved(c, world, 500);
             // What each pixel of one column hit and how bright it came out, for finding what differs on the lines.
             c.runOnClient(mc ->
             {
@@ -123,12 +121,11 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
             for (String part : parts)
             {
                 c.runOnClient(mc -> toggle(part, false));
-                ClientWaits.forTime(c, 30, "the approach render's frame history settling without the part");
+                ClientWaits.settled(c, PlanetApproachReviewClientGameTest::pilotView);
                 c.takeScreenshot("nullspace-approach-500-no-" + part);
                 c.runOnClient(mc -> toggle(part, true));
             }
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            ClientWaits.serverClosed(c);
         }
         ClientTestEvidence.passed(getClass());
     }
@@ -150,6 +147,23 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
     }
 
     /** Puts the player's ship {@code height} blocks above Terra's surface on the side it is on, bow to the planet, still. */
+    private static com.nullandkale.nullspace.render.scene.SceneViewport pilotView(net.minecraft.client.Minecraft mc)
+    {
+        return mc.gui.screen() instanceof ShipPilotScreen s ? s.viewport() : null;
+    }
+
+    /**
+     * Moves the ship to {@code height} above the planet and waits until the pilot's view shows it there: the move reaches the client as a jump of the
+     * camera, which starts the view's history over, and the picture then settles on the new place.
+     */
+    private static void moved(net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext c, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world, int height)
+    {
+        long cuts = c.computeOnClient(mc -> pilotView(mc).compute().historyResets());
+        world.getServer().runOnServer(server -> place(server, world.getConnection().getServerPlayer(), height));
+        ClientWaits.waitFor(c, mc -> pilotView(mc) != null && pilotView(mc).compute().historyResets() > cuts);
+        ClientWaits.settled(c, PlanetApproachReviewClientGameTest::pilotView);
+    }
+
     private static void place(net.minecraft.server.MinecraftServer server, net.minecraft.server.level.ServerPlayer player, int height)
     {
         var ship = SceneService.observer(player);

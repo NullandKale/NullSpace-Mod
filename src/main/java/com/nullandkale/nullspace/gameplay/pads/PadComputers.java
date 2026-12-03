@@ -29,18 +29,6 @@ public final class PadComputers
 {
     public static final Identifier ID = Identifier.parse("nullspace:pad_computer");
     public static final Block BLOCK = Registry.register(BuiltInRegistries.BLOCK, ID, new PadComputerBlock(BlockBehaviour.Properties.of().strength(3).setId(ResourceKey.create(Registries.BLOCK, ID))));
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<com.nullandkale.nullspace.core.ActionLimit> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("pad-computer-limits", server -> new com.nullandkale.nullspace.core.ActionLimit()));
-
-    private static com.nullandkale.nullspace.core.ActionLimit requests(net.minecraft.server.MinecraftServer server)
-    {
-        return KEY.state(server);
-    }
-
-    /** Whether the player's next pad computer action would be accepted (one every half second). */
-    public static boolean ready(net.minecraft.server.MinecraftServer server, java.util.UUID player)
-    {
-        return requests(server).ready(server, player, 10);
-    }
 
     public static void initialize()
     {
@@ -106,12 +94,21 @@ public final class PadComputers
             open(player, pos, "Cannot use this pad computer. Move within 8 blocks and check the computer still exists" + " and is accessible.");
             return 0;
         }
-        // One action every half second: ten server ticks, or half a second of real time on a server that lags (see ActionLimit).
-        if (requests(player.level().getServer()).refuse(player.level().getServer(), player.getUUID(), 10))
-        {
-            open(player, pos, "Please wait a moment before the next action");
-            return 0;
-        }
+        // A pad whose area is still loading is inspected the moment it has loaded, never refused (see Requests).
+        int[] outcome = {0};
+        com.nullandkale.nullspace.core.operations.Requests.whenReady(player, p -> outcome[0] = inspectAndRegister(p, pos, name), p -> open(p, pos, "Loading the pad area; it is inspected as soon as it has loaded."), (p, refused) -> open(p, pos, com.nullandkale.nullspace.gameplay.ship.ShipMessages.failure(refused)));
+        return outcome[0];
+    }
+
+    /** The scan reaches a pad's whole ring: up to 32 blocks of floor and the ring beyond, in every direction from the computer, one block below it. */
+    private static com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds scanArea(BlockPos pos)
+    {
+        return new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(pos.offset(-34, -1, -34), pos.offset(34, -1, 34));
+    }
+
+    private static int inspectAndRegister(ServerPlayer player, BlockPos pos, String name)
+    {
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.requireLoaded(player.level(), scanArea(pos));
         var result = inspect(player, pos);
         String message = result.message();
 

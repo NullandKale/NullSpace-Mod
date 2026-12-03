@@ -31,8 +31,8 @@ public final class TetherGameTest
         var player = ctx.makeMockServerPlayerInLevel();
         var own = ship(UUID.randomUUID().toString());
         var boarded = ship(UUID.randomUUID().toString());
-        store.ships().add(own);
-        store.ships().add(boarded);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, own);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, boarded);
         try
         {
             ctx.assertTrue(LifeSupport.home(store, player, own) == own, "A player aboard their own ship breathes from its tether");
@@ -44,15 +44,15 @@ public final class TetherGameTest
             ctx.assertTrue(LifeSupport.home(store, player, boarded) == own, "Crew of a boarded vessel still breathe from their own ship's tether, never the boarded vessel's");
             ctx.assertTrue(!LifeSupport.docked(own), "A free ship's tether works");
             var dock = new CompoundTag();
-            dock.putString("state", "CLAMPED");
+            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CLAMPED");
             own.put("dock", dock);
             ctx.assertTrue(LifeSupport.docked(own), "A docked ship's tether is off");
             ctx.succeed();
         }
         finally
         {
-            store.ships().remove(own);
-            store.ships().remove(boarded);
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, own);
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, boarded);
         }
     }
 }

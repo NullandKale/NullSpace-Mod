@@ -42,6 +42,17 @@ public final class PadStatus
         return KEY.state(s);
     }
 
+    /** How long an inspection's result stands before the next read inspects the pad again, in server ticks. */
+    public static final int FRESH_TICKS = 40;
+
+    /** True while a pad has an inspection result younger than {@link #FRESH_TICKS}: a read now returns it without inspecting again. */
+    public static boolean fresh(MinecraftServer server, PadRegistry.Pad pad)
+    {
+        var s = KEY.existing(server);
+        var cached = s == null || s.revision != PadRepository.get(server).revision() ? null : s.cached.get(pad.id());
+        return cached != null && server.getTickCount() - cached.tick < FRESH_TICKS;
+    }
+
     public static PadRegistry.Status status(MinecraftServer server, PadRegistry.Pad pad)
     {
         var s = get(server);
@@ -53,7 +64,7 @@ public final class PadStatus
             s.revision = version;
         }
         var old = s.cached.get(pad.id());
-        if (old != null && server.getTickCount() - old.tick < 40)
+        if (old != null && server.getTickCount() - old.tick < FRESH_TICKS)
             return old.status;
         if (s.pending.putIfAbsent(pad.id(), new Job(pad)) == null)
             com.nullandkale.nullspace.core.operations.Operations.start(server, INSPECTION, pad.id(), pad.id());

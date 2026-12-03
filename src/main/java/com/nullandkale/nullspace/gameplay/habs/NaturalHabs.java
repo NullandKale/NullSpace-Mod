@@ -171,7 +171,7 @@ public final class NaturalHabs
 
     public static void initialize()
     {
-        KEY.ticking(ServerContext.Phase.TERRAIN, NaturalHabs::tick);
+        KEY.ticking(ServerContext.Phase.TERRAIN, NaturalHabs::tick).every(20);
         com.nullandkale.nullspace.core.operations.Operations.register(HAB);
         KEY.onStopping(server ->
         {
@@ -184,8 +184,6 @@ public final class NaturalHabs
     /** Starts the build of every hab that is planned and not built yet, and looks for new sites near players when there is none (every second). */
     private static void tick(MinecraftServer server)
     {
-        if (server.getTickCount() % 20 != 0)
-            return;
         boolean any = false;
         var map = records(server);
         for (var key : new TreeSet<>(map.keySet()))
@@ -470,7 +468,7 @@ public final class NaturalHabs
                 if (!prepare())
                     return skip("No dry, gentle surface with room below it");
             }
-            if (server.getTickCount() % 200 == 0)
+            if (KEY.due(server, 200))
                 for (var chunk : held)
                     level.getChunkSource().addTicketWithRadius(TICKET, chunk, 0);
             if (checked < chunks.size())
@@ -523,7 +521,7 @@ public final class NaturalHabs
                 if (!seals.step(SCAN_NANOS))
                     return false;
                 for (var pos : held)
-                    if (!HullEntities.loaded(level, new HullScan.Bounds(new BlockPos(pos.x() * 16, bounds.min().getY(), pos.z() * 16), new BlockPos(pos.x() * 16 + 15, bounds.max().getY(), pos.z() * 16 + 15))))
+                    if (!HullEntities.ready(level, new HullScan.Bounds(new BlockPos(pos.x() * 16, bounds.min().getY(), pos.z() * 16), new BlockPos(pos.x() * 16 + 15, bounds.max().getY(), pos.z() * 16 + 15))))
                         return false;
                 if (!finishStep())
                     return false;

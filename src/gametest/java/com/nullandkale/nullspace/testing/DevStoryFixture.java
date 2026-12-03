@@ -50,7 +50,7 @@ public final class DevStoryFixture
                     machine.setItem(slot, new ItemStack(ModBlocks.SYSTEM_UPGRADE));
             }
         }
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         var home = home(server);
         ship.putString("homeId", home.id());
         var respawn = home.computer().offset(-2, 0, 0);

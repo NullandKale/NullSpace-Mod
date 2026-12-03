@@ -86,7 +86,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 p.setGameMode(GameType.SPECTATOR);
                 p.teleportTo(level, floor.getX() + 4.5, floor.getY() + 2.4, floor.getZ() - 7.5, Set.of(), 0, 12, true);
             });
-            ClientWaits.chunksRendered(world.getConnection());
+            ClientWaits.arrived(c, world);
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-derelict-threats");
             world.getServer().runOnServer(server ->
@@ -95,6 +95,8 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 // Close up on the repair bot and the lost crew, from the side.
                 p.teleportTo(server.overworld(), 36.5, 122.3, 37.0, Set.of(), -60, 15, true);
             });
+            ClientWaits.arrived(c, world);
+            ClientWaits.faced(c, world);
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-derelict-threats-back");
 
@@ -109,15 +111,13 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 world.getServer().runOnServer(server ->
                 {
                     var space = server.getLevel(TravelService.SPACE);
-                    var ship = StationGameTest.fixture(space, new BlockPos(760000 + seen.size() * 4000, 96, 760000), true);
+                    var ship = StationGameTest.fixture(space, true);
                     ship.putString("localSpace", feature.id());
                     id[0] = ship.getStringOr("id", "");
                     // Where a ship actually arrives in this zone, level and facing the scene.
                     ship.putDouble("arrivalAltitude", 0);
                     var arrival = Jumps.arrivalOrigin(server, ship);
-                    ship.putDouble("simX", arrival.x);
-                    ship.putDouble("simY", arrival.y);
-                    ship.putDouble("simZ", arrival.z);
+                    com.nullandkale.nullspace.testing.TestPlaces.sceneAt(ship, new net.minecraft.world.phys.Vec3(arrival.x, arrival.y, arrival.z));
                     ship.putDouble("simYaw", 0);
                     ship.putDouble("simPitch", 0);
                     ship.putDouble("simRoll", 0);
@@ -139,7 +139,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                     p.getAbilities().flying = true;
                     p.onUpdateAbilities();
                 });
-                ClientWaits.chunksRendered(world.getConnection());
+                ClientWaits.arrived(c, world);
                 ClientWaits.rendered(c);
                 for (int heading = 0; heading < 6; heading++)
                 {
@@ -151,6 +151,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                         var p = world.getConnection().getServerPlayer();
                         p.teleportTo(p.level(), p.getX(), p.getY(), p.getZ(), Set.of(), yaw, pitch, true);
                     });
+                    ClientWaits.faced(c, world);
                     ClientWaits.rendered(c);
                     c.takeScreenshot("nullspace-feature-orbit-" + feature.type().name().toLowerCase(Locale.ROOT) + "-" + heading);
                 }
@@ -158,7 +159,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 {
                     var ship = WorldStore.get(server).repository().find(id[0]);
                     if (ship != null)
-                        WorldStore.get(server).ships().remove(ship);
+                        com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
                 });
             }
             ClientTestEvidence.passed(getClass());

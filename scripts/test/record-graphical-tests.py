@@ -41,24 +41,67 @@ def utc():
     return datetime.now(timezone.utc).isoformat()
 
 
+KERNEL = ctypes.WinDLL('kernel32', use_last_error=True)
+KERNEL.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+KERNEL.CreateFileW.restype = wintypes.HANDLE
+GENERIC_READ, OPEN_EXISTING, SHARE_ALL = 0x80000000, 3, 0x1 | 0x2 | 0x4
+
+
+def open_shared(path):
+    """Opens a file for reading with delete sharing. The client and the scripts publish their files by moving a new copy over the old one, and Windows refuses
+    that move while any handle holds the file without delete sharing, which Python's own open() leaves out."""
+    handle = KERNEL.CreateFileW(str(path), GENERIC_READ, SHARE_ALL, None, OPEN_EXISTING, 0x80, None)
+    if handle is None or handle == wintypes.HANDLE(-1).value:
+        error = ctypes.get_last_error()
+        raise FileNotFoundError(error, ctypes.FormatError(error), str(path)) if error in (2, 3) else OSError(error, ctypes.FormatError(error), str(path))
+    import msvcrt
+    return open(msvcrt.open_osfhandle(handle, os.O_RDONLY), 'r', encoding='utf-8-sig')
+
+
 def read_json(path, default=None):
     try:
-        return json.loads(Path(path).read_text(encoding='utf-8-sig'))
+        with open_shared(path) as stream:
+            return json.loads(stream.read())
     except (OSError, ValueError):
         return default
 
 
+KERNEL.SetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+KERNEL.SetFileInformationByHandle.restype = wintypes.BOOL
+KERNEL.CloseHandle.argtypes = [wintypes.HANDLE]
+
+
+def replace(source, destination):
+    """Moves source over destination as AtomicFiles.promote does: a rename with POSIX semantics, which Windows lets through while a reader that shares delete
+    has the destination open (an ordinary replacing move is refused then). A volume without POSIX renames gets the ordinary move. A refused move fails at
+    once, naming the file: a reader without delete sharing is a bug of ours."""
+    handle = KERNEL.CreateFileW(str(source), 0x00010000, SHARE_ALL, None, OPEN_EXISTING, 0x80, None)
+    if handle is None or handle == wintypes.HANDLE(-1).value:
+        error = ctypes.get_last_error()
+        raise OSError(error, ctypes.FormatError(error), str(source))
+    name = str(Path(destination).resolve())
+
+    class RenameInfo(ctypes.Structure):
+        _fields_ = [('Flags', wintypes.DWORD), ('RootDirectory', wintypes.HANDLE), ('FileNameLength', wintypes.DWORD), ('FileName', ctypes.c_wchar * (len(name) + 1))]
+    info = RenameInfo(0x1 | 0x2, None, 2 * len(name), name)
+    try:
+        if KERNEL.SetFileInformationByHandle(handle, 22, ctypes.byref(info), ctypes.sizeof(info)):
+            return
+        error = ctypes.get_last_error()
+    finally:
+        KERNEL.CloseHandle(handle)
+    if error in (50, 87):
+        os.replace(source, destination)
+        return
+    reason = 'the move replacing it was refused: a reader holds it open without delete sharing' if error in (5, 32) else ctypes.FormatError(error)
+    raise PermissionError(error, reason, str(destination))
+
+
 def write_json(path, value):
+    """Publishes a JSON file by moving a complete copy over it (replace)."""
     temporary = path.with_suffix(path.suffix + '.tmp')
     temporary.write_text(json.dumps(value, indent=2), encoding='utf-8')
-    for attempt in range(100):
-        try:
-            temporary.replace(path)
-            break
-        except PermissionError:
-            if attempt == 99:
-                raise
-            time.sleep(.02)
+    replace(temporary, path)
 
 
 def java_hashes():
@@ -100,11 +143,10 @@ def self_check(run, fps):
     """Exercise native capture, live labels and encoding without launching Minecraft."""
     lock_path = run / 'lock-check.json'
     write_json(lock_path, {'before': True})
-    reader = open(lock_path, 'r')
-    release = threading.Timer(.3, reader.close)
-    release.start()
-    write_json(lock_path, {'after': True})
-    release.join()
+    # A reader of ours holding the file open must not stop it being replaced.
+    with open_shared(lock_path) as reader:
+        write_json(lock_path, {'after': True})
+        assert json.loads(reader.read()) == {'before': True}
     assert read_json(lock_path) == {'after': True}
     USER.CreateWindowExW.restype = wintypes.HWND
     USER.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,

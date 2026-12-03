@@ -110,7 +110,7 @@ public final class EntityTravelGameTest
     }
 
     /**
-     * Holds the chunks over an area loaded through {@link TestWaits#hold}, so {@code TestWaits.afterLoaded} waits for their entities: forced directly, the
+     * Holds the chunks over an area loaded through {@link TestWaits#hold}, so {@code TestWaits.loaded} waits for their entities: forced directly, the
      * wait did not know them, ran on after its fixed ticks, and a launch on a busy machine found "Ship passengers are still loading" (0.9.0).
      */
     public static void hold(GameTestHelper ctx, ServerLevel level, int minX, int maxX, int minZ, int maxZ)
@@ -136,7 +136,7 @@ public final class EntityTravelGameTest
         var level = ctx.getLevel();
         var server = level.getServer();
         // A fixed place for each slot, as catalogBed has: placed from the test's plot, two slots eight apart met on the same blocks once plots were 512 apart.
-        var base = new BlockPos(330000 + slot * 64, 64, 340000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         String name = "EntityTravel " + UUID.randomUUID().toString().substring(0, 6);
         registerPad(ctx, base, name);
@@ -158,7 +158,7 @@ public final class EntityTravelGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = new BlockPos(310000 + slot * 128, 70, 260000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
         hold(ctx, level, base.getX() - 2, base.getX() + 33, base.getZ() - 2, base.getZ() + 33);
         try
         {
@@ -449,7 +449,7 @@ public final class EntityTravelGameTest
             if (!(entity instanceof ServerPlayer))
                 entity.discard();
         level.getServer().getPlayerList().remove(bed.player());
-        WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+        com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
         ctx.assertTrue(problems.isEmpty(), "Entities travel with the ship:\n" + String.join("\n", problems));
         ctx.succeed();
     }
@@ -596,7 +596,8 @@ public final class EntityTravelGameTest
         }
         if (result != null)
             problems.add("The injected failure at " + stage + " did not stop the launch: " + result.outcome() + " " + result.message());
-        TestWaits.afterTicks(ctx, 2, "the rolled back passengers settling", () ->
+        // A reloaded animal ties itself back to its post on its own first tick: wait until every passenger seen has ticked in the level.
+        TestWaits.until(ctx, () -> seen.stream().allMatch(s -> level.getEntity(s.id()) == null || level.getEntity(s.id()).tickCount > 0), () ->
         {
             problems.addAll(compare("After a failure at " + stage, level, bed.space(), bed.ship(), seen, 0));
             if (LeashFenceKnotEntity.getKnot(level, fence).isEmpty())
@@ -661,7 +662,7 @@ public final class EntityTravelGameTest
                     entity.discard();
             level.getServer().getPlayerList().remove(bed.player());
             sweepOrbit(bed);
-            WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+            com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
         }
         ctx.assertTrue(failures.isEmpty(), "Every design carries leashed animals:\n" + String.join("\n", failures));
         ctx.succeed();

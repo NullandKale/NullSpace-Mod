@@ -142,7 +142,7 @@ final class AirSystem
     static void tick(ServerLevel level, CompoundTag ship, ShipRuntime r)
     {
         var s = state(ship);
-        if (level.getServer().getTickCount() % 5 == 0)
+        if (ShipSystems.airStepsNow(level.getServer()))
         {
             if (r.dirty)
                 rebuild(level, ship, r, false);

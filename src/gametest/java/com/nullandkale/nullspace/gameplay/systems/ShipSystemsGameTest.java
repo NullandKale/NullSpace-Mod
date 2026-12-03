@@ -28,7 +28,7 @@ public final class ShipSystemsGameTest
     public void closedDoorOccupantsBreatheTheRoomWithoutOpeningTheSeal(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(17408, 64, 17408));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         var ship = new net.minecraft.nbt.CompoundTag();
         ship.putString("id", UUID.randomUUID().toString());
@@ -38,7 +38,7 @@ public final class ShipSystemsGameTest
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
         var store = WorldStore.get(level.getServer());
-        store.ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
         try
         {
             SystemsUpgrade.upgrade(level, ship);
@@ -52,7 +52,7 @@ public final class ShipSystemsGameTest
         }
         finally
         {
-            store.ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, ship);
         }
     }
 
@@ -60,7 +60,7 @@ public final class ShipSystemsGameTest
     public void upgradeDistinguishesMissingDisconnectedAndOutsideEquipment(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(15360, 64, 15360));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         for (int x = 0; x < 8; x++)
             for (int z = 0; z < 8; z++)
             {
@@ -83,7 +83,7 @@ public final class ShipSystemsGameTest
         ship.putInt("depth", 8);
         ship.putInt("height", 8);
         var store = WorldStore.get(level.getServer());
-        store.ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(helm.getX() + .5, helm.getY(), helm.getZ() + .5);
         try
@@ -108,7 +108,7 @@ public final class ShipSystemsGameTest
         finally
         {
             level.getServer().getPlayerList().remove(player);
-            store.ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, ship);
         }
     }
 
@@ -116,7 +116,7 @@ public final class ShipSystemsGameTest
     public void equipmentDiagnosticsSwitchesAndSessions(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(9216, 64, 9216));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         var store = WorldStore.get(level.getServer());
         var ship = new net.minecraft.nbt.CompoundTag();
@@ -126,7 +126,7 @@ public final class ShipSystemsGameTest
         ship.putLong("controller", helm.asLong());
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
-        store.ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
         var generator = base.offset(1, 3, 6);
         var battery = base.offset(2, 3, 6);
         level.setBlock(generator, ModBlocks.GENERATOR.defaultBlockState(), 18);
@@ -136,14 +136,14 @@ public final class ShipSystemsGameTest
         player.teleportTo(base.getX() + 2.5, base.getY() + 3, base.getZ() + 4.5);
         ctx.assertTrue(EquipmentPanel.equipmentStatus(level, generator).contains("SYSTEMS NOT SET UP"), "Equipment on a ship without systems explains how to set them up");
         SystemsUpgrade.upgrade(level, ship);
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         var system = ship.getCompoundOrEmpty("systems");
         system.putBoolean("supplyDisabled", true);
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         EquipmentPanel.use(player, generator);
         ctx.assertTrue(system.getBooleanOr("supplyDisabled", false), "Inspecting a generator must not silently restart it");
         EquipmentPanel.equipmentAction(player, generator, ComputerTerminal.Action.DEVICE_RESET);
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         ctx.assertTrue(ShipSystems.power(level, ship, PowerBus.System.CONTROLS) == 1, "Explicit manual restart recovers controls");
         var session = ComputerTerminal.issue(player, generator, "", "generator", Integer.toString(ShipSystems.revision(level, ship)));
         boolean wrongAction = false;
@@ -248,7 +248,7 @@ public final class ShipSystemsGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = ctx.absolutePos(new BlockPos(6144, 64, 6144));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         String name = "Systems " + UUID.randomUUID().toString().substring(0, 8);
         SphereLab.buildPad(level, base, name);
         com.nullandkale.nullspace.gameplay.travel.MoveTestState.alignNorth(level, name);
@@ -272,7 +272,7 @@ public final class ShipSystemsGameTest
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 31) >> 4; z++)
                 TestWaits.hold(ctx, level, x, z);
         var space = server.getLevel(TravelService.SPACE);
-        TestWaits.launchSlot(ctx, 20, slot ->
+        TestWaits.launchSlot(ctx, slot ->
         {
             var before = WorldStore.get(server).at(level, helm);
             var systems = before.getCompoundOrEmpty("systems").copy();
@@ -287,7 +287,7 @@ public final class ShipSystemsGameTest
             oldMember.putString("id", player.getUUID().toString());
             oldCrew.add(oldMember);
             former.put("crew", oldCrew);
-            WorldStore.get(server).ships().add(former);
+            com.nullandkale.nullspace.testing.TestVessels.add(server, former);
             var departure = TravelService.transfer(player, helm, "", ShipService.preflight(level, helm));
             ctx.assertTrue(departure.outcome() == TravelService.Outcome.COMPLETED, "Systems fixture launches: " + departure.message());
             var previous = WorldStore.get(server).ships().stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(formerId)).findFirst().orElseThrow();
@@ -308,12 +308,14 @@ public final class ShipSystemsGameTest
             }
             ctx.assertTrue(stale, "Stale systems revision must be rejected");
             SystemsConsole.action(player, console, ComputerTerminal.Action.OPEN_DOORS);
-            TestWaits.afterTicks(ctx, 16, "the door work opening the doors, a few a tick", () ->
+            // The door work moves a few doors a step: wait until it has none left queued.
+            java.util.function.BooleanSupplier doorsDone = () -> ShipSystems.doorsQueued(level, WorldStore.get(server).at(level, helm)) == 0;
+            TestWaits.until(ctx, doorsDone, () ->
             {
                 var doors = ShipTopology.discover(level, WorldStore.get(server).at(level, helm)).stream().filter(p -> level.getBlockState(p).getBlock() instanceof DoorBlock && level.getBlockState(p).getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER).toList();
                 ctx.assertTrue(doors.size() == 12 && doors.stream().allMatch(p -> level.getBlockState(p).getValue(DoorBlock.OPEN)), "Powered controller must open ten room doors and both airlock doors: " + doors.size() + " doors, closed at " + doors.stream().filter(p -> !level.getBlockState(p).getValue(DoorBlock.OPEN)).map(BlockPos::toShortString).toList());
                 SystemsConsole.action(player, console, ComputerTerminal.Action.CLOSE_DOORS);
-                TestWaits.afterTicks(ctx, 16, "the door work closing the doors, a few a tick", () ->
+                TestWaits.until(ctx, doorsDone, () ->
                 {
                     ctx.assertTrue(doors.stream().noneMatch(p -> level.getBlockState(p).getValue(DoorBlock.OPEN)), "Close all must close real doors");
                     ctx.assertTrue(HullScan.validDoor(level, doors.getFirst()), "Closed real door must retain pressure seal");
@@ -323,18 +325,19 @@ public final class ShipSystemsGameTest
                     var shortId = door.getStringOr("id", "").substring(0, 8);
                     SystemsConsole.action(player, console, ComputerTerminal.Action.CONFIGURE, "group lock add " + shortId);
                     SystemsConsole.action(player, console, ComputerTerminal.Action.CONFIGURE, "doors lock open");
-                    TestWaits.afterTicks(ctx, 2, "the door work moving the named group", () ->
+                    TestWaits.until(ctx, doorsDone, () ->
                     {
                         var selected = WorldStore.pos(vessel, "base").offset(BlockPos.of(door.getLongOr("position", 0)));
                         ctx.assertTrue(level.getBlockState(selected).getValue(DoorBlock.OPEN) && doors.stream().filter(p -> level.getBlockState(p).getValue(DoorBlock.OPEN)).count() == 1, "Named group must move only its stable door ID");
                         SystemsConsole.action(player, console, ComputerTerminal.Action.CLOSE_DOORS);
                         var session2 = ComputerTerminal.issue(player, console, "", "systems", Integer.toString(ShipSystems.revision(level, vessel)));
                         ComputerTerminal.close(player, session2.session());
-                        TestWaits.afterTicks(ctx, 2, "the queued door work being cancelled with the terminal", () ->
+                        // The next pass of the ship systems is the one that would have resumed the cancelled door work.
+                        TestWaits.nextPass(ctx, "ship-systems", () ->
                         {
                             ctx.assertTrue(level.getBlockState(selected).getValue(DoorBlock.OPEN), "Closing the terminal cancels queued door work before it can" + " resume");
                             SystemsConsole.action(player, console, ComputerTerminal.Action.CONFIGURE, "power controls 0");
-                            TestWaits.afterTicks(ctx, 2, "the power change taking effect", () ->
+                            TestWaits.nextPass(ctx, "ship-systems", () ->
                             {
                                 boolean blackout = false;
                                 try
@@ -348,16 +351,16 @@ public final class ShipSystemsGameTest
                                 ctx.assertTrue(blackout, "Unpowered controls must reject actions");
                                 var generator = vessel.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:generator")).findFirst().orElseThrow();
                                 generator.putBoolean("enabled", false);
-                                ShipSystems.tick(level, vessel);
+                                ShipSystems.stepNow(level, vessel);
                                 // Walk to the generator to reset it, then back.
                                 player.teleportTo(base.getX() + 18.5, base.getY() + 6, base.getZ() + 19.5);
                                 EquipmentPanel.equipmentAction(player, base.offset(14, 6, 21), ComputerTerminal.Action.DEVICE_RESET);
                                 player.teleportTo(helm.getX() + .5, helm.getY(), helm.getZ() - .5);
-                                TestWaits.afterTicks(ctx, 2, "the supply reset taking effect", () ->
+                                TestWaits.nextPass(ctx, "ship-systems", () ->
                                 {
                                     ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) == 1 && SystemsConsole.summary(level, vessel).contains("Generation 16"), "Local supply reset must recover an intentionally" + " unpowered console");
                                     level.setBlock(base.offset(15, 6, 22), ModBlocks.BATTERY.defaultBlockState(), 18);
-                                    ShipSystems.tick(level, vessel);
+                                    ShipSystems.stepNow(level, vessel);
                                     var system = vessel.getCompoundOrEmpty("systems");
                                     system.putBoolean("supplyDisabled", true);
                                     var batteries = system.getListOrEmpty("devices").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:battery")).toList();
@@ -365,19 +368,19 @@ public final class ShipSystemsGameTest
                                     batteries.get(0).putInt("energy", 100);
                                     batteries.get(1).putInt("energy", 0);
                                     vessel.putInt("thrustDemand", 3);
-                                    ShipSystems.tick(level, vessel);
+                                    ShipSystems.stepNow(level, vessel);
                                     ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.ENGINES) + ShipSystems.demand(level, vessel, PowerBus.System.CONTROLS) + ShipSystems.demand(level, vessel, PowerBus.System.AIR) <= 4 && batteries.get(0).getIntOr("energy", 0) == 96 && batteries.get(1).getIntOr("energy", 0) == 0, "An empty second battery cannot double the other" + " battery's discharge rate");
                                     vessel.putInt("thrustDemand", 0);
                                     system.putBoolean("supplyDisabled", false);
                                     system.putIntArray("requests", new int[6]);
                                     batteries.get(0).putInt("energy", 1200);
                                     batteries.get(1).putInt("energy", 0);
-                                    ShipSystems.tick(level, vessel);
+                                    ShipSystems.stepNow(level, vessel);
                                     ctx.assertTrue(batteries.stream().mapToInt(b -> b.getIntOr("energy", 0)).sum() == 1204 && SystemsConsole.summary(level, vessel).contains("Battery 1204"), "A full second cell cannot double charging rate" + " or make bus accounting disagree with" + " stored energy");
                                     var helmState = level.getBlockState(helm);
                                     level.setBlock(helm, Blocks.AIR.defaultBlockState(), 18);
                                     system.putIntArray("requests", new int[]{1, 2, 1, 3, 1, 0});
-                                    ShipSystems.tick(level, vessel);
+                                    ShipSystems.stepNow(level, vessel);
                                     ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.AIR) > 0, "Destroying the helm must not stop surviving" + " connected life support");
                                     level.setBlock(helm, helmState, 18);
                                     var supply = base.offset(14, 6, 21);

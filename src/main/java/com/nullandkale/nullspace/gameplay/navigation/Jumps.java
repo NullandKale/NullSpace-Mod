@@ -228,12 +228,19 @@ public final class Jumps
         }
     }
 
+    /** Visits the journey's signal: now, or, while the signal is still resolving, as soon as it has (the journey goes by itself then); null in that case. */
     public static UUID investigate(ServerPlayer p, BlockPos at)
     {
         var s = Piloting.helm(p, at);
         String reason = JourneyService.stopReason(p.level().getServer(), s);
         if (!reason.isEmpty())
             throw new IllegalArgumentException(reason);
+        if (JourneyService.resolving(p.level().getServer(), s))
+        {
+            s.getCompoundOrEmpty("journey").putBoolean("autoVisit", true);
+            WorldStore.get(p.level().getServer()).requestSave();
+            return null;
+        }
         var token = journeyTransition(p, s, Mode.INVESTIGATE);
         CourseService.investigate(p, s);
         return token;

@@ -77,6 +77,7 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
                 player.onUpdateAbilities();
                 player.teleportTo(level, site[0], site[1] + 2, site[2], Set.of(), 0, 0, true);
             });
+            ClientWaits.teleported(world);
             c.runOnClient(mc ->
             {
                 mc.options.renderDistance().set(CHUNKS);
@@ -94,20 +95,22 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
                         return false;
                 }
                 return true;
-            }, 1200);
-            ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady() && GroundTextures.ready(mc.level.dimension().identifier().toString()), 1200);
-            // Let the terrain reach the render edge and the colours be learned from it.
-            ClientWaits.forTime(c, 200, "the terrain reaching the render edge and its colours being learned");
+            });
+            ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady() && GroundTextures.ready(mc.level.dimension().identifier().toString()));
+            // The colours past the edge are learned from the terrain the client has: wait until the edge heights are known and the ground is drawn with the
+            // newest learned colours.
+            ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.compute.GroundPalette.heightsKnown() && GroundTextures.learnedColoursDrawn());
             double band = 0;
             for (double height : new double[]{site[1] + 2, 150, 200, 320})
                 for (float pitch : new float[]{0, 30})
                 {
                     double y = Math.max(height, site[1] + 2);
                     world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(server.overworld(), site[0], y, site[2], Set.of(), 0, pitch, true));
+                    ClientWaits.arrived(c, world);
                     // Higher views need more levels of ground; the server sends them once the player is up there.
                     int levels = com.nullandkale.nullspace.model.space.GroundGrid.levelsNeeded(y - site[1]);
-                    ClientWaits.waitFor(c, mc -> GroundTextures.loadedLevels(mc.level.dimension().identifier().toString()) >= levels, 600);
-                    ClientWaits.forTime(c, 40, "the ground render's frame history settling");
+                    ClientWaits.waitFor(c, mc -> GroundTextures.loadedLevels(mc.level.dimension().identifier().toString()) >= levels);
+                    ClientWaits.settled(c, mc -> SpaceSceneRenderer.viewport());
                     var path = c.takeScreenshot("nullspace-ground-y" + (int) y + "-pitch" + (int) pitch);
                     if (height == 320 && pitch == 0)
                         try
@@ -129,19 +132,24 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
                 for (float pitch : new float[]{0, 30})
                 {
                     world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(server.overworld(), site[0], height, site[2], Set.of(), 0, pitch, true));
-                    ClientWaits.forTime(c, 30, "the ground render's frame history settling after the move");
+                    ClientWaits.arrived(c, world);
+                    ClientWaits.settled(c, mc -> SpaceSceneRenderer.viewport());
                     c.takeScreenshot("nullspace-ground-noclouds-y" + (int) height + "-pitch" + (int) pitch);
                 }
             c.runOnClient(mc -> com.nullandkale.nullspace.render.SpaceSettings.get().clouds = clouds);
-            world.getServer().runOnServer(server ->
+            double setAt = world.getServer().computeOnServer(server ->
             {
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 12600");
                 world.getConnection().getServerPlayer().teleportTo(server.overworld(), site[0], 200, site[2], Set.of(), -90, 10, true);
+                return server.overworld().getGameTime() / 20.0;
             });
-            ClientWaits.forTime(c, 40, "the sky turning to sunset");
+            ClientWaits.arrived(c, world);
+            // The sky turns with the scene the server sends: wait for one built after the clock was set, then for the frame history on it.
+            ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.sceneTime() > setAt);
+            ClientWaits.settled(c, mc -> SpaceSceneRenderer.viewport());
             c.takeScreenshot("nullspace-ground-sunset-y200");
             c.runOnClient(mc -> GroundTextures.request(mc.level.dimension().identifier().toString()));
-            ClientWaits.waitFor(c, mc -> GroundTextures.planetColours(mc.level.dimension().identifier().toString()) != null, 1200);
+            ClientWaits.waitFor(c, mc -> GroundTextures.planetColours(mc.level.dimension().identifier().toString()) != null);
             orbit(c);
             System.out.println("GROUND band below the horizon from y=320: " + band);
             if (band < 20)

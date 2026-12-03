@@ -38,7 +38,7 @@ import net.minecraft.world.level.Level;
 public final class SpaceBoss
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("space-boss");
+    static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("space-boss");
 
     public static final ResourceKey<EntityType<?>> SPACE_WITHER_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("nullspace:space_wither"));
 
@@ -65,7 +65,7 @@ public final class SpaceBoss
         FabricDefaultAttributeRegistry.register(SPACE_WITHER, WitherBoss.createAttributes());
         SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.COMBAT, server ->
         {
-            if (server.getTickCount() % RENEW == 0)
+            if (SYSTEM.due(server, RENEW))
                 for (var player : server.getPlayerList().getPlayers())
                     renew(player);
             SpaceNests.tick(server);

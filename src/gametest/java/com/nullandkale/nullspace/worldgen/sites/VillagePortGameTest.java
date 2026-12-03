@@ -26,7 +26,8 @@ public final class VillagePortGameTest
                 chosen++;
         ctx.assertTrue(chosen > 850 && chosen < 1150, "About one village in three gets a port: " + chosen);
 
-        var village = new BoundingBox(2_100_000, 0, 2_100_000, 2_100_060, 40, 2_100_060);
+        var square = com.nullandkale.nullspace.testing.TestPlaces.ground(server, 0);
+        var village = new BoundingBox(square.getX() + 100, 0, square.getZ() + 100, square.getX() + 160, 40, square.getZ() + 160);
         var before = PadRegistry.read(server);
         BlockPos computer = null;
         try

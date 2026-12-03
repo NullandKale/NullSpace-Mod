@@ -67,17 +67,20 @@ public final class SkyFallClientGameTest implements FabricClientGameTest
                 player.onUpdateAbilities();
                 player.teleportTo(level, site[0], ground + 2, site[2], Set.of(), 0, 0, true);
             });
+            ClientWaits.teleported(world);
             c.runOnClient(mc ->
             {
                 mc.options.renderDistance().set(CHUNKS);
                 if (!mc.gui.hud.isHidden())
                     mc.gui.hud.toggle();
             });
-            // Let the landscape around the landing site generate and arrive before the fall starts.
-            ClientWaits.forTime(c, 500, "the landscape around the landing site being generated and drawn before the fall");
+            // The landscape around the landing site generated, sent and drawn before the fall starts.
+            ClientWaits.arrived(c, world);
+            ClientWaits.chunksAround(c, CHUNKS);
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(server.overworld(), site[0], START_HEIGHT, site[2], Set.of(), -90, -28, true));
-            ClientWaits.waitFor(c, client -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady(), 600);
-            ClientWaits.forTime(c, 10, "the sky's frame history settling");
+            ClientWaits.arrived(c, world);
+            ClientWaits.waitFor(c, client -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady());
+            ClientWaits.settled(c, client -> SpaceSceneRenderer.viewport());
             int landedFrames = 0;
             for (int tick = 0; tick < 3200 && landedFrames < 4; tick += 2)
             {
@@ -100,7 +103,7 @@ public final class SkyFallClientGameTest implements FabricClientGameTest
                 });
                 if (onGround[0])
                     landedFrames++;
-                ClientWaits.forTime(c, 2, "the next frame of the fall");
+                ClientWaits.timeline(c, 2, "the next frame of the fall");
                 c.takeScreenshot("nullspace-skyfall-frame");
             }
             c.runOnClient(mc ->

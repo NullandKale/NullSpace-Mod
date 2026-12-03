@@ -30,11 +30,11 @@ public final class EquipmentUiClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server ->
             {
                 var level = server.getLevel(TravelService.SPACE);
-                var ship = StationGameTest.fixture(level, new BlockPos(0, 96, 0), true);
+                var ship = StationGameTest.fixture(level, true);
                 id[0] = ship.getStringOr("id", "");
                 for (var pair : List.of(Map.entry(new BlockPos(3, 1, 1), ModBlocks.BATTERY), Map.entry(new BlockPos(4, 1, 1), ModBlocks.WEAPON), Map.entry(new BlockPos(5, 1, 1), ModBlocks.CAMERA), Map.entry(new BlockPos(6, 1, 1), ModBlocks.MONITOR), Map.entry(new BlockPos(7, 1, 1), ModBlocks.DOCKING_BASE), Map.entry(new BlockPos(8, 1, 1), ModBlocks.LOCAL_SCANNER)))
                     level.setBlock(WorldStore.pos(ship, "base").offset(pair.getKey()), pair.getValue().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);
-                ShipSystems.tick(level, ship);
+                ShipSystems.stepNow(level, ship);
                 world.getConnection().getServerPlayer().setGameMode(net.minecraft.world.level.GameType.CREATIVE);
             });
             for (String mode : List.of("generator", "engine", "battery", "air_supply", "weapon", "camera", "monitor", "docking_base", "local_scanner"))
@@ -48,8 +48,8 @@ public final class EquipmentUiClientGameTest implements FabricClientGameTest
                     p.teleportTo(level, at.getX() + .5, at.getY(), at.getZ() + 1.5, Set.of(), 0, 0, true);
                     MachineMenus.open(p, at);
                 });
-                ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getStringOr("mode", "").equals(mode), 100);
-                ClientWaits.forTime(c, 4, "the machine screen's first reading arriving");
+                ClientWaits.teleported(world);
+                ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getStringOr("mode", "").equals(mode));
                 c.runOnClient(mc ->
                 {
                     var s = (MachineScreen) mc.gui.screen();
@@ -63,7 +63,7 @@ public final class EquipmentUiClientGameTest implements FabricClientGameTest
                 {
                     int before = c.computeOnClient(mc -> ((MachineScreen) mc.gui.screen()).getMenu().reading.getIntOr("allocation", -1));
                     MachineTestUi.click(c, 92, 229);
-                    ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getIntOr("allocation", -1) == before + 1, 100);
+                    ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen m && m.getMenu().reading.getIntOr("allocation", -1) == before + 1);
                 }
                 c.takeScreenshot("nullspace-ui-batch-" + mode);
             }

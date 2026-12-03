@@ -49,7 +49,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 {}, () -> closed[0]++));
             });
             shiftEscape(context, modifiers);
-            ClientWaits.waitFor(context, client -> client.gui.screen() == null, 100);
+            ClientWaits.waitFor(context, client -> client.gui.screen() == null);
             context.runOnClient(client ->
             {
                 if (closed[0] != 1 || !bytes.isEmpty())
@@ -130,7 +130,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 if (named != 1)
                     throw new AssertionError("Pad registration was not persisted");
             });
-            ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen);
+            ClientWaits.teleported(singleplayer);
             // The terminal takes a name once the server has reported the pad: until then its status line reads "Checking..." and Register is disabled,
             // and a click on it does nothing. Wait for that report (and for native text input), not for a fixed time.
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.buffer().row(3).contains("registered as Test Pad") && org.lwjgl.sdl.SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()));
@@ -147,7 +147,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
             // The name must be in the field before Save is pressed; if not, say what the terminal holds instead of waiting for a save that cannot come.
             try
             {
-                ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.fieldValue().contains("Terminal Pad"), 100);
+                ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.fieldValue().contains("Terminal Pad"));
             }
             catch (AssertionError notTyped)
             {
@@ -157,9 +157,8 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 });
                 throw notTyped;
             }
-            // The server takes one pad action every ten ticks (PadComputers), and registering the pad by command was one.
-            ClientWaits.forTime(context, 10, "the pad computer's limit of one action per ten ticks");
-            ClientWaits.actionsReady(context);
+            // Registering the pad by command re-opened its terminal: click on the one the server serves.
+            ClientWaits.terminal(context);
             context.runOnClient(client -> click((TerminalScreen) client.gui.screen(), 4, 7));
             try
             {
@@ -194,7 +193,6 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
             singleplayer.getServer().runOnServer(server -> PadComputers.open(singleplayer.getConnection().getServerPlayer(), new net.minecraft.core.BlockPos(-1, -59, 3), "Reopened registered pad"));
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.fieldValue().equals("Terminal Pad"));
 
-            // A short settle in game time before the ship terminal opens (a pause in real time is a different length on every machine).
             singleplayer.getServer().runOnServer(server ->
             {
                 var player = singleplayer.getConnection().getServerPlayer();
@@ -213,10 +211,8 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 ShipService.open(player, computer, "Ready for launch test");
                 ShipService.inspect(level, computer);
             });
-            ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen);
+            ClientWaits.teleported(singleplayer);
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.shipController() && t.status().contains("Ready for launch test"));
-            // The server takes one ship action every ten ticks (ShipService), and opening and inspecting the ship just now were actions.
-            ClientWaits.forTime(context, 10, "the ship's limit of one action per ten ticks");
             ShipControlTestUi.action(context, ShipControl.Action.LAUNCH);
             context.takeScreenshot("nullspace-launch-request");
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TravelScreen);

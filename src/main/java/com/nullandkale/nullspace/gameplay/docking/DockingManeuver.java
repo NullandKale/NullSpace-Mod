@@ -452,6 +452,8 @@ public final class DockingManeuver
                 target.remove("dock");
         }
         own.remove("dock");
+        // The maneuver is over now: a request made in the same tick starts a docking of its own.
+        dockingOf(server, DockingService.id(own)).ifPresent(operation -> operation.failed(message));
         Piloting.stop(own);
         DockingThrusters.stop(server, own);
         ROUTES.state(server).remove(DockingService.id(own));
@@ -462,26 +464,48 @@ public final class DockingManeuver
     static final Set<String> LEAVING = Set.of("SEPARATING", "UNDOCKING", "EMERGENCY_BACKOFF");
 
     /**
-     * A ship flying in to a port (docs/design/operations.md): from the request until it is clamped, when it passes {@code CLAMPED} and is done. It fails
-     * with the reason the maneuver stopped (the flight status the pilot was told) if the dock is released first. Its subject is the ship's id.
+     * A ship flying in to a port and making the berth fast (docs/design/operations.md): the flight until it is clamped (it passes {@code CLAMPED}), then the
+     * berth's setup, which this operation runs itself: the hull joined beside the berth, the clamp heard, the arm built.
+     * The join's move and the arm's save are operations of their own, and this one waits for each as it starts it, so it is done exactly when the berth is
+     * set up: boarding and claiming open then. It fails with the reason the maneuver stopped (the flight status the pilot was told) if the dock is released
+     * first. Its subject is the ship's id.
      */
     public static final com.nullandkale.nullspace.core.operations.OperationKind<String> DOCKING = new com.nullandkale.nullspace.core.operations.OperationKind<>("docking", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
     {
         @Override
         protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
         {
-            if (docked(server, operation, id))
+            if (released(server, operation, id))
                 return Step.FINISHED;
-            // A clamped berth is watched by the docking system's own tick; the operation only waits for it to be secured.
-            if (DockingService.find(server, id).getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"))
-            {
-                operation.waiting("securing the docking connection");
+            if (steppedNow(server, id))
                 return Step.WAITING;
-            }
-            tickMotion(server, DockingService.find(server, id));
-            if (docked(server, operation, id))
+            var own = DockingService.find(server, id);
+            boolean clamped = own.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED");
+            if (clamped)
+                operation.phase("CLAMPED");
+            // One piece of the flight, or of the berth's setup once clamped.
+            tickMotion(server, own);
+            if (released(server, operation, id))
                 return Step.FINISHED;
-            operation.running(DockingService.find(server, id).getStringOr("flightStatus", ""));
+            if (!clamped)
+            {
+                operation.running(own.getStringOr("flightStatus", ""));
+                return Step.PROGRESSED;
+            }
+            // What the setup started that takes time, the operation waits for: the join's move, and the save that keeps the arm it built.
+            var d = own.getCompoundOrEmpty("dock");
+            com.nullandkale.nullspace.gameplay.travel.TravelService.transferOf(server, id).ifPresent(operation::await);
+            var target = DockingService.find(server, d.getStringOr("target", ""));
+            for (var vessel : target == null ? List.of(own) : List.of(own, target))
+                com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, DockingService.id(vessel)).ifPresent(operation::await);
+            if (!operation.awaited().isEmpty())
+                return Step.WAITING;
+            if (setUp(d))
+            {
+                operation.done("docked");
+                return Step.FINISHED;
+            }
+            operation.running(own.getStringOr("flightStatus", "setting up the berth"));
             return Step.PROGRESSED;
         }
 
@@ -501,6 +525,8 @@ public final class DockingManeuver
         {
             if (departed(server, operation, id))
                 return Step.FINISHED;
+            if (steppedNow(server, id))
+                return Step.WAITING;
             tickMotion(server, DockingService.find(server, id));
             if (departed(server, operation, id))
                 return Step.FINISHED;
@@ -509,8 +535,8 @@ public final class DockingManeuver
         }
     };
 
-    /** Whether a docking maneuver is over, finishing its operation if it is. */
-    private static boolean docked(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+    /** Whether a docking maneuver was released before it was done (the ship gone, the dock dropped or leaving), failing its operation if it was. */
+    private static boolean released(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
     {
         var own = DockingService.find(server, id);
         if (own == null)
@@ -518,40 +544,22 @@ public final class DockingManeuver
             operation.failed("the ship is gone");
             return true;
         }
-        var d = own.getCompoundOrEmpty("dock");
-        String state = d.getStringOr("state", "");
-        if (!own.contains("dock") || LEAVING.contains(state))
+        if (!own.contains("dock") || LEAVING.contains(own.getCompoundOrEmpty("dock").getStringOr("state", "")))
         {
             operation.failed(own.getStringOr("flightStatus", "the maneuver was released"));
-            return true;
-        }
-        if (state.equals("CLAMPED"))
-        {
-            operation.phase("CLAMPED");
-            if (!secured(server, own))
-                return false;
-            operation.done("docked");
             return true;
         }
         return false;
     }
 
     /**
-     * Whether a clamped berth can be used: the hull is clamped, and neither vessel is still held by the work of docking (the arm's build waiting for its
-     * save, the join moving the hull and its crew). Boarding and claiming open then, so that is when docking is done.
+     * Whether a clamped berth's setup has run (see the CLAMPED step of tickMotion): the clamp heard and a joining hull joined. The arm is built in the same
+     * step as the join ends, and its save is waited for as an operation. A berth at a construction site stays clamped until the station is finished and
+     * commissioned, which is the builders' work, not the dock's: the berth is watched by the docking system meanwhile.
      */
-    private static boolean secured(MinecraftServer server, CompoundTag own)
+    private static boolean setUp(CompoundTag d)
     {
-        // The berth is set up by the docking system's tick after the clamp (see the CLAMPED step of tickMotion): the clamp is heard once the hull stands
-        // where it stays, a joining hull joins, and the arm is built. Until that tick has run, nothing is pending yet and the berth only looks ready.
-        var d = own.getCompoundOrEmpty("dock");
-        if (d.getBooleanOr("clampSound", false) || d.getBooleanOr("join", false) && !d.getBooleanOr("joined", false))
-            return false;
-        var target = DockingService.find(server, d.getStringOr("target", ""));
-        for (var vessel : target == null ? List.of(own) : List.of(own, target))
-            if (com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, DockingService.id(vessel)) || TransferLocks.busy(server, vessel))
-                return false;
-        return true;
+        return !d.getBooleanOr("clampSound", false) && (!d.getBooleanOr("join", false) || d.getBooleanOr("joined", false));
     }
 
     /** Whether an undocking is over, finishing its operation if it is. */
@@ -572,8 +580,8 @@ public final class DockingManeuver
     }
 
     /**
-     * The operation moving a ship's dock, started now or the one already running: docking while it flies in, undocking while it leaves; none for a ship that
-     * is clamped, is the target of another's dock, or has no dock.
+     * The operation moving a ship's dock, started now or the one already running: docking while it flies in and while its clamped berth is set up, undocking
+     * while it leaves; none for a ship whose berth is set up, is the target of another's dock, or has no dock.
      */
     public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> begin(MinecraftServer server, CompoundTag own)
     {
@@ -583,9 +591,41 @@ public final class DockingManeuver
             return java.util.Optional.empty();
         String state = d.getStringOr("state", "");
         if (state.equals("CLAMPED"))
-            return java.util.Optional.empty();
+        {
+            // A berth being set up is still docking: its operation runs the setup, after a restart too.
+            var running = com.nullandkale.nullspace.core.operations.Operations.current(server, DOCKING, id);
+            if (running.isPresent() || setUp(d))
+                return running;
+            return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, DOCKING, id, id));
+        }
         var kind = LEAVING.contains(state) ? UNDOCKING : DOCKING;
         return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, kind, id, id));
+    }
+
+    /** The docking operation of a ship whose berth is still being set up or that is still flying in, if there is one: the dock is not usable until it is done. */
+    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> dockingOf(MinecraftServer server, String ship)
+    {
+        return com.nullandkale.nullspace.core.operations.Operations.current(server, DOCKING, ship);
+    }
+
+    /** The tick each dock was last stepped by a caller ({@link #stepNow}), per server. */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> STEPPED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("docking-stepped", server -> new java.util.HashMap<>()));
+
+    /**
+     * Steps a dock's motion now, for a caller that drives a maneuver stage by stage (a test checking each stage of an approach): its operation and the
+     * docking system pass it over for the rest of the tick, so it is never stepped twice in one tick.
+     */
+    public static void stepNow(MinecraftServer server, CompoundTag own)
+    {
+        STEPPED.state(server).put(DockingService.id(own), server.getTickCount());
+        tickMotion(server, own);
+    }
+
+    /** Whether a caller stepped this dock by hand this tick (see {@link #stepNow}). */
+    static boolean steppedNow(MinecraftServer server, String id)
+    {
+        Integer at = STEPPED.state(server).get(id);
+        return at != null && at == server.getTickCount();
     }
 
     static void tickMotion(MinecraftServer server, CompoundTag own)

@@ -347,8 +347,6 @@ public final class EncounterSites
     /** Fades the sites journeys have left behind, and starts the making of every site a journey has reached (see {@link #SITE}). */
     public static void tick(MinecraftServer server)
     {
-        if (server.getTickCount() % 20 != 0)
-            return;
         // Fading is never held up by a build elsewhere: vanish already leaves a site whose own vessel is still building.
         vanish(server);
         for (var tag : List.copyOf(WorldStore.get(server).ships()))

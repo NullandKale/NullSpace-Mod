@@ -54,23 +54,22 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
                 player.teleportTo(server.overworld(), at.getX() + .5, at.getY(), at.getZ() - 2.5, Set.of(), 0, 0, true);
             });
+            ClientWaits.teleported(world);
             ClientWaits.chunksRendered(world.getConnection());
             context.getInput().lookAt(boardChest);
-            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(boardChest), 100);
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(boardChest));
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof ContainerScreen, 200);
+            // The chest's contents come in their own packet after the screen opens: wait for the real four-board output to show.
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof ContainerScreen screen && screen.getMenu().getSlot(RecipeLab.OUTPUT_SLOT).getItem().is(ModBlocks.CIRCUIT_BOARD) && screen.getMenu().getSlot(RecipeLab.OUTPUT_SLOT).getItem().getCount() == 4);
             context.runOnClient(c ->
             {
-                var screen = (ContainerScreen) c.gui.screen();
-                var menu = screen.getMenu();
-                if (!menu.getSlot(RecipeLab.OUTPUT_SLOT).getItem().is(ModBlocks.CIRCUIT_BOARD) || menu.getSlot(RecipeLab.OUTPUT_SLOT).getItem().getCount() != 4)
-                    throw new AssertionError("Recipe chest must show the real four-board output");
+                var menu = ((ContainerScreen) c.gui.screen()).getMenu();
                 if (!menu.getSlot(1).getItem().is(Items.COPPER_INGOT) || !menu.getSlot(2).getItem().is(Items.REDSTONE_TORCH) || !menu.getSlot(11).getItem().is(Items.OAK_PLANKS))
                     throw new AssertionError("Chest screen must show the 3x3 board pattern");
             });
             context.takeScreenshot("nullspace-recipe-chest");
             context.runOnClient(c -> c.player.closeContainer());
-            ClientWaits.waitFor(context, c -> c.gui.screen() == null, 200);
+            ClientWaits.waitFor(context, c -> c.gui.screen() == null);
             world.getServer().runOnServer(server ->
             {
                 var player = world.getConnection().getServerPlayer();
@@ -82,9 +81,9 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 player.inventoryMenu.broadcastChanges();
             });
             context.getInput().lookAt(boardChest.offset(2, 0, 0));
-            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(boardChest.offset(2, 0, 0)), 100);
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(boardChest.offset(2, 0, 0)));
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof CraftingScreen, 200);
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof CraftingScreen);
             // Pick up each hotbar stack, place one per corresponding cell, then return any remainder.
             context.runOnClient(c ->
             {
@@ -99,25 +98,19 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                         c.gameMode.handleContainerInput(c.player.containerMenu.containerId, sources[i], 0, ContainerInput.PICKUP, c.player);
                 }
             });
-            ClientWaits.waitFor(context, c -> c.player.containerMenu.getSlot(0).getItem().is(ModBlocks.CIRCUIT_BOARD), 200);
+            ClientWaits.waitFor(context, c -> c.player.containerMenu.getSlot(0).getItem().is(ModBlocks.CIRCUIT_BOARD));
             context.takeScreenshot("nullspace-shaped-crafting");
             context.runOnClient(c -> c.gameMode.handleContainerInput(c.player.containerMenu.containerId, 0, 0, ContainerInput.QUICK_MOVE, c.player));
             // Wait for the server to have made the craft, not for ticks or for the client's own view of it: on a busy machine five ticks were not enough,
             // and the client showed the boards before the server had them.
-            String crafted = "";
-            for (int tick = 0; tick < 200; tick++)
+            String[] made = {""};
+            ClientWaits.until(context, () -> made[0].startsWith("done: "), "the server making the craft", () -> made[0] = world.getServer().computeOnServer(server ->
             {
-                crafted = world.getServer().computeOnServer(server ->
-                {
-                    var p = world.getConnection().getServerPlayer();
-                    boolean done = p.getInventory().countItem(ModBlocks.CIRCUIT_BOARD) == 4 && !p.containerMenu.getSlot(0).hasItem();
-                    return (done ? "done: " : "") + p.getInventory().countItem(ModBlocks.CIRCUIT_BOARD) + " boards, output " + p.containerMenu.getSlot(0).getItem();
-                });
-                if (crafted.startsWith("done: "))
-                    break;
-                context.waitTick();
-            }
-            String seen = crafted;
+                var p = world.getConnection().getServerPlayer();
+                boolean done = p.getInventory().countItem(ModBlocks.CIRCUIT_BOARD) == 4 && !p.containerMenu.getSlot(0).hasItem();
+                return (done ? "done: " : "") + p.getInventory().countItem(ModBlocks.CIRCUIT_BOARD) + " boards, output " + p.containerMenu.getSlot(0).getItem();
+            }));
+            String seen = made[0];
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -125,7 +118,7 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Real survival click must craft exactly four boards and consume ingredients: " + seen);
                 p.closeContainer();
             });
-            ClientWaits.waitFor(context, c -> c.gui.screen() == null, 200);
+            ClientWaits.waitFor(context, c -> c.gui.screen() == null);
             var base = world.getServer().computeOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -156,21 +149,19 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 MachineMenus.open(p, home.offset(1, 3, 6));
                 return home;
             });
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof MachineScreen screen && screen.getMenu().reading.getStringOr("mode", "").equals("generator"), 200);
+            ClientWaits.teleported(world);
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof MachineScreen screen && screen.getMenu().reading.getStringOr("mode", "").equals("generator"));
             MachineTestUi.shiftItem(context, Items.COAL);
             context.runOnClient(c -> c.gui.screen().onClose());
-            ClientWaits.serverClosed(context);
-            ClientWaits.forTime(context, 40, "the crafted battery charging from the generator");
+            // The crafted empty battery charges from the generator before launch.
+            ClientWaits.waitFor(world.getServer(), server -> ShipTopology.resolve(server.overworld(), base.offset(6, 3, 3)).getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(t -> t.getStringOr("type", "").equals("nullspace:battery")).anyMatch(t -> t.getIntOr("energy", 0) > 0));
             world.getServer().runOnServer(server ->
             {
-                var ship = ShipTopology.resolve(server.overworld(), base.offset(6, 3, 3));
-                if (ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(t -> t.getStringOr("type", "").equals("nullspace:battery")).noneMatch(t -> t.getIntOr("energy", 0) > 0))
-                    throw new AssertionError("Crafted empty battery must charge before launch");
                 ShipService.open(world.getConnection().getServerPlayer(), base.offset(6, 3, 3), "Crafted ship ready");
             });
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Crafted ship ready"), 200);
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Crafted ship ready"));
             send(context, ComputerTerminal.Action.LAUNCH);
-            ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null, 6000);
+            ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(TravelService.SPACE) && c.gui.screen() == null);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -179,7 +170,7 @@ public final class RecipeClientGameTest implements FabricClientGameTest
             });
             ClientWaits.terminal(context);
             send(context, ComputerTerminal.Action.LAND);
-            ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && c.gui.screen() == null, 6000);
+            ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && c.gui.screen() == null);
         }
         catch (java.io.IOException error)
         {
@@ -190,7 +181,6 @@ public final class RecipeClientGameTest implements FabricClientGameTest
 
     private static void send(ClientGameTestContext context, ComputerTerminal.Action action)
     {
-        ClientWaits.actionsReady(context);
         ShipControlTestUi.action(context, ShipControl.Action.valueOf(action.name()));
     }
 }

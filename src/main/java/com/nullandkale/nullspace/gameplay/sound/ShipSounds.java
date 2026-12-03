@@ -68,7 +68,7 @@ public final class ShipSounds
     public static void initialize()
     {
         SoundPackets.initialize();
-        SYSTEM.ticking(ServerContext.Phase.SCENES, ShipSounds::tick);
+        SYSTEM.ticking(ServerContext.Phase.SCENES, ShipSounds::tick).every(10);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> sent(server).remove(handler.player.getUUID()));
     }
 
@@ -234,10 +234,9 @@ public final class ShipSounds
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).getMostSignificantBits();
     }
 
+    /** Twice a second (the system's cadence). */
     static void tick(MinecraftServer server)
     {
-        if (server.getTickCount() % 10 != 0)
-            return;
         var wanted = new ArrayList<Loop>();
         for (var producer : PRODUCERS)
             producer.loops(server, wanted::add);

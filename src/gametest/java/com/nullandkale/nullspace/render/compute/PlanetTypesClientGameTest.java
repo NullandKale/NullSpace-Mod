@@ -89,7 +89,7 @@ public final class PlanetTypesClientGameTest implements FabricClientGameTest
                     site[2] = .5;
                     world.getConnection().getServerPlayer().teleportTo(level, site[0], site[1] + 2, site[2], Set.of(), 0, 0, true);
                 });
-                ClientWaits.waitFor(c, mc -> mc.level != null && mc.level.dimension().identifier().toString().equals(dimension[0]), 1200);
+                ClientWaits.arrived(c, world);
                 // A new planet's terrain and ground maps take longer than Fabric's render wait allows: wait for the terrain at the render edge.
                 ClientWaits.waitFor(c, mc ->
                 {
@@ -101,15 +101,16 @@ public final class PlanetTypesClientGameTest implements FabricClientGameTest
                             return false;
                     }
                     return true;
-                }, 2400);
-                ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady() && GroundTextures.ready(dimension[0]), 2400);
-                ClientWaits.forTime(c, 40, "the planet render's frame history settling");
+                });
+                ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady() && GroundTextures.ready(dimension[0]));
+                ClientWaits.settled(c, mc -> SpaceSceneRenderer.viewport());
                 c.takeScreenshot("nullspace-planet-" + type + "-ground");
                 world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(server.getLevel(PlanetSurfaces.dimension(server, body.id())), site[0], 300, site[2], Set.of(), 0, 30, true));
-                ClientWaits.forTime(c, 40, "the planet render's frame history settling after the climb");
+                ClientWaits.arrived(c, world);
+                ClientWaits.settled(c, mc -> SpaceSceneRenderer.viewport());
                 c.takeScreenshot("nullspace-planet-" + type + "-high");
                 c.runOnClient(mc -> GroundTextures.request(dimension[0]));
-                ClientWaits.waitFor(c, mc -> GroundTextures.planetColours(dimension[0]) != null, 2400);
+                ClientWaits.waitFor(c, mc -> GroundTextures.planetColours(dimension[0]) != null);
                 c.runOnClient(mc -> orbit(mc, type, body, dimension[0]));
                 report.add(type + " " + body.id() + " score " + GalaxyPlan.score(galaxy, body.id()));
             }

@@ -2,8 +2,10 @@ param(
     [switch] $Graphics,
     [switch] $ClientsOnly,
     [switch] $Coverage,
-    [ValidateRange(1, 8)] [int] $GraphicsWorkers = 4,
-    [ValidateRange(1, 8)] [int] $ServerWorkers = 4,
+    # Three of each by default. Four servers (5 GB heaps) and four clients (4 GB) went past the machine's 39 GB and paged, and the servers ran a tick in two
+    # or three seconds; two of each left every server world twice the tests' leftovers, and one ran out of heap while the other fell 24 minutes behind.
+    [ValidateRange(1, 8)] [int] $GraphicsWorkers = 3,
+    [ValidateRange(1, 8)] [int] $ServerWorkers = 3,
     [ValidateRange(0, 100)] [int] $KeepSuccessfulWorldRuns = 0,
     [ValidateRange(0, 100)] [int] $KeepFailedWorldRuns = 0,
     [switch] $KeepWorlds,
@@ -147,7 +149,7 @@ try {
         $claimed = @(Get-ChildItem -LiteralPath (Join-Path $entry.directory 'claims') -File | ForEach-Object Name)
         $done = @{}
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $entry.directory 'done') -File) {
-            try { $lines = [IO.File]::ReadAllLines($file.FullName); $done[$file.Name] = [pscustomobject]@{result=$lines[0]; worker=$(if ($lines.Count -gt 1) { $lines[1] } else { '' })} } catch { }
+            try { $lines = @((Read-SharedText $file.FullName) -split "\r?\n"); $done[$file.Name] = [pscustomobject]@{result=$lines[0]; worker=$(if ($lines.Count -gt 1) { $lines[1] } else { '' })} } catch { }
         }
         return [pscustomobject]@{claimed=$claimed; done=$done; unclaimed=@($entry.order | Where-Object { $claimed -notcontains $_ })}
     }
@@ -173,7 +175,8 @@ try {
         $arguments = @($spec.jvmArgs | Where-Object { -not $_.StartsWith('@') -and -not $_.StartsWith('-Dfabric.dli.config=') })
         # The world is thrown away afterwards, so a server that is done stops without saving it (GameTestServerStopMixin).
         # Servers 5 GB: two of them ran out of 4 GB beside the large hab gallery. Clients 4 GB.
-        $heap = if ($slot.kind -eq 'server') { '-Xmx5G' } else { '-Xmx4G' }
+        # A server world keeps every ship, station and hab its tests leave (they share it): a third of the classes needs more than 5 GB.
+        $heap = if ($slot.kind -eq 'server') { '-Xmx6G' } else { '-Xmx4G' }
         $arguments += @($heap,"-Dfabric.dli.config=$launchConfig","-Dnullspace.test.queue=$queueRoot","-Dnullspace.test.worker=$partName",'-Dnullspace.test.discardWorld=true')
         if ($Coverage) {
             $agent = Join-Path $root 'build/coverage-agent/jacocoagent.jar'

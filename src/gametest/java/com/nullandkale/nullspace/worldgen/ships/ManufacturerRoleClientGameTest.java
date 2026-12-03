@@ -50,7 +50,7 @@ public final class ManufacturerRoleClientGameTest implements FabricClientGameTes
                     var p = world.getConnection().getServerPlayer();
                     p.teleportTo(server.overworld(), base.getX() - 15.5, base.getY() + 20, -15.5, Set.of(), 0, 0, true);
                 });
-                ClientWaits.chunksRendered(world.getConnection());
+                ClientWaits.arrived(c, world);
                 c.getInput().lookAt(base.offset(12, 3, 15));
                 ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-" + presets.get(i).id());
@@ -66,7 +66,7 @@ public final class ManufacturerRoleClientGameTest implements FabricClientGameTes
                     var p = world.getConnection().getServerPlayer();
                     p.teleportTo(server.overworld(), door.getX() + .5, door.getY() + 1, door.getZ() + 2.5, Set.of(), 0, 8, true);
                 });
-                ClientWaits.chunksRendered(world.getConnection());
+                ClientWaits.arrived(c, world);
                 ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-" + preset.id() + "-inside");
             }

@@ -33,6 +33,14 @@ public final class QueuedServerTests
     /** Tests running at once in one worker. 24, and then 16, ran a 4 GB worker out of memory beside the large hab gallery. */
     private static final int IN_FLIGHT = Integer.getInteger("nullspace.test.inFlight", 12);
     private static QueuedServerTests active;
+
+    /** Where the test plots of this server start, for the ground the tests are given beside them (TestPlaces); null outside a queued run. */
+    public static BlockPos plotOrigin()
+    {
+        var queue = active;
+        return queue == null ? null : ((SpacedSpawner) queue.spawner).start;
+    }
+
     private boolean finished;
 
     private final ServerLevel level;

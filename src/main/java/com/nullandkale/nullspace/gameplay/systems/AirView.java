@@ -121,7 +121,7 @@ public final class AirView
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> VIEWERS.remove(handler.getPlayer().getUUID()));
         SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SESSIONS, server ->
         {
-            if (server.getTickCount() % PERIOD == 0 && !VIEWERS.isEmpty())
+            if (SYSTEM.due(server, PERIOD) && !VIEWERS.isEmpty())
                 sendAll(server);
         });
     }

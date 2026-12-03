@@ -118,6 +118,20 @@ public final class TurretBlockEntity extends BaseContainerBlockEntity
         return saveCustomOnly(registries);
     }
 
+    /** How many times the turret has looked for a target (each scan of its ship's systems); not saved. */
+    private int scans;
+
+    public int scans()
+    {
+        return scans;
+    }
+
+    /** Counts a look for a target: what it decides (to shoot or not) is decided on these. */
+    public void scanned()
+    {
+        scans++;
+    }
+
     public long lastShot()
     {
         return lastShot;

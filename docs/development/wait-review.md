@@ -1,0 +1,720 @@
+# Wait review
+
+Every game test file, read in full, following each helper it calls. Each wait is listed with what it waits for and a verdict: **ok** (waits for the event that means done, or for time itself with the reason given), or **fix** (with the fix). Nothing is ticked without being read.
+
+Verdict kinds: operation (waits for an operation's completion), transition (world close/open/join, connect, dimension change), time (an effect or a rule's duration on purpose), state (a predicate on observed state: must name the event that makes it final).
+
+## Helpers
+
+- [x] testing/ClientClosing.java
+  - Mine, this batch: tracks the disconnect and holds a world load during it. No waits. **ok**.
+- [x] testing/ClientPhases.java
+  - No waits. **ok**.
+- [x] testing/ClientTestEvidence.java
+  - `publishReceipt` (l.83-113): **retries a file move with `Thread.sleep(50)` for up to 2 s** when Windows holds the file. **fix**: the holder is our own runner reading the receipt; remove the retry and make the readers share delete (see AtomicFiles in the game code section).
+- [x] testing/ClientWaits.java
+  - `operation`: polls `operation.finished()`. **ok** (operation).
+  - `terminal`/`controller` (`servedTerminal`): the session the server serves. **ok** (state the server owns).
+  - `withoutOverlay`: overlay gone. **ok**.
+  - `arrived`: the player where the server put it, chunks present, then meshes built. **ok** (state final once reached).
+  - `rendered`: one tick (the next frame draws the changed view), no overlay, all sections built. **ok**.
+  - `world`: Fabric's world creation, then `until` the level is present and the loading screen gone. **ok** (transition, with its end state).
+  - `forTime`: time. Each caller must be about time itself.
+  - **fix, limits**: three different limits. `waitFor`/`chunksRendered` take a tick count from every caller (200, 400, 1200, 6000) plus a 60 s real-time floor; `servedTerminal` has 60 s; `until` has 10 minutes. The tick counts are guesses written at each call. One limit for every client wait (`LIMIT_MINUTES`), and drop the tick argument from the callers.
+  - **fix, missing transition helper**: there is no way to close a world, so three tests wrote their own "closed" predicate (`level == null && server == null && isShutdown()`), which is true while the client is still inside its disconnect. Add `ClientWaits.closeWorld(context)`: disconnect, then wait for the disconnect to return (`ClientClosing`) with no level. Every test that closes a world uses it.
+- [x] testing/DevStoryFixture.java
+  - No waits (synchronous chunk loads in a dev-only fixture). **ok**.
+- [x] testing/MachineTestUi.java
+  - `clickLabel`: waits for the labelled button to be shown and active. **ok** (state), tick limit 200 → one limit.
+  - `shiftItem` (l.50): **`forTime(4, "the moved item coming back from the server")`**. **fix**: a server round trip waited out as time. Wait for the menu to show the move (the source slot no longer holding the item, from the server's container update).
+- [x] testing/QueuedClientTests.java
+  - Mine, this batch: waits between classes for a running disconnect to return (`ClientClosing`). **ok** (transition).
+- [x] testing/QueuedServerTests.java
+  - No waits (the queue, lanes and plots). **ok**.
+- [x] testing/ShipControlTestUi.java
+  - `action`: opens the tab, waits for the button label to show, clicks. **ok** (state); tick limit → one limit.
+  - `destination` (here), `farRegion`, `destination` (world): wait for the controller to show the server's chosen place (row 14). **ok** (state the server sends back).
+  - `scannerDestination` (l.178), `starMap` (l.205): **wait for "a screen whose top row says SCANNER"**. **fix**: an older Scanner screen still showing matches too; the docs already say a terminal is waited for with `ClientWaits.terminal` (the session the server serves). Use it.
+  - `search`: types, then reads the list in the same tick. The Scanner filters the list it already has on the client (`DestinationPicker.filtered`), so the read is deterministic. **ok**.
+  - `starMap` close (l.240): screen gone. **ok**.
+- [x] testing/ShipTestFixture.java
+  - No waits (`ReferenceShip.build`, synchronous). **ok**.
+- [x] testing/SurvivalCrafting.java
+  - No waits (crafting through menus in one call). **ok**.
+- [x] testing/TestPads.java
+  - No waits (a tick hook notes which tests were running when a pad appeared). **ok**.
+- [x] testing/TestPlaces.java
+  - No waits. **ok**.
+- [x] testing/TestQueue.java
+  - No waits of its own; `finish` writes through `ClientTestEvidence.publishReceipt` (the file retry noted there).
+- [x] testing/TestVessels.java
+  - No waits. **ok**.
+- [x] testing/TestWaits.java
+  - `hold`/`release`/`forced`/`releaseFinished`: chunk tickets, not waits.
+  - `on`/`onAll`/`onDone`/`onPhase`/`onCurrent`/`after`/`loaded`: operation (whenFinished/whenPhase events). **ok**.
+  - `lit`: the light engine's `waitForPendingTasks` futures. **ok**.
+  - `launchSlot`: area-load operation, then re-checks the slot and retries on the next slot if another launch took it; decided by state, not a count. **ok**.
+  - `afterTicks`: time. Each caller must be checked to be about time itself.
+  - `until` (l.97): state, polled each tick, **plus `Thread.sleep(100)` per tick** (`pauseForLoading`, l.128) to give loader threads time. **fix**: a guess at how much real time loading needs. `until` is for simulated state, which advances with ticks; drop the sleep. A caller whose predicate depends on off-thread work is waiting for loading and must use the operation instead (found per caller).
+  - `eachTick` (l.142): per-tick loop **paced with `Thread.sleep` to 50 ms per tick** (l.161), because loops once counted their budget in ticks while the work took real time. **fix**: pacing to real time is a timing guess; counts are gone, and work off the ticks is an operation with the clock held. Drop the pacing; each caller checked for what its loop waits for.
+  - `holdsClock` (l.350): holds a test's tick clock while it waits on off-tick work, **capped at 5 minutes of real time** (`HOLD_NANOS`), and **sleeps 100 ms per tick** while held. **fix**: the cap is a second, real-time limit beside the tick limit, and the sleep is a guess at loader speed. Decide one limit; remove the sleep.
+- [x] testing/TestZones.java
+  - No waits. **ok**.
+- [x] testing/mixin/ClientClosingMixin.java
+  - Mine, this batch: counts the disconnect, holds a world load until the next tick after it. **ok** (transition).
+- [x] testing/mixin/ClientGameTestQueueMixin.java
+  - No waits. **ok**.
+- [x] testing/mixin/DedicatedServerStartMixin.java
+  - Changes Fabric's wait for the dedicated server to come up (its ready event) from 10 s to 120 s. A limit only. **fix (limits)**: the same one limit as every client wait.
+- [x] testing/mixin/GameTestClockMixin.java
+  - Holds a test's clock (see `TestWaits.holdsClock`: the 5-minute cap and the per-tick sleep are noted there).
+- [x] testing/mixin/GameTestHelperAccessor.java
+  - No waits. **ok**.
+- [x] testing/mixin/GameTestServerQueueMixin.java
+  - No waits. **ok**.
+- [x] testing/mixin/GameTestServerStopMixin.java
+  - No waits. **ok**.
+
+## Tests
+
+- [x] LocalMultiplayerTest.java
+  - Own `waitFor` caps every step at 1800 ticks (`STEP_LIMIT_TICKS`) on top of the callers' 6000/200. **fix (limits)**: one limit.
+  - `await` (l.113): the other client's checkpoint file. **ok** (event).
+  - Screen/status waits naming the exact server status (l.430, 446, 475, 477, 592, 664, 829, 834, 892), shipyard states (l.298, 301, 307), previews (l.432-440), scene revision/id (l.502, 570, 846, 859), pilot screen (l.540, 849), viewport (l.688, 721, 722, 899), player counts on the server (l.350, 584, 597, 815), flight log persisted (l.462), guide item/book (l.75, 77), screenshot pixels counted (l.744): **ok** (state the server or client sets once).
+  - Arrivals: `space` (l.484, 842) and the landing (l.594, 879) wait for the new dimension with no screen up. **ok** (transition with its end state).
+  - `connect` (l.292, used l.823, 878): **waits for `level != null && player != null`**, which is true while the client is still joining (terrain screen up). **fix (transition)**: a join helper that waits for the join to finish (level present, loading screens closed), shared with `ClientWaits.world`.
+  - Crew disconnects (l.864-867, 911-912): **wait for `level == null`** as "disconnected". **fix (transition)**: use the close helper (`ClientWaits.closeWorld`).
+  - l.401, 824, 656, 882: **wait for "any `TerminalScreen`"** (revision >= 0). **fix**: the session the server serves (`ClientWaits.terminal`), as the docs require.
+  - l.231-235 `verifyComputeScene`: waits for compute ready, then **asserts `frames() > 0` at once**. **fix**: wait for a rendered frame as part of the condition.
+  - l.543-549: holds W for 25 ticks (the flight itself, **time ok**), then **asserts on the server at once that the ship moved**. **fix**: wait on the server for the pose to have moved (the inputs are applied as they arrive).
+  - l.674 and l.896: **`forTime(25, "an automatic update of the terminal ...")`**, then check the page was kept. **fix**: wait for the next automatic update itself (the terminal's update count or revision changing), then check.
+  - l.813: **`forTime(40, "live refresh running while the other client disconnects")`**. **fix**: the pilot keeps ticking while it awaits `crew-finished` anyway; remove the fixed wait.
+  - l.826: **`forTime(30, "the forged request's round trip, which must change nothing")`**, then check. **fix**: send a real request after the forged one on the same connection; once its reply arrives, the forged one has been handled (packets are handled in order); then check that nothing changed.
+  - l.902: **`forTime(40, "the crew's viewport staying open while the pilot's camera runs")`**, then check. **fix**: the pilot signals once its remote camera has rendered (after l.722); the crew awaits that, then checks its viewport is still open.
+- [x] NullSpaceClientGameTest.java
+  - Screens and statuses the server sends (l.52, 136, 150, 194, 216), the served terminal (l.161), the save on disk (l.165), the travel screen (l.219), the player's dimension on the server (l.221, 242), the arrivals with no screen up (l.232, 243). **ok**.
+  - l.222-231: asserts the arrival quarantine is still on. Fabric runs client, server and test in step: the server moved the player in its last tick, and the client's arrival reply can only be handled in a later server tick. Deterministic. **ok**.
+  - l.133, l.215: "any terminal" waits right before the specific one; redundant, harmless. l.196: a comment about "a short settle" with no wait under it. **fix (tidy)**: drop both redundant waits and the stale comment.
+- [x] NullSpaceGameTest.java
+  - l.61: one tick after placing a block, for a test that the world ticks. **ok** (the tick is the subject).
+- [x] content/DockRecipeGameTest.java
+  - No waits. **ok**.
+- [x] content/RecipeClientGameTest.java
+  - Looks at a block (l.59, 85), screens open/closed (l.61, 73, 87, 122, 153), crafted result shown (l.102), the server making the craft (`until`, l.108), terminal status (l.164), served terminal (l.173), arrivals (l.166, 175). **ok**.
+  - l.62-69: **asserts the chest's slots as soon as the screen opens**. The contents come in a second packet after the open; handled in the same tick only if both arrived together. **fix**: wait for the contents (the output slot showing four boards) as the condition.
+  - l.154: `MachineTestUi.shiftItem` (its fixed wait; fixed there).
+  - l.156: **`forTime(40, "the crafted battery charging from the generator")`**, then asserts the battery has energy. **fix**: wait on the server for the battery's energy to be above zero.
+- [x] content/RecipeGameTest.java
+  - No waits. **ok**.
+- [x] content/SpaceMaterialsClientGameTest.java
+  - `ClientWaits.world`, then each shot: `arrived`, `rendered`. **ok**. (Its release-check hang was the disconnect race, fixed in `ClientClosing`.)
+- [x] content/SpaceMaterialsGameTest.java
+  - l.48: **`afterTicks(80, "the pig standing in the fluid for four seconds")`**, then asserts the pig is hurt and the fluid flowed into the gap. **fix**: wait (`until`) for the pig to be hurt and the gap to hold fluid. Water would make the gap a source in the same update that fills it, so seeing it flowing is final.
+  - Other three tests: no waits (the geode is placed and measured in one call). **ok**.
+- [x] content/entity/SpaceMovementGameTest.java
+  - l.48: **`afterTicks(1150, "the test's own limit, to say how far it got")`**: a hand-made deadline under the test's `maxTicks`. **fix**: remove; name the state with `TestWaits.describing`, and let the tick limit end it.
+  - l.53, 65: suit flight on; the zombie closing 4 blocks. **ok** (simulated state).
+  - l.108: **`falling.onGround() && floating.tickCount > 40`**: the item's age used as a clock. **fix**: wait for the falling item to land; the floating one has had the same ticks under the same physics by then.
+- [x] content/guide/GuideClientGameTest.java
+  - Item in hand (l.38), book screen (l.40), the lectern's book arrived (l.124). **ok**.
+- [x] content/guide/GuideGameTest.java
+  - No waits. **ok**.
+- [x] content/machine/UpgradeTierGameTest.java
+  - No waits. **ok**.
+- [x] content/synth/SynthClientGameTest.java
+  - Looks at the block (l.35), the Synth screen (l.37), the server's patch changed (l.41), the screen showing it (l.42), the sound engine reading samples (l.45, 49). **ok**.
+- [x] core/ClientLifecycleGameTest.java
+  - Three worlds in a row through `ClientWaits.world` and Fabric's close; the next world's load is held until the last disconnect returns (`ClientClosing`). The store is read after Fabric's close has seen the server thread finish (it saves first). **ok** (transition).
+- [x] core/ResourceReloadClientGameTest.java
+  - Waits for the resource and data reload futures (l.58, 158). **ok** (event).
+- [x] core/WeatherGameTest.java
+  - l.25: 40 ticks, then the weather clock moved about 40. Measures a rule over time, on purpose. **ok** (time).
+- [x] core/save/PadRegistryRecoveryGameTest.java
+  - No waits. **ok**.
+- [x] core/save/PersistenceBoundaryGameTest.java
+  - No waits. **ok**.
+- [x] core/save/SaveCoordinatorGameTest.java
+  - l.103: **`afterTicks(35, "the ordinary save phase coming round")`**, then asserts the build's lock is released. A guess at when the docking service's periodic batch save (every 40 ticks) runs. **fix**: wait for the release itself (the lock on `c` gone, which only the batch save does).
+  - l.342: **`secondWrite.await(200 ms)`** decides whether the second save overlapped the first. On a slow machine a broken lock would not have written within 200 ms either, so the check passes when it should fail. **fix**: wait until the second thread is parked on the save lock (its state `WAITING`/`BLOCKED` while the first holds it), then check it has not written.
+  - l.328, 339, 341, 347-348: **5-second limits** on thread handoffs (with the server thread blocked meanwhile). **fix (limits)**: failure-only limits that a busy machine can hit; give them the one limit.
+  - l.30: the test chose its own world coordinates (144000), outside `TestPlaces`. Not a wait; noted for the places rule.
+- [x] dev/AuthoringGameTest.java
+  - No waits. **ok**.
+- [x] dev/DevWorldCreationClientGameTest.java
+  - Creation screen (l.46), the world joined with no screen up (l.67), the server-side check done (l.101). **ok**.
+  - l.104: **`forTime(30, "the new world running a moment before it is closed")`**: nothing depends on it. **fix**: remove.
+  - l.109-111: `disconnectFromWorld`, then **the hand-written closed predicate** (`level == null && ... isShutdown()`). **fix**: `ClientWaits.closeWorld`.
+  - l.112: **`forTime(10, "the title screen settling after the world closed")`**. **fix**: remove; the close helper returns once the disconnect has.
+- [x] dev/LabArrivalClientGameTest.java
+  - The lab's boarded marker written by the game (l.43, 60), the served terminal (l.100), the area-load operation (l.103), status (l.105), arrival in space (l.107). The reopened world loads after the last disconnect (`ClientClosing`). **ok**.
+- [x] dev/ShipGalleryClientGameTest.java
+  - Arrival (l.52), looks at blocks (l.74, 89), served terminals (l.76, 91), status (l.78), arrivals (l.81, 94), the gallery's chunks (l.127), rendered views. **ok**.
+  - l.63-67: the client walked until its own position passed the mark (l.57), then **the server's copy of the player is asserted at once** to be on the floor. The server gets the client's position in a later packet. **fix**: wait on the server for the player to be up on the floor.
+- [x] dev/ShipGalleryGameTest.java
+  - l.81: **`afterTicks(35, "the iron door's button releasing")`**, then asserts the door shut. **fix**: wait for the button to release (its powered state off); the door shuts in the same update.
+- [x] dev/SphereClientGameTest.java
+  - Chunks (l.53), rendered views, the walk to each mark (client position), looks, served terminal, status. **ok**.
+  - `walk` l.168: **`forTime(2, "the player stopping after the keys are released")`**. **fix**: wait for the player to have stopped (no horizontal movement).
+  - l.100-105: **asserts the server's player height at once** after the client walked. **fix**: wait on the server for the player to reach the bridge deck.
+- [x] dev/SphereGameTest.java
+  - `launchSlot` (area-load operation), then transfers that finish within the tick. **ok**.
+- [x] gameplay/boss/SpaceBossGameTest.java
+  - l.43: **`afterTicks(20, "the death animation ending in its drops")`**. **fix**: wait for the black hole item to be on the ground (all the wither's loot drops together), then assert no nether star and the kill time.
+  - Other two tests: no waits. **ok**.
+- [x] gameplay/combat/CombatGameTest.java
+  - Test 1: the area-load operation, then a per-tick loop that lights a TNT and waits for it to be gone. **ok** (event).
+  - Test 2 l.96: **`afterTicks(20, "a second of combat")`** before firing; the held chunks are never waited for, and the cannon needs the ship's systems to have powered it. **fix**: wait for the area to load (`TestWaits.loaded`) and for the weapon to be powered (the systems' own state), then fire.
+- [x] gameplay/computer/ComputerIntegrationGameTest.java
+  - Tests 1-3: synchronous (input, flush, save in one call). **ok**.
+  - Test 4 l.265: **`afterTicks(60, "three seconds of the scripts running")`**, then asserts every computer got CPU and device time and the device budget was saturated. **fix**: wait (`until`) for every computer's jobs to show progress (x > 0 and n > 0 after a flush) and the budget to have hit 64; the per-tick budget check stays (it measures).
+  - Test 5 l.309: **`afterTicks(12, "the restored computers' scheduler running")`**, then asserts the job stopped at its world instruction. **fix**: wait for the job to reach that instruction (pc 2, x 42), where it then stays while the hull is cold.
+  - Test 5 l.330: **`afterTicks(36, "the job resuming once its systems exist")`**. **fix**: wait for the job to pass it (x 43).
+- [x] gameplay/computer/ComputerServiceBoundaryGameTest.java
+  - No waits (open, input, flush in one call). **ok**.
+  - It tests a **per-second input budget in `ComputerService`** (input after 8192 characters in one second is dropped): a time-window limit on a player action. Listed under game code.
+- [x] gameplay/crew/OxygenGameTest.java
+  - Tests 1, 3: rules computed in a loop within the call. **ok**.
+  - Test 2: waits for the canister to finish filling (`until`), then compares how long it took with the 30 s rule; test 4 counts ticks to death and compares with the 20 s rule. Both measure a rule and never stop on the count. **ok** (time).
+- [x] gameplay/crew/PlayerRescueGameTest.java
+  - Tests 1, 3: the rescue operation (`rescueOf`). **ok**.
+  - Test 2 l.70: **`afterTicks(10, "the rescue counting down")`** before cancelling; the rescue is pending as soon as it is requested. **fix**: cancel at once (asserting it is pending).
+  - Test 2 l.74: **`afterTicks(120, "the cancelled rescue's countdown passing, which must not move the player")`**: a negative check on fixed time. **fix**: take the rescue operation before cancelling and wait for it to end; once it has ended, nothing is left to move the player, then assert.
+  - Other tests: no waits. **ok**.
+- [x] gameplay/crew/TetherGameTest.java
+  - No waits. **ok**.
+- [x] gameplay/defence/DefenceGameTest.java
+  - Own `until` (l.40-48): **looks every 4 ticks (`afterTicks(4, ...)`) and gives up when its own count reaches `most` (400, 300, 720)**. A counted wait the hygiene rule missed: it counts by adding to a parameter, not to an array cell. **fix**: `TestWaits.until` with `TestWaits.describing` for the failure text, and the tick limit ends it. The rule must also catch a count carried in a parameter.
+  - l.133, 167, 206, 285: what they wait for (the zombie dead and its experience taken, the player hurt, the tool mended) is right; only the counting helper is wrong.
+  - l.173: **`afterTicks(80, "four seconds in which the turned turret must not shoot")`**, l.293: **`afterTicks(100, "five seconds in which the secured turrets must not shoot")`**: negative checks on fixed time. **fix**: check the turret's own decision (`Turrets.target` no longer picks the player), then wait for the turret to have run its next shot cycle since the switch, and check it fired nothing and the player is unhurt.
+  - Explosion and deep-site tests: synchronous (`stepNow`). **ok**.
+- [x] gameplay/docking/DockingArmGameTest.java
+  - No waits (`stepNow`, `flushPending` within the call). **ok**.
+- [x] gameplay/docking/DockingFixtures.java
+  - No waits; `atBerth` returns the docking operation for the caller to wait on. **ok**.
+- [x] gameplay/docking/DockingPresetGameTest.java
+  - Tests 1, 2: synchronous (`stepNow`, `flushPending`). **ok**.
+  - Test 3: joined and no transfer running (l.270), the crew record moving each way across the arm (l.302, 318), separated (l.326). **ok** (states the docking code sets once).
+  - l.262: **steps the approach at most 40 times until clamped** (synchronous, so it races nothing, but 40 is a guess at the glide's length). **fix**: step until clamped, failing if a step stops closing the distance.
+  - l.337: eight steps, then the ship has moved more than a block: deterministic motion, measured. **ok**.
+- [x] gameplay/docking/DockingRecoveryGameTest.java
+  - Synchronous (`stepNow`, `flushPending`); no waits on ticks.
+  - l.90: **steps at most 40 times until clamped**; l.100: **steps at most 340 times until the dock is gone**. Guessed caps on a deterministic simulation. **fix**: step until the state is reached, failing if a step makes no progress (the same helper as `DockingPresetGameTest`).
+- [x] gameplay/docking/DockingTargetsGameTest.java
+  - No waits. **ok**.
+  - Adds and removes 402 vessel records straight into the store list (l.35, 45), not through `TestVessels`. Not a wait; noted for the systems rule.
+- [x] gameplay/habs/HabSystemsGameTest.java
+  - l.49: **`afterTicks(15, "the zombie stepping onto the panel")`**, then asserts the unpowered panel did not signal. **fix**: wait for the zombie to stand in the panel's cell (on the ground there); the panel judges whoever stands in it during that entity's tick, so check after that tick.
+  - l.55: **`afterTicks(15, "the powered panel reacting to the zombie")`**, then asserts it signals and fuel was burned. **fix**: wait for the panel's powered state, then check the fuel.
+  - Other tests: no waits (plans built and read in one call). **ok**.
+- [x] gameplay/habs/HabVesselGameTest.java
+  - Both tests: the area-load operation, then the test steps the hab build a slice a tick until the job says it is done. **ok** (driven to its own end).
+  - Test 1 l.65: **asserts the Station Core's status took under 5000 ms of real time**. A busy machine fails it; performance is deferred. **fix**: count the work instead (as test 2 counts air passes), or drop the timing assertion and keep the log line.
+  - Test 2: 200 measured ticks before and after a block change, then a count of full air passes. Measures, never stops on time. **ok**.
+- [x] gameplay/habs/NaturalHabClientGameTest.java
+  - A built hab in the store found by `ClientWaits.until`, then shots (`arrived`, `rendered`). **ok**.
+- [x] gameplay/habs/NaturalHabGameTest.java
+  - Builds through their operations (`NaturalHabs.begin`, `BuildJournal.savingOf`) and area loads (`TestWaits.after`, `loaded`). **ok**.
+  - Test 3 l.170: watches the build each tick to stop it at its second batch. A state watched every tick. **ok**.
+  - Test 1 l.82: **`afterTicks(45, "two passes of the hab system, which must not rebuild the stripped core")`**: a negative check over the system's cadence. **fix**: wait for the hab system's own passes (a pass count it keeps, advanced twice), then assert.
+- [x] gameplay/navigation/CourseClientGameTest.java
+  - Served terminal (l.67), the course arriving on the server while its journeys are hurried (l.75, 105), docked (`StationClientGameTest.docked`, read there), status (l.98), the return course engaged (l.103). **ok**.
+  - l.71-73: a comment and an empty server task left from a removed wait. **fix (tidy)**: remove.
+- [x] gameplay/navigation/CreativeScannerClientGameTest.java
+  - The player next to the Scanner (l.57), looking at it (l.59), the upgrades screen (l.63), the journey's settings on the server (l.78), the site built with them (l.85). **ok**.
+  - l.61: **"a screen whose top row says SCANNER"**. **fix**: `ClientWaits.terminal`.
+- [x] gameplay/navigation/CreativeSpawnsGameTest.java
+  - Test 3: the population and build operations and the build's save (`TestWaits.after`), after the area load. **ok**.
+  - l.101: `tries` is declared and never used, left from a removed count. **fix (tidy)**: remove.
+  - Tests 1, 2: no waits. **ok**.
+- [x] gameplay/navigation/EndRouteGameTest.java
+  - No waits. **ok**.
+- [x] gameplay/navigation/FlightPhysicsGameTest.java
+  - Test 1 l.46: **`afterTicks(30, "thrust building speed ...")`**. **fix**: wait for the ship to have speed and thrust demand.
+  - Test 1 l.56: **`afterTicks(3, "assist braking for three ticks")`**. **fix**: wait for the speed to drop below the cruise speed, then assert it is still moving and burning.
+  - Test 1 l.63, 66: **`afterTicks(2, "assist switching off")`**, **`afterTicks(12, "drifting with assist off")`**. **fix**: wait for assist to be off (no thrust demand), take the speed, then wait for the flight simulation to have stepped the ship (its position moved on), and compare.
+  - Test 2 l.111: **`afterTicks(30, "the unpiloted ship drifting")`**. **fix**: wait for the ship to have moved through space (its position past the mark), then assert its speed and spin are unchanged and it says it is drifting.
+  - Test 3 l.149-150: **`afterTicks(4, "the drift starting")`** and **`afterTicks(380, "assist bringing the ship to a stop")`**. **fix**: wait for braking to begin (speed below 3) and assert it is still moving; then wait for speed and spin to reach zero.
+- [x] gameplay/navigation/GalaxySurfacesClientGameTest.java
+  - Each surface: `arrived`, `rendered`. **ok**.
+- [x] gameplay/navigation/JourneyGameTest.java
+  - Test 1 l.73-76: **after the dock is gone, `if (server.getTickCount() - stoppedAt[0] < 20) return;`**, then asserts docking stayed cancelled: a counted negative check. The hygiene rule missed it (it matched only `>`/`>=` after the subtraction). **fix**: wait for the course system's next pass after the stop (a pass count it keeps), then assert; and the rule must match any comparison of a tick difference.
+  - Tests 2, 4, the station flows: per-tick state machines on states the game sets (cruising, built and saved, dock chosen, clamped and joined, crew moved, undocked, faded). **ok**.
+  - Test 3: runs once in the first tick (synchronous). Test 5: area load, then each tick until every build is ready and saved. **ok**.
+- [x] gameplay/navigation/JourneySignalGameTest.java
+  - l.192: **`afterTicks(90, "the repair bot patching up the patient")`**, then asserts the patient healed. **fix**: wait for the patient's health to rise above 4 (or for it to be gone).
+  - Other tests: synchronous (`vanish`, `populate`, `reinforce` called directly). **ok**.
+  - The test chose its own world coordinates (1_950_000, 1_960_000, 1_990_000), outside `TestPlaces`. Not a wait; noted for the places rule.
+- [x] gameplay/navigation/NavigationClientGameTest.java
+  - Served terminals/controllers, the launch's own check passing (l.58), arrivals, the pilot screen, the course operation (l.171), the jump flash and the FTL helm (l.186, 194), the dock clamped and joined on the server (l.240, 246), arrivals in each region (l.275, 312, 329), rendered views. **ok**.
+  - l.219: `forTime(40, "the FTL stars streaking past")`: an effect on screen. **ok** (time).
+  - l.105-116: holds W for 30 ticks (the flight, **time ok**), then **asserts on the server at once that the ship moved**. **fix**: wait on the server for the ship's position to have moved (inputs are applied as they arrive).
+- [x] gameplay/navigation/NavigationGameTest.java
+  - Test 2 l.88: **`afterTicks(40, "the heavy ship building speed")`**, then asserts the ship moved. **fix**: wait for its position to have moved more than 0.1, then assert the rest.
+  - Other tests: no waits. **ok**.
+- [x] gameplay/navigation/OreSurveyGameTest.java
+  - No waits (the survey is read in one call). **ok**.
+- [x] gameplay/navigation/PlanetApproachReviewClientGameTest.java
+  - Opt-in review. Served terminals, the launch's check, arrival, pilot screen. **ok**.
+  - l.93, l.100: **`forTime(60 / 40, "... settling")`, which its comment says is also "long enough for the scene to reach the client"**. **fix**: wait for the client's scene to show the ship at the new place, then the settling time (the render's frame history, **time ok**).
+  - l.95, l.126: a second frame a few frames later, and settling after each toggle: effects on screen. **ok** (time).
+- [x] gameplay/navigation/PlanetRestartGameTest.java
+  - No waits (one phase per process, synchronous). **ok**.
+- [x] gameplay/navigation/ScannerBlockClientGameTest.java
+  - Player in reach, looking at the block, the star map page, the destination set, the upgrades screen, the controller showing Luna, shift held, the core placed on the server. **ok**.
+  - l.59, l.100: **"a screen whose top row says SCANNER"**. **fix**: `ClientWaits.terminal`.
+- [x] gameplay/navigation/ShipControlGameTest.java
+  - Test 1 l.38 and l.47: **`afterTicks(20, "two steps of the course after the target moved")` and `afterTicks(40, "the course running two more seconds")`, both scheduled at the start**, so the second is a guess at 20 ticks after the first. **fix**: wait for the course to pause with "Destination moved"; then close the client and wait for the course to stop with "pilot disconnected".
+  - Other tests: synchronous. **ok**.
+- [x] gameplay/navigation/StarSystemsGameTest.java
+  - No waits. **ok**.
+- [x] gameplay/ownership/ClaimsGameTest.java
+  - Area load, then the station build operation (`StationBuilds.begin`). **ok**.
+- [x] gameplay/ownership/OwnershipGameTest.java
+  - Test 1: each tick until every pad's advisory status is ready, checking the read budget every tick (it measures). **ok** (state).
+  - Other tests: no waits. **ok**.
+- [x] gameplay/ownership/ShipStorageClientGameTest.java
+  - Death screen (l.74), respawned on Terra (l.81), looking at the computer (l.89), My Ships page (l.93), the ship moved and stored on the server (l.101, 123), the statuses (l.102, 124), the screen closed (l.127). **ok**.
+  - l.75: **`forTime(25, "the death screen's buttons enabling after a second")`**. **fix**: wait for the respawn button to be active.
+  - l.91: **"a screen whose row says PAD"**. **fix**: `ClientWaits.terminal`.
+  - l.128: **`forTime(60, "the closed computer staying closed")`**: a negative check on fixed time (the bug was the server reopening My Ships). **fix**: wait for the server to have closed the player's session and for the store to have nothing left running, then check the screen is still closed.
+- [x] gameplay/ownership/ShipStorageGameTest.java
+  - Area load, then each tick until the move stops answering WAITING (l.74, 202, 233); each tick until the recall is no longer active (l.297). **ok** (state). Other tests synchronous. **ok**.
+- [x] gameplay/ownership/ShipTitleGameTest.java
+  - Phases step each tick once the store has nothing running (`ShipStorage.active`). **ok** (state). Other tests synchronous. **ok**.
+- [x] gameplay/pads/PadAndHatchGameTest.java
+  - Synchronous (`stepNow`).
+  - l.178, 185: **steps the doors 3 times** before asserting them closed: a guessed count on a deterministic step. **fix**: step until the doors report closed, failing if a step changes nothing.
+- [x] gameplay/pads/PadLifecycleGameTest.java
+  - Test 2 l.61, 68, 80: **`afterTicks(12, "the pad refresh noticing ...")`** three times. **fix**: wait for the pad refresh system's next pass after each edit (a pass count it keeps); for the expansion, wait for the registration to show the larger ring.
+  - Test 5 l.214: **`afterTicks(2, "a new tick's read budget")`** re-requests inspections that the `until` below already requests at every look. **fix (tidy)**: remove.
+  - Test 5 l.231: `afterTicks(42, "the advisory result expiring after 40 ticks")`: the expiry rule is time. **ok** (time). The inspections themselves (`inspected`, `until`). **ok**.
+  - Test 6 l.269: **`afterTicks(8, "the queued inspection meeting unloaded terrain, which it must not load")`**: a negative check on fixed time. **fix**: wait for the status worker to have taken up this pad's request (it records that it looked and found the terrain unloaded), then assert it is still UNKNOWN and no chunk loaded.
+  - Other tests: synchronous. **ok**.
+- [x] gameplay/pads/PadPreviewClientGameTest.java
+  - Item in hand, looking at blocks, the computer placed on the server, served terminals, preview counts, pixels counted, registered status, the launch's check with the furnace lit, travel screen, arrivals, landing. **ok**. `choose` moves through the menu within one call. **ok**.
+  - l.153: **`forTime(10, "the preview fading a little")`**, then asserts the fade went on. The fade runs on real time while test ticks do not, so ten ticks need not move it. What it tests is that a refresh does not restart the fade. **fix**: right after the refresh shows (l.152), assert the fade is not back at the start (alpha no higher than before); no wait.
+  - l.175: **`forTime(5, "the preview's remaining fade running out")`**. Same real-time fade. **fix**: wait for the overlay to be gone (count 0 and alpha 0).
+  - l.268: **`forTime(25, "the arrival staying quarantined while the guard has not acknowledged it")`**, then asserts the quarantine held and the furnaces did not advance. **fix**: assert the furnaces' positions are locked (locked blocks do not tick) and wait one server tick, in which a free furnace would have burned.
+  - l.286-291: **asserts the furnaces resumed as soon as the client's screen closed**. The furnaces burn on the server's next tick after the release. **fix**: wait on the server for each furnace's burn time to have dropped.
+- [x] gameplay/scene/ExpansionClientGameTest.java
+  - Air particles appearing and expiring (l.66-86), terminal output after typing (l.97-109), the screen closed and the server's session closed (l.112, 114), the camera's terrain and actors (l.143, 144, 199), the fresh terrain after reopening (l.165), the planet sky (l.167), screens, rendered views. **ok**.
+  - l.158: **`forTime(85, "the closed camera's scene lease running out")`**. **fix**: wait for the server to have dropped the player's scene lease for that camera, then edit and reopen.
+- [x] gameplay/scene/ExpansionGameTest.java
+  - Script flight test l.223, 228, 229, 236: **`afterTicks(2 / 4 / 6 / 9, ...)` all scheduled at once**, each a guess at a point of the scripted flight. **fix**: wait for the ship to have moved under the script's thrust, then for the script's command to have expired (its own state), then measure; after removing the terminal, wait for the command to be revoked and for the flight to have stepped, then measure.
+  - Other tests: synchronous. **ok**.
+- [x] gameplay/scene/HoldingViewGameTest.java
+  - No waits. **ok**.
+- [x] gameplay/scene/SceneCacheGameTest.java
+  - Test 2: light through `TestWaits.lit` (the engine's futures). **ok**.
+  - Test 4 l.163: **`afterTicks(350, "idle camera sources expiring")`**. **fix**: wait for this camera's sources to be gone (`SceneSnapshots.sources(level, base) == 0`); the tick limit ends it if they never expire.
+  - Other tests: no waits. **ok**.
+- [x] gameplay/ship/FirstShipGameTest.java
+  - `launchSlot` (the area-load operation), then transfers that finish in the tick. **ok**.
+  - Chooses its own world coordinates (2100000, 2110000), outside `TestPlaces`. Not a wait; noted for the places rule.
+- [x] gameplay/ship/FirstTripClientGameTest.java
+  - Controller statuses, the pad registered on the server, the generator screen and its fuel, arrivals in space and home, camera screen, served controllers. **ok**. l.108: `MachineTestUi.shiftItem` (fixed there).
+  - l.76: **"a screen whose row says PAD COMPUTER"**. **fix**: `ClientWaits.terminal`.
+  - l.141-142: `ClientWaits.controller` twice in a row. **fix (tidy)**: once.
+- [x] gameplay/ship/PlaytestThreeGameTest.java
+  - Synchronous.
+  - l.82: **steps the systems 20 times** to let the air settle before checking doorways: a guessed count on deterministic steps. **fix**: step until the rooms beside the tested door are aired, failing if a step changes nothing first.
+- [x] gameplay/ship/ShipGameTests.java
+  - Readiness test l.221: **`afterTicks(205, "the preparation acknowledgement timing out after 200 ticks")`**. **fix**: wait for the timeout's effect (the player no longer busy), then go on.
+  - Readiness test l.236: **`afterTicks(40, "the arrival staying held ...")`**. **fix**: wait for the arrival (player in space), then assert it is still quarantined.
+  - Readiness test l.240: **`afterTicks(205, "the arrival acknowledgement timing out after 200 ticks")`**. **fix**: wait for the release (not busy and disconnected), then assert.
+  - Suit test l.422: **`afterTicks(25, "vacuum hurting the player")`**. **fix**: wait for the player's health to drop.
+  - Suit test l.443: **`afterTicks(5, "life support noticing the missing suit piece")`**. **fix**: wait for air to drop and flight to turn off.
+  - Suit test l.463, 480, 484: **`afterTicks(2, ...)` for the tether pull, flight on, gravity back**. **fix**: wait for each state (back within the tether, flying, not flying).
+  - Suit test l.456, 473, 492, 495: polls every 10 ticks with `afterTicks` for the air to drain and the cabin to refill (state, but hand-rolled), plus a 2-tick and a 10-tick wait before starting. **fix (tidy)**: `TestWaits.until` on the states; drop the leading waits.
+  - Underwater test l.828: **`afterTicks(2, "the player's air settling in the dry cabin")`**; l.835 and l.855: **`afterTicks(10, "air draining ...")`**, the second with a comment about waiting long enough to get past a temporary +4 recovery. **fix**: take the dry reading at once; wait for the player to be under water with less air; then wait for the player to be out of water with less air than when wet.
+  - Round trip test: `launchSlot` (operation); the creeper's fuse stepped 7 times within one tick (measures). **ok**.
+  - Other tests: synchronous. **ok**.
+- [x] gameplay/ship/ShipIntegrityGameTest.java
+  - No waits (checks called directly). **ok**.
+- [x] gameplay/ship/structure/BlockSupportGameTest.java
+  - Synchronous; the workshop test waits on `launchSlot` (the area-load operation). **ok**.
+- [x] gameplay/ship/structure/HullCarveGameTest.java
+  - Each tick, launches until the transfer stops refusing on loading. **ok** (state).
+- [x] gameplay/ship/structure/LooseBlocksGameTest.java
+  - Area load, then per-tick steps on the transfer's own outcome (WAITING, busy, moved). **ok** (state).
+- [x] gameplay/shipyard/DerelictGalleryClientGameTest.java
+  - Each shot: the player at the eye, the chunk present, the probe's section meshed and visible, rendered. **ok**.
+- [x] gameplay/shipyard/EnemyGalleryClientGameTest.java
+  - Each shot: `arrived`, `rendered`. **ok**.
+- [x] gameplay/shipyard/EnemyGalleryGameTest.java
+  - No waits. **ok**.
+- [x] gameplay/shipyard/HabGalleryClientGameTest.java
+  - Each shot: `arrived`, `rendered`. **ok**.
+- [x] gameplay/shipyard/HabGalleryGameTest.java
+  - Large and grid galleries: area load, then the test steps the build a slice at a time until the job says it is done. **ok** (driven to its own end). Light: `TestWaits.lit`. **ok**.
+  - Unload test l.250: **`afterTicks(400, "the unheld chunks falling out of memory and being saved")`**. **fix**: wait for none of the hab's chunks to be loaded any more (the chunk map has unloaded them), then load them again and wait for light.
+  - Small, medium, stacked and ring galleries: built in one call. **ok**.
+- [x] gameplay/shipyard/HabGalleryTimingGameTest.java
+  - Opt-in timing log; area load, then stepped to the end. **ok**.
+- [x] gameplay/shipyard/MaterialsGalleryGameTest.java
+  - No waits. **ok**.
+- [x] gameplay/shipyard/RandomYardGameTest.java
+  - No waits. **ok**.
+- [x] gameplay/shipyard/RoomGalleryGameTest.java
+  - No waits. **ok**.
+- [x] gameplay/shipyard/ShipYardClientGameTest.java
+  - Player in place, looking at the beacon, shipyard screen states, delivery status, the served controller, arrival, the orbital station ready in the store, docked (`StationClientGameTest.docked`), the docking fixture's operation, the undocking operation, the dock gone, landing, chunks and section meshes, rendered views. `choose` moves through menus within one call. **ok**.
+- [x] gameplay/shipyard/ShipYardCrashGameTest.java
+  - Opt-in crash harness (one phase per process). Prepare: area loads (operation). **ok**.
+  - Prepare l.125: **`afterTicks(100, "the process ending at the injected crash; still running means it did not crash")`**: a deadline guess. **fix**: wait for the delivery operation to finish; if the process is still running then, it did not crash at the stage, so fail.
+  - Verify l.134: **`afterTicks(80, "the restarted server settling before recovery is run by hand")`**. **fix**: wait for what it needs, the startup recovery having finished and the delivery area loaded, then run recovery by hand.
+- [x] gameplay/shipyard/ShipYardGameTest.java
+  - Deliveries wait for every pad's area load (`later`, `TestWaits.onAll`); storage and recall wait on their operations (`onCurrent`). **ok**.
+  - l.62: **`afterTicks(80, "the planted water's fluid ticks and the soil's native ticks having time to spill or trample")`**: a negative check on fixed time. Random ticks are rare (in 80 ticks a given farmland block is most likely never random-ticked), so the check proves little. **fix**: wait for the planted water's scheduled fluid ticks to have run (none left scheduled at those positions), and give each farmland block its random tick directly (its own rule) before checking.
+  - l.46, 83, 317: `int slot = ...` declared and never used, left from removed coordinates. **fix (tidy)**: remove.
+  - Other tests: synchronous. **ok**.
+- [x] gameplay/shipyard/SoundGalleryClientGameTest.java
+  - World, chunks rendered, arrived, rendered per view: transitions and render waits. **ok**.
+  - l.69 `waitFor(c, heard("engine.hum") > .5, 400)` and l.81 `waitFor(c, heard("dock.clamp") > .3, 200)`: wait for the sound itself on the client, but each carries its own tick limit. **fix**: drop the tick limits; the one client limit ends it.
+- [x] gameplay/shipyard/SoundGalleryGameTest.java
+  - Chunks held with `TestWaits.hold`. **ok**.
+  - l.66 `TestWaits.until(ShipSounds.playing(listener).contains(key))`: the loop is sent by the ship-sounds system, which runs every 10 ticks (`ShipSounds.initialize`); nothing names that pass. **fix**: wait for the ship-sounds system's next pass after the lever, then assert it is playing.
+  - Button presses after: synchronous one-shot sends, asserted at once. **ok**.
+- [x] gameplay/shipyard/StairWalkGameTest.java
+  - Moves the mock player 200 times within one tick: measures a walk, no wait. **ok**.
+- [x] gameplay/shipyard/StationGalleryClientGameTest.java
+  - World, rendered: transitions and render waits. **ok**.
+  - l.32 `waitFor(... eye distance < 4, 300)`: the arrival, hand-made. **fix**: use `ClientWaits.arrived`, no tick limit.
+  - l.34 `waitFor(hasChunkAt(probe), 600)` and l.36 `waitFor(section mesh renderable, 900)`: wait for the station's own chunk and mesh, each with its own tick limit. **fix**: drop the tick limits.
+- [x] gameplay/shipyard/StationGalleryGameTest.java
+  - Synchronous build and checks. **ok**.
+- [x] gameplay/shipyard/StationPreviewGameTest.java
+  - Light: `TestWaits.lit` over the stations' bounds (operation). Other tests synchronous. **ok**.
+- [x] gameplay/sound/SoundGameTest.java
+  - Chunks held with `TestWaits.hold`. **ok**.
+  - l.108 private **`until(ctx, done, ticks, state, then)`**: re-arms `afterTicks(1)` and fails when its `ticks` count runs out: a counted wait carried in a parameter (the hygiene rule misses it). Used at l.175 and l.178 with 300. **fix**: delete it; each use waits for the ship-sounds system's next pass after the change.
+  - l.134, l.142, l.212 `TestWaits.until(Hearing.muffle(...) == ...)`: the rooms come from the ship systems' runtime (`RoomAcoustics.cost` uses `ShipSystems.runtime(...).atmosphere`), built on a systems pass; nothing names it. **fix**: wait for the ship systems' pass that builds the rooms (after the build, and after the door opens), then assert at once.
+  - l.161 and l.337 **`for (int i = 0; i < 20; i++) ShipSystems.stepNow(...)`**: a guessed number of steps. **fix**: step until the state the test needs (the Synth powered, the systems settled) and fail if a step makes no progress.
+  - l.311 `TestWaits.until(ShipSounds.playing(aboard).contains(key))`: the hum is sent on the ship-sounds pass (every 10 ticks). **fix**: wait for that pass.
+  - l.346 `TestWaits.until(() -> { ShipSystems.stepNow(...); return playing... })`: steps the systems on every poll until the hum is sent. **fix**: step until the engines draw the demanded power (state), then wait for the ship-sounds pass.
+  - l.358 `TestWaits.until(!playing.contains(key))`: **fix**: same, the ship-sounds pass after the thrust drops (after the systems step that takes the demand away).
+  - Warp-bubble test: synchronous. **ok**.
+- [x] gameplay/start/CrashStartClientGameTest.java
+  - l.58, l.75 `waitFor(CreateWorldScreen, 1200)`: the screen itself, with its own tick limit. **fix**: drop the limits.
+  - l.77 `waitFor(..., 6000)` clicking a confirm inside the predicate and waiting for the join: **fix**: click the confirm when it shows, then the join helper (level present, loading screens closed), no tick limit.
+  - l.86 `ClientWaits.until(done || failure)` with **`ClientWaits.forTime(c, 10, "the server's next look at the start")`** as its step: polls the server every 10 ticks. **fix**: wait for the start record's completion itself (check on the server once per poll of `until`, no timed step).
+  - l.175 `until(covers() > 0)`: the cover itself. **ok**. l.177 re-checks what `until` guaranteed. **fix (tidy)**: remove.
+  - l.179 `waitFor(screen closed, ground under the player, 1200)`: **fix**: drop the limit.
+  - l.180 **`forTime(60, "the crash's smoke and sparks starting")`**: an effect's time, but the shot has no render wait. **fix**: wait for rendering; keep the effect's time only as the emitter's own period, named from its constant.
+  - l.184 **`forTime(40, "the air view fading in")`**: the air view has no fade; it draws the field the server sends twice a second (`AirViewRenderer.accept`). **fix**: wait for the first field to arrive (faces present), then rendered.
+  - l.205 **`forTime(80, "the shot's effect playing out")`** after each teleport: stands in for the arrival and the render. **fix**: `arrived` + `rendered`.
+  - l.214 `waitFor(level null, no server, shut down, 1200)` + title screen: **fix**: `ClientWaits.closeWorld`.
+- [x] gameplay/start/CrashStartGameTest.java
+  - Synchronous: `SpaceStart.start` builds and wrecks in the call. **ok**.
+- [x] gameplay/start/EffectsVideoClientGameTest.java
+  - Opt-in video (a timeline: one frame every two ticks is what it records). `record`'s `forTime(c, 2, ...)` per frame, the blasts and the helm key timeline: **ok** (timeline).
+  - l.47 `aim`: **`forTime(c, 10, "the camera settling at the shot")`** after the teleport. **fix**: `arrived` + `rendered`.
+  - l.239 `waitFor(TerminalScreen, 200)`: **fix**: `ClientWaits.terminal`, no limit. l.241 `waitFor(pilot screen with viewport compute, 200)`: **fix**: drop the limit.
+  - l.242 **`forTime(c, 20, "the pilot view settling before the recording")`**: **fix**: wait for the viewport's first drawn frame (state), then record.
+  - l.267 frame step is named "the helm overlay opening": **fix (tidy)**: name it the next frame.
+- [x] gameplay/start/FirstHourSurveyGameTest.java
+  - Opt-in survey. l.116 **`for (int i = 0; i < 1200; i++) ShipSystems.stepNow(...)`** "let the batteries fill first": a guessed count. **fix**: step until the batteries are full, failing if a step adds nothing.
+  - l.121 the 1200-step measured minute: a measurement window. **ok**. l.169 200 growth attempts: the survey reports that count. **ok**.
+  - Planet fuel survey: synchronous chunk loads. **ok**.
+- [x] gameplay/start/PlacedSupplies.java
+  - Helper, synchronous checks. **ok**.
+- [x] gameplay/start/SpaceStartClientGameTest.java
+  - l.43, 74, 94, 106 `waitFor(screen, 1200/100/100/1200)`: the screens themselves, each with its own tick limit. **fix**: drop the limits.
+  - l.78 picker: scrolls at most 60 times in one client call looking for the ship (no wait, but a guessed cap). **fix (tidy)**: scroll until the entry shows, failing when a scroll no longer moves the list.
+  - l.108 and l.156 `waitFor(join in space, 6000)` (with a confirm clicked inside the predicate): **fix**: click the confirm when it shows, then the join helper; no limit.
+  - l.138, l.179 `waitFor(selected/reloaded or failure, 200)`: the server check's result. **fix**: drop the limits.
+  - l.142 `until(covers() > 0)`: **ok**.
+  - l.144, l.158 `waitFor(screen closed, ground under the player, 1200)`: **fix**: drop the limits.
+  - l.153, l.187 disconnect + `waitFor(closed, 1200)` + title: **fix**: `ClientWaits.closeWorld`.
+- [x] gameplay/start/SpaceStartGameTest.java
+  - Synchronous starts and checks. **ok**.
+- [x] gameplay/station/GeneratedStationGameTest.java
+  - Build: `TestWaits.after(StationBuilds.begin, BuildJournal.savingOf)` (operation), `loaded`. **ok**. Docking capture: `TestWaits.after(DockingManeuver.begin, transferOf)` (operation). **ok**.
+  - l.130 `TestWaits.until(DockingManeuver.readiness(player, ship).ready())`: ready once the ship's systems are powered and its cabin air filled, done on systems passes nobody names. **fix**: wait for the ship systems' passes that power it and fill the air (step until ready, failing without progress), then request.
+  - l.58, l.110 `var tries = new int[1]` and l.143 `tries[0] = 0`: dead. **fix (tidy)**: remove.
+- [x] gameplay/station/StationClientGameTest.java
+  - `docked(c, world, visitor, ticks)` l.54: `waitFor(server, clamped && joined && not in transit && not busy && no course, ticks)` with 1800 passed in: a tick limit carried in a parameter, and a hand-made state for what the docking operation finishing says. **fix**: wait for the docking course to hand over to the docking operation and for that operation (l.61, already there) to finish; drop the `ticks` parameter.
+  - l.62, l.336 `waitFor(not TravelScreen, 200)`; l.64, l.502 `waitFor(sound heard, 200)`: the things themselves with their own limits. **fix**: drop the limits.
+  - walkThrough l.89 `waitFor(screen null, 100)`: **fix**: drop the limit. l.97 `waitFor(server, crew list has the player, 60)`: the crew are recorded by a pass of the crew tracking nobody names. **fix**: wait for that pass after the walk.
+  - openDoor l.118 `waitFor(crosshair on the door, 100)`, l.120 `waitFor(server, door open, 100)`: **fix**: drop the limits.
+  - `walk` `until(arrived)` while W is held: the position itself. **ok**.
+  - l.190 `waitFor(TerminalScreen row 14 "Test station", 200)`, l.316 `waitFor(row 0 "SCANNER", 100)`, l.387, 419, 428, 440, 448 `waitFor(row 1 ..., 100/200)`: terminal by its rows. **fix**: `ClientWaits.terminal`, then check the rows.
+  - l.216, l.306 `waitFor(MachineScreen, 200)`: **fix**: drop the limits.
+  - l.262 `rendered` after a teleport with no `arrived`. **fix**: `arrived` first.
+  - stationCore l.397, 400, 402, 447 `waitFor(..., 100)`: the server result of a click. **fix**: drop the limits. l.449 `waitFor(server, !TransferLocks.busy, 100)` after the claim: **fix**: wait for the claim's operation, not the lock.
+  - undock l.492 `waitFor(server, not CLAMPED, 200)`: **fix**: drop the limit (better: wait for the undocking operation to start). l.493 operation: **ok**. l.494 `waitFor(no dock, 100)` after the operation finished: **fix**: assert at once. l.508 `waitFor(!busy, 100)`: **fix**: the operation's end covers it; assert at once.
+  - `power` steps the systems once, synchronously. `berth` waits for the fixture's operation. **ok**.
+- [x] gameplay/station/StationExpansionClientGameTest.java
+  - `built` l.188: the build operation. **ok**. l.189 `waitFor(server, ready && !inTransit, 200)` after it: **fix**: the operation's end is the event; assert at once (if a transit can follow, wait for its operation).
+  - l.58, l.62 `waitFor(server, ..., 200)`: the server result of a click. **fix**: drop the limits. l.59 `waitFor(terminal row 4 "1/16", 200)`: **fix**: `ClientWaits.terminal`, then check the row.
+  - l.75 `waitFor(server, far berth breathable, 2400)`: the air filling at its rule's rate, with its own limit. **fix**: drop the limit.
+  - l.97, l.122, l.135 `waitFor(player at the spot (+ chunk), 200/200/1200)`: hand-made arrivals. **fix**: `ClientWaits.arrived`, no limit.
+  - l.99 `waitFor(four sections meshed, 600)`, l.147 `waitFor(position and chunk, 200)`: **fix**: drop the limits.
+  - l.124 **`forTime(c, 50, "the far station's scene drawn in at its distance")`**: **fix**: wait for the client's scene to hold the station's subject drawn, then `rendered`.
+  - l.141 `StationClientGameTest.docked(..., 1800)`: see that helper. l.174, l.176 undock waits: as in StationClientGameTest (drop the limit; assert at once after the operation). l.198 `waitFor(not TravelScreen, 200)`: **fix**: drop the limit.
+- [x] gameplay/station/StationExpansionGameTest.java
+  - Synchronous (the systems stepped once in the fixture). **ok**.
+- [x] gameplay/station/StationGameTest.java
+  - Claim, automatic dock/board/return/undock: `TestWaits.on(DockingManeuver.begin)`, `onPhase(boarding, "COMMITTED")`, `after(boardingOf)` (operations). **ok**.
+  - Deployment: `after(StationBuilds.begin, BuildJournal.savingOf)` (operations). **ok**. l.650 `int[] tries = {0}`: dead. **fix (tidy)**: remove.
+  - Cancelled approach l.696 `until(first.finished() || CONNECTING && distance < 50)`: the maneuver's own phase and the ship's position on it. **ok**. Retry `onPhase(retry, "CLAMPED")`. **ok**.
+  - Survival construction l.785: `after(StationBuilds.begin, DockingManeuver.begin)` and boarding phases. **ok**. l.803, 807, 810, 813 **`until(idle)`** after each `buildRoom` (ready, no dock, no transfer lock): a hand-made state for the room build finishing. **fix**: wait for each room build's operation (`StationBuilds.begin`).
+  - Other tests synchronous. **ok**.
+- [x] gameplay/station/StationRegenerationGameTest.java
+  - l.81 steps the rebuild three times in one tick and checks each says WAITING: samples, no wait. **ok**. l.88 `TestWaits.onDone(rebuild)` (operation). **ok**.
+- [x] gameplay/systems/AirSoundsGameTest.java
+  - l.65 and l.178 **`afterTicks(ctx, 1150/2350, "the test's own limit, to say how far it got")`**: hand-made deadlines under the test's `maxTicks`. **fix**: remove; report the state with `TestWaits.describing` and let the test's limit end it.
+  - l.70 **`until(r.airStep >= 80)`**: counts the air system's steps as a stand-in for "left to run its air". **fix**: wait for what the comment says, every room full (nothing filling), then check the loops.
+  - l.119 `until(oxygen >= 60)`, l.126 `until(breach loop)`, l.132 `until(suit chime)`, l.137 `until(low-air alarm)`, l.142 `until(room below audible)`: the air and the player's oxygen moving at their rules' rates, and the loops worked out from them on demand (`AirSounds.loops`). **ok**.
+  - l.188 `until(refill loop heard)`: **ok**. l.197 `until(no refill loop)` after switching the supplies off: the switch takes effect on the systems' next pass. **fix**: wait for that pass, then assert silence.
+- [x] gameplay/systems/AirViewGameTest.java
+  - l.26 `until(() -> { ShipSystems.stepNow(...); return breathable && oxygen >= 90; })`: steps the systems on every poll. **fix**: step until the cabin is full, failing when a step adds no air; then check the field at once.
+- [x] gameplay/systems/EngineEffectsGameTest.java
+  - Synchronous. **ok**.
+- [x] gameplay/systems/EngineeringGameTest.java
+  - Synchronous (l.150 reads the grants 40 times in one tick to show reading spends nothing: a sample, no wait). **ok**.
+- [x] gameplay/systems/MachinePowerGameTest.java
+  - l.43 `until(() -> { ShipSystems.stepNow(...); return air demand == idle; })`: steps on every poll until the rooms are full. **fix**: step until full, failing when a step adds no air; then the rest (synchronous steps) at once.
+- [x] gameplay/systems/PlantAirGameTest.java
+  - Chunks held and loaded. **ok**. l.82 400 random ticks in one tick, `mealSapling` up to 20 bone meals in one tick: synchronous samples of chance rules (no wait). **ok**.
+  - l.104 and l.119 `until(() -> { ShipSystems.stepNow(...); return breathable / !breathable; })`: step on every poll. **fix**: step until the room fills / vents, failing when a step changes nothing.
+- [x] gameplay/systems/ShipHardwareClientGameTest.java
+  - l.46, 50, 77, 78, 86, 92, 93, 104, 112 `waitFor(screen / reading / preview / viewport, 200/400)`: the things themselves, each with its own tick limit. **fix**: drop the limits.
+  - l.115 **`forTime(c, 25, "the removed device's display going dark")`** then asserts no MachineScreen: a negative check on fixed time. **fix**: wait for the server's close of the removed device's container to reach the client (the screen leaves MachineScreen), then assert.
+- [x] gameplay/systems/ShipHardwareGameTest.java
+  - l.224 **`afterTicks(ctx, 32, "the generator taking the bucket and burning")`**: guesses four hopper cycles. **fix**: wait for the state (two coal in the generator and the bucket in the bottom hopper), then assert the diamonds stayed.
+  - Other tests synchronous. **ok**.
+- [x] gameplay/systems/ShipSystemsGameTest.java
+  - Chunks held, `TestWaits.launchSlot`. **ok**. First four tests synchronous. **ok**.
+  - l.311 **`afterTicks(16, "the door work opening the doors, a few a tick")`** and l.316 **`afterTicks(16, "...closing...")`**: guesses how long the queued door work takes. **fix**: wait for the ship's door work to have finished (its queue empty).
+  - l.326 **`afterTicks(2, "the door work moving the named group")`**: **fix**: same, the door work finished.
+  - l.333 **`afterTicks(2, "the queued door work being cancelled with the terminal")`**: a negative check on fixed time. **fix**: wait for the next door-work pass after the close (the one that would have resumed it), then assert the door stayed open.
+  - l.337 **`afterTicks(2, "the power change taking effect")`**: an allocation updates the grants at once (EngineeringGameTest asserts that). **fix**: assert at once.
+  - l.356 **`afterTicks(2, "the supply reset taking effect")`**: **fix**: step the systems once (as the rest of the test does), then assert.
+- [x] gameplay/systems/SystemsClientGameTest.java
+  - **Rule fix**: `GameTestHygieneTest.TIMELINES` exempts whole files. Exempt only the measurement itself (a marked call), so the rest of a timeline file is checked like any other.
+  - Limits only: l.76, 78, 87, 89, 91 (terminal status), 154, 163 (monitor walls), 176 (bob), 204 (crosshair), 216, 220, 222 (screens and readings), 232, 238, 249, 250 (preview, feed, viewport), 277, 283, 285, 288, 295 (viewport frames and players), 315, 420, 583 (screenshot callbacks), 343, 513 (exported file), 376 (crosshair), 401 (space viewport), 448 (resize), 474 (shader binds), 497 (camera compute), 540 (on ground), 555 (flying): each waits for the thing itself with its own tick limit. **fix**: drop the limits.
+  - l.79 **`forTime(25, "an automatic reading refreshing the terminal, which must keep the room page")`**: a negative check on fixed time. **fix**: wait for the next automatic reading to reach the terminal (its reading count moves), then check the page.
+  - l.130 **`forTime(80, "the displays' range check running at the new distance")`**: **fix**: wait for the monitor range check's next pass after the arrival, then assert.
+  - l.200, l.374 hand-made arrivals (`waitFor(position close, 100)`): **fix**: `ClientWaits.arrived`.
+  - l.268 `forTime(20, "a second of a fixed camera, to count the frames it draws")`: a measurement window. **ok** (timeline).
+  - l.380 `waitFor(in space, no screen, 6000)` after LAUNCH: **fix**: wait for the launch's operation, then the join helper; no limit.
+  - l.402 **`forTime(40, "the space view's frame history settling")`**: **fix**: wait until the viewport has drawn as many frames as its history holds (name the constant), then capture.
+  - l.460 **`forTime(5, "the window returning to its size")`**: **fix**: wait for the main render target to be back at the original size.
+  - l.543 **`for (int tick = 0; tick < 40; tick++) forTime(1, "watching the player stand for two seconds")`**: a counted watch (it passed the hygiene rule because the whole file is in `TIMELINES`, with SkyFall and EffectsVideo, which exempts every wait in it, not just the frame count). **fix**: watch across the passes of the rule that switched flight on the vacuum floor (two of its server passes), not 40 ticks.
+- [x] gameplay/travel/CargoTravelGameTest.java
+  - Chunks held, `launchSlot`, synchronous transfer. **ok**.
+- [x] gameplay/travel/ConcurrentShipActionsGameTest.java
+  - l.134 private **`waitUntil(ctx, condition, ticks, then)`**: carries a tick count it never counts down (runs `then` at once when `ticks <= 0`, else `TestWaits.until`). Used at l.175 with 600 for "both ships in space". **fix**: delete it; wait for both launches' transfers to reach COMMITTED (`onPhase`), the event that puts the players in space.
+  - l.155 slot scan: synchronous. **ok**. `loaded`, `after(transferOf)`, `onPhase(..., "COMMITTED")`: operations. **ok**.
+  - l.318 `after(jumpOf a, jumpOf b)` then **`until(cruising a && cruising b)`**: after the jump operations end, a hand-made state. **fix**: if a jump's end leaves its journey cruising, assert at once; otherwise wait for the journey's own operation or pass that sets it.
+  - l.346 **`TestWaits.eachTick`** phase machine: polls every tick for the recalls ending (phase 0), the landing committing (1) and its transfer ending (2). **fix**: chain the operations instead: `on` both recalls (`ShipStorage.RECALL`), then `onPhase(transfer, "COMMITTED")`, then `after(transferOf)`.
+- [x] gameplay/travel/CrashRecoveryGameTest.java
+  - Opt-in restart harness. `afterEntitiesLoaded` (`TestWaits.loaded` twice): **ok**.
+  - l.196 **`afterTicks(2, "arrival correction on the player's first tick")`**: **fix**: wait for the player's first tick to have run (its pending arrival target consumed), then assert.
+- [x] gameplay/travel/EntityTravelGameTest.java
+  - Beds wait with `TestWaits.loaded`; transfers synchronous; `rollBack` re-waits `loaded` when a transfer is WAITING. **ok**.
+  - l.599 **`afterTicks(2, "the rolled back passengers settling")`**: the comment says a reloaded animal ties itself back to its post on its first tick. **fix**: wait until every reloaded passenger has ticked once (`tickCount > 0`), then compare.
+- [x] gameplay/travel/JournalGameTest.java
+  - l.95 and l.169 **`TestWaits.eachTick`** retrying the launch every tick while it says "loading" / WAITING: a poll on the passengers' entities loading. **fix**: hold the ship's chunks (already done) and wait with `TestWaits.loaded` over its area, then launch once.
+  - l.304 **`eachTick`** watching for the broken journal to be SET_ASIDE ("retried by itself every few ticks"): **fix**: wait for the recovery's retry pass (or its operation) that sets it aside, then check.
+  - l.608 **`eachTick`** retrying the restore command while it reports loading: **fix**: `TestWaits.loaded` over the source and destination areas, then interrupt once and restore once.
+  - l.656 **`afterTicks(3, "the restored pig entering the level")`**: **fix**: wait for the pig to be in the level and to have ticked once (its leash is tied on its first tick), then assert.
+  - l.525 `new BlockPos(toSpace ? 11776 : 11264, 96, 11264)`: a test naming its own place (hygiene, not a wait). **fix (tidy)**: `TestPlaces.ground`.
+  - Build and record journal tests: synchronous. **ok**.
+- [x] gameplay/travel/LandingClearanceGameTest.java
+  - `TestWaits.loaded`, synchronous transfers. **ok**.
+- [x] gameplay/travel/LandingRotationGameTest.java
+  - `launchSlot`, `loaded`: **ok**. Edge and rectangular tests synchronous after them. **ok**.
+  - l.172 **`whenPassengersLoaded`**: `TestWaits.until` retrying `ShipService.preflight` while it throws "loading", called right after `TestWaits.loaded` over the same area. **fix**: delete it; `loaded` is the event. If a scan still says loading after it, `loaded` is wrong about the area, and that is what to fix.
+- [x] gameplay/travel/LockedPlatesGameTest.java
+  - l.41 **`afterTicks(40, "the plate's and button's own release ticks passing while the lock holds")`**: a negative check on fixed time. **fix**: wait until the release ticks scheduled at 20 have come due and run (the level's game time past them and no tick of theirs still pending at those positions), then assert they are still held.
+  - l.46 **`afterTicks(30, "the plate and button releasing once the lock ends")`**: **fix**: wait for the plate and the button to be up (state), with the lock's release as the change that lets them.
+- [x] gameplay/travel/MoveTestState.java
+  - Helper, synchronous. **ok**.
+- [x] gameplay/travel/PlanetApproachGameTest.java
+  - l.54/60 private **`waitUntil(ctx, condition, ticks, what, state, then)`**: re-arms itself through `TestWaits.loaded` and fails when `ticks` runs out: a counted wait carried in a parameter that uses an area-load wait as a one-tick step. Used by `arrive` (200/300/200) and l.121, l.162 (900). **fix**: delete it. `arrive`: wait for the landing transfer the approach hands over to (`TravelService.transferOf`), `onPhase(..., "COMMITTED")`, then `after(transferOf)`. l.121/l.162: wait for the approach itself to end (its operation, or the transfer it starts).
+  - l.115 **`afterTicks(120, "six seconds of the approach")`** then asserts progress; l.161 **`afterTicks(40, "two seconds of the fall")`**: fixed times standing in for "it has moved". **fix**: wait for the ship to have closed 100 blocks (state), then assert it is still approaching and has burned fuel.
+  - l.162 **`afterTicks(6, "the crash being applied to the landed hull")`**: **fix**: wait for the `crashLanding` mark to be cleared (the crash applied), then assert.
+  - `loaded`: **ok**.
+- [x] gameplay/trees/GoldenTreeGameTest.java
+  - Synchronous growth and day tests. **ok**.
+  - l.224 `finish`: steps the systems and re-arms `afterTicks(1)` until the room has 25% air. **fix**: step until 25%, failing when a step adds no air (the tree's rule), with no tick in between needed.
+- [x] model/space/SpaceDefinitionGameTest.java
+  - Synchronous. **ok**.
+- [x] perf/PerfBuilds.java
+  - Opt-in benchmark operation, driven by `PerfRun`'s per-tick poll. `run` returns PENDING while `BuildJournal.pending`, `StationAccess.ready`, `TransferLocks.areaBusy` say the last build, delivery, scrap or collar is not done: **fix**: return the operations it waits for (the build's `StationBuilds.begin`/`BuildJournal.savingOf`, the delivery's, the scrap's, the collar's), and let `PerfRun` chain on them.
+  - l.159 delivery catches "loading" and returns PENDING to be retried next tick: **fix**: wait for the operations the refusal names (`Operations.collect`, as `PerfWorld.move` already gathers), then deliver once.
+  - l.40, l.68 `setChunkForced` directly: the chunks load with no wait on their entities. **fix**: hold them so `loaded` knows them, and wait for `loaded`.
+- [x] perf/PerfRun.java
+  - The benchmark's timeline: warm-up, ramp steps and flat step by real time (`System.nanoTime`), and the stage clock. These are what it measures. **ok** (timeline, opt-in).
+  - l.221 `pace`: **`LockSupport.parkNanos`** to restore vanilla's 50 ms tick, which GameTestServer turns off. A real-time sleep on the server thread, on purpose: the benchmark measures paced ticks as a live server runs them. **ok** with that reason, only in the opt-in run; listed here so it is not missed.
+  - l.258 `poll`: re-runs a PENDING operation every tick. **fix**: chain on the operations it returns (see PerfBuilds).
+  - l.272 **three-minute real-time deadline** on a pending operation: **fix**: remove; the operation's end (or the test's limit) decides.
+- [x] perf/PerfStartup.java
+  - Synchronous fixture/seed/startup measurement, halts its JVM by design. **ok**.
+- [x] perf/PerfWorld.java
+  - `build`/`representative`/`parkCrew` `setChunkForced` directly: **fix**: hold through the test's holds and wait for `loaded`.
+  - `parkCrew` returns false on "loading" to be retried next tick: **fix**: wait for the area loaded, then park once.
+  - `move` gathers the operations a refused move needs (`needed`). **ok**; the callers should use it (they retry every tick instead).
+- [x] perf/PerformanceGameTest.java
+  - **Rule fix**: `GameTestHygieneTest.countedWaits` returns nothing for `ownWorld` sources (crash harnesses, `FIXTURES_AND_HELPERS`, every `Perf*`, SpaceGrid, ProtocolBoundary). Owning a world excuses choosing places, not counting waits; check every source.
+  - l.60 setup **`ctx.onEachTick` state machine**: builds a ship per tick (fine), but polls the launches (retrying on "loading"), the stations being ready, `PerfBuilds.prepare`, and `StationAccess.building`. **fix**: chain on operations: each launch's `world.needed` then the move, the stations' build operations, the workshop's.
+  - l.73 **ten-minute real-time deadline**: **fix**: remove.
+  - l.110 **`if (++quietTicks[0] < 40) return;`**: a counted quiet period after building stops. **fix**: wait for the build operations to have finished, nothing else. (The hygiene rule matches this pattern, but `ownWorld` exempts every Perf file from the counted-wait check.)
+  - `moves` operation retries on "loading" each tick: **fix**: wait for `world.needed`, then move.
+- [x] perf/SpaceGridClientGameTest.java
+  - Opt-in video. `frames`: one rendered frame per shot (timeline). **ok**.
+  - l.62 `waitFor(in space, no screen, 6000)`: **fix**: the join helper after the launch, no limit.
+  - l.80 teleport then `chunksRendered` + `rendered` with no `arrived`: **fix**: `arrived` first.
+  - l.124 `move`: **`for (int attempt = 0; attempt < 200; attempt++)`**, each try waiting for the operations the refusal names: a counted cap. **fix**: keep trying while each refusal names operations to wait for (that is progress); fail when one names none. No count.
+- [x] render/compute/AtmosphereClientGameTest.java
+  - GPU checks in one client call: synchronous. **ok**.
+  - l.385 `waitFor(planet sky ready && atmosphere ready, 300)` after a teleport: **fix**: `arrived`, then the wait without its limit.
+  - l.386 **`forTime(25, "the atmosphere's frame history settling before it is timed")`**: **fix**: wait until the viewport has drawn as many frames as its history holds (as in SystemsClientGameTest).
+  - l.388 32 timing samples, one frame apart: the sample size of a measurement. **ok** (timeline).
+  - l.424 **`forTime(110, "the thunderstorm rolling in")`**: the client's rain and thunder levels ramp a step per tick. **fix**: wait for the client level's rain and thunder levels to reach full.
+  - l.433 **`forTime(3, "the cloud setting taking effect")`**: **fix**: wait for the viewport's next drawn frame after the change (its frame count moves), then check.
+- [x] render/compute/ComputeClientGameTest.java
+  - Synchronous GPU checks; world, chunks, rendered. **ok**.
+- [x] render/compute/ComputeSceneClientGameTest.java
+  - GPU checks in one client call: synchronous. **ok**.
+  - l.641 `waitFor(resource reload done, 6000)`, l.768 `waitFor(screenshot captured, 200)`: the things themselves with their own limits. **fix**: drop the limits.
+  - l.690 70 benchmark frames, one tick apart, with the reuse check from frame 25: the measurement's own frame sequence. **ok** (timeline).
+- [x] render/compute/FogBlendClientGameTest.java
+  - Opt-in review tool. l.82 `waitFor(planet sky ready, 300)` after the teleport: **fix**: `arrived`, then the wait without its limit.
+  - l.84 **`forTime(600, "the terrain reaching the render edge, sent a few chunks at a time")`**: **fix**: wait for the chunks out to the render distance around the new position to be loaded and meshed (`ClientWaits.chunksRendered` after the arrival, at the distance set), then photograph.
+- [x] render/compute/GraphicsSettingsBenchmarkClientGameTest.java
+  - Opt-in benchmark: `measure` renders one frame per tick for a set number of frames (warm-up then samples): the measurement's frame sequence. **ok** (timeline).
+- [x] render/compute/GroundHorizonClientGameTest.java
+  - Opt-in review. l.87 `waitFor(chunks at the render edge, 1200)`, l.98 `waitFor(sky and ground textures ready, 1200)`, l.109 `waitFor(ground levels loaded, 600)`, l.144 `waitFor(planet colours, 1200)`: the things themselves with their own limits. **fix**: drop the limits.
+  - l.100 **`forTime(200, "the terrain reaching the render edge and its colours being learned")`**: **fix**: wait for the ground textures to have learned their colours from the loaded terrain (their own state), after the edge chunks.
+  - l.110 **`forTime(40, "the ground render's frame history settling")`**, l.132 **`forTime(30, "...after the move")`** (after a teleport, no arrival wait): **fix**: `arrived`, then the viewport's frame-history wait.
+  - l.141 **`forTime(40, "the sky turning to sunset")`** after `time set`: **fix**: wait for the client's day time to be the one set, then the frame-history wait.
+  - `orbit`: three render passes in one client call. **ok**.
+- [x] render/compute/PlanetTypesClientGameTest.java
+  - Opt-in review. l.92 `waitFor(in the planet's dimension, 1200)`: **fix**: the dimension-change wait without its limit. l.94 `waitFor(edge chunks, 2400)`, l.105 `waitFor(sky and ground ready, 2400)`, l.112 `waitFor(planet colours, 2400)`: **fix**: drop the limits.
+  - l.106 **`forTime(40, "the planet render's frame history settling")`** and l.109 **`forTime(40, "...after the climb")`** (after a teleport): **fix**: `arrived` where it moved, then the frame-history wait.
+  - `orbit`: synchronous passes. **ok**.
+- [x] render/compute/SkyFallClientGameTest.java
+  - Opt-in video. The fall loop (a frame every two ticks, gravity and camera scripted by tick, up to 3200 ticks or four frames on the ground): the scripted timeline it records. **ok** (timeline).
+  - l.77 **`forTime(500, "the landscape around the landing site being generated and drawn before the fall")`**: **fix**: `arrived`, then the chunks out to the render distance loaded and meshed.
+  - l.79 `waitFor(planet sky ready, 600)` after the teleport up: **fix**: `arrived`, then the wait without its limit. l.80 **`forTime(10, "the sky's frame history settling")`**: **fix**: the frame-history wait.
+- [x] ui/screen/EquipmentUiClientGameTest.java
+  - l.51 `waitFor(MachineScreen with the mode's reading, 100)`, l.66 `waitFor(allocation + 1, 100)`: **fix**: drop the limits.
+  - l.52 **`forTime(c, 4, "the machine screen's first reading arriving")`**: l.51 already waited for a reading with the mode in it, which is that first reading. **fix**: remove.
+- [x] ui/screen/SpaceSettingsClientGameTest.java
+  - Settings checks in one client call: synchronous. `rendered` before the first shot. **ok**.
+  - l.74 **12 scrolls, one per `c.waitTick()`**: a guessed number of scrolls to reach the bottom (the rule passes it: plain counter name, no early exit). **fix**: scroll until the list is at its end (its scroll amount at its maximum).
+  - l.79 **`forTime(c, 3, "the settings list scrolling down")`**: **fix**: wait for the list to be at its end, then `rendered`, then the shot.
+- [x] ui/terminal/ProtocolBoundaryGameTest.java
+  - Synchronous codecs and authorization. **ok**.
+- [x] worldgen/JungleRuinsGameTest.java
+  - Synchronous registry checks. **ok**.
+- [x] worldgen/PlanetEscapeGameTest.java
+  - Synchronous resource reading. **ok**.
+- [x] worldgen/PlanetTypesGameTest.java
+  - Synchronous chunk generation (`getChunk`) and scan. **ok**.
+- [x] worldgen/blueprint/BlueprintOrientationGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/blueprint/GenerationPaletteGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/condition/ConditionGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/condition/DerelictDamageGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/condition/DerelictScenarioGameTest.java
+  - Synchronous (pressure worked out on the spot with `HullScan.LivePressure`). **ok**.
+  - l.199 `new BlockPos(520_000 + slot * 4_000, 96, 520_000)`: a test naming its own place (hygiene, not a wait). **fix (tidy)**: `TestPlaces.space`.
+- [x] worldgen/encounters/DerelictThreatsClientGameTest.java
+  - Seed search: synchronous. **ok**.
+  - l.89, l.98, l.140, l.152: after each teleport (and each turn in place), `chunksRendered`/`rendered` with no `arrived`, so a shot can be taken before the client has the new position or facing. **fix**: `arrived` after each teleport, then render.
+- [x] worldgen/encounters/LiveStationSurveyGameTest.java
+  - Opt-in survey. Each station: `TestWaits.after(StationBuilds.begin, BuildJournal.savingOf)` (operations), `loaded` between stations. **ok**.
+  - l.62 `var tries = new int[1]` and l.109 `tries[0] = 0`: dead. **fix (tidy)**: remove.
+- [x] worldgen/encounters/LootBudgetGameTest.java
+  - Synchronous rolls. **ok**.
+- [x] worldgen/encounters/LootSurveyGameTest.java
+  - Opt-in survey, synchronous. **ok**.
+- [x] worldgen/encounters/OrbitalStationGameTest.java
+  - `after(populationOf / StationBuilds.begin, BuildJournal.savingOf)` (operations), `loaded`. **ok**.
+  - l.50 `var tries = new int[1]`: dead. **fix (tidy)**: remove.
+- [x] worldgen/encounters/OurMobsGameTest.java
+  - Chunk held and loaded. **ok**.
+  - l.108 **`afterTicks(2, "the killed mobs' drops entering the level")`**: vanilla drops a mob's loot as it dies (`die` → `dropAllDeathLoot`, inside `hurtServer`), so the items are in the level when the kills return. **fix**: collect at once. If a mob's drops do come later, wait for that mob's death to be handled, not for two ticks.
+- [x] worldgen/encounters/SiteLeftoversGameTest.java
+  - l.50 **`until(ready && !BuildJournal.pending)`**: a hand-made state for the site's build. **fix**: wait for its operations (`StationBuilds.begin`, then `BuildJournal.savingOf`), as the station tests do.
+- [x] worldgen/encounters/SiteLootGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/encounters/SiteResetGameTest.java
+  - Synchronous (`resetAbandoned` called directly). **ok**.
+  - l.27 `new BlockPos(1_900_000 + offset * 64, 96, 1_900_000)`: a test naming its own place (hygiene, not a wait). **fix (tidy)**: `TestPlaces.space`.
+- [x] worldgen/encounters/SpacePopulationGameTest.java
+  - `loaded`, then `after(SpacePopulation.populationOf)` (operation) until the places are built. **ok**.
+  - l.80 **`afterTicks(25, "a population pass, which must place nothing new")`** and l.92 **`afterTicks(25, "a population pass, which must not rebuild the dismantled place")`**: negative checks on fixed time. **fix**: wait for the population's next pass (or the operation `discover` starts) after the reload and after the removal, then assert nothing was placed.
+- [x] worldgen/piece/AssemblerGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/piece/PieceGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/ships/EndgameTestbedGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/ships/ManufacturerClientGameTest.java
+  - `view` l.25: teleport, then `chunksRendered` with no `arrived`. **fix**: `arrived` first, then render.
+- [x] worldgen/ships/ManufacturerRoleClientGameTest.java
+  - l.53 and l.69: teleport, then `chunksRendered` with no `arrived`. **fix**: `arrived` first.
+- [x] worldgen/ships/ManufacturerRoleGameTest.java
+  - Synchronous (`reachable` searches in one tick). **ok**.
+- [x] worldgen/ships/ManufacturerTemplateGameTest.java
+  - l.67 **`afterTicks(25, "the next save writing the store")`**, then calls `WorldStore.worldSaved` itself: the time stands in for the first save's write to finish. **fix**: wait for that write to have finished (the store says when its write is done), then call `worldSaved` and assert.
+  - Other tests synchronous. **ok**.
+- [x] worldgen/sites/TerraLandingClientGameTest.java
+  - l.35: teleport, then `chunksRendered` with no `arrived`. **fix**: `arrived` first.
+  - l.45 `arrived`. **ok**. l.50 `waitFor(walked to the ground, 300)` while W is held: the position itself. **fix**: drop the limit.
+  - l.56 **`forTime(5, "the player stopping after the key is released")`**: **fix**: wait for the server player to be on the ground and at rest, then check its health.
+- [x] worldgen/sites/TerraLandingGameTest.java
+  - Raised pad test synchronous. **ok**.
+  - l.62 **`eachTick`** retrying the landing while it returns WAITING (gated by `loaded`): **fix**: after `loaded`, land once; if a refusal names operations, wait for those, not for the next tick.
+- [x] worldgen/sites/TerrainPadFixture.java
+  - Helper, synchronous. `X = Z = 420000`: a fixture naming its own place (hygiene, not a wait). **fix (tidy)**: take the place from `TestPlaces`.
+- [x] worldgen/sites/VillagePortClientGameTest.java
+  - Village search: synchronous. l.55 `until(port decided)`: the decision itself, made as the terrain loads. **ok**. l.71 re-checks what `until` guaranteed. **fix (tidy)**: remove.
+  - l.80 and l.90: teleport, then render with no `arrived` (l.90 renders without even the chunks). **fix**: `arrived`, then `chunksRendered` and `rendered`.
+- [x] worldgen/sites/VillagePortGameTest.java
+  - Synchronous. l.29 `new BoundingBox(2_100_000, ...)`: a test naming its own place (hygiene, not a wait). **fix (tidy)**: `TestPlaces.ground`.
+- [x] worldgen/stations/BuiltHabs.java
+  - Helper cache, synchronous. **ok**.
+- [x] worldgen/stations/HabFurnishingsGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/stations/RoomGameTest.java
+  - Rooms checked synchronously. Gallery: chunks held, `TestWaits.loaded` over the gallery's area. **ok**.
+- [x] worldgen/stations/StationCamerasGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/stations/StationPiecesGameTest.java
+  - Synchronous. **ok**.
+- [x] worldgen/stations/StationStructureGameTest.java
+  - Synchronous. **ok**.
+
+## Timing waits in game code (found while following calls)
+
+- [x] core/save/AtomicFiles.java: sleeps and retries a file move
+  - `promote` (used by `WorldStore` l.371 and `PadRepository` l.231): on `AccessDeniedException` it **sleeps 10 to 100 ms and tries again, up to 10 times**, on the thread that saves (the server thread). A guess at how long another process (a scanner, an indexer) holds the file without delete sharing, and a stall of the game for up to about a second. `ClientTestEvidence.publishReceipt` does the same with 50 ms sleeps for 2 s.
+  - **fix (owner, Dec 2)**: nothing outside the game holds these files on this machine, so a refused move is our bug, not the OS. The receipt's holder is ours: `record-graphical-tests.py` polls `nullspace-test-evidence.json` while the client writes it, and the PowerShell readers (`Get-Content`, `[IO.File]::ReadAllText`) open without delete sharing, which blocks a replacing move. The store and pad files have no holder found in our code (every Java NIO open shares delete). Remove both retries; a refused move fails at once and names the file, so a holder shows itself. Our readers of files that are replaced open them with delete sharing (one PowerShell helper, one Python helper).
+  - **Found while fixing (Dec 2)**: delete sharing alone does not let the move through. Windows refuses an ordinary replacing move (MoveFileEx) while any reader has the destination open, even one that shares delete; a rename with POSIX semantics (`FileRenameInfoEx`, replace-if-exists and POSIX semantics) replaces the name at once and the open reader keeps its file. **fix (owner, Dec 2)**: `AtomicFiles.promote` renames with POSIX semantics on Windows (through JNA, which Minecraft ships), the ordinary atomic move where that is not supported; the receipt and the Python `write_json` use the same rename. Still no retry.
+- [x] gameplay/computer/ComputerService.java: a per-second input byte budget (8192 characters), a time-window limit on terminal input
+  - `input` l.373: **8192 characters per second** (`tick / 20` window) per session, the rest silently dropped: a time rate limit on a player action (against the standing rule: no time rate limits). **fix (owner approved, Dec 2)**: remove the window. Bound the input by state instead: each session holds a queue of typed input up to a fixed size (the client's own 32768 characters), and the computer takes from it as it runs, within its per-tick work. A full queue refuses more until the computer has taken some.
+  - `Session.expires` l.143/382: a session **ends 100 ticks after the last input**, and the client sends a `" "` keepalive every 20 client ticks (`ComputerClient` l.61). A heartbeat timeout: a stalled client (or a busy server reading packets late) loses the session though the screen is open. **fix (owner approved, Dec 2)**: a session lives while its screen is open and the player is valid (alive, near, in the level, not busy: the checks `valid` already makes); it ends on the close packet, on disconnect, or when `valid` fails. Remove the keepalive.
+  - `device` l.438-468: 32 device calls per machine per tick, 64 per server per tick, 2 inspections per tick, with the script told to retry next tick. This is the computer's per-tick share of work, like its 4096 instructions per tick (l.584), not a wait and not a limit on a player. **ok**, listed so it is seen.
+
+
+## Follow-ups seen while fixing (not in this batch)
+
+Time rules of the same kind as the terminal's, found on the way; each needs its own owner decision, as the terminal's did.
+
+- [`Piloting`](../../src/main/java/com/nullandkale/nullspace/gameplay/navigation/Piloting.java) lease: expires 80 ticks without a heartbeat ([ship-navigation.md](../design/ship-navigation.md)). A heartbeat timeout like the terminal's old `expires`.
+- [`SceneService`](../../src/main/java/com/nullandkale/nullspace/gameplay/scene/SceneService.java) viewport lease: expires at 100 ticks without a keepalive ([regression-coverage.md](regression-coverage.md)). The same.
+- [`PadRefresh`](../../src/main/java/com/nullandkale/nullspace/gameplay/pads/PadRefresh.java): a pad refresh waits five ticks after the last change (a debounce by time). `PadStatus` keeps its reading for 40 ticks (a cache by time).
+- [`GroundTextures`](../../src/client/java/com/nullandkale/nullspace/render/compute/GroundTextures.java): recolours the ground at most every two seconds of real time. A render pacing, not a player action; the review test waits for the ground drawn with the newest colours, which this delays.
+- [`record-graphical-tests.py`](../../scripts/test/record-graphical-tests.py): the capture worker's start and stop polls sleep on real-time deadlines. Script plumbing for the recorder, outside the game tests.
+- [`ComputerTerminal`](../../src/main/java/com/nullandkale/nullspace/ui/terminal/ComputerTerminal.java) sessions: each automatic refresh pushes the session's `expires` 1200 ticks ahead. Another session timeout by time, like the terminal input's old one.
+- Shared test worlds keep every ship, station and hab their tests leave, and the server simulates them every tick: tick cost grows through a run, and with two server workers one world ran out of a 5 GB heap (December 2). Whether leftovers should be cheaper to keep (unloaded, or not simulated when nobody is near) is a game question as much as a test one.
+- [`AirSystem.refresh`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/AirSystem.java): after the seals change, a ship's air is worked out again on the ship systems' worker at most once every 40 ticks (`now - r.airAt < 40`). A debounce by time; it is why GoldenTree and PlantAir step once a tick until their rooms fill or vent.

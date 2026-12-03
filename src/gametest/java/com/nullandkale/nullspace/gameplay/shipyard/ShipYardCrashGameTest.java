@@ -53,7 +53,7 @@ public final class ShipYardCrashGameTest
         var base = new BlockPos(8192, 96, 8192);
         for (int x = (base.getX() - 1) >> 4; x <= (base.getX() + 32) >> 4; x++)
             for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + 32) >> 4; z++)
-                level.setChunkForced(x, z, true);
+                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
         var beacon = base.offset(-1, 1, 1);
         var marker = base.offset(-2, 0, 0);
         var file = server.getWorldPath(LevelResource.ROOT).resolve("shipyard-crash-manifest.nbt");
@@ -74,7 +74,7 @@ public final class ShipYardCrashGameTest
             server.saveEverything(true, true, true);
             // The delivery area's creatures and items load on other threads, between ticks: wait for them before calling the ship.
             var area = new HullScan.Bounds(origin, origin.offset(preset.width() - 1, preset.height() - 1, preset.depth() - 1));
-            com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () -> com.nullandkale.nullspace.testing.TestWaits.until(ctx, () -> com.nullandkale.nullspace.testing.TestWaits.areaLoaded(level, area), () ->
+            com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () -> com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, level, area, () ->
             {
                 Runnable halt = () ->
                 {
@@ -121,17 +121,20 @@ public final class ShipYardCrashGameTest
                     if (checkpoint.name().equals(stage) || checkpoint == ShipYardService.DeliveryStage.COMMITTED && stage.equals("CORRUPT_COMMITTED"))
                         halt.run();
                 };
-                ShipYardService.deliver(buyer, beacon, preset.id());
-                com.nullandkale.nullspace.testing.TestWaits.afterTicks(ctx, 100, "the process ending at the injected crash; still running means it did not crash", () ->
+                var delivered = ShipYardService.deliver(buyer, beacon, preset.id());
+                // The delivery runs in the call, and its journal commits at the next save: once that commit is done and the process is still running, it
+                // did not crash at the stage.
+                com.nullandkale.nullspace.testing.TestWaits.after(ctx, () ->
                 {
                     throw new AssertionError("Expected process termination at " + stage);
-                });
+                }, () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, delivered.getStringOr("id", "")));
             }));
         }
         else if (mode.equals("verify"))
         {
             var manifest = WorldStore.read(file);
-            com.nullandkale.nullspace.testing.TestWaits.afterTicks(ctx, 80, "the restarted server settling before recovery is run by hand", () ->
+            // Recovery by hand needs the delivery area's blocks and entities: wait for them to load (the chunks held above), then run it.
+            com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
             {
                 TransferRecovery.recover(server);
                 TransferRecovery.recover(server);

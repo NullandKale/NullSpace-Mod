@@ -205,7 +205,7 @@ public final class HabGalleryGameTest
         for (int cx = origin.getX() >> 4; cx <= (origin.getX() + plan.width()) >> 4; cx++)
             for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + plan.depth()) >> 4; cz++)
                 chunks.add(new net.minecraft.world.level.ChunkPos(cx, cz));
-        chunks.forEach(c -> level.setChunkForced(c.x(), c.z(), true));
+        chunks.forEach(c -> com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, c.x(), c.z()));
         java.util.function.Supplier<int[]> measure = () ->
         {
             int standing = 0, lit = 0;
@@ -229,10 +229,10 @@ public final class HabGalleryGameTest
             }
             return new int[]{lit, standing};
         };
-        TestWaits.lit(ctx, level, () ->
+        TestWaits.lit(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(plan.width(), 64, plan.depth())), () ->
         {
             var m = measure.get();
-            chunks.forEach(c -> level.setChunkForced(c.x(), c.z(), false));
+            chunks.forEach(c -> com.nullandkale.nullspace.testing.TestWaits.release(ctx, level, c.x(), c.z()));
             ctx.assertTrue(m[1] > 100 && m[0] >= m[1] * 0.95, "At least 95 percent of the standing cells have block light 8 or more: " + m[0] + " of " + m[1]);
             ctx.succeed();
         });
@@ -246,13 +246,21 @@ public final class HabGalleryGameTest
         var hab = HabGallery.build(server).getFirst();
         var origin = hab.origin();
         var plan = hab.build().hab().plan();
-        // Nothing holds the chunks: after the build they fall out of memory and are saved, as when a player is far away.
-        TestWaits.afterTicks(ctx, 400, "the unheld chunks falling out of memory and being saved", () ->
+        // Nothing holds the chunks: after the build they fall out of memory and are saved, as when a player is far away. Wait until none is loaded.
+        TestWaits.describing(ctx, () -> "the hab's unheld chunks unloading");
+        TestWaits.until(ctx, () ->
+        {
+            for (int cx = origin.getX() >> 4; cx <= (origin.getX() + plan.width()) >> 4; cx++)
+                for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + plan.depth()) >> 4; cz++)
+                    if (level.getChunkSource().hasChunk(cx, cz))
+                        return false;
+            return true;
+        }, () ->
         {
             for (int cx = origin.getX() >> 4; cx <= (origin.getX() + plan.width()) >> 4; cx++)
                 for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + plan.depth()) >> 4; cz++)
                     level.getChunk(cx, cz);
-            TestWaits.lit(ctx, level, () ->
+            TestWaits.lit(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(plan.width(), 64, plan.depth())), () ->
             {
                 int standing = 0, lit = 0;
                 for (var room : plan.rooms())

@@ -38,6 +38,8 @@ public final class ShipControlTerminal implements TerminalDevice
     String pendingTarget = "";
     private int pendingResponse;
     private ShipControl.Action pendingAction;
+    /** A click made while the last request was out: sent once its answer has come, never dropped. */
+    private Runnable queued;
     int selection, page, statusScroll;
     String notice = "";
     int tab; // 0 Trip, 1 Manual steps, 2 More
@@ -166,7 +168,12 @@ public final class ShipControlTerminal implements TerminalDevice
     void send(ShipControl.Action action, String target)
     {
         if (pending)
+        {
+            // One request is out at a time; the last click meanwhile is kept and sent when its answer has come.
+            queued = () -> send(action, target);
+            notice = "Waiting for server...";
             return;
+        }
         notice = "Waiting for server...";
         pending = true;
         pendingAction = action;
@@ -526,6 +533,12 @@ public final class ShipControlTerminal implements TerminalDevice
 
     public void tick()
     {
+        if (!pending && queued != null)
+        {
+            var next = queued;
+            queued = null;
+            next.run();
+        }
         if (pending && ++pendingTicks > 100)
         {
             if (pendingAction == ShipControl.Action.SELECT)

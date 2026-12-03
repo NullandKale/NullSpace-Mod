@@ -24,38 +24,42 @@ import net.minecraft.nbt.CompoundTag;
 
 public final class ShipControlGameTest
 {
-    @GameTest(maxTicks = 120)
+    @GameTest(maxTicks = 300)
     public void movingDestinationAndDisconnectedPilotPauseBeforeStartingMovement(GameTestHelper ctx) throws Exception
     {
         var client = ConcurrentShipActionsGameTest.client(ctx, 47);
         client.board();
         var server = ctx.getLevel().getServer();
-        var target = StationGameTest.fixture(ctx, client.player().level(), new BlockPos(360000, 96, 350000), false);
+        var target = StationGameTest.fixture(ctx, client.player().level(), false);
         String ownId = client.fixture().id;
         var destination = ShipDestination.navigationCatalog(client.player(), client.fixture().ship()).stream().filter(d -> d.kind() == ShipDestination.Kind.VESSEL && d.reference().equals(target.getStringOr("id", ""))).findFirst().orElseThrow();
         ctx.assertTrue(CourseService.engage(client.player(), client.fixture().ship(), destination).startsWith("Course engaged"), "Course accepted before the target moves");
         target.putString("localSpace", "sol_luna");
-        TestWaits.afterTicks(ctx, 20, "two steps of the course after the target moved", () ->
+        // The course pauses when its destination moves to another region, on its own step: wait for that.
+        TestWaits.describing(ctx, () -> "the course pausing for the moved destination: " + CourseService.summary(WorldStore.get(server).repository().find(ownId)));
+        TestWaits.until(ctx, () -> !CourseService.active(WorldStore.get(server).repository().find(ownId)), () ->
         {
             var ship = WorldStore.get(server).repository().find(ownId);
-            ctx.assertTrue(!CourseService.active(ship) && CourseService.summary(ship).contains("Destination moved"), "Moved destination pauses rather than silently following another region");
+            ctx.assertTrue(CourseService.summary(ship).contains("Destination moved"), "Moved destination pauses rather than silently following another region: " + CourseService.summary(ship));
             ctx.assertTrue(!ship.contains("dock") && !NavigationService.pending(server, ownId), "No docking or jump started");
             target.putString("localSpace", "sol_terra");
             ctx.assertTrue(CourseService.engage(client.player(), ship, destination).startsWith("Course engaged"), "A reviewed course can be engaged again");
             client.close();
-        });
-        TestWaits.afterTicks(ctx, 40, "the course running two more seconds", () ->
-        {
-            try
+            // With its pilot gone, the course stops on its next step.
+            TestWaits.describing(ctx, () -> "the course stopping for the disconnected pilot: " + CourseService.summary(WorldStore.get(server).repository().find(ownId)));
+            TestWaits.until(ctx, () -> !CourseService.active(WorldStore.get(server).repository().find(ownId)), () ->
             {
-                var ship = WorldStore.get(server).repository().find(ownId);
-                ctx.assertTrue(!CourseService.active(ship) && CourseService.summary(ship).contains("pilot disconnected"), "No unattended course continues after its pilot disconnects");
-                ctx.succeed();
-            }
-            finally
-            {
-                WorldStore.get(server).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(ownId) || ((CompoundTag) t).getStringOr("id", "").equals(target.getStringOr("id", "")));
-            }
+                try
+                {
+                    var stopped = WorldStore.get(server).repository().find(ownId);
+                    ctx.assertTrue(CourseService.summary(stopped).contains("pilot disconnected"), "No unattended course continues after its pilot disconnects: " + CourseService.summary(stopped));
+                    ctx.succeed();
+                }
+                finally
+                {
+                    com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(ownId) || ((CompoundTag) t).getStringOr("id", "").equals(target.getStringOr("id", "")));
+                }
+            });
         });
     }
 
@@ -64,8 +68,8 @@ public final class ShipControlGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var own = StationGameTest.fixture(ctx, level, new BlockPos(358000, 96, 350000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(359000, 96, 350000), false);
+        var own = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, own);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -81,7 +85,7 @@ public final class ShipControlGameTest
             for (var pos : ShipSystems.connected(level, own))
                 if (level.getBlockState(pos).is(ModBlocks.LOCAL_SCANNER))
                     ShipSystems.setEnabled(level, own, pos, true);
-            ShipSystems.tick(level, own);
+            ShipSystems.stepNow(level, own);
             ctx.assertTrue(CourseService.scannerReason(player, own, TestZones.otherSystem(level.getServer())).isEmpty(), "A stock Scanner suffices without upgrade items");
             var local = catalog.stream().filter(d -> d.kind() == ShipDestination.Kind.REGION && d.region().equals("sol_luna")).findFirst().orElseThrow();
             ctx.assertTrue(CourseService.engage(player, own, local).startsWith("Course engaged"), "A valid course is saved");
@@ -94,8 +98,8 @@ public final class ShipControlGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(own);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, own);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -105,7 +109,7 @@ public final class ShipControlGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(349000, 96, 350000), true);
+        var ship = StationGameTest.fixture(ctx, level, true);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -129,7 +133,7 @@ public final class ShipControlGameTest
         }
         finally
         {
-            WorldStore.get(server).ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
         }
         ctx.succeed();
     }
@@ -139,7 +143,7 @@ public final class ShipControlGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(348000, 96, 350000), true);
+        var ship = StationGameTest.fixture(ctx, level, true);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -165,17 +169,17 @@ public final class ShipControlGameTest
         }
         finally
         {
-            WorldStore.get(server).ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
         }
         ctx.succeed();
     }
 
     @GameTest
-    public void destinationAcknowledgementDoesNotThrottleTheNextControl(GameTestHelper ctx)
+    public void everyControlIsTakenAsItComesWithNoWaitBetween(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(357000, 96, 350000), true);
+        var ship = StationGameTest.fixture(ctx, level, true);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -185,15 +189,16 @@ public final class ShipControlGameTest
             var target = ShipDestination.catalog(player, ship).stream().filter(d -> d.kind() == ShipDestination.Kind.REGION && d.region().equals("sol_luna")).findFirst().orElseThrow();
             var select = new ControllerPackets.Input(view.session(), ShipControl.Action.SELECT, target.id());
             ctx.assertTrue(ShipControl.input(player, select).startsWith("Destination set:"), "The destination is saved before travel");
-            ctx.assertTrue(ShipControl.input(player, select).contains("Wait a moment"), "Repeated selections remain throttled");
+            // No control waits on a clock: the same selection again in the same tick is taken, and so is the next control.
+            ctx.assertTrue(ShipControl.input(player, select).startsWith("Destination set:"), "A repeated selection is taken in the same tick");
             var explain = new ControllerPackets.Input(view.session(), ShipControl.Action.EXPLAIN, "JUMP");
             ctx.assertTrue(ShipControl.input(player, explain).startsWith("Jump is ready"), "The next control works in the same server tick as destination selection");
-            ctx.assertTrue(ShipControl.input(player, explain).contains("Wait a moment"), "Repeated controls remain throttled independently");
+            ctx.assertTrue(ShipControl.input(player, explain).startsWith("Jump is ready"), "A repeated control is taken in the same tick");
             ctx.assertTrue(!NavigationService.pending(server, ship.getStringOr("id", "")), "Explaining readiness starts no travel");
         }
         finally
         {
-            WorldStore.get(server).ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
         }
         ctx.succeed();
     }
@@ -203,8 +208,8 @@ public final class ShipControlGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(355000, 96, 350000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(356000, 96, 350000), false);
+        var ship = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -234,8 +239,8 @@ public final class ShipControlGameTest
         }
         finally
         {
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -245,8 +250,8 @@ public final class ShipControlGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var own = StationGameTest.fixture(ctx, level, new BlockPos(353000, 96, 350000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(354000, 96, 350000), false);
+        var own = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, own);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -277,8 +282,8 @@ public final class ShipControlGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(own);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, own);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -296,7 +301,8 @@ public final class ShipControlGameTest
         station.putString("kind", "station");
         station.putString("access", "public");
         station.putString("localSpace", "sol_luna");
-        var base = new BlockPos(800000, 96, 800000);
+        // A record only, at a place whose chunks have never loaded.
+        var base = com.nullandkale.nullspace.testing.TestPlaces.coldSpace(ctx.getLevel().getServer(), 96);
         station.putLong("base", base.asLong());
         var systems = new CompoundTag();
         var devices = new net.minecraft.nbt.ListTag();
@@ -306,7 +312,7 @@ public final class ShipControlGameTest
         devices.add(device);
         systems.put("devices", devices);
         station.put("systems", systems);
-        WorldStore.get(server).ships().add(station);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, station);
         var p = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -317,7 +323,7 @@ public final class ShipControlGameTest
         }
         finally
         {
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
             server.getPlayerList().remove(p);
         }
         ctx.succeed();
@@ -328,13 +334,13 @@ public final class ShipControlGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(350000, 96, 350000), true);
+        var ship = StationGameTest.fixture(ctx, level, true);
         var helm = WorldStore.pos(ship, "controller");
         var scanner = helm.above();
         level.setBlock(scanner, ModBlocks.LOCAL_SCANNER.defaultBlockState(), 18);
         SystemsUpgrade.upgrade(level, ship);
         ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 0, 0, 0, 5, 0});
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         var player = ctx.makeMockServerPlayerInLevel();
         var stranger = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
@@ -367,7 +373,7 @@ public final class ShipControlGameTest
         {
             server.getPlayerList().remove(player);
             server.getPlayerList().remove(stranger);
-            WorldStore.get(server).ships().remove(ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
         }
         ctx.succeed();
     }
@@ -377,8 +383,8 @@ public final class ShipControlGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = StationGameTest.fixture(ctx, level, new BlockPos(351000, 96, 350000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(352000, 96, 350000), false);
+        var ship = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         station.putString("localSpace", "sol_luna");
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, ship);
@@ -409,8 +415,8 @@ public final class ShipControlGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -424,8 +430,8 @@ public final class ShipControlGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var own = StationGameTest.fixture(ctx, level, new BlockPos(357000, 96, 350000), true);
-        var station = StationGameTest.fixture(ctx, level, new BlockPos(356000, 96, 350000), false);
+        var own = StationGameTest.fixture(ctx, level, true);
+        var station = StationGameTest.fixture(ctx, level, false);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(level, own);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -469,8 +475,8 @@ public final class ShipControlGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().remove(own);
-            WorldStore.get(server).ships().remove(station);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, own);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
         }
         ctx.succeed();
     }

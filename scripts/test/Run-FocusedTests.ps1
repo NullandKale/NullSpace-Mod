@@ -4,13 +4,17 @@
 .EXAMPLE
   .\scripts\test\Run-FocusedTests.ps1 -Classes com.nullandkale.nullspace.gameplay.ownership.ShipTitleGameTest
   .\scripts\test\Run-FocusedTests.ps1 -Client -Classes com.nullandkale.nullspace.gameplay.navigation.ScannerBlockClientGameTest
+  .\scripts\test\Run-FocusedTests.ps1 -Jitter 0.3 -Classes com.nullandkale.nullspace.gameplay.docking.DockingPresetGameTest
 .NOTES
+  -Jitter <chance> runs in jitter mode (docs/development/test-hygiene.md, src/main/java/com/nullandkale/nullspace/core/Jitter.java): operation steps are
+  held back a tick with that chance, worker results and player requests arrive a few ticks late. A test that depends on timing rather than on the work
+  fails in this short run instead of only under the full sweep's load. The seed is logged ("Jitter mode: ... seed"); -JitterSeed runs it again the same way.
   Builds once unless -SkipBuild. A run that hangs for 8 minutes (or -TimeoutMinutes) is killed and fails the command.
   Work folders: build/focused-tests/<time>-<class>-<id>; worlds are deleted afterwards.
   Needs rg on PATH (scripts/lib/LocalVerification.psm1). Start parallel client runs >= 15 s apart:
   several clients launched in the same second can freeze during startup.
 #>
-param([string[]] $Classes = @('com.nullandkale.nullspace.gameplay.travel.JournalGameTest'), [switch] $SkipBuild, [switch] $Client, [string[]] $ExtraMods = @(), [string[]] $JvmProperties = @(), [string[]] $ExtraClasspath = @(), [ValidateRange(1, 60)] [int] $TimeoutMinutes = 8)
+param([string[]] $Classes = @('com.nullandkale.nullspace.gameplay.travel.JournalGameTest'), [switch] $SkipBuild, [switch] $Client, [string[]] $ExtraMods = @(), [string[]] $JvmProperties = @(), [string[]] $ExtraClasspath = @(), [ValidateRange(1, 60)] [int] $TimeoutMinutes = 8, [ValidateRange(0.0, 0.9)] [double] $Jitter = 0, [long] $JitterSeed = 0)
 $kind = if ($Client) { 'client' } else { 'server' }
 $entry = if ($Client) { 'fabric-client-gametest' } else { 'fabric-gametest' }
 # Focused native GameTest run for a subset of classes; mirrors scripts/test/parallel-test.ps1's server job.
@@ -53,6 +57,10 @@ $launchConfig = Join-Path $work 'launch.cfg'
 $arguments = @($spec.jvmArgs | Where-Object { -not $_.StartsWith('@') -and -not $_.StartsWith('-Dfabric.dli.config=') })
 $arguments += @('-Xmx12G', "-Dfabric.dli.config=$launchConfig", "-Dfabric-api.gametest.report-file=$work/native-tests.xml")
 $arguments += @($JvmProperties)
+if ($Jitter -gt 0) {
+    $arguments += ('-Dnullspace.jitter=' + $Jitter.ToString([Globalization.CultureInfo]::InvariantCulture))
+    if ($JitterSeed -ne 0) { $arguments += ('-Dnullspace.jitter.seed=' + $JitterSeed) }
+}
 $arguments += @('-cp', $classpath, $spec.mainClass) + @($spec.args)
 if ($Client) { $arguments += @('--gameDir', $work, '--width', '1280', '--height', '720') } else { $arguments += @('--universe', $work) }
 $argFile = Join-Path $work 'launch.args'

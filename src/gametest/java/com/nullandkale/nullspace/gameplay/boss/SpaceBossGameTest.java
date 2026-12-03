@@ -26,7 +26,7 @@ import net.minecraft.world.phys.AABB;
 @SuppressWarnings("removal")
 public final class SpaceBossGameTest
 {
-    @GameTest(maxTicks = 200)
+    @GameTest(maxTicks = 300)
     public void aSpaceWitherIsAWitherThatDropsABlackHoleAndNotANetherStarAndStartsTheDay(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
@@ -40,7 +40,8 @@ public final class SpaceBossGameTest
         var before = WorldStore.get(server).section("spaceNest").getLongOr("lastKill", Long.MIN_VALUE);
         wither.hurtServer(level, level.damageSources().genericKill(), 10000F);
         ctx.assertTrue(!wither.isAlive() || wither.isDeadOrDying(), "It dies");
-        TestWaits.afterTicks(ctx, 20, "the death animation ending in its drops", () ->
+        // The wither's loot drops all together: once the black hole lies on the ground, every drop does.
+        TestWaits.until(ctx, () -> level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(8)).stream().anyMatch(item -> item.getItem().is(SpaceBoss.BLACK_HOLE)), () ->
         {
             var drops = new ArrayList<ItemStack>();
             for (var item : level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(8)))

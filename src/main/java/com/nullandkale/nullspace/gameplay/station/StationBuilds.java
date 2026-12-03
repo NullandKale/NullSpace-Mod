@@ -51,30 +51,7 @@ public final class StationBuilds
 
     static Optional<BlockPos> reserve(MinecraftServer server, int width, int depth, int first)
     {
-        var level = server.getLevel(TravelService.SPACE);
-        if (level == null)
-            return Optional.empty();
-        int candidates = 0;
-        for (int slot = first; slot <= 7000; slot++)
-            if (TransferLocks.spaceSlotFree(server, slot))
-            {
-                if (++candidates > 16)
-                    break;
-                var base = new BlockPos(slot * TravelService.SPACE_SPACING, 96, 0);
-                for (int x = 0; x < width; x += 16)
-                    for (int z = 0; z < depth; z += 16)
-                        level.getChunk(base.offset(x, 0, z));
-                boolean clear = true;
-                for (var p : BlockPos.betweenClosed(base, base.offset(width - 1, 31, depth - 1)))
-                    if (!level.getBlockState(p).isAir())
-                    {
-                        clear = false;
-                        break;
-                    }
-                if (clear && level.getEntities(null, new HullScan.Bounds(base, base.offset(width - 1, 31, depth - 1)).box()).isEmpty())
-                    return Optional.of(base);
-            }
-        return Optional.empty();
+        return TransferLocks.freeSpace(server, width, depth, first);
     }
 
     static ListTag encode(StationBlueprint.Plan plan)
@@ -134,9 +111,7 @@ public final class StationBuilds
         s.putInt("width", width);
         s.putInt("depth", depth);
         s.putInt("height", 32);
-        s.putDouble("simX", position.x);
-        s.putDouble("simY", position.y);
-        s.putDouble("simZ", position.z);
+        com.nullandkale.nullspace.core.save.ShipRepository.setPosition(s, position);
         s.put("crew", new ListTag());
         s.put("stationBuild", encode(plan));
         s.putBoolean("foundation", foundation);

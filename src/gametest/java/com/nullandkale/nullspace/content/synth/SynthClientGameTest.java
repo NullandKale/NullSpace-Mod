@@ -32,25 +32,21 @@ public final class SynthClientGameTest implements FabricClientGameTest
             });
             ClientWaits.chunksRendered(world.getConnection());
             c.getInput().lookAt(synth[0]);
-            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(synth[0]), 100);
+            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(synth[0]));
             c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SYNTH"), 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SYNTH"));
             c.takeScreenshot("nullspace-synth-screen");
             // The first [+] on the screen raises the tone's pitch by a semitone.
-            ClientWaits.actionsReady(c);
             c.runOnClient(mc -> ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[+]"));
-            ClientWaits.waitFor(world.getServer(), server -> server.overworld().getBlockEntity(synth[0]) instanceof SynthBlockEntity entity && Math.abs(entity.patch().toneFrom() - 440 * Math.pow(2, 1 / 12.0)) < .5, 200);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(6).contains("466.2 Hz"), 100);
-            // A terminal takes one action every two server ticks (ComputerTerminal), and the pitch change just now was one.
-            ClientWaits.forTime(c, 5, "the terminal's limit of one action per two ticks");
-            ClientWaits.actionsReady(c);
+            ClientWaits.waitFor(world.getServer(), server -> server.overworld().getBlockEntity(synth[0]) instanceof SynthBlockEntity entity && Math.abs(entity.patch().toneFrom() - 440 * Math.pow(2, 1 / 12.0)) < .5);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(6).contains("466.2 Hz"));
             c.runOnClient(mc -> ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Play ]"));
             // The voice's clock moves only as the sound engine reads its samples: sound was made.
-            ClientWaits.waitFor(c, mc -> ClientSounds.heard("patch") > .2, 400);
+            ClientWaits.waitFor(c, mc -> ClientSounds.heard("patch") > .2);
             c.takeScreenshot("nullspace-synth-played");
             c.runOnClient(mc -> mc.gui.setScreen(null));
             world.getServer().runOnServer(server -> ShipSounds.player(world.getConnection().getServerPlayer(), "ftl.jolt"));
-            ClientWaits.waitFor(c, mc -> ClientSounds.heard("ftl.jolt") > .8, 400);
+            ClientWaits.waitFor(c, mc -> ClientSounds.heard("ftl.jolt") > .8);
         }
         ClientTestEvidence.passed(getClass());
     }

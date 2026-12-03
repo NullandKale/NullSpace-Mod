@@ -193,9 +193,9 @@ public final class CrashRecoveryGameTest
                 var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
                 new io.netty.channel.embedded.EmbeddedChannel(connection);
                 server.getPlayerList().placeNewPlayer(connection, player, cookie);
-                TestWaits.afterTicks(ctx, 2, "arrival correction on the player's first tick", () ->
+                // Arrival correction runs on the player's first tick after native login registration and consumes its pending target: wait for that.
+                TestWaits.until(ctx, () -> WorldStore.get(server).list("targets").stream().noneMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString())), () ->
                 {
-                    ctx.assertTrue(WorldStore.get(server).list("targets").stream().noneMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString())), "Arrival correction must run after native login registration and consume its" + " pending target");
                     ctx.assertTrue(player.getInventory().countItem(Items.EMERALD) == 11, "Real restart/rejoin must preserve player inventory");
                     ctx.assertTrue(player.level() == authoritative, "Real restart/rejoin must resolve authoritative arrival");
                     ctx.assertTrue(Math.abs(player.getYRot() - (landing && committed ? landingTransform.yaw(63) : 63)) < .01 && Math.abs(player.getXRot() - 17) < .01, "Online passenger facing must survive restart");
@@ -218,16 +218,6 @@ public final class CrashRecoveryGameTest
     {
         var ground = new HullScan.Bounds(base.above(), base.above().offset(31, 31, 31));
         var orbit = new HullScan.Bounds(new BlockPos(0, 96, 0), new BlockPos(31, 127, 31));
-        int[] ticks = {0};
-        boolean[] started = {false};
-        TestWaits.eachTick(ctx, () ->
-        {
-            if (started[0] || ++ticks[0] < 20)
-                return;
-            if (!HullEntities.loaded(planet, ground) || !HullEntities.loaded(space, orbit))
-                return;
-            started[0] = true;
-            action.run();
-        });
+        TestWaits.loaded(ctx, planet, ground, () -> TestWaits.loaded(ctx, space, orbit, action));
     }
 }

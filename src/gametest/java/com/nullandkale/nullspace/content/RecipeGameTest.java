@@ -92,7 +92,7 @@ public final class RecipeGameTest
                 ctx.assertTrue(drops.size() == 1 && drops.getFirst().is(result.getItem()) && drops.getFirst().getCount() == 1, "Equipment must be recoverable when mined: " + name);
             }
         }
-        var at = ctx.absolutePos(new BlockPos(14000, 64, 14000));
+        var at = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         level.setBlock(at, Blocks.CRAFTING_TABLE.defaultBlockState(), 18);
         player.teleportTo(at.getX(), at.getY() + 1, at.getZ());
         player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);

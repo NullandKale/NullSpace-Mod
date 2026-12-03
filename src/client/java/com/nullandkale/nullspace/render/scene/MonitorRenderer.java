@@ -62,12 +62,21 @@ public final class MonitorRenderer
     {
     }
 
+    /** How many scene frames (each with the server's list of the displays in range) this client has taken. */
+    private static long frames;
+
+    public static long frames()
+    {
+        return frames;
+    }
+
     public static void update(ScenePackets.Frame next)
     {
         if (frame == null || !frame.lease().equals(next.lease()) || next.revision() >= frame.revision())
         {
             frame = next;
             received = System.nanoTime();
+            frames++;
         }
     }
 

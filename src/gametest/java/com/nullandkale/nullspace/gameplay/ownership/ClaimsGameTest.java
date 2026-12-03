@@ -49,17 +49,16 @@ public final class ClaimsGameTest
         derelict.putString("owner", "");
         derelict.putString("access", "public");
         derelict.put("crew", new net.minecraft.nbt.ListTag());
-        derelict.putDouble("simX", 31000);
-        derelict.putDouble("simZ", 31000);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(derelict, 31000, 31000);
         derelict.putBoolean("salvage", true);
         derelict.putInt("encounterKind", 1);
         derelict.putLong("encounterSeed", 3);
         for (int x = -16; x < 48; x += 16)
             for (int z = -16; z < 48; z += 16)
-                space.setChunkForced(base.offset(x, 0, z).getX() >> 4, base.offset(x, 0, z).getZ() >> 4, true);
+                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, space, base.offset(x, 0, z).getX() >> 4, base.offset(x, 0, z).getZ() >> 4);
         for (var e : plan.blocks().entrySet())
             space.setBlock(base.offset(e.getKey()), e.getValue(), 18);
-        WorldStore.get(server).ships().add(derelict);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, derelict);
         EncounterSites.stock(space, derelict);
         String id = derelict.getStringOr("id", "");
         Runnable[] poll = {null};
@@ -75,14 +74,14 @@ public final class ClaimsGameTest
                 TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current));
                 return;
             }
-            ctx.assertTrue(Claims.derelict(current) && !Claims.claimable(current) && Claims.claim(f.player, current).startsWith("This vessel is not"), "Claiming is switched off in the game");
-            Claims.enable(true);
-            ctx.assertTrue(Claims.claimable(current), "An unclaimed derelict can be claimed");
+            ctx.assertTrue(Claims.derelict(current) && !Claims.claimable(ctx.getLevel().getServer(), current) && Claims.claim(f.player, current).startsWith("This vessel is not"), "Claiming is switched off in the game");
+            Claims.enable(ctx.getLevel().getServer(), true);
+            ctx.assertTrue(Claims.claimable(ctx.getLevel().getServer(), current), "An unclaimed derelict can be claimed");
             // A world-generated service station is an ownerless record without the salvage flag.
             // Check the record only: a second physical station would share other tests' space.
             var publicStation = current.copy();
             publicStation.remove("salvage");
-            ctx.assertTrue(!Claims.claimable(publicStation), "A public service station is never claimable just because it has no owner");
+            ctx.assertTrue(!Claims.claimable(ctx.getLevel().getServer(), publicStation), "A public service station is never claimable just because it has no owner");
             ctx.assertTrue(Claims.claim(f.player, current).startsWith("Step aboard"), "Claiming needs the player physically aboard");
             int supplies = items(space, current);
             var center = WorldStore.bounds(current).box().getCenter();
@@ -95,8 +94,8 @@ public final class ClaimsGameTest
             ctx.assertTrue(space.getBlockState(WorldStore.pos(claimed, "controller")).is(ModBlocks.COMPUTER), "Take command: the derelict's core becomes a ship controller");
             ctx.assertTrue(ShipTitles.holds(f.player, claimed), "The claimant receives its title");
             ctx.assertTrue(items(space, claimed) == supplies, "Claiming refills nothing: supplies are exactly as found");
-            ctx.assertTrue(!Claims.claimable(claimed) && Claims.claim(f.player, claimed).startsWith("This vessel is not"), "A claimed ship cannot be claimed again");
-            Claims.enable(false);
+            ctx.assertTrue(!Claims.claimable(ctx.getLevel().getServer(), claimed) && Claims.claim(f.player, claimed).startsWith("This vessel is not"), "A claimed ship cannot be claimed again");
+            Claims.enable(ctx.getLevel().getServer(), false);
             f.close();
             ctx.succeed();
         };

@@ -46,44 +46,73 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
                 player.teleportTo(surface[0], site.x() + HabSites.SPACING, 180, site.z() + HabSites.SPACING, Set.of(), 0, 0, true);
                 System.setProperty("nullspace.habs.enabled", "true");
             });
-            for (int i = 0; i < 1000 && found[0] == null; i++)
+            ClientWaits.teleported(world);
+            // What the natural habs system has decided near the player, each step waiting for the event that changes it: a hab built and saved ends the wait;
+            // one planned or building is waited for through its build operation (whatever its end: a failed site is skipped and another tried) and the save
+            // that releases it; with neither, the system's next pass, where it plans the next.
+            while (found[0] == null)
             {
-                ClientWaits.forTime(c, 20, "the hab system's next pass, every second");
-                world.getServer().runOnServer(server ->
+                String[] next = world.getServer().computeOnServer(server ->
                 {
                     var records = WorldStore.get(server).section(NaturalHabs.SECTION);
+                    String working = null;
                     for (var key : records.keySet())
                     {
                         var record = records.getCompoundOrEmpty(key);
-                        if (record.getStringOr("dimension", "").equals(surface[0].dimension().identifier().toString()) && record.getStringOr("state", "").equals("built") && !BuildJournal.pending(server, record.getStringOr("id", "")))
+                        if (!record.getStringOr("dimension", "").equals(surface[0].dimension().identifier().toString()))
+                            continue;
+                        String state = record.getStringOr("state", "");
+                        if (state.equals("built") && !BuildJournal.pending(server, record.getStringOr("id", "")))
                         {
                             found[0] = record.copy();
-                            break;
+                            return new String[]{"built", key};
                         }
+                        if (state.equals("built") || state.equals("planned") || state.equals("building"))
+                            working = key;
                     }
-                    if (found[0] == null)
-                    {
-                        var player = world.getConnection().getServerPlayer();
-                        int cx = Math.floorDiv(player.blockPosition().getX(), HabSites.SPACING), cz = Math.floorDiv(player.blockPosition().getZ(), HabSites.SPACING);
-                        boolean available = false;
-                        for (int dx = -1; dx <= 1; dx++)
-                            for (int dz = -1; dz <= 1; dz++)
-                            {
-                                var site = HabSites.site(surface[0].getSeed(), cx + dx, cz + dz);
-                                double distance = Math.hypot(site.x() - player.getX(), site.z() - player.getZ());
-                                if (distance < 384 || distance > 1280)
-                                    continue;
-                                String key = surface[0].dimension().identifier() + "/" + (cx + dx) + "/" + (cz + dz);
-                                if (!records.contains(key) || !records.getCompoundOrEmpty(key).getStringOr("state", "").equals("skipped"))
-                                    available = true;
-                            }
-                        if (!available)
-                            throw new AssertionError("Exploration exhausted every nearby hab candidate: " + records);
-                    }
+                    if (working != null)
+                        return new String[]{"working", working};
+                    var player = world.getConnection().getServerPlayer();
+                    int cx = Math.floorDiv(player.blockPosition().getX(), HabSites.SPACING), cz = Math.floorDiv(player.blockPosition().getZ(), HabSites.SPACING);
+                    boolean available = false;
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dz = -1; dz <= 1; dz++)
+                        {
+                            var site = HabSites.site(surface[0].getSeed(), cx + dx, cz + dz);
+                            double distance = Math.hypot(site.x() - player.getX(), site.z() - player.getZ());
+                            if (distance < 384 || distance > 1280)
+                                continue;
+                            String key = surface[0].dimension().identifier() + "/" + (cx + dx) + "/" + (cz + dz);
+                            if (!records.contains(key) || !records.getCompoundOrEmpty(key).getStringOr("state", "").equals("skipped"))
+                                available = true;
+                        }
+                    if (!available)
+                        throw new AssertionError("Exploration exhausted every nearby hab candidate: " + records);
+                    return new String[]{"none", String.valueOf(com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, "natural-habs"))};
                 });
+                if (next[0].equals("working"))
+                {
+                    String key = next[1];
+                    var build = world.getServer().computeOnServer(server -> NaturalHabs.begin(server, key).orElse(null));
+                    if (build != null)
+                        ClientWaits.waitFor(world.getServer(), server -> build.finished());
+                    String id = world.getServer().computeOnServer(server -> WorldStore.get(server).section(NaturalHabs.SECTION).getCompoundOrEmpty(key).getStringOr("id", ""));
+                    var saving = world.getServer().computeOnServer(server -> BuildJournal.savingOf(server, id).orElse(null));
+                    if (saving != null)
+                        ClientWaits.waitFor(world.getServer(), server -> saving.finished());
+                    if (build == null && saving == null)
+                    {
+                        // Nothing of it running: the system's next pass takes it up.
+                        long passes = world.getServer().computeOnServer(server -> com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, "natural-habs"));
+                        ClientWaits.waitFor(world.getServer(), server -> com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, "natural-habs") > passes);
+                    }
+                }
+                else if (next[0].equals("none"))
+                {
+                    long passes = Long.parseLong(next[1]);
+                    ClientWaits.waitFor(world.getServer(), server -> com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, "natural-habs") > passes);
+                }
             }
-            if (found[0] == null)
-                throw new AssertionError("Exploring untouched planet terrain must spawn a hab without any operator command");
             System.setProperty("nullspace.habs.enabled", "false");
             var build = HabStructure.build(HabPlanner.generate(StationSpec.read(found[0].getCompoundOrEmpty("spec"))));
             var origin = WorldStore.pos(found[0], "origin");

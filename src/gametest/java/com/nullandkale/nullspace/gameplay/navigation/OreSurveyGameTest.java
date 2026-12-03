@@ -13,10 +13,10 @@ public final class OreSurveyGameTest
     public void eachScannerTierFindsMoreOreFartherOffAndOnlyTheTopTierFindsDebris(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var center = new BlockPos(850000, 80, 850000);
+        var center = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         for (int cx = -5; cx <= 5; cx++)
             for (int cz = -5; cz <= 5; cz++)
-                level.setChunkForced((center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, true);
+                com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, true);
         try
         {
             for (int cx = -5; cx <= 5; cx++)
@@ -50,7 +50,7 @@ public final class OreSurveyGameTest
         {
             for (int cx = -5; cx <= 5; cx++)
                 for (int cz = -5; cz <= 5; cz++)
-                    level.setChunkForced((center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, false);
+                    com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, false);
         }
     }
 }

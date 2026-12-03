@@ -57,7 +57,7 @@ public final class SpaceNests
 
     static void tick(MinecraftServer server)
     {
-        if (server.getTickCount() % LOOK != 0)
+        if (!SpaceBoss.SYSTEM.due(server, LOOK))
             return;
         var zone = zone(server);
         var space = server.getLevel(TravelService.SPACE);

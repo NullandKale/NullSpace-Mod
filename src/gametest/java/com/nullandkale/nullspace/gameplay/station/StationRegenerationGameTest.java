@@ -23,8 +23,8 @@ public final class StationRegenerationGameTest
         var level = ctx.getLevel();
         var server = level.getServer();
         var store = WorldStore.get(server);
-        var base = new BlockPos(1830000, 80, 1830000);
-        var old = StationGameTest.fixture(ctx, level, base, false);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var old = StationGameTest.fixtureAt(ctx, level, base, false);
         var id = old.getStringOr("id", "");
         for (var port : DockingPorts.ports(level, old))
             level.setBlock(port.controller(), Blocks.QUARTZ_BLOCK.defaultBlockState(), 18);
@@ -33,7 +33,7 @@ public final class StationRegenerationGameTest
         other.putString("id", UUID.randomUUID().toString());
         other.putString("home", "Keep this ship");
         other.putInt("cargoMarker", 71);
-        store.ships().add(other);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, other);
         var chest = java.util.stream.StreamSupport.stream(BlockPos.betweenClosed(base, base.offset(31, 31, 31)).spliterator(), false).filter(at -> level.getBlockEntity(at) instanceof net.minecraft.world.Container).map(BlockPos::immutable).findFirst().orElseThrow();
         var oldCargo = (net.minecraft.world.Container) level.getBlockEntity(chest);
         oldCargo.setItem(0, new ItemStack(Items.DIAMOND, 17));
@@ -100,7 +100,7 @@ public final class StationRegenerationGameTest
                 Files.copy(archive, file, StandardCopyOption.REPLACE_EXISTING);
                 ctx.assertTrue(StationRegeneration.applyPending(server) == 0 && StationAccess.ready(station), "A completed request never rebuilds on revisit");
                 ctx.assertTrue(inventory.getItem(0).is(Items.DIAMOND) && inventory.getItem(0).getCount() == 7, "Later station edits and cargo survive duplicate requests");
-                store.ships().removeIf(t -> Set.of(id, other.getStringOr("id", "")).contains(((CompoundTag) t).getStringOr("id", "")));
+                com.nullandkale.nullspace.testing.TestVessels.removeIf(store, t -> Set.of(id, other.getStringOr("id", "")).contains(((CompoundTag) t).getStringOr("id", "")));
                 ctx.succeed();
             }
             catch (RuntimeException failed)

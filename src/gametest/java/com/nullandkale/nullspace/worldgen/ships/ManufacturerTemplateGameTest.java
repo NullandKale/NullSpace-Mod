@@ -64,20 +64,11 @@ public final class ManufacturerTemplateGameTest
             WorldStore.writeObserver = observer;
         }
         ctx.assertTrue(changed[0] && WorldStore.read(store.storeFile()).getIntOr("manufacturerSaveProbe", -1) == 1, "The committed file is the complete original snapshot, not changing live metadata");
-        TestWaits.afterTicks(ctx, 25, "the next save writing the store", () ->
-        {
-            try
-            {
-                WorldStore.worldSaved(ctx.getLevel().getServer(), false);
-                ctx.assertTrue(WorldStore.read(store.storeFile()).getIntOr("manufacturerSaveProbe", -1) == 2, "A change during IO retains its request and reaches the next world save");
-                store.document("manufacturerSaveProbe", null);
-                ctx.succeed();
-            }
-            catch (java.io.IOException error)
-            {
-                throw new java.io.UncheckedIOException(error);
-            }
-        });
+        // The store writes during save() itself: the first write is finished, and the next world save writes the change made during it.
+        WorldStore.worldSaved(ctx.getLevel().getServer(), false);
+        ctx.assertTrue(WorldStore.read(store.storeFile()).getIntOr("manufacturerSaveProbe", -1) == 2, "A change during IO retains its request and reaches the next world save");
+        store.document("manufacturerSaveProbe", null);
+        ctx.succeed();
     }
 
     @GameTest(maxTicks = 300)
@@ -90,7 +81,8 @@ public final class ManufacturerTemplateGameTest
         {
             if (!preset.role().equals("Scout"))
                 continue;
-            var base = new BlockPos(600000 + index++ * 4096, 80, 600000);
+            index++;
+            var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
             ShipYard.buildPad(level, base, 32, 32, "Manufacturer test " + preset.id());
             var pad = new PadScanner.Pad(base.getX(), base.getX() + 31, base.getY(), base.getZ(), base.getZ() + 31);
             var origin = ShipBlueprints.origin(preset, pad, 32);
@@ -110,7 +102,7 @@ public final class ManufacturerTemplateGameTest
                 FuelSystem.provision(level, at, 64);
             SystemsUpgrade.upgrade(level, ship);
             ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 4, 1, 3, 2, 0});
-            ShipSystems.tick(level, ship);
+            ShipSystems.stepNow(level, ship);
             var port = DockingPorts.firstPort(level, ship);
             ctx.assertTrue(DockingPorts.ports(level, ship).size() == 1 && port.anchors().size() >= 2, "Scout has one usable powered dock");
             for (var room : ShipRooms.rooms(preset.id()))

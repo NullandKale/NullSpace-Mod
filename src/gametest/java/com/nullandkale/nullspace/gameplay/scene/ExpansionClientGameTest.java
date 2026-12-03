@@ -63,7 +63,7 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                 var p = world.getConnection().getServerPlayer();
                 net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new AirEffects.FlowPacket(p.level().dimension().identifier().toString(), new BlockPos(0, -59, 0), new int[]{1057, 1, 0, 0, 300, 0}));
             });
-            ClientWaits.waitFor(c, mc -> AirFlowParticles.activeParticles() > 0, 80);
+            ClientWaits.waitFor(c, mc -> AirFlowParticles.activeParticles() > 0);
             c.runOnClient(mc ->
             {
                 var p = mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.CLOUD, 0, -58, 0, 0, 0, 0);
@@ -75,15 +75,15 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                 var p = world.getConnection().getServerPlayer();
                 net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new AirEffects.FlowPacket(p.level().dimension().identifier().toString(), new BlockPos(0, -59, 0), new int[0]));
             });
-            ClientWaits.waitFor(c, mc -> AirFlowParticles.activeParticles() == 0, 80);
+            ClientWaits.waitFor(c, mc -> AirFlowParticles.activeParticles() == 0);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
                 net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new AirEffects.FlowPacket(p.level().dimension().identifier().toString(), new BlockPos(0, -59, 0), new int[]{1057, 1, 0, 0, 300, 0}));
             });
-            ClientWaits.waitFor(c, mc -> AirFlowParticles.activeParticles() > 0, 80);
+            ClientWaits.waitFor(c, mc -> AirFlowParticles.activeParticles() > 0);
             // Air effects expire by themselves once updates stop (a flow's wisps live 12 ticks).
-            ClientWaits.waitFor(c, mc -> AirFlowParticles.activeParticles() == 0, 40);
+            ClientWaits.waitFor(c, mc -> AirFlowParticles.activeParticles() == 0);
 
             world.getServer().runOnServer(server ->
             {
@@ -94,32 +94,25 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                 p.teleportTo(p.level(), 8.5, -59, 6.5, Set.of(), 0, 0, true);
                 ComputerService.open(p, at);
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && contains(t, "NullOS"), 200);
+            ClientWaits.teleported(world);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && contains(t, "NullOS"));
             type(c, "echo original > log\r");
             type(c, "cat log\r");
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && contains(t, "original"), 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && contains(t, "original"));
             type(c, "edit test.py\r");
             type(c, "x = 2\rfor i in range(3):\r    x = x + i\rprint(x)\r.\r");
             type(c, "python test.py\r");
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, 25).anyMatch(row -> t.buffer().row(row).strip().equals("5")), 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, 25).anyMatch(row -> t.buffer().row(row).strip().equals("5")));
             c.takeScreenshot("nullspace-computer-python");
             type(c, "edit test.sh\r");
             type(c, "i=0\rwhile [ \"$i\" -lt 3 ]; do\recho \"$i\"\ri=$((i+1))\rdone\r.\r");
             type(c, "bash test.sh\r");
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, 25).anyMatch(row -> t.buffer().row(row).strip().equals("2")), 100);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, 25).anyMatch(row -> t.buffer().row(row).strip().equals("2")));
             c.takeScreenshot("nullspace-computer-bash");
             NullSpaceClientGameTest.shiftEscape(c, 1);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() == null, 100);
-            // The close travels to the server as a packet, which a busy machine can take longer than two ticks to deliver: wait for it, up to ten seconds.
-            var closed = new boolean[1];
-            for (int waited = 0; waited < 200 && !closed[0]; waited += 2)
-            {
-                world.getServer().runOnServer(server -> closed[0] = ComputerService.session(world.getConnection().getServerPlayer()).equals(ComputerTerminal.NONE));
-                if (!closed[0])
-                    closed[0] = ClientWaits.waitFor(world.getServer(), server -> ComputerService.session(world.getConnection().getServerPlayer()).equals(ComputerTerminal.NONE), 200) >= 0;
-            }
-            if (!closed[0])
-                throw new AssertionError("Shift+Escape must close the actual server computer session");
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() == null);
+            // The close travels to the server as a packet: wait for the server to have closed the session, however long the packet takes.
+            ClientWaits.waitFor(world.getServer(), server -> ComputerService.session(world.getConnection().getServerPlayer()).equals(ComputerTerminal.NONE));
             world.getServer().runOnServer(server ->
             {
                 PlanetSurfaces.ensureLanding(server, "sol_luna");
@@ -148,8 +141,9 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                 level.addFreshEntity(sheep);
                 SceneService.open(p, new BlockPos(16, 67, 0));
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport() != null && v.viewport().cachedTerrain() > 4, 600);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport().blockEntityCount() > 0 && v.viewport().entityCount() > 0, 300);
+            ClientWaits.teleported(world);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport() != null && v.viewport().cachedTerrain() > 4);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport().blockEntityCount() > 0 && v.viewport().entityCount() > 0);
             c.runOnClient(mc ->
             {
                 var v = (ViewportScreen) mc.gui.screen();
@@ -163,16 +157,17 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Camera must capture terrain beyond the former ship cube");
                 mc.gui.setScreen(null);
             });
-            ClientWaits.forTime(c, 85, "the closed camera's scene lease running out");
+            // The closed camera's scene lease is dropped (by the view's close, or by its expiry): wait for the server to have let it go.
+            ClientWaits.waitFor(world.getServer(), server -> !SceneService.leased(server, world.getConnection().getServerPlayer().getUUID()));
             world.getServer().runOnServer(server ->
             {
                 var level = server.getLevel(PlanetSurfaces.dimension(server, "sol_luna"));
                 level.setBlock(new BlockPos(16, 67, 36), Blocks.AIR.defaultBlockState(), 18);
                 SceneService.open(world.getConnection().getServerPlayer(), new BlockPos(16, 67, 0));
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen && TerrainClient.state("nullspace:sol_luna", new BlockPos(16, 67, 36)) == Block.getId(Blocks.AIR.defaultBlockState()), 600);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen && TerrainClient.state("nullspace:sol_luna", new BlockPos(16, 67, 36)) == Block.getId(Blocks.AIR.defaultBlockState()));
             c.runOnClient(mc -> mc.gui.setScreen(null));
-            ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady(), 200);
+            ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady());
             c.takeScreenshot("nullspace-luna-surface-sky");
             c.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.options.VideoSettingsScreen(null, mc, mc.options)));
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.options.VideoSettingsScreen);
@@ -204,7 +199,8 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                 p.teleportTo(level, ownBase.getX() + 5.5, ownBase.getY() + 3, ownBase.getZ() + 3.5, Set.of(), -90, 0, true);
                 SceneService.open(p, camera);
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport() != null && v.viewport().entityCount() > 0, 600);
+            ClientWaits.teleported(world);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen v && v.viewport() != null && v.viewport().entityCount() > 0);
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-remote-vessel-enemies");
             c.runOnClient(mc -> mc.gui.setScreen(null));
@@ -225,8 +221,8 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
         ship.putInt("width", 8);
         ship.putInt("height", 10);
         ship.putInt("depth", 8);
-        ship.putDouble("simX", x);
-        com.nullandkale.nullspace.core.save.WorldStore.get(level.getServer()).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(ship, x, com.nullandkale.nullspace.gameplay.scene.SceneService.pose(ship).position().z);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
         for (int cx = (base.getX() - 1) >> 4; cx <= (base.getX() + 8) >> 4; cx++)
             for (int cz = (base.getZ() - 1) >> 4; cz <= (base.getZ() + 8) >> 4; cz++)
                 level.getChunkSource().addTicketWithRadius(SceneSnapshots.CAMERA_TICKET, new net.minecraft.world.level.ChunkPos(cx, cz), 0);

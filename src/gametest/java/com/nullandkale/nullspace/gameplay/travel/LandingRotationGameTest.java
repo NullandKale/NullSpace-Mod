@@ -80,8 +80,8 @@ public final class LandingRotationGameTest
     private static void edge(GameTestHelper ctx, Direction side, int slot) throws Exception
     {
         var source = EntityTravelGameTest.referenceBed(ctx, slot);
-        var destination = pad(ctx, new BlockPos(370000 + slot * 64, 80, 360000), 8, 8, side, "Rotate " + side);
-        TestWaits.launchSlot(ctx, 20, orbit ->
+        var destination = pad(ctx, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80), 8, 8, side, "Rotate " + side);
+        TestWaits.launchSlot(ctx, orbit ->
         {
             var bed = source.get();
             var ship = bed.ship();
@@ -90,7 +90,7 @@ public final class LandingRotationGameTest
             bed.level().setBlock(dock, ModBlocks.DOCKING_BASE.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);
             bed.level().setBlock(base.offset(5, 2, 4), ModBlocks.BATTERY.defaultBlockState(), 18);
             SystemsUpgrade.upgrade(bed.level(), ship);
-            ShipSystems.tick(bed.level(), ship);
+            ShipSystems.stepNow(bed.level(), ship);
             ctx.assertTrue(ShipHeading.forward(bed.level(), ship) == Direction.EAST, "Fixture bow differs from its north entrance");
             completed(ctx, TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(bed.level(), bed.helm())));
             ship = bed.ship();
@@ -156,33 +156,16 @@ public final class LandingRotationGameTest
     public void interruptedRotatedLandingCanBeRestoredWithoutLeavingItsStagedHull(GameTestHelper ctx) throws Exception
     {
         var fixture = EntityTravelGameTest.referenceBed(ctx, 176);
-        var target = pad(ctx, new BlockPos(398000, 80, 360000), 8, 8, Direction.EAST, "Rotated rescue target");
-        TestWaits.loaded(ctx, () -> whenPassengersLoaded(ctx, fixture.get(), false, () -> TestWaits.launchSlot(ctx, 1, orbit ->
+        var target = pad(ctx, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80), 8, 8, Direction.EAST, "Rotated rescue target");
+        TestWaits.loaded(ctx, () -> TestWaits.launchSlot(ctx, orbit ->
         {
             var bed = fixture.get();
             var server = bed.level().getServer();
             var store = WorldStore.get(server);
             completed(ctx, TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(bed.level(), bed.helm())));
             EntityTravelGameTest.holdOrbit(ctx, bed.space(), WorldStore.pos(bed.ship(), "base").getX() / TravelService.SPACE_SPACING);
-            TestWaits.loaded(ctx, () -> whenPassengersLoaded(ctx, bed, true, () -> restoreLanding(ctx, bed, target)));
-        })));
-    }
-
-    /** A ship's chunks load their entities a few ticks after a move, or after the fixture; on a busy server a fixed delay is not enough. Waits until the ship can be scanned. */
-    private static void whenPassengersLoaded(GameTestHelper ctx, EntityTravelGameTest.Bed bed, boolean inSpace, Runnable then)
-    {
-        TestWaits.until(ctx, () ->
-        {
-            try
-            {
-                ShipService.preflight(inSpace ? bed.space() : bed.level(), bed.helm());
-                return true;
-            }
-            catch (IllegalArgumentException loading)
-            {
-                return false;
-            }
-        }, then);
+            TestWaits.loaded(ctx, () -> restoreLanding(ctx, bed, target));
+        }));
     }
 
     private static void restoreLanding(GameTestHelper ctx, EntityTravelGameTest.Bed bed, PadRegistry.Pad target)
@@ -251,9 +234,10 @@ public final class LandingRotationGameTest
     {
         var fixture = EntityTravelGameTest.catalogBed(ctx, 175, "rivet_bolt");
         var preset = ShipBlueprints.get("rivet_bolt");
-        var wrong = pad(ctx, new BlockPos(390000, 80, 360000), preset.depth(), preset.width(), Direction.NORTH, "Wrong rotation footprint");
-        var right = pad(ctx, new BlockPos(390128, 80, 360000), preset.depth(), preset.width(), Direction.EAST, "Swapped rotation footprint");
-        TestWaits.launchSlot(ctx, 20, orbit ->
+        var ground = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var wrong = pad(ctx, ground, preset.depth(), preset.width(), Direction.NORTH, "Wrong rotation footprint");
+        var right = pad(ctx, ground.offset(128, 0, 0), preset.depth(), preset.width(), Direction.EAST, "Swapped rotation footprint");
+        TestWaits.launchSlot(ctx, orbit ->
         {
             var bed = fixture.get();
             var stand = bed.floor().getFirst();

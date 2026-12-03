@@ -187,18 +187,16 @@ public final class ShipTitles
 
     public static void initialize()
     {
-        // Every two seconds, mark stale titles void in online players' inventories.
+        // Every two seconds (the system's cadence), mark stale titles void in online players' inventories.
         SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SESSIONS, server ->
         {
-            if (server.getTickCount() % 40 != 0)
-                return;
             for (var player : server.getPlayerList().getPlayers())
             {
                 var inventory = player.getInventory();
                 for (int i = 0; i < inventory.getContainerSize(); i++)
                     markIfVoid(server, inventory.getItem(i));
             }
-        });
+        }).every(40);
         net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, world, hand) ->
         {
             var stack = player.getItemInHand(hand);

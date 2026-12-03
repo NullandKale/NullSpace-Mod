@@ -34,6 +34,8 @@ public final class ServerSystems
         Life life = Life.STARTING;
         final Set<ServerSystem<?>> paused = new HashSet<>();
         final Map<ServerSystem<?>, long[]> timing = new HashMap<>();
+        /** The systems this server runs: all of them, except on the stand-in servers of the framework's own tests. */
+        java.util.function.Predicate<ServerSystem<?>> runs = system -> true;
     }
 
     /**
@@ -81,6 +83,19 @@ public final class ServerSystems
         return ServerContext.get(server).service(RUN, Run::new);
     }
 
+    /**
+     * How many times the system named {@code name} has run its tick on this server (its periodic parts run inside the tick). What a system decides runs on
+     * its passes, so the next pass after a change is when the change has been seen: a test waits for that, not for a number of ticks.
+     */
+    public static long passes(MinecraftServer server, String name)
+    {
+        if (!ServerContext.isActive(server))
+            return 0;
+        var system = SYSTEMS.stream().filter(s -> s.name().equals(name)).findFirst().orElseThrow(() -> new IllegalArgumentException("No server system named " + name));
+        var time = run(server).timing.get(system);
+        return time == null ? 0 : time[1];
+    }
+
     /** Where a server is in its life. */
     public static Life life(MinecraftServer server)
     {
@@ -90,12 +105,36 @@ public final class ServerSystems
     private static void start(MinecraftServer server)
     {
         serverStarted = true;
-        var systems = List.copyOf(SYSTEMS);
+        begin(server);
+    }
+
+    /**
+     * Starts a stand-in server that runs only some systems, for the framework's own tests: they drive a server's life step by step without Fabric's events,
+     * and the game's systems need a real server. It does not count as a server having started.
+     */
+    static void startOnly(MinecraftServer server, java.util.function.Predicate<ServerSystem<?>> runs)
+    {
+        run(server).runs = runs;
+        begin(server);
+    }
+
+    /** Sets whether a server has started (whether ticking systems may still register), returning what it was: for the framework's own tests. */
+    static boolean serverStarted(boolean started)
+    {
+        boolean was = serverStarted;
+        serverStarted = started;
+        return was;
+    }
+
+    private static void begin(MinecraftServer server)
+    {
+        var run = run(server);
+        var systems = SYSTEMS.stream().filter(run.runs).toList();
         for (var system : systems)
             system.state(server);
         for (var system : systems)
             started(server, system);
-        run(server).life = Life.RUNNING;
+        run.life = Life.RUNNING;
     }
 
     private static <S> void started(MinecraftServer server, ServerSystem<S> system)
@@ -103,7 +142,8 @@ public final class ServerSystems
         system.started(server, system.state(server));
     }
 
-    private static void tick(MinecraftServer server)
+    /** One server tick (package-private for the framework's own tests). */
+    static void tick(MinecraftServer server)
     {
         var run = run(server);
         if (run.life != Life.RUNNING)
@@ -111,7 +151,7 @@ public final class ServerSystems
         for (var phase : ServerContext.Phase.values())
             for (var system : BY_PHASE.getOrDefault(phase, List.of()))
             {
-                if (run.paused.contains(system))
+                if (run.paused.contains(system) || !run.runs.test(system) || !system.dueNow(server))
                     continue;
                 long began = System.nanoTime();
                 tick(server, system);
@@ -126,12 +166,12 @@ public final class ServerSystems
         system.tick(server, system.state(server));
     }
 
-    private static void stopping(MinecraftServer server)
+    static void stopping(MinecraftServer server)
     {
         if (!ServerContext.isActive(server))
             return;
         run(server).life = Life.STOPPING;
-        var systems = new ArrayList<>(SYSTEMS);
+        var systems = new ArrayList<>(SYSTEMS.stream().filter(run(server).runs).toList());
         Collections.reverse(systems);
         for (var system : systems)
             stopping(server, system);
@@ -156,11 +196,11 @@ public final class ServerSystems
             workers.stop();
     }
 
-    private static void stopped(MinecraftServer server)
+    static void stopped(MinecraftServer server)
     {
         if (!ServerContext.isActive(server))
             return;
-        var systems = new ArrayList<>(SYSTEMS);
+        var systems = new ArrayList<>(SYSTEMS.stream().filter(run(server).runs).toList());
         Collections.reverse(systems);
         for (var system : systems)
             stopped(server, system);
@@ -213,7 +253,7 @@ public final class ServerSystems
             var time = run.timing.get(system);
             String mean = time == null || time[1] == 0 ? "-" : String.format(Locale.ROOT, "%.3f ms", time[0] / 1e6 / time[1]);
             var workers = ServerContext.get(server).existing(system.workersKey);
-            lines.add(system.name() + " [" + (system.phase() == null ? "state" : system.phase().name().toLowerCase(Locale.ROOT)) + "]" + (run.paused.contains(system) ? " paused" : "") + " " + mean + describe(server, system) + (workers == null ? "" : "; workers: " + workers.describe()));
+            lines.add(system.name() + " [" + (system.phase() == null ? "state" : system.phase().name().toLowerCase(Locale.ROOT)) + system.cadence() + "]" + (run.paused.contains(system) ? " paused" : "") + " " + mean + describe(server, system) + (workers == null ? "" : "; workers: " + workers.describe()));
         }
         return lines;
     }

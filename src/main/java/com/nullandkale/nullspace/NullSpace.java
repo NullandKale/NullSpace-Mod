@@ -62,6 +62,7 @@ public final class NullSpace implements ModInitializer
         LOGGER.info("Beginning NullSpace Initialization");
         // The store is the first server system: it opens before every other system and closes after them (docs/design/lifecycle.md).
         java.util.Objects.requireNonNull(WorldStore.SYSTEM);
+        com.nullandkale.nullspace.core.Jitter.initialize();
         VersionCommand.initialize();
         ComputerTerminal.initialize();
         ShipControl.initialize();

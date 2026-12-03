@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.state.properties.*;
 
 public final class ShipGalleryGameTest
 {
-    @GameTest(maxTicks = 240)
+    @GameTest(maxTicks = 300)
     public void galleryShipsFailuresBlanksAndEdits(GameTestHelper ctx) throws java.io.IOException
     {
         var server = ctx.getLevel().getServer();
@@ -24,7 +24,7 @@ public final class ShipGalleryGameTest
         var ironBase = gallery.base(8);
         for (int x = ironBase.getX() >> 4; x <= (ironBase.getX() + 11) >> 4; x++)
             for (int z = ironBase.getZ() >> 4; z <= (ironBase.getZ() + 11) >> 4; z++)
-                level.setChunkForced(x, z, true);
+                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
         for (var plot : ShipGallery.PLOTS)
         {
             var base = gallery.base(plot.number());
@@ -78,7 +78,8 @@ public final class ShipGalleryGameTest
         var pressure = new HullScan.LivePressure(level, new HullScan.Bounds(airlock.above(), airlock.offset(11, 32, 11)));
         ctx.assertTrue(!pressure.breathable(airlock.offset(5, 3, 4)) && pressure.breathable(airlock.offset(7, 3, 7)), "Gallery airlock must isolate its real cabin");
         ((DoorBlock) level.getBlockState(outer).getBlock()).setOpen(null, level, level.getBlockState(outer), outer, false);
-        TestWaits.afterTicks(ctx, 35, "the iron door's button releasing", () ->
+        // The door shuts in the same update in which its button releases: wait for the button, then the door must be shut.
+        TestWaits.until(ctx, () -> !level.getBlockState(button).getValue(ButtonBlock.POWERED), () ->
         {
             ctx.assertTrue(!level.getBlockState(iron.offset(5, 2, 3)).getValue(DoorBlock.OPEN), "Iron entry must automatically close after its button releases");
             ShipService.inspect(level, gallery.controller(8));

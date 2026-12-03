@@ -29,6 +29,8 @@ public final class ControllerTerminal implements ControllerApplication
     private int selected, cursor, scroll, pendingTicks, quietTicks;
     private boolean overview = true;
     private boolean waiting, selectAll, emergencyArmed;
+    /** A command given while the last request was out: run once its answer has come, never dropped. */
+    private Runnable queued;
     private boolean dirty = true;
     private String readingSource;
     private List<Reading> cachedReadings;
@@ -114,6 +116,12 @@ public final class ControllerTerminal implements ControllerApplication
 
     public void tick()
     {
+        if (!waiting && queued != null)
+        {
+            var next = queued;
+            queued = null;
+            next.run();
+        }
         if (quietTicks > 0)
             quietTicks--;
         if (waiting && --pendingTicks <= 0)
@@ -319,7 +327,10 @@ public final class ControllerTerminal implements ControllerApplication
     private void execute()
     {
         if (waiting)
+        {
+            queued = this::execute;
             return;
+        }
         if (allocationKey(selected) != null)
         {
             update("Choose a power request: click 0..8 or use Left/Right");
@@ -560,7 +571,10 @@ public final class ControllerTerminal implements ControllerApplication
     private void allocate(int row, int value)
     {
         if (waiting)
+        {
+            queued = () -> allocate(row, value);
             return;
+        }
         String key = allocationKey(row);
         actions.add(new Action(key.equals("device") ? "device_allocate" : "configure", key.equals("device") ? "" + value : "power " + key + " " + value));
         waiting = true;

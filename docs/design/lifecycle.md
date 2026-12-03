@@ -48,6 +48,8 @@ Work too slow for the server thread runs on the workers of the system it belongs
   - `hab-vessels`: one finishing thread that writes hab block lists.
 
   All but `hab-vessels` cancel.
+- In [jitter mode](operations.md#the-rules) `onServer` hands a result to the server thread a few ticks late, as a busy worker would ([`Jitter`](../../src/main/java/com/nullandkale/nullspace/core/Jitter.java), itself a system that holds the late work and runs it when it is due).
+- The framework has its own unit tests ([`FrameworkTest`](../../src/test/java/com/nullandkale/nullspace/core/systems/FrameworkTest.java)), which drive a server's life step by step on a stand-in server: start and stop order, ticks by phase, pausing, operations that await, sleep and say what they need, turns, and how each kind of pool stops. A mistake in the framework shows there in seconds, not in a game test run.
 
 ## The rules
 
@@ -56,3 +58,10 @@ Work too slow for the server thread runs on the workers of the system it belongs
 3. Outside `core/systems`, nothing makes a thread or a pool, or runs work on the common pool (`Executors`, `new Thread`, `ForkJoinPool`, `CompletableFuture.supplyAsync` and `runAsync`): work off the server thread runs on its system's workers. The same rule test fails on it.
 4. A system's state never outlives its server: it is dropped after `stopped`, so a second world opened in the same game starts clean.
 5. A failure while one system stops is logged, and the others still stop. A failure while ticking still stops the server, as before: a broken system is not hidden.
+6. A system declares how often it runs. Nothing counts ticks by hand:
+   - `every(ticks[, offset])` sets how often its tick runs;
+   - `alsoEvery(ticks, body)` adds a part of its work that runs less often;
+   - `due(server, ticks)` is for work done for each of its subjects less often than every tick (a player's air shown once a second).
+
+   The systems command shows each cadence. The rule test fails on `getTickCount() % N` or `getGameTime() % N` outside the systems and the operations, where 28 systems used to keep their own.
+7. A vessel's place in the scene is written only by [`ShipRepository.setPose`](../../src/main/java/com/nullandkale/nullspace/core/save/ShipRepository.java) and `setPosition`. Seven places wrote the fields one by one; the rule test fails on any other writer.

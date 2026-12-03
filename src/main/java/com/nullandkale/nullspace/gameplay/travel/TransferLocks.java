@@ -64,6 +64,45 @@ public final class TransferLocks
         return built;
     }
 
+    /**
+     * The first free place in space for a vessel this size, from slot {@code first} on: a slot no record, move or lock is near, whose blocks and entities are
+     * clear. It is taken once the vessel's record is added in the same tick (the occupancy is read again when the records change). Stations being built,
+     * launches and test fixtures all place vessels in space this way.
+     */
+    public static Optional<BlockPos> freeSpace(MinecraftServer server, int width, int depth, int first)
+    {
+        var level = server.getLevel(TravelService.SPACE);
+        if (level == null)
+            return Optional.empty();
+        int candidates = 0;
+        for (int slot = first; slot <= 7000; slot++)
+            if (spaceSlotFree(server, slot))
+            {
+                if (++candidates > 16)
+                    break;
+                var base = new BlockPos(slot * TravelService.SPACE_SPACING, 96, 0);
+                for (int x = 0; x < width; x += 16)
+                    for (int z = 0; z < depth; z += 16)
+                        level.getChunk(base.offset(x, 0, z));
+                boolean clear = true;
+                for (var p : BlockPos.betweenClosed(base, base.offset(width - 1, 31, depth - 1)))
+                    if (!level.getBlockState(p).isAir())
+                    {
+                        clear = false;
+                        break;
+                    }
+                if (clear && level.getEntities(null, new HullScan.Bounds(base, base.offset(width - 1, 31, depth - 1)).box()).isEmpty())
+                    return Optional.of(base);
+            }
+        return Optional.empty();
+    }
+
+    /** The slot a place in space belongs to. */
+    public static int slotOf(BlockPos base)
+    {
+        return Math.floorDiv(base.getX(), TravelService.SPACE_SPACING);
+    }
+
     public static boolean spaceSlotFree(MinecraftServer server, int slot)
     {
         if (slot < 0 || slot > 7000)

@@ -47,7 +47,7 @@ The earlier November 4 baseline separately passes all **14 travel** and **seven 
 .\scripts\test\crash-test.ps1
 ```
 
-The local JDK wrapper supplies Java 25. Use `./scripts/test/parallel-test.ps1 -Graphics -GraphicsWorkers 2 -ServerWorkers 4 -Coverage` to compile once, run isolated Minecraft JVMs concurrently, and merge their coverage with the unit tests. Each worker owns its world, logs and coverage file. Do not edit sources while a verification run is active; the harness checks its input fingerprint. Separate complete harness invocations should run sequentially. Before another Gradle invocation, copy graphical evidence out of `build/run/clientGameTest`: the next test configuration recreates that directory. Reports live in `build/reports/tests/test`, `build/test-results/test` and the individual native test logs. All worlds used by these harnesses are disposable; player saves are untouched.
+The local JDK wrapper supplies Java 25. Use `./scripts/test/parallel-test.ps1 -Graphics -Coverage` to compile once, run isolated Minecraft JVMs concurrently, and merge their coverage with the unit tests. Each worker owns its world, logs and coverage file. Do not edit sources while a verification run is active; the harness checks its input fingerprint. Separate complete harness invocations should run sequentially. Before another Gradle invocation, copy graphical evidence out of `build/run/clientGameTest`: the next test configuration recreates that directory. Reports live in `build/reports/tests/test`, `build/test-results/test` and the individual native test logs. All worlds used by these harnesses are disposable; player saves are untouched.
 
 ## Limits
 
@@ -89,7 +89,7 @@ Run on 2026-10-26 against the working tree (no commits yet). `gradlew test runGa
 | [`ShipRepositoryTest`](../../src/test/java/com/nullandkale/nullspace/core/save/ShipRepositoryTest.java) | unit | Edit semantics, field-level change events, no-op edits, identity protection, replace boundaries, bounds, targets |
 | `ShipStoreDurabilityTest` | unit | Write/read round trip, no leftover temp file, previous snapshot survives a failed or mid-stream write, garbage input, [`AtomicFiles.promote`](../../src/main/java/com/nullandkale/nullspace/core/save/AtomicFiles.java) |
 | [`LocalSpacesTest`](../../src/test/java/com/nullandkale/nullspace/model/galaxy/LocalSpacesTest.java) | unit | Destination lookup, uniqueness, defaults, labels |
-| [`ComputerServiceBoundaryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/computer/ComputerServiceBoundaryGameTest.java) | server | 256-computer limit, 8192-characters-per-second input budget, range, forged and cross-player sessions |
+| [`ComputerServiceBoundaryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/computer/ComputerServiceBoundaryGameTest.java) | server | 256-computer limit, the session's 32768-character input queue (a full queue refuses input until the computer takes it), range, forged and cross-player sessions |
 
 ### Known-bug register
 
@@ -131,7 +131,7 @@ Needs a powered ship fixture; reuse [`ShipTestFixture.build`](../../src/gametest
 - **`ship.camera(n)` persists.** Select a channel from a script, save, reload, and assert the monitor channel survives. The current code edits the ship tag without `requestSave()` or `mutate(...)`. Also assert `ship.camera()` with no argument gives a readable error.
 - **Owner and actor semantics (needs a product decision first).** Today `owner` is stored but never enforced, any nearby player can open another's computer, and `launch`/`land`/`jump` act as the first nearby player. Write the tests for whichever policy is chosen: non-owner cannot run or edit; the acting player for travel is the session's player; detached scripts stop or pause when the owner is offline.
 - **Device budgets.** 32 calls per machine per tick, 64 per server per tick, 2 `inspect` per tick; exhaustion yields a one-tick retry, never a failure.
-- **Session expiry.** A session with no input or keepalive for more than 100 ticks closes and sends the closing screen; the client's once-per-second NUL keepalive keeps it open.
+- **Session end.** A session lives while its screen is open and the player can use the computer; it ends, and sends the closing screen, on the close packet, on disconnect, or when the player dies, moves out of range, leaves the level or becomes busy. Idle time alone never ends it.
 - **Removed terminal.** Breaking the block powers the machine off and keeps its disk; a replacement terminal at the same position reconnects to it.
 - **`adopt` and `rebase`.** A standalone computer inside a newly registered ship migrates to ship-relative coordinates with its disk intact; `rebase` after a ground-origin change keeps scripts running at the same physical terminal.
 - **Duplicate ids.** Two saved records with the same `id` must not silently overwrite each other in the registry.
@@ -227,6 +227,6 @@ Defects these tests exposed and fixed while building this: a chunk-load callback
 
 ## Measured coverage
 
-`./scripts/build/Invoke-Gradle.ps1 test -Pcoverage=true` records JaCoCo coverage from JUnit and writes HTML/XML under `build/reports/jacoco/test`. Normal tests do not run the coverage agent. `./scripts/test/parallel-test.ps1 -Graphics -GraphicsWorkers 2 -ServerWorkers 4 -Coverage` also records each Minecraft JVM separately and writes a combined report inside that run's `coverage/` directory. The combined report measures main production sources; client-only source coverage is not included in that denominator. Graphical entrypoint receipts separately establish which real client scenarios completed.
+`./scripts/build/Invoke-Gradle.ps1 test -Pcoverage=true` records JaCoCo coverage from JUnit and writes HTML/XML under `build/reports/jacoco/test`. Normal tests do not run the coverage agent. `./scripts/test/parallel-test.ps1 -Graphics -Coverage` also records each Minecraft JVM separately and writes a combined report inside that run's `coverage/` directory. The combined report measures main production sources; client-only source coverage is not included in that denominator. Graphical entrypoint receipts separately establish which real client scenarios completed.
 
 Do not compare unit-only and combined percentages as if they covered the same execution. Keep the report, exact scenario inventories, source fingerprint and packaged artifact hash together. The initial unit baseline and final measured release results are recorded in [release-readiness.md](../release/release-readiness.md).

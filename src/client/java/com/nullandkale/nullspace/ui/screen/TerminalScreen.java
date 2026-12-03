@@ -160,6 +160,7 @@ public final class TerminalScreen extends Screen
     {
         if (state == null || !state.session().equals(next.session()))
             return;
+        readings++;
         if (device instanceof ControllerApplication app)
             app.refresh(next.message());
         if (device instanceof ControllerTerminal controller)
@@ -179,10 +180,22 @@ public final class TerminalScreen extends Screen
             p.rejected(packet.reason());
     }
 
+    /**
+     * How many readings the server has sent this screen's session and it has shown: the automatic refresh of a systems, equipment or station page (a Refresh,
+     * once a second) and a shipyard's preview (an Update).
+     */
+    private int readings;
+
+    public int readings()
+    {
+        return readings;
+    }
+
     public void reading(TerminalPackets.Update packet)
     {
         if (state == null || !(state.mode().equals("systems") || EquipmentMenus.supports(state.mode()) || StationMenus.supports(state.mode())) || !state.session().equals(packet.session()) || packet.revision() < revision())
             return;
+        readings++;
         state = new TerminalPackets.Open(state.position(), packet.message(), state.mode(), Integer.toString(packet.revision()), state.session(), state.destinations());
         if (device instanceof ControllerApplication controller)
             controller.refresh(packet.message());
@@ -254,6 +267,8 @@ public final class TerminalScreen extends Screen
             p.tick();
         if (device instanceof ShipControlTerminal c)
             c.tick();
+        // A click kept while the last request was out is handed over when its answer comes, with no input to carry it: send it from here too.
+        sendActions();
     }
 
     @Override
@@ -280,6 +295,12 @@ public final class TerminalScreen extends Screen
             onClose();
             return;
         }
+        sendActions();
+    }
+
+    /** Sends what the terminal's application asked for: on input, and each tick for what it kept until an answer came. */
+    private void sendActions()
+    {
         if (device instanceof ShipControlTerminal control && minecraft.getConnection() != null)
         {
             ControllerPackets.Input action;

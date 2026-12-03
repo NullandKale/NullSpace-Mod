@@ -382,8 +382,9 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
                 player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
                 player.teleportTo(level, 886.5, 65, -81.5, Set.of(), 0, -15, true);
             });
-            ClientWaits.waitFor(context, client -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady(), 300);
-            ClientWaits.forTime(context, 25, "the atmosphere's frame history settling before it is timed");
+            ClientWaits.arrived(context, world);
+            ClientWaits.waitFor(context, client -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady());
+            ClientWaits.settled(context, client -> SpaceSceneRenderer.viewport());
             var samples = new ArrayList<double[]>();
             for (int i = 0; i < 32; i++)
             {
@@ -421,7 +422,8 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
             });
             context.takeScreenshot("nullspace-atmosphere-native-terrain-glass");
             world.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "weather thunder"));
-            ClientWaits.forTime(context, 110, "the thunderstorm rolling in");
+            // The client's rain and thunder ramp up a step each tick: wait for them to be full.
+            ClientWaits.waitFor(context, client -> client.level.getRainLevel(1) >= 1 && client.level.getThunderLevel(1) >= 1);
             boolean[] cloudPreference = {true};
             context.runOnClient(client ->
             {
@@ -430,7 +432,8 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
             });
             try
             {
-                ClientWaits.forTime(context, 3, "the cloud setting taking effect");
+                // The setting shows from the view's next frame.
+                ClientWaits.nextFrame(context, client -> SpaceSceneRenderer.viewport());
                 context.runOnClient(client ->
                 {
                     var compute = SpaceSceneRenderer.viewport().compute();

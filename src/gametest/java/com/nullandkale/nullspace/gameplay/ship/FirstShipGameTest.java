@@ -81,7 +81,7 @@ public final class FirstShipGameTest
         ctx.assertTrue(view != null, "Normal controller interaction opens the unified controls");
         var ship = WorldStore.get(server).at(level, helm);
         ctx.assertTrue(ShipSystems.enabled(ship), "Normal controller interaction initializes finite air/power");
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         var inspected = ShipService.inspect(level, helm);
         ctx.assertTrue(inspected.scan().blocks().size() == (width == 3 ? 34 : 82), "Exact documented occupied block count");
         ctx.assertTrue(ShipAir.breathable(level, ship, player.blockPosition().above()), "Standing room has real supplied air");
@@ -95,7 +95,7 @@ public final class FirstShipGameTest
                 level.getChunk(x, z);
             }
         // The slot's area and the ground are held and loaded before the launch, which takes the slot in the same tick.
-        TestWaits.launchSlot(ctx, 20, slot ->
+        TestWaits.launchSlot(ctx, slot ->
         {
             var result = TravelService.transfer(player, helm, "", ShipService.preflight(level, helm));
             ctx.assertTrue(result.outcome() == TravelService.Outcome.COMPLETED, "Minimal ship launches: " + result.message());
@@ -107,7 +107,7 @@ public final class FirstShipGameTest
             ctx.assertTrue(player.level() == level && WorldStore.get(server).at(level, helm) != null, "Player and identity return together");
             ctx.assertTrue(level.getBlockState(air).is(ModBlocks.AIR_SUPPLY), "Equipment survives round trip");
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().removeIf(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
+            com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
             // Let go only of what this test held: another test may still hold the same orbit chunks.
             int orbitX = slot * TravelService.SPACE_SPACING;
             for (int x = (orbitX - 2) >> 4; x <= (orbitX + 33) >> 4; x++)

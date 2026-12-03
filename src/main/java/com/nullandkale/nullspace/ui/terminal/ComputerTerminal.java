@@ -75,7 +75,7 @@ public final class ComputerTerminal
         final BlockPos position;
         final String dimension, mode;
         final LinkedHashMap<String, Destination> destinations = new LinkedHashMap<>();
-        int expires, nextAction;
+        int expires;
         String query = "", value = "";
 
         Session(ServerPlayer p, BlockPos pos, String mode)
@@ -93,13 +93,6 @@ public final class ComputerTerminal
     {
         var s = KEY.state(server).get(player);
         return s == null ? null : s.id;
-    }
-
-    /** Whether the player's terminal would take an action now (one every two ticks). */
-    public static boolean ready(net.minecraft.server.MinecraftServer server, UUID player)
-    {
-        var s = KEY.state(server).get(player);
-        return s == null || server.getTickCount() >= s.nextAction;
     }
 
     static Map<UUID, Session> sessions(net.minecraft.server.MinecraftServer server)
@@ -226,7 +219,7 @@ public final class ComputerTerminal
                 boolean encounter = station.getBooleanOr("worldGenerated", false) && station.getStringOr("owner", "").isEmpty();
                 session.destinations.put("station_view", new Destination("station_view", Claims.derelict(station) ? "Derelict" : !encounter && StationAccess.builder(player, station) ? "Construction" : "Visitor", "SETTING"));
                 session.destinations.put("station_rights", new Destination("station_rights", StationAccess.owner(player, station) ? "Owner" : "Builder", "SETTING"));
-                if (Claims.claimable(station))
+                if (Claims.claimable(player.level().getServer(), station))
                     session.destinations.put("station_claim", new Destination("station_claim", "Claim", "CLAIMABLE"));
                 session.destinations.put("station_name", new Destination("station_name", station.getStringOr("home", "Station"), "SETTING"));
                 session.destinations.put("station_access", new Destination("station_access", station.getStringOr("access", "private").equals("public") ? "Allowed" : "Not allowed", "SETTING"));
@@ -332,11 +325,7 @@ public final class ComputerTerminal
                 throw new IllegalArgumentException("Choose a destination from this session's catalog. Reopen to refresh it.");
             argument = "id:" + chosen.id();
         }
-        int tick = player.level().getServer().getTickCount();
-        if (tick < s.nextAction)
-            throw new IllegalArgumentException("Please wait a moment before the next action");
-        s.nextAction = tick + 2;
-        s.expires = tick + 1200;
+        s.expires = player.level().getServer().getTickCount() + 1200;
         return new Authorized(s.position, s.mode, argument);
     }
 
@@ -373,7 +362,7 @@ public final class ComputerTerminal
         PayloadTypeRegistry.clientboundPlay().register(Update.TYPE, Update.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Close.TYPE, Close.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Request.TYPE, (packet, context) -> context.server().execute(() ->
+        ServerPlayNetworking.registerGlobalReceiver(Request.TYPE, (packet, context) -> context.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(context.server(), context.player().getUUID(), () ->
         {
             var player = context.player();
             try
@@ -445,8 +434,8 @@ public final class ComputerTerminal
                     NullSpace.LOGGER.error("Computer action failed for {}", player.getPlainTextName(), error);
                 ServerPlayNetworking.send(player, new Rejected(packet.session(), ShipMessages.failure(error)));
             }
-        }));
-        ServerPlayNetworking.registerGlobalReceiver(Close.TYPE, (packet, context) -> context.server().execute(() -> close(context.player(), packet.session())));
+        })));
+        ServerPlayNetworking.registerGlobalReceiver(Close.TYPE, (packet, context) -> context.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(context.server(), context.player().getUUID(), () -> close(context.player(), packet.session()))));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
         {
             var s = sessions(server).remove(handler.player.getUUID());
@@ -464,7 +453,7 @@ public final class ComputerTerminal
                 if ((p == null || !valid(p, session)) && active.remove(entry.getKey(), session) && p != null)
                     ShipSystems.cancel(p, session.position);
             }
-            if (server.getTickCount() % 20 != 0)
+            if (!KEY.due(server, 20))
                 return;
             for (var entry : Map.copyOf(active).entrySet())
             {

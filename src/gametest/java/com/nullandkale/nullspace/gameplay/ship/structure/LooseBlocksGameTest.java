@@ -40,11 +40,13 @@ public final class LooseBlocksGameTest
         var controller = WorldStore.pos(f.ship(), "controller");
         var loose = f.base.offset(30, 10, 30);
         f.space.setBlock(loose, Blocks.IRON_BLOCK.defaultBlockState(), 18);
-        int[] ticks = {0};
+        // The loop starts once this test's areas have loaded, not after a number of ticks.
+        boolean[] loaded = {false};
+        TestWaits.loaded(ctx, () -> loaded[0] = true);
         boolean[] started = {false};
         TestWaits.eachTick(ctx, () ->
         {
-            if (++ticks[0] < 20)
+            if (!loaded[0])
                 return;
             if (!started[0])
             {
@@ -97,7 +99,7 @@ public final class LooseBlocksGameTest
         var ship = ShipTopology.resolve(f.surface, controller);
         String id = ship.getStringOr("id", "");
         SystemsUpgrade.upgrade(f.surface, ship);
-        ShipSystems.tick(f.surface, ship);
+        ShipSystems.stepNow(f.surface, ship);
         var boarding = StationGameTest.boardingPoint(f.surface, ship);
         f.player.teleportTo(f.surface, boarding.x, boarding.y, boarding.z, Set.of(), 0, 0, true);
         // Beside the hull on the pad: touching nothing, and a second block further along.
@@ -106,11 +108,13 @@ public final class LooseBlocksGameTest
         var obstruction = controller.above(33);
         f.surface.setBlock(loose, Blocks.CHEST.defaultBlockState(), 18);
         ((ChestBlockEntity) f.surface.getBlockEntity(loose)).setItem(0, new ItemStack(Items.EMERALD, 9));
-        int[] ticks = {0};
+        // The loop starts once this test's areas have loaded, not after a number of ticks.
+        boolean[] loaded = {false};
+        TestWaits.loaded(ctx, () -> loaded[0] = true);
         boolean[] acknowledged = {false};
         TestWaits.eachTick(ctx, () ->
         {
-            if (++ticks[0] < 20)
+            if (!loaded[0])
                 return;
             if (!acknowledged[0])
             {
@@ -198,10 +202,12 @@ public final class LooseBlocksGameTest
         int[] stage = {0};
         UUID[] handshake = {null};
         boolean[] ready = {false};
-        int[] ticks = {0};
+        // The loop starts once this test's areas have loaded, not after a number of ticks.
+        boolean[] loaded = {false};
+        TestWaits.loaded(ctx, () -> loaded[0] = true);
         TestWaits.eachTick(ctx, () ->
         {
-            if (++ticks[0] < 20)
+            if (!loaded[0])
                 return;
             if (handshake[0] == null)
             {
@@ -261,7 +267,7 @@ public final class LooseBlocksGameTest
             var debris = WorldStore.get(f.space.getServer()).at(f.space, chest);
             ctx.assertTrue(debris != null && debris.getStringOr("kind", "").equals("debris") && !debris.getStringOr("id", "").equals(f.id), "The wreck has an independent physical frame and identity");
             var pose = SceneService.pose(debris);
-            f.ship().putDouble("simX", f.ship().getDoubleOr("simX", 0) + 500);
+            com.nullandkale.nullspace.testing.TestPlaces.sceneAt(f.ship(), com.nullandkale.nullspace.gameplay.scene.SceneService.pose(f.ship()).position().add(500, 0, 0));
             f.ship().putString("localSpace", "sol_luna");
             ctx.assertTrue(SceneService.pose(debris).equals(pose) && debris.getStringOr("localSpace", "").equals("sol_terra"), "Later ship motion and region changes cannot drag debris along");
             client.ready(handshake[0], true);

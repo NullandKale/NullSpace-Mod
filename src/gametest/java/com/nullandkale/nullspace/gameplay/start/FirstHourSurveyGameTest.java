@@ -112,15 +112,22 @@ public final class FirstHourSurveyGameTest
         try
         {
             long gens = count(level, ship, ModBlocks.GENERATOR), airs = count(level, ship, ModBlocks.AIR_SUPPLY), broken = count(level, ship, BrokenMachines.GENERATOR) + count(level, ship, BrokenMachines.AIR_SUPPLY) + count(level, ship, BrokenMachines.ENGINE);
-            // Let the batteries fill first, so the measured minute is the steady idle burn.
-            for (int i = 0; i < 1200; i++)
-                ShipSystems.tick(level, ship);
+            // Let the batteries fill first, so the measured minute is the steady idle burn: step until a step adds no charge.
+            int[] charge = {-1};
+            while (true)
+            {
+                ShipSystems.stepNow(level, ship);
+                int now = ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:battery")).mapToInt(d -> d.getIntOr("energy", 0)).sum();
+                if (now == charge[0])
+                    break;
+                charge[0] = now;
+            }
             int before = FuelSystem.available(level, ship);
             int ticks = 1200;
             var granted = new long[PowerBus.System.values().length];
             for (int i = 0; i < ticks; i++)
             {
-                ShipSystems.tick(level, ship);
+                ShipSystems.stepNow(level, ship);
                 for (var system : PowerBus.System.values())
                     granted[system.ordinal()] += ShipSystems.power(level, ship, system);
             }

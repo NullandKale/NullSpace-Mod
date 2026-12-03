@@ -100,9 +100,7 @@ public final class SystemsLab
             var ship = ShipTopology.resolve(level, SphereLab.controller(base));
             SystemsUpgrade.upgrade(level, ship);
             ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 4, 1, 3, 2, 0});
-            ship.putDouble("simX", plot == 23 ? 0 : 180);
-            ship.putDouble("simY", 0);
-            ship.putDouble("simZ", 0);
+            com.nullandkale.nullspace.core.save.ShipRepository.setPosition(ship, new net.minecraft.world.phys.Vec3(plot == 23 ? 0 : 180, 0, 0));
             ShipService.inspect(level, SphereLab.controller(base));
             ShipGallery.label(level, base.offset(8, 1, -3), net.minecraft.world.item.DyeColor.GREEN, plot == 23 ? "23 SYSTEMS" : "24 TARGET", "Helm on deck 3", "Engineering deck 1", "Camera: Tab changes");
         }

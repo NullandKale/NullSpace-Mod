@@ -34,10 +34,8 @@ public final class NavigationGameTest
         var first = Jumps.arrivalOrigin(server, own);
         var neighbor = own.copy();
         neighbor.putString("id", UUID.randomUUID().toString());
-        neighbor.putDouble("simX", first.x);
-        neighbor.putDouble("simY", first.y);
-        neighbor.putDouble("simZ", first.z);
-        store.ships().add(neighbor);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneAt(neighbor, new net.minecraft.world.phys.Vec3(first.x, first.y, first.z));
+        com.nullandkale.nullspace.testing.TestVessels.add(store, neighbor);
         try
         {
             var second = Jumps.arrivalOrigin(server, own);
@@ -48,17 +46,17 @@ public final class NavigationGameTest
         }
         finally
         {
-            store.ships().remove(neighbor);
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, neighbor);
         }
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 80)
+    @GameTest(maxTicks = 300)
     public void pilotLeaseRejectsStolenReplayAndUnknownInputsAndPreservesMomentumOnRelease(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var anchor = ctx.absolutePos(new BlockPos(27000, 96, 27000));
+        var anchor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         var base = new BlockPos(anchor.getX(), 96, anchor.getZ());
         var helm = ShipTestFixture.build(level, base);
         var ship = new CompoundTag();
@@ -66,10 +64,8 @@ public final class NavigationGameTest
         ship.putString("dimension", TravelService.SPACE.identifier().toString());
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", helm.asLong());
-        ship.putDouble("simX", -2500);
-        ship.putDouble("simY", com.nullandkale.nullspace.testing.QueuedServerTests.laneHeight(ctx)); // This test's lane of the shared space
-        ship.putDouble("simZ", -2500);
-        WorldStore.get(server).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestPlaces.scene(ctx, ship, -2500, 0, -2500);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
         var p = ctx.makeMockServerPlayerInLevel();
         p.teleportTo(level, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
         var stranger = ctx.makeMockServerPlayerInLevel();
@@ -88,12 +84,12 @@ public final class NavigationGameTest
         ctx.assertTrue(Piloting.input(p, new Piloting.Input(lease, 5, FlightDynamics.FORWARD, false)), "Owner's fresh input must be accepted");
         ctx.assertTrue(!Piloting.input(p, new Piloting.Input(lease, 5, 0, false)) && !Piloting.input(p, new Piloting.Input(lease, 6, 8192, false)), "Replays and unknown controls cannot change flight");
         var original = p.position();
-        // A ship has mass now: a heavy fixture builds speed over seconds, not in a tick.
-        TestWaits.afterTicks(ctx, 40, "the heavy ship building speed", () ->
+        // A ship has mass now: a heavy fixture builds speed over seconds, not in a tick. Server ticks apply valid thrust: wait for it to have moved.
+        TestWaits.describing(ctx, () -> "the heavy ship moving under thrust: simX " + WorldStore.get(server).at(level, p.blockPosition()).getDoubleOr("simX", -2500));
+        TestWaits.until(ctx, () -> Math.abs(WorldStore.get(server).at(level, p.blockPosition()).getDoubleOr("simX", -2500) + 2500) > .1, () ->
         {
             try
             {
-                ctx.assertTrue(Math.abs(WorldStore.get(server).at(level, p.blockPosition()).getDoubleOr("simX", -2500) + 2500) > .1, "Server ticks apply valid thrust");
                 ctx.assertTrue(p.position().distanceToSqr(original) < .01, "Crew remains stationary in physical storage");
                 ctx.assertTrue(Piloting.input(p, new Piloting.Input(lease, 7, 0, true)), "Owner can release controls");
                 var current = WorldStore.get(server).at(level, p.blockPosition());
@@ -105,7 +101,7 @@ public final class NavigationGameTest
                 NavigationService.closeShip(server, ship.getStringOr("id", ""));
                 server.getPlayerList().remove(p);
                 server.getPlayerList().remove(stranger);
-                WorldStore.get(server).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
+                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
             }
         });
     }
@@ -134,7 +130,7 @@ public final class NavigationGameTest
     public void navigationSessionsRejectForgedRoutesAndCrossControllerActions(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(23000, 64, 23000));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         var p = ctx.makeMockServerPlayerInLevel();
         p.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);

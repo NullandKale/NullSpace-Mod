@@ -21,7 +21,7 @@ public final class UnresolvedJournals
     {
         /** An in-process BUILD owns its footprint between construction ticks. Never retried as crashed work. */
         BUILDING,
-        /** The chunks' saved entities are still loading. Retried until the waiting limit. */
+        /** The chunks' saved entities are still loading. Tried again when they have loaded. */
         WAITING,
         /** A dimension the journal needs is not loaded, for example after a mod was removed. Retried on every start. */
         MISSING_DIMENSION,

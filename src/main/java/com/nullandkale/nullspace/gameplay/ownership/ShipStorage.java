@@ -263,7 +263,7 @@ public final class ShipStorage
                 source.getChunk(x, z);
                 source.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new ChunkPos(x, z), 2);
             }
-        if (!HullEntities.loaded(source, bounds))
+        if (!HullEntities.ready(source, bounds))
             return TravelService.Result.waiting();
         var blocks = new HashSet<BlockPos>();
         int x0 = Integer.MAX_VALUE, y0 = x0, z0 = x0, x1 = Integer.MIN_VALUE, y1 = x1, z1 = x1;
@@ -438,7 +438,7 @@ public final class ShipStorage
         var saved = WorldStore.bounds(ship);
         // Capture only inside the pad column, never neighbouring terrain or builds.
         var bounds = overlap(column, saved);
-        if (!HullEntities.loaded(level, bounds))
+        if (!HullEntities.ready(level, bounds))
             return TravelService.Result.waiting();
         var blocks = new HashSet<BlockPos>();
         int x0 = Integer.MAX_VALUE, y0 = x0, z0 = x0, x1 = Integer.MIN_VALUE, y1 = x1, z1 = x1;

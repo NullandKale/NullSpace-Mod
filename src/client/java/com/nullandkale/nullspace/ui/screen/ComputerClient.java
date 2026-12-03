@@ -17,14 +17,12 @@ public final class ComputerClient
     private static UUID session;
     private static StreamTerminal device;
     private static TerminalScreen screen;
-    private static int ticks;
 
     public static void clear()
     {
         session = null;
         device = null;
         screen = null;
-        ticks = 0;
         PENDING.clear();
     }
 
@@ -58,8 +56,6 @@ public final class ComputerClient
                             batch.append(PENDING.removeFirst().text);
                         ClientPlayNetworking.send(new ComputerService.Input(key.session, batch.toString(), false));
                     }
-                    if (++ticks % 20 == 0 && c.client().getConnection() != null)
-                        ClientPlayNetworking.send(new ComputerService.Input(id, "\0", false));
                 }, () ->
                 {
                     PENDING.removeIf(q -> q.session.equals(id));

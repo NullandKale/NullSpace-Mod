@@ -66,7 +66,8 @@ public final class SoundGalleryClientGameTest implements FabricClientGameTest
                 var state = level.getBlockState(lever);
                 ((LeverBlock) state.getBlock()).pull(state, level, lever, null);
             });
-            ClientWaits.waitFor(c, mc -> ClientSounds.heard("engine.hum") > .5, 400);
+            ClientWaits.teleported(world);
+            ClientWaits.waitFor(c, mc -> ClientSounds.heard("engine.hum") > .5);
             world.getServer().runOnServer(server ->
             {
                 var level = server.overworld();
@@ -78,7 +79,7 @@ public final class SoundGalleryClientGameTest implements FabricClientGameTest
                 var pressed = level.getBlockState(button);
                 ((ButtonBlock) pressed.getBlock()).press(pressed, level, button, null);
             });
-            ClientWaits.waitFor(c, mc -> ClientSounds.heard("dock.clamp") > .3, 200);
+            ClientWaits.waitFor(c, mc -> ClientSounds.heard("dock.clamp") > .3);
             ClientTestEvidence.passed(getClass());
         }
     }

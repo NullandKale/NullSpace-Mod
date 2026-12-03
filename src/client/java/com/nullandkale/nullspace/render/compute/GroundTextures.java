@@ -94,6 +94,12 @@ public final class GroundTextures
         return dimension.equals(nearDimension) && NEAR[0] != null && NEAR[1] != null;
     }
 
+    /** True when the ground was last coloured with the newest learned colours (the review test). */
+    public static boolean learnedColoursDrawn()
+    {
+        return near != null && uploadedPalette == GroundPalette.version() && !nearDirty;
+    }
+
     /** How many near levels, finest first, are here for this world (the review test). */
     public static int loadedLevels(String dimension)
     {

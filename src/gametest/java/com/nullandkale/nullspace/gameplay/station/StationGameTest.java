@@ -50,7 +50,7 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = fixture(ctx, level, new BlockPos(760000, 96, 760000), true);
+        var ship = fixture(ctx, level, true);
         var player = survivalPlayer(ctx);
         var at = boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -83,7 +83,7 @@ public final class StationGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            WorldStore.get(server).ships().removeIf(t -> !existing.contains(((CompoundTag) t).getStringOr("id", "")) && ((CompoundTag) t).getStringOr("owner", "").equals(player.getUUID().toString()) || t == ship);
+            com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> !existing.contains(((CompoundTag) t).getStringOr("id", "")) && ((CompoundTag) t).getStringOr("owner", "").equals(player.getUUID().toString()) || t == ship);
         }
     }
 
@@ -103,7 +103,7 @@ public final class StationGameTest
         // A docked ship's boarding collar stands outside both vessels' bounds: take it down first, or it outlives them.
         if (s.contains("dock"))
             com.nullandkale.nullspace.gameplay.docking.DockingTunnel.retract(level.getServer(), s.getCompoundOrEmpty("dock"));
-        WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(s.getStringOr("id", "")));
+        com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(s.getStringOr("id", "")));
         for (var pos : BlockPos.betweenClosed(WorldStore.bounds(s).min(), WorldStore.bounds(s).max()))
             if (!level.getBlockState(pos).isAir())
             {
@@ -122,23 +122,41 @@ public final class StationGameTest
      * share the server, so each test's ships and stations lie at a height of their own, taken from where its plot is: otherwise every docking route crossed
      * another test's station. The ship and station of one test keep their usual 200 blocks between them.
      */
-    public static CompoundTag fixture(GameTestHelper ctx, ServerLevel level, BlockPos base, boolean ship)
+    public static CompoundTag fixture(GameTestHelper ctx, ServerLevel level, boolean ship)
     {
-        return lane(ctx, fixture(level, base, ship));
+        return lane(ctx, fixture(level, ship));
     }
 
-    /** Moves a vessel into this test's lane of the shared space (see {@link #fixture(GameTestHelper, ServerLevel, BlockPos, boolean)}). */
+    /**
+     * A ship or station where the game puts one: in space, a slot from the game's reservation (TestPlaces.space), the one launches and station builds use;
+     * elsewhere a square of ground no other test is given. A test never names where its vessels stand (docs/development/test-hygiene.md).
+     */
+    public static CompoundTag fixture(ServerLevel level, boolean ship)
+    {
+        var server = level.getServer();
+        var base = level.dimension().equals(TravelService.SPACE) ? com.nullandkale.nullspace.testing.TestPlaces.space(server, 64, 64) : com.nullandkale.nullspace.testing.TestPlaces.ground(server, 96);
+        return fixtureAt(level, base, ship);
+    }
+
+    /** As {@link #fixture(GameTestHelper, ServerLevel, boolean)}, at a place this test was given (TestPlaces) or on a pad it built. */
+    public static CompoundTag fixtureAt(GameTestHelper ctx, ServerLevel level, BlockPos base, boolean ship)
+    {
+        return lane(ctx, fixtureAt(level, base, ship));
+    }
+
+    /** Moves a vessel into this test's lane of the shared space (see {@link #fixture(GameTestHelper, ServerLevel, boolean)}). */
     public static CompoundTag lane(GameTestHelper ctx, CompoundTag vessel)
     {
         // The lane must stay inside the local space's reach (8192 blocks from its centre): docking routes may not leave it, and lanes further out found no
         // approach at all (QueuedServerTests.laneHeight).
         double height = com.nullandkale.nullspace.testing.QueuedServerTests.laneHeight(ctx);
-        vessel.putDouble("simY", vessel.getDoubleOr("simY", 0) + height);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneAt(vessel, SceneService.pose(vessel).position().add(0, height, 0));
         com.nullandkale.nullspace.NullSpace.LOGGER.info("Test lane at height {} for {} ({})", height, vessel.getStringOr("home", "vessel"), vessel.getStringOr("id", ""));
         return vessel;
     }
 
-    public static CompoundTag fixture(ServerLevel level, BlockPos base, boolean ship)
+    /** As {@link #fixture(ServerLevel, boolean)}, at a place the test was given (TestPlaces) or on a pad it built. */
+    public static CompoundTag fixtureAt(ServerLevel level, BlockPos base, boolean ship)
     {
         StationBlueprint.Plan plan;
         if (ship)
@@ -158,9 +176,8 @@ public final class StationGameTest
         s.putString("kind", ship ? "ship" : "station");
         s.putString("access", "public");
         s.put("crew", new ListTag());
-        s.putDouble("simX", ship ? -2800 : -3000);
-        s.putDouble("simZ", -2800);
-        WorldStore.get(level.getServer()).ships().add(s);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(s, ship ? -2800 : -3000, -2800);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), s);
         for (var e : plan.blocks().entrySet())
             level.setBlock(base.offset(e.getKey()), e.getValue(), 18);
         for (var e : plan.blocks().entrySet())
@@ -168,7 +185,7 @@ public final class StationGameTest
                 FuelSystem.provision(level, base.offset(e.getKey()), 64);
         SystemsUpgrade.upgrade(level, s);
         s.getCompoundOrEmpty("systems").putIntArray("requests", ship ? new int[]{1, 4, 1, 3, 2, 0} : new int[]{1, 4, 1, 0, 2, 0});
-        ShipSystems.tick(level, s);
+        ShipSystems.stepNow(level, s);
         return s;
     }
 
@@ -184,7 +201,7 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var ship = fixture(ctx, level, new BlockPos(284000, 96, 280000), true);
+        var ship = fixture(ctx, level, true);
         var player = survivalPlayer(ctx);
         var at = boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -215,8 +232,8 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = new BlockPos(280000, 96, 280000);
-        var ship = fixture(ctx, level, base, true);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var ship = fixtureAt(ctx, level, base, true);
         var player = survivalPlayer(ctx);
         var at = boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -234,8 +251,8 @@ public final class StationGameTest
             replacement.getCompoundOrEmpty("systems").putIntArray("air", air);
             // Publish a new authoritative record, just as recovery does, so no cached air can mask the
             // check.
-            WorldStore.get(server).ships().remove(ship);
-            WorldStore.get(server).ships().add(replacement);
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            com.nullandkale.nullspace.testing.TestVessels.add(server, replacement);
             var low = DockingManeuver.readiness(player, replacement);
             ctx.assertTrue(!low.ready() && low.message().contains("is aboard") && low.message().contains("10%") && low.message().contains(player.getPlainTextName()), "An aboard player gets an exact oxygen diagnostic");
             air[Atmosphere.index(eye.getX(), eye.getY(), eye.getZ())] = Atmosphere.FULL;
@@ -256,8 +273,8 @@ public final class StationGameTest
     public void waypointHasPoweredAirlocksAndConnectedDoorGraph(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(61000, 64, 61000));
-        var s = fixture(ctx, level, base, false);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var s = fixtureAt(ctx, level, base, false);
         try
         {
             var ports = DockingPorts.ports(level, s);
@@ -296,8 +313,8 @@ public final class StationGameTest
     public void stationPermissionsAndTerminalActionsAreServerOwned(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(65000, 64, 65000));
-        var s = fixture(ctx, level, base, false);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var s = fixtureAt(ctx, level, base, false);
         var p = ctx.makeMockServerPlayerInLevel();
         var other = ctx.makeMockServerPlayerInLevel();
         try
@@ -365,7 +382,7 @@ public final class StationGameTest
     /** A derelict for claim tests: a waypoint layout recorded as unclaimed salvage. */
     private static CompoundTag derelict(ServerLevel level, BlockPos base)
     {
-        var s = fixture(level, base, false);
+        var s = fixtureAt(level, base, false);
         s.putBoolean("salvage", true);
         s.putInt("encounterKind", 1);
         s.putString("owner", "");
@@ -377,10 +394,10 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var origin = ctx.absolutePos(new BlockPos(75000, 96, 75000));
+        var origin = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         var a = new BlockPos(origin.getX(), 96, origin.getZ());
         var b = a.offset(512, 0, 0);
-        var ship = fixture(ctx, level, a, true);
+        var ship = fixtureAt(ctx, level, a, true);
         // In the ship's lane, away from the other docking tests, which run at the same time.
         var wreck = lane(ctx, derelict(level, b));
         var wreckBase = WorldStore.pos(wreck, "base");
@@ -400,14 +417,14 @@ public final class StationGameTest
             p.teleportTo(level, center.x, center.y, center.z, Set.of(), 0, 0, true);
             // Claiming is switched off in the game; it is switched on only for the claim itself, within this tick, so no other test sees it on.
             String claimed;
-            Claims.enable(true);
+            Claims.enable(ctx.getLevel().getServer(), true);
             try
             {
                 claimed = Claims.claim(p, found);
             }
             finally
             {
-                Claims.enable(false);
+                Claims.enable(ctx.getLevel().getServer(), false);
             }
             ctx.assertTrue(claimed.startsWith("You claimed"), "Claim while docked: " + claimed);
             p.teleportTo(level, start.x, start.y, start.z, Set.of(), 0, 0, true);
@@ -437,9 +454,9 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var wreck = derelict(level, new BlockPos(288000, 96, 280000));
+        var wreck = derelict(level, com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96));
         var p = survivalPlayer(ctx);
-        Claims.enable(true);
+        Claims.enable(ctx.getLevel().getServer(), true);
         try
         {
             var core = WorldStore.pos(wreck, "controller");
@@ -456,7 +473,7 @@ public final class StationGameTest
         }
         finally
         {
-            Claims.enable(false);
+            Claims.enable(ctx.getLevel().getServer(), false);
             server.getPlayerList().remove(p);
             cleanup(level, wreck);
         }
@@ -493,13 +510,12 @@ public final class StationGameTest
         station.putString("access", "public");
         station.putBoolean("worldGenerated", true);
         station.putBoolean("salvage", true);
-        station.putDouble("simX", -3000);
-        station.putDouble("simZ", -2800);
-        WorldStore.get(level.getServer()).ships().add(station);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(station, -3000, -2800);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), station);
         for (var entry : plan.blocks().entrySet())
             level.setBlock(base.offset(entry.getKey()), entry.getValue(), 18);
         SystemsUpgrade.upgrade(level, station);
-        ShipSystems.tick(level, station);
+        ShipSystems.stepNow(level, station);
         return station;
     }
 
@@ -509,7 +525,7 @@ public final class StationGameTest
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
         for (int kind = 0; kind < 4; kind++)
         {
-            var station = encounterFixture(ctx, level, new BlockPos(8500000 + kind * 256, 96, 8500000), kind);
+            var station = encounterFixture(ctx, level, com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96), kind);
             try
             {
                 var ports = DockingPorts.ports(level, station);
@@ -529,11 +545,11 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var origin = ctx.absolutePos(new BlockPos(71000, 96, 71000));
+        var origin = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
         var a = new BlockPos(origin.getX(), 96, origin.getZ());
         var b = a.offset(512, 0, 0);
-        var ship = fixture(ctx, level, a, true);
-        var station = passive ? encounterFixture(ctx, level, b, 3) : fixture(ctx, level, b, false);
+        var ship = fixtureAt(ctx, level, a, true);
+        var station = passive ? encounterFixture(ctx, level, b, 3) : fixtureAt(ctx, level, b, false);
         var p = ctx.makeMockServerPlayerInLevel();
         var start = boardingPoint(level, ship);
         p.teleportTo(level, start.x, start.y, start.z, Set.of(), 0, 0, true);
@@ -597,7 +613,7 @@ public final class StationGameTest
                         {
                             var unpoweredTarget = WorldStore.get(server).repository().find(station.getStringOr("id", ""));
                             unpoweredTarget.getCompoundOrEmpty("systems").putIntArray("requests", new int[6]);
-                            ShipSystems.tick(level, unpoweredTarget);
+                            ShipSystems.stepNow(level, unpoweredTarget);
                             ctx.assertTrue(ShipSystems.power(level, unpoweredTarget, PowerBus.System.CONTROLS) == 0, "The target is unpowered before departure");
                             DockingService.action(p, WorldStore.get(server).repository().find(ship.getStringOr("id", "")), WorldStore.pos(ship, "controller"), "DOCK_UNDOCK");
                             TestWaits.on(ctx, DockingManeuver.begin(server, WorldStore.get(server).repository().find(ship.getStringOr("id", ""))).orElseThrow(), () ->
@@ -631,16 +647,12 @@ public final class StationGameTest
         var station = StationBuilds.queue(server, id, "Saved station", "sol_luna", new Vec3(-2000, 0, -2000), "", plan, false);
         ctx.assertTrue(StationBuilds.queue(server, id, "Saved station", "sol_luna", new Vec3(0, 0, 0), "", plan, false) == station, "A repeated deployment reuses its reserved identity and section");
         // A finished build keeps its area locked against edits until its journal is released at a save, which a busy run reaches later: wait for both.
-        int[] tries = {0};
         Runnable[] poll = {null};
         poll[0] = () ->
         {
             if (!StationAccess.ready(station) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, id))
             {
-                if (++tries[0] > 160)
-                    ctx.fail("The station was never published ready with its build released: ready " + StationAccess.ready(station));
-                else
-                    TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
+                TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
                 return;
             }
             try
@@ -668,48 +680,33 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = new BlockPos(245000, 96, 245000);
-        var ship = fixture(ctx, level, base, true);
-        var station = fixture(ctx, level, base.offset(512, 0, 0), false);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var ship = fixtureAt(ctx, level, base, true);
+        var station = fixtureAt(ctx, level, base.offset(512, 0, 0), false);
         var p = ctx.makeMockServerPlayerInLevel();
         var point = boardingPoint(level, ship);
         p.teleportTo(level, point.x, point.y, point.z, Set.of(), 0, 0, true);
         var target = DockingPorts.ports(level, station).stream().filter(port -> port.facing() == Direction.EAST).findFirst().orElseThrow();
         var port = target.controller().subtract(WorldStore.pos(station, "base"));
         DockingManeuver.request(p, ship, station.getStringOr("id", ""), port);
-        boolean[] cancelled = {false};
-        int[] polls = {0};
-        Runnable[] poll = new Runnable[1];
-        poll[0] = () ->
+        var first = DockingManeuver.begin(server, ship).orElseThrow();
+        java.util.function.DoubleSupplier distance = () -> SceneService.pose(ship).toUniverse(new Vec3(16, 16, 16)).distanceTo(SceneService.pose(station).toUniverse(new Vec3(16, 16, 16)));
+        // Cancelled on its final approach, close in, and asked for again at once: the new maneuver clamps. Nothing here counts ticks.
+        TestWaits.until(ctx, () -> first.finished() || ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CONNECTING") && distance.getAsDouble() < 50, () ->
         {
-            var phase = ship.getCompoundOrEmpty("dock").getStringOr("state", "");
-            double distance = SceneService.pose(ship).toUniverse(new Vec3(16, 16, 16)).distanceTo(SceneService.pose(station).toUniverse(new Vec3(16, 16, 16)));
-            if (++polls[0] > 300 || phase.isEmpty() || phase.equals("CLAMPED") && !cancelled[0])
-            {
-                String error = "Cancel/retry failed: cancelled=" + cancelled[0] + " phase=" + phase + " distance=" + distance + " status=" + ship.getStringOr("flightStatus", "");
-                server.getPlayerList().remove(p);
-                cleanup(level, ship);
-                cleanup(level, station);
-                ctx.assertTrue(false, error);
-                return;
-            }
-            if (!cancelled[0] && phase.equals("CONNECTING") && distance < 50)
-            {
-                DockingService.action(p, ship, WorldStore.pos(ship, "controller"), "DOCK_CANCEL");
-                cancelled[0] = true;
-                DockingManeuver.request(p, ship, station.getStringOr("id", ""), port);
-            }
-            if (cancelled[0] && phase.equals("CLAMPED"))
+            ctx.assertTrue(!first.finished(), "The first approach ended before its final approach: " + first);
+            DockingService.action(p, ship, WorldStore.pos(ship, "controller"), "DOCK_CANCEL");
+            DockingManeuver.request(p, ship, station.getStringOr("id", ""), port);
+            var retry = DockingManeuver.begin(server, ship).orElseThrow();
+            ctx.assertTrue(retry != first && first.finished(), "The cancel ends the first maneuver and the request starts another: " + first + " / " + retry);
+            TestWaits.onPhase(ctx, retry, "CLAMPED", () ->
             {
                 server.getPlayerList().remove(p);
                 cleanup(level, ship);
                 cleanup(level, station);
                 ctx.succeed();
-            }
-            else
-                TestWaits.afterTicks(ctx, 5, "the maneuver moving on, a tick at a time", () -> poll[0].run());
-        };
-        TestWaits.afterTicks(ctx, 5, "the maneuver starting", poll[0]);
+            });
+        });
     }
 
     @GameTest(maxTicks = 120)
@@ -717,12 +714,12 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = new BlockPos(265000, 96, 265000);
-        var a = fixture(ctx, level, base, true);
-        var b = fixture(ctx, level, base.offset(512, 0, 0), true);
-        var c = fixture(ctx, level, base.offset(1024, 0, 0), true);
-        b.putDouble("simX", -3000);
-        c.putDouble("simX", -2600);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var a = fixtureAt(ctx, level, base, true);
+        var b = fixtureAt(ctx, level, base.offset(512, 0, 0), true);
+        var c = fixtureAt(ctx, level, base.offset(1024, 0, 0), true);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(b, -3000, SceneService.pose(b).position().z);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(c, -2600, SceneService.pose(c).position().z);
         var pa = ctx.makeMockServerPlayerInLevel();
         var pb = ctx.makeMockServerPlayerInLevel();
         var pc = ctx.makeMockServerPlayerInLevel();
@@ -769,8 +766,8 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = new BlockPos(190000, 96, 190000);
-        var ship = fixture(ctx, level, base, true);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var ship = fixtureAt(ctx, level, base, true);
         var p = survivalPlayer(ctx);
         var start = boardingPoint(level, ship);
         p.teleportTo(level, start.x, start.y, start.z, Set.of(), 0, 0, true);
@@ -799,26 +796,48 @@ public final class StationGameTest
                 Boarding.ready(p, new TravelPackets.Ready(token, true));
                 TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
                 {
+                    // Each module is built over several ticks, as fast as its chunks allow: the next starts once its build operation (and the save that
+                    // releases it) has finished.
                     StationBuilds.buildRoom(p, station, "arrival 0 0", false);
-                    // Each module is built over several ticks, as fast as its chunks allow: the next starts once the station is idle again.
-                    java.util.function.BooleanSupplier idle = () -> StationAccess.ready(station) && !station.contains("dock") && !com.nullandkale.nullspace.gameplay.travel.TransferLocks.busy(server, station);
-                    com.nullandkale.nullspace.testing.TestWaits.until(ctx, idle, () ->
+                    whenIdle(ctx, server, station, () ->
                     {
                         ctx.assertTrue(StationAccess.ready(station), "Arrival module finishes without losing the construction return" + " route");
                         StationBuilds.buildRoom(p, station, "engineering 1 0", false);
-                        com.nullandkale.nullspace.testing.TestWaits.until(ctx, idle, () ->
+                        whenIdle(ctx, server, station, () ->
                         {
                             StationBuilds.buildRoom(p, station, "tunnel_straight 0 1", false);
-                            com.nullandkale.nullspace.testing.TestWaits.until(ctx, idle, () ->
+                            whenIdle(ctx, server, station, () ->
                             {
                                 StationBuilds.buildRoom(p, station, "dome_garden 1 1", false);
-                                com.nullandkale.nullspace.testing.TestWaits.until(ctx, idle, () -> finishModules(ctx, server, level, p, ship, station));
+                                whenIdle(ctx, server, station, () -> finishModules(ctx, server, level, p, ship, station));
                             });
                         });
                     });
                 });
             });
         });
+    }
+
+    /**
+     * Runs {@code then} once the station takes another module: ready, with no dock record of its own and nothing holding it. A module's build retracts the
+     * docked ship's tunnel; the build's operation and the save that releases it are waited for by name, and the tunnel is put back by the docked ship's
+     * maneuver on the docking system's pass, after which its own build and save are waited for the same way.
+     */
+    private static void whenIdle(GameTestHelper ctx, net.minecraft.server.MinecraftServer server, CompoundTag station, Runnable then)
+    {
+        String id = station.getStringOr("id", "");
+        if (StationAccess.ready(station) && !station.contains("dock") && !com.nullandkale.nullspace.gameplay.travel.TransferLocks.busy(server, station))
+        {
+            then.run();
+            return;
+        }
+        TestWaits.describing(ctx, () -> "the station taking another module: ready " + StationAccess.ready(station) + ", dock " + station.contains("dock") + ", busy " + com.nullandkale.nullspace.gameplay.travel.TransferLocks.busy(server, station));
+        var build = StationBuilds.begin(server, station);
+        var saving = com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id);
+        if (build.isPresent() || saving.isPresent())
+            TestWaits.after(ctx, () -> whenIdle(ctx, server, station, then), () -> build, () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
+        else
+            TestWaits.nextPass(ctx, "docking", () -> whenIdle(ctx, server, station, then));
     }
 
     private static void finishModules(GameTestHelper ctx, net.minecraft.server.MinecraftServer server, ServerLevel level, net.minecraft.server.level.ServerPlayer p, CompoundTag ship, CompoundTag station)

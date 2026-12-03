@@ -55,14 +55,11 @@ public final class GeneratedStationGameTest
         long stands = blueprint.points().stream().filter(p -> p.name().equals("stand")).count();
         ctx.assertTrue(frames > 0, "The furnished rooms ask for item frames");
         var poll = new Runnable[1];
-        var tries = new int[1];
         poll[0] = () ->
         {
             // The build's journal commits after the station is ready; cleaning up before it does lets the commit put blocks back.
             if (!StationAccess.ready(station) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, station.getStringOr("id", "")))
             {
-                if (++tries[0] > 40)
-                    ctx.assertTrue(false, "The planned station was never published ready");
                 TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, station.getStringOr("id", "")));
                 return;
             }
@@ -104,12 +101,11 @@ public final class GeneratedStationGameTest
         metadata.put("stationSpec", spec.save());
         var station = StationBuilds.queue(server, UUID.randomUUID().toString(), "Dock station", "sol_terra", new Vec3(-3000, StationGameTest.lane(ctx, new CompoundTag()).getDoubleOr("simY", 0), -2800), "", blueprint, false, metadata);
         ctx.assertTrue(station != null, "Space is reserved for the planned station");
-        var ship = StationGameTest.fixture(ctx, space, new BlockPos(1600000, 96, 1600000), true);
+        var ship = StationGameTest.fixture(ctx, space, true);
         var player = ctx.makeMockServerPlayerInLevel();
         var at = StationGameTest.boardingPoint(space, ship);
         player.teleportTo(space, at.x, at.y, at.z, Set.of(), 0, 0, true);
         var poll = new Runnable[1];
-        var tries = new int[1];
         var requested = new boolean[1];
         poll[0] = () ->
         {
@@ -117,8 +113,6 @@ public final class GeneratedStationGameTest
             {
                 if (!StationAccess.ready(station) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, station.getStringOr("id", "")))
                 {
-                    if (++tries[0] > 60)
-                        ctx.assertTrue(false, "The planned station was never published ready");
                     TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, station.getStringOr("id", "")));
                     return;
                 }
@@ -131,8 +125,8 @@ public final class GeneratedStationGameTest
                 // The ship asks to dock once it can (its systems powered, its cabin's air filled): a request refused for that makes no dock at all.
                 if (!requested[0] && !DockingManeuver.readiness(player, ship).ready())
                 {
-                    TestWaits.until(ctx, () -> DockingManeuver.readiness(player, ship).ready(), () -> poll[0].run());
-                    return;
+                    // Ready once the ship's systems have powered it and filled its cabin's air: step them until it is, each step changing the ship.
+                    TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(space, ship), () -> DockingManeuver.readiness(player, ship).ready(), ship::copy, "the ship ready to dock: " + DockingManeuver.readiness(player, ship).message());
                 }
                 if (!requested[0])
                 {
@@ -144,13 +138,11 @@ public final class GeneratedStationGameTest
                     ctx.assertTrue(StationAccess.ready(found) && !found.contains("dock"), "The station is idle: " + found.getCompoundOrEmpty("dock"));
                     var asked = DockingManeuver.request(player, ship, station.getStringOr("id", ""), ports.getFirst().controller().subtract(WorldStore.pos(station, "base")));
                     ctx.assertTrue(asked.ready(), "The station accepts the visit: " + asked.message());
-                    tries[0] = 0;
                 }
                 var current = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
                 if (current == null || !current.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED") || !current.getCompoundOrEmpty("dock").getBooleanOr("joined", false) || com.nullandkale.nullspace.gameplay.travel.TransferLocks.busy(server, current))
                 {
-                    if (++tries[0] > 120)
-                        ctx.assertTrue(false, "The ship never captured and joined the berth: " + (current == null ? "record missing" : current.getStringOr("flightStatus", "") + " " + current.getCompoundOrEmpty("dock")));
+                    com.nullandkale.nullspace.testing.TestWaits.describing(ctx, () -> "the ship capturing and joining the berth: " + (current == null ? "record missing" : current.getStringOr("flightStatus", "") + " " + current.getCompoundOrEmpty("dock")));
                     TestWaits.after(ctx, () -> poll[0].run(), () -> current == null ? java.util.Optional.empty() : DockingManeuver.begin(server, current), () -> com.nullandkale.nullspace.gameplay.travel.TravelService.transferOf(server, ship.getStringOr("id", "")));
                     return;
                 }

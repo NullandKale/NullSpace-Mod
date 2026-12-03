@@ -54,13 +54,12 @@ public final class ShipTitleGameTest
         String owner = f.player.getUUID().toString();
         String away = UUID.randomUUID().toString(), sleeper = UUID.randomUUID().toString();
         String[] key = {""};
-        int[] phase = {0}, wait = {0};
+        int[] phase = {0};
         ctx.assertTrue(ShipStorage.request(f.player, f.computer, f.selection(), null).startsWith("Recall requested"), "Recall onto the pad starts");
         TestWaits.eachTick(ctx, () ->
         {
-            if (ShipStorage.active(server) || ++wait[0] < 5)
+            if (ShipStorage.active(server))
                 return;
-            wait[0] = 0;
             var ship = f.ship();
             switch (phase[0])
             {
@@ -119,14 +118,13 @@ public final class ShipTitleGameTest
         String surface = f.surface.dimension().identifier().toString();
         String space = TravelService.SPACE.identifier().toString();
         ItemStack[] oldTitle = {ItemStack.EMPTY};
-        int[] phase = {0}, wait = {0};
+        int[] phase = {0};
         // Phase 0: bring the ship onto the pad with the existing recall.
         ctx.assertTrue(ShipStorage.request(f.player, f.computer, f.selection(), null).startsWith("Recall requested"), "Recall onto the pad starts");
         TestWaits.eachTick(ctx, () ->
         {
-            if (ShipStorage.active(f.surface.getServer()) || ++wait[0] < 5)
+            if (ShipStorage.active(f.surface.getServer()))
                 return;
-            wait[0] = 0;
             var ship = f.ship();
             switch (phase[0])
             {

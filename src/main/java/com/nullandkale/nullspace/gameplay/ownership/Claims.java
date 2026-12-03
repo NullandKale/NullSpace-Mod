@@ -19,18 +19,17 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
  */
 public final class Claims
 {
-    private static final java.util.concurrent.atomic.AtomicInteger HOLDERS = new java.util.concurrent.atomic.AtomicInteger();
+    /** How many callers hold claiming switched on, on one server (a setting of that server, never of the JVM). */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<int[]> HOLDERS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("claims-switch", server -> new int[1]));
 
     /**
      * Turns claiming on for a test and back off again: every {@code enable(true)} is paired with an {@code enable(false)},
      * and claiming stays on while any test still holds it, since tests run side by side. Off in the game.
      */
-    public static void enable(boolean on)
+    public static void enable(net.minecraft.server.MinecraftServer server, boolean on)
     {
-        if (on)
-            HOLDERS.incrementAndGet();
-        else
-            HOLDERS.updateAndGet(n -> Math.max(0, n - 1));
+        var holders = HOLDERS.state(server);
+        holders[0] = on ? holders[0] + 1 : Math.max(0, holders[0] - 1);
     }
 
     /** An unowned, found salvage vessel, whether or not claiming is switched on. */
@@ -39,14 +38,14 @@ public final class Claims
         return s != null && StationAccess.station(s) && s.getBooleanOr("salvage", false) && com.nullandkale.nullspace.model.galaxy.EncounterKind.shipSalvage(s.getIntOr("encounterKind", 0)) && s.getStringOr("owner", "").isEmpty() && StationAccess.ready(s);
     }
 
-    public static boolean claimable(CompoundTag s)
+    public static boolean claimable(net.minecraft.server.MinecraftServer server, CompoundTag s)
     {
-        return HOLDERS.get() > 0 && derelict(s);
+        return HOLDERS.state(server)[0] > 0 && derelict(s);
     }
 
     public static String claim(ServerPlayer p, CompoundTag s)
     {
-        if (!claimable(s))
+        if (!claimable(p.level().getServer(), s))
             return "This vessel is not an unclaimed derelict";
         String name = s.getStringOr("home", "This vessel");
         var server = p.level().getServer();
@@ -84,7 +83,7 @@ public final class Claims
     /** An unclaimed derelict whose controller has been destroyed. */
     public static boolean damaged(net.minecraft.server.level.ServerLevel level, CompoundTag s)
     {
-        return claimable(s) && level.hasChunkAt(WorldStore.pos(s, "controller")) && !level.getBlockState(WorldStore.pos(s, "controller")).is(ModBlocks.STATION_CORE);
+        return claimable(level.getServer(), s) && level.hasChunkAt(WorldStore.pos(s, "controller")) && !level.getBlockState(WorldStore.pos(s, "controller")).is(ModBlocks.STATION_CORE);
     }
 
     /**

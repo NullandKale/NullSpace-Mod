@@ -129,12 +129,21 @@ public final class DockJoin
         }
     }
 
-    /** Starts joining a clamped visitor to its berth, unless a move is already under way or the last try failed just now. */
+    /**
+     * Starts joining a clamped visitor to its berth, unless a move is already under way (the docking operation waits for it) or a crew member is outside the
+     * hull: that is looked at cheaply each step, and the move, which scans the hull, is only asked for once everyone is aboard. Nothing waits on a timer.
+     */
     static void requestJoin(MinecraftServer server, ServerLevel level, CompoundTag own, CompoundTag host)
     {
         var d = own.getCompoundOrEmpty("dock");
-        if (TransferLocks.busy(server, own) || server.overworld().getGameTime() < d.getLongOr("joinRetryAt", 0))
+        if (TransferLocks.busy(server, own))
             return;
+        String outside = crewOutside(server, level, own);
+        if (outside != null)
+        {
+            DockingManeuver.reportFlight(server, own, "Docked: waiting for " + outside + " to come back aboard before joining the docking arm", false);
+            return;
+        }
         String id = DockingService.id(own), hostId = DockingService.id(host);
         var move = new DockMove("dock", scan ->
         {
@@ -148,10 +157,20 @@ public final class DockJoin
         }, (next, transform) -> joined(level, next, hostId, transform), failure -> joinFailed(server, id, failure));
         String waiting = TravelService.requestDock(level, own, actor(d), move);
         if (waiting != null)
-        {
-            d.putLong("joinRetryAt", server.overworld().getGameTime() + 20);
             DockingManeuver.reportFlight(server, own, "Docked: " + waiting + " before joining the docking arm", false);
+    }
+
+    /** The name of a crew member of the vessel who is online, alive and in its level but outside its hull, or null when all are aboard. */
+    private static String crewOutside(MinecraftServer server, ServerLevel level, CompoundTag own)
+    {
+        var box = WorldStore.bounds(own).box();
+        for (var tag : own.getListOrEmpty("crew"))
+        {
+            var member = level.getPlayerByUUID(UUID.fromString(((CompoundTag) tag).getStringOr("id", "")));
+            if (member instanceof net.minecraft.server.level.ServerPlayer player && player.isAlive() && !player.isSpectator() && !box.intersects(player.getBoundingBox()))
+                return player.getPlainTextName();
         }
+        return null;
     }
 
     /** The joined visitor's record: its port where its blocks now are, the berth's orientation, and a way out straight back from the berth. */
@@ -176,9 +195,11 @@ public final class DockJoin
         if (own == null)
             return;
         var d = own.getCompoundOrEmpty("dock");
+        // Another ship's move holding the area is not a failed join: it is tried again once that move is over (the docking steps until then).
+        if (failure.equals("Another ship's travel holds this area"))
+            return;
         int attempts = d.getIntOr("joinAttempts", 0) + 1;
         d.putInt("joinAttempts", attempts);
-        d.putLong("joinRetryAt", server.overworld().getGameTime() + 40);
         if (attempts >= ATTEMPTS)
         {
             // Clamped and safe, but apart: boarding goes through the door, as for older docks.
@@ -192,8 +213,14 @@ public final class DockJoin
     static void requestSeparation(MinecraftServer server, ServerLevel level, CompoundTag own)
     {
         var d = own.getCompoundOrEmpty("dock");
-        if (TransferLocks.busy(server, own) || server.overworld().getGameTime() < d.getLongOr("joinRetryAt", 0))
+        if (TransferLocks.busy(server, own))
             return;
+        String outside = crewOutside(server, level, own);
+        if (outside != null)
+        {
+            DockingManeuver.reportFlight(server, own, "Undocking: waiting for " + outside + " to come back aboard", false);
+            return;
+        }
         String id = DockingService.id(own);
         var move = new DockMove("undock", scan ->
         {
@@ -214,10 +241,7 @@ public final class DockJoin
         }, failure -> separationFailed(server, id, failure));
         String waiting = TravelService.requestDock(level, own, actor(d), move);
         if (waiting != null)
-        {
-            d.putLong("joinRetryAt", server.overworld().getGameTime() + 20);
             DockingManeuver.reportFlight(server, own, "Undocking: " + waiting, false);
-        }
     }
 
     private static void separationFailed(MinecraftServer server, String id, String failure)

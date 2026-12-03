@@ -44,10 +44,9 @@ public final class StationExpansionGameTest
         s.putInt("width", 128);
         s.putInt("depth", 128);
         s.putInt("height", 32);
-        s.putDouble("simX", -3000);
-        s.putDouble("simZ", -3000);
+        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(s, -3000, -3000);
         s.put("crew", new ListTag());
-        WorldStore.get(level.getServer()).ships().add(s);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), s);
         StationSpace.chunks(level, s);
         for (var e : plan.blocks().entrySet())
             level.setBlock(base.offset(e.getKey()), e.getValue(), 18);
@@ -55,7 +54,7 @@ public final class StationExpansionGameTest
             FuelSystem.provision(level, base.offset(at), 64);
         SystemsUpgrade.upgrade(level, s);
         s.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 4, 1, 0, 2, 0});
-        ShipSystems.tick(level, s);
+        ShipSystems.stepNow(level, s);
         return s;
     }
 
@@ -89,7 +88,7 @@ public final class StationExpansionGameTest
     public void fullRingHasSuppliedRoomsFarPortsCompleteGeometryAndCollision(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = new BlockPos(1700000, 80, 1700000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
         var station = harbor(level, base);
         ctx.assertTrue(DockingPorts.ports(level, station).size() == 8, "Eight usable outward-facing berths");
         ctx.assertTrue(ShipSystems.power(level, station, PowerBus.System.AIR) == pumps(StationLayout.harbor()) * SpatialAir.SUPPLY_POWER, "Every pump receives normal power: " + ShipSystems.power(level, station, PowerBus.System.AIR));
@@ -123,7 +122,7 @@ public final class StationExpansionGameTest
         ctx.assertTrue(subjects.size() == 9 && new SceneVolumes.Cache().expand(packet).getListOrEmpty("subjects").size() == 24, "A station and all eight visiting ships fit the scene budget");
         var hit = ShipCombat.trace(level, station, SceneService.pose(station).toUniverse(new Vec3(160, 4, 88)), new Vec3(-1, 0, 0), 200);
         ctx.assertTrue(hit != null && hit.local().x > 120, "Authoritative ray collision hits the far hull");
-        WorldStore.get(level.getServer()).ships().remove(station);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), station);
         ctx.succeed();
     }
 
@@ -131,8 +130,8 @@ public final class StationExpansionGameTest
     public void expansionPreservesIdentityAirFuelAndBlocksAndRejectsObstruction(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = new BlockPos(1710000, 80, 1710000);
-        var station = StationGameTest.fixture(ctx, level, base, false);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var station = StationGameTest.fixtureAt(ctx, level, base, false);
         var player = ctx.makeMockServerPlayerInLevel();
         station.putString("owner", player.getUUID().toString());
         player.teleportTo(base.getX() + 8.5, base.getY() + 3, base.getZ() + 8.5);
@@ -159,7 +158,7 @@ public final class StationExpansionGameTest
         var copy = station.copy();
         ctx.assertTrue(copy.getCompoundOrEmpty("systems").getIntArray("air").orElseThrow().length == 128 * 32 * 128, "Saved air covers the full station");
         ctx.assertTrue(StationAccess.mayEdit(player, base.offset(120, 3, 120)), "Owner can build beyond the old boundary");
-        WorldStore.get(level.getServer()).ships().remove(station);
+        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), station);
         ctx.succeed();
     }
 }

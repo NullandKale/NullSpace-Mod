@@ -23,7 +23,7 @@ public final class RepairBays
 
     static void tick(ServerLevel level, CompoundTag ship, ShipRuntime r)
     {
-        if (r.bays.isEmpty() || level.getGameTime() % INTERVAL != 0)
+        if (r.bays.isEmpty() || !ShipSystems.KEY.due(level.getServer(), INTERVAL))
             return;
         boolean powered = grant(r, PowerBus.System.CONTROLS) >= 1;
         for (var pos : r.bays)

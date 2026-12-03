@@ -36,14 +36,13 @@ public final class SpacePopulation
 
     public static void initialize()
     {
-        SYSTEM.ticking(ServerContext.Phase.TRAVEL, SpacePopulation::tick);
+        SYSTEM.ticking(ServerContext.Phase.TRAVEL, SpacePopulation::tick).every(20);
         com.nullandkale.nullspace.core.operations.Operations.register(POPULATION);
     }
 
+    /** Once a second (the system's cadence). */
     public static void tick(MinecraftServer server)
     {
-        if (server.getTickCount() % 20 != 0)
-            return;
         var regions = new TreeSet<String>();
         for (var player : server.getPlayerList().getPlayers())
             if (player.level().dimension().equals(TravelService.SPACE))

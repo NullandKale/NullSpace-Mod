@@ -46,6 +46,12 @@ public final class AirViewRenderer
         return on;
     }
 
+    /** Whether the air view has a field from the server to draw: it is on and the server's first field since has come. */
+    public static boolean drawing()
+    {
+        return on && !faces.isEmpty();
+    }
+
     /** Switches the air view on or off, as the key does. */
     public static void set(boolean value)
     {

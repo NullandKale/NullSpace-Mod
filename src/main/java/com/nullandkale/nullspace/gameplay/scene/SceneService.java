@@ -104,6 +104,12 @@ public final class SceneService
 
     static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Lease>> LEASES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("scene-leases", server -> new java.util.HashMap<>()));
 
+    /** Whether the player holds a scene lease: a camera or monitor view the server is feeding. */
+    public static boolean leased(MinecraftServer server, UUID player)
+    {
+        return leases(server).containsKey(player);
+    }
+
     static Map<UUID, Lease> leases(MinecraftServer server)
     {
         return LEASES.state(server);
@@ -131,6 +137,12 @@ public final class SceneService
     public static void setPose(CompoundTag ship, ScenePose pose)
     {
         ShipRepository.setPose(ship, pose);
+    }
+
+    /** Moves a vessel in the simulation, leaving its turn. */
+    public static void setPosition(CompoundTag ship, net.minecraft.world.phys.Vec3 position)
+    {
+        ShipRepository.setPosition(ship, position);
     }
 
     public static void open(ServerPlayer player, BlockPos console)
@@ -409,9 +421,9 @@ public final class SceneService
         }));
         SYSTEM.ticking(ServerContext.Phase.SCENES, server ->
         {
-            if (server.getTickCount() % INTERVAL != 0)
+            if (!SYSTEM.due(server, INTERVAL))
             {
-                if ((NavigationService.moving(server) || com.nullandkale.nullspace.gameplay.navigation.PlanetApproach.moving(server)) && server.getTickCount() % 2 == 0)
+                if ((NavigationService.moving(server) || com.nullandkale.nullspace.gameplay.navigation.PlanetApproach.moving(server)) && SYSTEM.due(server, 2))
                     refresh(server);
                 return;
             }

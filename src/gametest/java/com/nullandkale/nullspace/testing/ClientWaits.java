@@ -13,38 +13,32 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 
 /**
- * The waits of a graphical test. Fabric's waits count ticks, and a client test's ticks pass as fast as frames are drawn: on an idle machine a limit of 200
- * ticks is a second or two, and on a busy one the threads that load chunks, build meshes, generate terrain or work out the sky are starved while the ticks
- * race on, so a wait for their work times out though nothing is wrong. These are Fabric's own waits, checked the same way each tick and failing with the
- * same message, except that a timeout is only accepted once {@link #FLOOR_SECONDS} of real time have also passed. On an idle machine nothing changes.
+ * The waits of a graphical test. Each waits for the thing itself and has no limit of its own: a client test's ticks pass as fast as frames are drawn, and on
+ * a busy machine the threads that load chunks, build meshes, generate terrain or work out the sky are starved while the ticks race on, so a limit counted in
+ * ticks is a guess. Every wait here ends only at {@link TestWaits#LIMIT_MINUTES} of real time, the one limit, which says the wait would never have ended.
  * Use these in a graphical test, not the context's {@code waitFor} or {@code waitForChunksRender} (see {@code GameTestHygieneTest}).
  */
 public final class ClientWaits
 {
-    /** The real time a wait is given before its tick limit may end it. */
-    public static final int FLOOR_SECONDS = 60;
     private static final String TIMED_OUT = "Timed out waiting for predicate";
 
-    public static int waitFor(ClientGameTestContext context, Predicate<Minecraft> predicate)
+    private static long deadline()
     {
-        return waitFor(context, predicate, ClientGameTestContext.DEFAULT_TIMEOUT);
+        return System.nanoTime() + TestWaits.LIMIT_MINUTES * 60_000_000_000L;
     }
 
-    public static int waitFor(ClientGameTestContext context, Predicate<Minecraft> predicate, int ticks)
+    /** Waits until {@code predicate} holds on the client, looking once a tick. */
+    public static void waitFor(ClientGameTestContext context, Predicate<Minecraft> predicate)
     {
         // The banner over the window says where the test is, so a stuck wait can be found by line.
         StackWalker.getInstance().walk(frames -> frames.filter(f -> !f.getClassName().equals(ClientWaits.class.getName())).findFirst()).ifPresent(f -> com.nullandkale.nullspace.dev.TestBanner.step("waiting at " + f.getFileName() + ":" + f.getLineNumber()));
-        try
+        long deadline = deadline();
+        while (!context.computeOnClient(predicate::test))
         {
-            return untilFloor(() -> context.waitFor(predicate, ticks), ticks);
-        }
-        catch (AssertionError timeout)
-        {
-            if (!TIMED_OUT.equals(timeout.getMessage()))
-                throw timeout;
             // Say what the client showed when the wait gave up: a bare "timed out" leaves the next run to find out.
-            AssertionError described = new AssertionError(TIMED_OUT + " after " + FLOOR_SECONDS + " s; the client showed " + describe(context), timeout);
-            throw described;
+            if (System.nanoTime() > deadline)
+                throw new AssertionError(TIMED_OUT + " after " + TestWaits.LIMIT_MINUTES + " minutes; the client showed " + describe(context));
+            context.waitTick();
         }
     }
 
@@ -81,20 +75,74 @@ public final class ClientWaits
         }
     }
 
-    public static int waitFor(TestServerContext server, Predicate<MinecraftServer> predicate)
+    /** Waits until {@code predicate} holds on the server, looking once a tick (Fabric's server wait, run until the one limit). */
+    public static void waitFor(TestServerContext server, Predicate<MinecraftServer> predicate)
     {
-        return waitFor(server, predicate, ClientGameTestContext.DEFAULT_TIMEOUT);
+        untilLimit(() -> server.waitFor(predicate, ClientGameTestContext.DEFAULT_TIMEOUT));
     }
 
-    public static int waitFor(TestServerContext server, Predicate<MinecraftServer> predicate, int ticks)
+    /** Waits for the chunks round the player to be built into meshes, as {@link TestServerConnection#waitForChunksRender()} does, until the one limit. */
+    public static void chunksRendered(TestServerConnection connection)
     {
-        return untilFloor(() -> server.waitFor(predicate, ticks), ticks);
+        untilLimit(connection::waitForChunksRender);
     }
 
-    /** Waits for the chunks round the player to be built into meshes, as {@link TestServerConnection#waitForChunksRender()} does. */
-    public static int chunksRendered(TestServerConnection connection)
+    /**
+     * Closes the world the client is in and waits until it is closed: the disconnect has returned ({@link ClientClosing}), with no level and no integrated
+     * server, and the title screen is up. A test's own "closed" test (no level, no server, the server shut down) is true while the client is still inside its
+     * disconnect, and the next world opened then was finished off by it.
+     */
+    public static void closeWorld(ClientGameTestContext context)
     {
-        return untilFloor(connection::waitForChunksRender, ClientGameTestContext.DEFAULT_TIMEOUT);
+        context.runOnClient(Minecraft::disconnectWithSavingScreen);
+        waitFor(context, mc -> !ClientClosing.inProgress() && mc.level == null && mc.getSingleplayerServer() == null);
+        context.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);
+    }
+
+    /**
+     * Waits until the client has joined a world and is in {@code dimension} (any dimension when null): a level and a player in it, vanilla's terrain screen
+     * gone, and the client's report that it has loaded sent. A level alone is there while the client is still joining, and until the report the server
+     * ignores the player's item use and interactions (or takes them only after its own sixty-tick timeout), so a use straight after the join was lost.
+     */
+    public static void joined(ClientGameTestContext context, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension)
+    {
+        waitFor(context, mc -> mc.level != null && mc.player != null && mc.player.level() == mc.level && (dimension == null || mc.level.dimension().equals(dimension)) && !(mc.gui.screen() instanceof net.minecraft.client.gui.screens.LevelLoadingScreen) && mc.getConnection() != null && mc.getConnection().hasClientLoaded());
+    }
+
+    /**
+     * The resolve pass keeps three quarters of a view's history each frame ({@code resolve.comp}): seventeen frames after the history last started over,
+     * what came before is under a hundredth of the picture.
+     */
+    public static final int SETTLED_FRAMES = 17;
+
+    /**
+     * Waits until the view {@code view} names (read on the client) has drawn {@link #SETTLED_FRAMES} frames on one history, so its picture no longer shows
+     * where the camera was: after a move, a cut or a change of settings, before a screenshot or a measurement. A history that starts over meanwhile starts
+     * the count again.
+     */
+    public static void settled(ClientGameTestContext context, java.util.function.Function<Minecraft, com.nullandkale.nullspace.render.scene.SceneViewport> view)
+    {
+        long[] start = {-1, 0};
+        waitFor(context, mc ->
+        {
+            var v = view.apply(mc);
+            if (v == null || v.compute() == null)
+                return false;
+            long resets = v.compute().historyResets(), reuses = v.compute().historyReuses();
+            if (resets != start[0])
+            {
+                start[0] = resets;
+                start[1] = reuses;
+            }
+            return reuses - start[1] >= SETTLED_FRAMES;
+        });
+    }
+
+    /** Waits until the view {@code view} names has drawn a frame after this call: the next picture after a change. */
+    public static void nextFrame(ClientGameTestContext context, java.util.function.Function<Minecraft, com.nullandkale.nullspace.render.scene.SceneViewport> view)
+    {
+        long before = context.computeOnClient(mc -> view.apply(mc) == null ? -1 : view.apply(mc).renderedFrames());
+        waitFor(context, mc -> view.apply(mc) != null && view.apply(mc).renderedFrames() > before);
     }
 
     /**
@@ -108,19 +156,19 @@ public final class ClientWaits
     }
 
     /**
-     * After a teleport on the server: waits until the client has the player where the server put it, the chunks round it (two each way) have come, and they
-     * are built into meshes. A fixed wait for this raced the server on a busy machine, and a mesh wait straight after the teleport could still see the old
-     * place, already drawn.
+     * After a teleport on the server: waits until the client has taken the teleport (it acknowledges it, and the server clears the position it awaits), the
+     * chunks round it (two each way) have come, and they are built into meshes. A fixed wait for this raced the server on a busy machine, a mesh wait straight
+     * after the teleport could still see the old place, already drawn, and a wait for the client within a block of the new place passed on the old one when
+     * the move was a block (the next device along), so the camera turned there was turned back by the teleport arriving after it.
      */
     public static void arrived(ClientGameTestContext context, TestSingleplayerContext world)
     {
         var connection = world.getConnection();
-        // Where the server put the player, read on the server's own thread: the teleport has already run there.
-        var at = world.getServer().computeOnServer(server -> connection.getServerPlayer().position());
+        teleported(world);
         var dimension = world.getServer().computeOnServer(server -> connection.getServerPlayer().level().dimension());
         waitFor(context, mc ->
         {
-            if (mc.player == null || mc.level == null || !mc.level.dimension().equals(dimension) || mc.player.position().distanceToSqr(at) > 1)
+            if (mc.player == null || mc.level == null || !mc.level.dimension().equals(dimension))
                 return false;
             int cx = mc.player.getBlockX() >> 4, cz = mc.player.getBlockZ() >> 4;
             for (int dx = -2; dx <= 2; dx++)
@@ -128,8 +176,32 @@ public final class ClientWaits
                     if (!mc.level.hasChunk(cx + dx, cz + dz))
                         return false;
             return true;
-        }, 1200);
+        });
         chunksRendered(connection);
+    }
+
+    /**
+     * After a teleport on the server: waits until the client has taken it. The client acknowledges a teleport as it applies it, position and facing together,
+     * and the server clears the position it awaits then. Until it has, the camera a test turns or the screenshot it takes is still at the old place, and the
+     * teleport arriving afterwards turns the camera back to the facing it carries: a click aimed at the next device or door along went somewhere else.
+     * {@link #arrived} also waits for the chunks round the new place and their meshes; a test that waits for its own chunks (a gallery) calls this alone.
+     * Every teleport of the player in a graphical test is followed by one of the two (GameTestHygieneTest).
+     */
+    public static void teleported(TestSingleplayerContext world)
+    {
+        var connection = world.getConnection();
+        waitFor(world.getServer(), server -> ((com.nullandkale.nullspace.testing.mixin.TeleportAwaitAccessor) connection.getServerPlayer().connection).nullspace$awaitingPosition() == null);
+    }
+
+    /**
+     * After the server turns the player in place: waits until the client faces the way the server set. {@link #arrived} compares the position, which a turn
+     * leaves where it was.
+     */
+    public static void faced(ClientGameTestContext context, TestSingleplayerContext world)
+    {
+        var connection = world.getConnection();
+        float[] facing = world.getServer().computeOnServer(server -> new float[]{connection.getServerPlayer().getYRot(), connection.getServerPlayer().getXRot()});
+        waitFor(context, mc -> mc.player != null && Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - facing[0])) < .5f && Math.abs(mc.player.getXRot() - facing[1]) < .5f);
     }
 
     /**
@@ -154,37 +226,12 @@ public final class ClientWaits
             throw new AssertionError("Operation " + operation + " did not finish");
     }
 
-    /**
-     * Waits until the server would take the player's next action: pad computers and ships take one every half second, terminals and machine screens one every
-     * two ticks, and an action sent sooner is refused ("Please wait a moment"). Every helper that sends an action calls this first, so a test acts as fast as
-     * the game allows and never at a guessed pace. Only for a singleplayer world: a dedicated server's limits are its own.
-     */
-    public static void actionsReady(ClientGameTestContext context)
-    {
-        var server = context.computeOnClient(Minecraft::getSingleplayerServer);
-        var player = context.computeOnClient(mc -> mc.player == null ? null : mc.player.getUUID());
-        if (player == null)
-            return;
-        // Asked on the server thread through Fabric's server context, from the test thread: the integrated server ticks in step with the client, so a client
-        // thread that blocked waiting for a server task would stop both (the first version of this froze every graphical client).
-        if (server != null)
-            waitFor(new net.fabricmc.fabric.impl.client.gametest.context.TestServerContextImpl(server), s -> actionsReady(s, player), 200);
-        else if (dedicated != null)
-            waitFor(dedicated, s -> actionsReady(s, player), 200);
-    }
-
-    /** The dedicated server a multiplayer test started, so that its actions wait for that server's limits too; null when it has none. */
+    /** The dedicated server a multiplayer test started, so that its terminal waits ask that server which session it serves; null when it has none. */
     private static volatile TestServerContext dedicated;
 
     public static void dedicated(TestServerContext server)
     {
         dedicated = server;
-    }
-
-    private static boolean actionsReady(MinecraftServer server, java.util.UUID player)
-    {
-        var p = server.getPlayerList().getPlayer(player);
-        return p == null || com.nullandkale.nullspace.gameplay.pads.PadComputers.ready(server, player) && com.nullandkale.nullspace.gameplay.ship.ShipService.ready(server, player) && com.nullandkale.nullspace.ui.terminal.ComputerTerminal.ready(server, player) && com.nullandkale.nullspace.gameplay.navigation.ShipControl.ready(server, player) && com.nullandkale.nullspace.content.machine.MachineMenu.ready(p);
     }
 
     /**
@@ -208,16 +255,17 @@ public final class ClientWaits
     {
         var server = context.computeOnClient(Minecraft::getSingleplayerServer);
         var player = context.computeOnClient(mc -> mc.player == null ? null : mc.player.getUUID());
-        if (server == null || player == null)
+        TestServerContext serverContext = server != null ? new net.fabricmc.fabric.impl.client.gametest.context.TestServerContextImpl(server) : dedicated;
+        if (serverContext == null || player == null)
         {
             waitFor(context, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TerminalScreen t && (!controller || t.shipController()));
             return;
         }
-        var serverContext = new net.fabricmc.fabric.impl.client.gametest.context.TestServerContextImpl(server);
-        long deadline = System.nanoTime() + FLOOR_SECONDS * 1_000_000_000L;
+        long deadline = deadline();
         while (true)
         {
-            // Read from the test thread, one side at a time: neither thread waits for the other (see actionsReady).
+            // Read from the test thread, one side at a time: neither thread waits for the other (a client thread blocked on the integrated server, which
+            // ticks in step with it, would stop both).
             var shown = context.computeOnClient(mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TerminalScreen t && (!controller || t.shipController()) ? t.sessionId() : null);
             if (shown != null)
             {
@@ -226,30 +274,28 @@ public final class ClientWaits
                     return;
             }
             if (System.nanoTime() > deadline)
-                throw new AssertionError("Timed out waiting for a terminal the server serves after " + FLOOR_SECONDS + " s; the client showed " + describe(context));
+                throw new AssertionError("Timed out waiting for a terminal the server serves after " + TestWaits.LIMIT_MINUTES + " minutes; the client showed " + describe(context));
             context.waitTick();
         }
     }
 
     /**
-     * After a test closes a screen on the client: waits until the server has closed the player's container too. The close travels as a packet, and a server
-     * that opens the next screen before it arrives has that new screen closed by it: the client shows the screen, and the server no longer serves it.
+     * Waits until {@code done} holds, running {@code look} once a tick to find out (a read of the server, a pass of a search): a graphical test's wait for
+     * what the server works out at its own pace, with no count of looks or ticks of its own. It fails after {@link TestWaits#LIMIT_MINUTES} of real time,
+     * saying what it waited for and what the client showed.
      */
-    public static void serverClosed(ClientGameTestContext context)
+    public static void until(ClientGameTestContext context, java.util.function.BooleanSupplier done, String what, Runnable look)
     {
-        var server = context.computeOnClient(Minecraft::getSingleplayerServer);
-        var player = context.computeOnClient(mc -> mc.player == null ? null : mc.player.getUUID());
-        if (player == null)
-            return;
-        java.util.function.Predicate<MinecraftServer> closed = s ->
+        long deadline = deadline();
+        while (true)
         {
-            var p = s.getPlayerList().getPlayer(player);
-            return p == null || p.containerMenu == p.inventoryMenu;
-        };
-        if (server != null)
-            waitFor(new net.fabricmc.fabric.impl.client.gametest.context.TestServerContextImpl(server), closed, 200);
-        else if (dedicated != null)
-            waitFor(dedicated, closed, 200);
+            look.run();
+            if (done.getAsBoolean())
+                return;
+            if (System.nanoTime() > deadline)
+                throw new AssertionError("Gave up after " + TestWaits.LIMIT_MINUTES + " minutes waiting for " + what + "; the client showed " + describe(context));
+            context.waitTick();
+        }
     }
 
     /**
@@ -264,20 +310,51 @@ public final class ClientWaits
     }
 
     /**
+     * One step of a scripted timeline that a test films or measures tick by tick: a fall whose gravity and camera are set each step, a video's next frame.
+     * The steps are the script, not a wait for anything, so a loop may count them (GameTestHygieneTest); waits for a state go through {@link #waitFor} and
+     * {@link #arrived}. Say what the step is.
+     */
+    public static void timeline(ClientGameTestContext context, int ticks, String step)
+    {
+        if (step == null || step.isBlank())
+            throw new IllegalArgumentException("Say what the step is");
+        context.waitTicks(ticks);
+    }
+
+    /**
      * Before a screenshot: no overlay, and every section the camera sees built into meshes. A camera turned or a screen changed this tick shows from the next
      * frame, so one frame is drawn first.
      */
+    /**
+     * Waits until every chunk within {@code chunks} of the player (a circle, short of the edge the server may round either way) has reached the client, then
+     * until all of them are drawn: the terrain out to the render distance, which the server sends a few chunks at a time.
+     */
+    public static void chunksAround(ClientGameTestContext context, int chunks)
+    {
+        int reach = chunks - 1;
+        waitFor(context, mc ->
+        {
+            if (mc.player == null || mc.level == null)
+                return false;
+            int cx = mc.player.getBlockX() >> 4, cz = mc.player.getBlockZ() >> 4;
+            for (int dx = -reach; dx <= reach; dx++)
+                for (int dz = -reach; dz <= reach; dz++)
+                    if (dx * dx + dz * dz <= reach * reach && !mc.level.hasChunk(cx + dx, cz + dz))
+                        return false;
+            return true;
+        });
+        rendered(context);
+    }
+
     public static void rendered(ClientGameTestContext context)
     {
         context.waitTick();
         withoutOverlay(context);
-        waitFor(context, mc -> mc.levelRenderer.hasRenderedAllSections(), 1200);
+        waitFor(context, mc -> mc.levelRenderer.hasRenderedAllSections());
     }
 
     /** Fabric's message when a new world has not loaded within its fixed minute. */
     private static final String WORLD_TIMED_OUT = "Timeout loading world";
-    /** How many more of Fabric's minutes a new world is given to load. */
-    private static final int WORLD_MINUTES = 4;
 
     /** A new world with the test framework's settings (flat, fixed seed, no time or weather); see {@link #world(ClientGameTestContext, UnaryOperator)}. */
     public static TestSingleplayerContext world(ClientGameTestContext context)
@@ -293,8 +370,8 @@ public final class ClientWaits
 
     /**
      * A new world, made by {@code adjust} from the context's world builder. Fabric gives a new world a fixed minute to load and then fails the test, though
-     * the world is still on its way: on a busy machine the player's first 47 chunks can take longer. This keeps waiting, up to {@link #WORLD_MINUTES} more
-     * minutes, and then hands back the world Fabric made. Use this, not the builder's {@code create} (see {@code GameTestHygieneTest}).
+     * the world is still on its way: on a busy machine the player's first 47 chunks can take longer. This goes on waiting for the world itself, as
+     * {@link #until} does, and then hands back the world Fabric made. Use this, not the builder's {@code create} (see {@code GameTestHygieneTest}).
      */
     public static TestSingleplayerContext world(ClientGameTestContext context, UnaryOperator<TestWorldBuilder> adjust)
     {
@@ -306,39 +383,31 @@ public final class ClientWaits
         {
             if (!WORLD_TIMED_OUT.equals(timeout.getMessage()))
                 throw timeout;
-            for (int minute = 1;; minute++)
-                try
-                {
-                    net.fabricmc.fabric.impl.client.gametest.util.ClientGameTestImpl.waitForWorldLoad(context);
-                    break;
-                }
-                catch (AssertionError again)
-                {
-                    if (!WORLD_TIMED_OUT.equals(again.getMessage()) || minute >= WORLD_MINUTES)
-                        throw again;
-                }
+            // Fabric's own test for a loaded world: a level, and vanilla's terrain screen gone.
+            boolean[] loaded = {false};
+            until(context, () -> loaded[0], "the new world loading", () -> loaded[0] = context.computeOnClient(mc -> mc.level != null && !(mc.gui.screen() instanceof net.minecraft.client.gui.screens.LevelLoadingScreen)));
             var server = context.computeOnClient(Minecraft::getSingleplayerServer);
             var save = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
             return new net.fabricmc.fabric.impl.client.gametest.context.TestSingleplayerContextImpl(context, new net.fabricmc.fabric.impl.client.gametest.world.TestWorldSaveImpl(context, save), server);
         }
     }
 
-    private static int untilFloor(IntSupplier wait, int ticks)
+    /** Runs one of Fabric's waits again each time it times out, until the one limit: its own tick count is only how often it reports back. */
+    private static void untilLimit(IntSupplier wait)
     {
-        long deadline = System.nanoTime() + FLOOR_SECONDS * 1_000_000_000L;
-        int waited = 0;
+        long deadline = deadline();
         while (true)
         {
             try
             {
-                return waited + wait.getAsInt();
+                wait.getAsInt();
+                return;
             }
             catch (AssertionError timeout)
             {
                 // A predicate's own failure is not a timeout: it is thrown at once.
                 if (!TIMED_OUT.equals(timeout.getMessage()) || System.nanoTime() > deadline)
                     throw timeout;
-                waited += ticks;
             }
         }
     }

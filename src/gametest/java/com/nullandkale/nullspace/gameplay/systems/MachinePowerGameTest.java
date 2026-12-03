@@ -39,12 +39,8 @@ public final class MachinePowerGameTest
         ShipSystems.state(ship).putIntArray("requests", ShipSystems.defaultRequests());
         int supplies = count(ship, space, ModBlocks.AIR_SUPPLY);
         ctx.assertTrue(supplies > 0, "The fixture ship has Air Supplies");
-        // Let the rooms fill: the air steps every fifth server tick.
-        TestWaits.until(ctx, () ->
-        {
-            ShipSystems.tick(space, ship);
-            return ShipSystems.demand(space, ship, PowerBus.System.AIR) == supplies * MachinePower.Kind.AIR.idle;
-        }, () ->
+        // Let the rooms fill: step the systems until the Air Supplies idle, each step adding air.
+        TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(space, ship), () -> ShipSystems.demand(space, ship, PowerBus.System.AIR) == supplies * MachinePower.Kind.AIR.idle, () -> ShipAir.rooms(space, ship).stream().mapToLong(ShipAir.RoomReading::quantity).sum(), "the rooms filling");
         {
             ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.DOORS) == 0, "Doors that do not move draw nothing");
             ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.CAMERAS) == 0, "Cameras and scanners nobody looks through draw nothing");
@@ -57,36 +53,36 @@ public final class MachinePowerGameTest
             // An Air Supply at level 0 is off.
             var supply = ShipSystems.connected(space, ship).stream().filter(p -> space.getBlockState(p).is(ModBlocks.AIR_SUPPLY)).findFirst().orElseThrow();
             device(ship, supply).putInt("level", 0);
-            ShipSystems.tick(space, ship);
+            ShipSystems.stepNow(space, ship);
             ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.AIR) == (supplies - 1) * MachinePower.Kind.AIR.idle, "An Air Supply at level 0 draws nothing");
             device(ship, supply).putInt("level", MachinePower.Kind.AIR.normal);
 
             // Flying: the helm draws its level, the engines theirs while they thrust.
             ship.putInt("thrustDemand", 1);
-            ShipSystems.tick(space, ship);
+            ShipSystems.stepNow(space, ship);
             ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.CONTROLS) > controlsAtRest, "The helm draws more while the ship flies");
             ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.ENGINES) > enginesAtRest, "Engines draw their level while they thrust");
             ship.putInt("thrustDemand", 0);
 
             // The tether: a suited player breathing from it adds to the air.
             ShipSystems.tetherUsers(space, ship, 1);
-            ShipSystems.tick(space, ship);
+            ShipSystems.stepNow(space, ship);
             ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.AIR) == supplies * MachinePower.Kind.AIR.idle + MachinePower.TETHER_DRAW, "A tether user adds " + MachinePower.TETHER_DRAW + " to the air");
 
             // The helm's level is the most a machine may use: an engine set to 8 runs at the helm's 4, and at 8 once the helm allows it.
             var engine = ShipSystems.connected(space, ship).stream().filter(p -> space.getBlockState(p).is(ModBlocks.ENGINE)).findFirst().orElseThrow();
             device(ship, engine).putInt("level", 8);
             ship.putInt("thrustDemand", 1);
-            ShipSystems.tick(space, ship);
+            ShipSystems.stepNow(space, ship);
             int capped = ShipSystems.demand(space, ship, PowerBus.System.ENGINES);
             var requests = ShipSystems.state(ship).getIntArray("requests").orElseThrow();
             requests[PowerBus.System.ENGINES.ordinal()] = 8;
             ShipSystems.state(ship).putIntArray("requests", requests);
-            ShipSystems.tick(space, ship);
+            ShipSystems.stepNow(space, ship);
             ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.ENGINES) == capped + 4, "Raising the helm's level lets the overclocked engine draw 8: " + capped + " then " + ShipSystems.demand(space, ship, PowerBus.System.ENGINES));
             ship.putInt("thrustDemand", 0);
             f.close();
             ctx.succeed();
-        });
+        }
     }
 }

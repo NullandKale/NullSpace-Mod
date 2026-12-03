@@ -305,12 +305,10 @@ public final class GroundMaps
         ServerPlayNetworking.registerGlobalReceiver(PlanetRequest.TYPE, (packet, context) -> context.server().execute(() -> request(context.player(), packet)));
         SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SCENES, server ->
         {
-            if (server.getTickCount() % 10 != 0)
-                return;
             for (var player : server.getPlayerList().getPlayers())
                 if (ServerPlayNetworking.canSend(player, Near.TYPE))
                     update(player);
-        });
+        }).every(10);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> VIEWERS.remove(handler.getPlayer().getUUID()));
         SYSTEM.onStopped(server -> clear());
     }

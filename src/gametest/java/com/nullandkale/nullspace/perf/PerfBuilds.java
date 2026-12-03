@@ -29,6 +29,23 @@ final class PerfBuilds implements PerfRun.Operation
     private boolean furnished;
     private boolean awaitingScrap;
     private boolean awaitingCollar;
+    /** What the pending step waits for: the build and its save, or the areas a refused delivery named. */
+    private java.util.List<com.nullandkale.nullspace.core.operations.Operation> awaiting = java.util.List.of();
+
+    @Override
+    public java.util.List<com.nullandkale.nullspace.core.operations.Operation> awaiting()
+    {
+        return awaiting;
+    }
+
+    /** The operations a vessel's build waits for now: its construction, then the save that releases its journal. */
+    private java.util.List<com.nullandkale.nullspace.core.operations.Operation> building(CompoundTag vessel)
+    {
+        var out = new java.util.ArrayList<com.nullandkale.nullspace.core.operations.Operation>();
+        StationBuilds.begin(world.server(), vessel).ifPresent(out::add);
+        BuildJournal.savingOf(world.server(), vessel.getStringOr("id", "")).ifPresent(out::add);
+        return out;
+    }
 
     PerfBuilds(PerfWorld world) throws java.io.IOException
     {
@@ -55,7 +72,10 @@ final class PerfBuilds implements PerfRun.Operation
     {
         workshop = WorldStore.get(world.server()).repository().find(workshop.getStringOr("id", ""));
         if (!StationAccess.ready(workshop))
+        {
+            awaiting = building(workshop);
             return false;
+        }
         // The operator works at these berths during the workload. Ambient construction
         // tickets expire after setup; keep the actual collar hulls available through warm-up.
         for (var station : world.stations.subList(0, Math.min(2, world.stations.size())))
@@ -77,6 +97,7 @@ final class PerfBuilds implements PerfRun.Operation
             StationBuilds.expand(world.builder, workshop);
             StationBuilds.buildRoom(world.builder, workshop, StationPieces.forRole(StationLayout.Role.ARRIVAL).id() + " 0 0", false);
             furnished = true;
+            awaiting = building(workshop);
             return false;
         }
         return true;
@@ -90,7 +111,10 @@ final class PerfBuilds implements PerfRun.Operation
         if (awaitingCollar)
         {
             if (BuildJournal.pending(world.server(), world.stations.getFirst().getStringOr("id", "")))
+            {
+                awaiting = building(world.stations.getFirst());
                 return PerfRun.PENDING;
+            }
             awaitingCollar = false;
             return collar();
         }
@@ -98,7 +122,10 @@ final class PerfBuilds implements PerfRun.Operation
         {
             pending = WorldStore.get(world.server()).repository().find(pending.getStringOr("id", ""));
             if (!StationAccess.ready(pending) || BuildJournal.pending(world.server(), pending.getStringOr("id", "")))
+            {
+                awaiting = building(pending);
                 return PerfRun.PENDING;
+            }
             pending = null;
             return "";
         }
@@ -123,6 +150,7 @@ final class PerfBuilds implements PerfRun.Operation
         StationBuilds.buildRoom(world.builder, workshop, StationPieces.forRole(StationLayout.Role.HABITATION).id() + " " + column + " " + row, false);
         nextRoom++;
         pending = workshop;
+        awaiting = building(workshop);
         return PerfRun.PENDING;
     }
 
@@ -149,18 +177,26 @@ final class PerfBuilds implements PerfRun.Operation
             return PerfRun.PENDING;
         }
         world.builder.teleportTo(level, floor.getX() - 2.5, floor.getY() + 1, floor.getZ() + 1.5, Set.of(), 0, 0, true);
+        var needs = com.nullandkale.nullspace.core.operations.Operations.collect();
         try
         {
             delivered = com.nullandkale.nullspace.gameplay.shipyard.ShipYardService.deliver(world.builder, beacon, "rivet_bolt");
             CrewRelease.authorize(delivered, world.builder);
             pending = delivered;
+            awaiting = building(delivered);
             return PerfRun.PENDING;
         }
         catch (IllegalArgumentException loading)
         {
-            if (loading.getMessage().contains("loading"))
-                return PerfRun.PENDING;
-            throw loading;
+            if (!loading.getMessage().contains("loading"))
+                throw loading;
+            // Refused while an area loads: run again once the operations it named have finished.
+            awaiting = needs.needed();
+            return PerfRun.PENDING;
+        }
+        finally
+        {
+            needs.close();
         }
     }
 

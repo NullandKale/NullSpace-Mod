@@ -23,10 +23,10 @@ public final class EngineeringGameTest
     private record Fixture(BlockPos base, BlockPos controller, CompoundTag ship)
     {}
 
-    private static Fixture fixture(GameTestHelper ctx, int offset)
+    private static Fixture fixture(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = ctx.absolutePos(new BlockPos(offset, 64, offset));
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         level.setBlock(base.offset(0, 3, 1), Blocks.STONE.defaultBlockState(), 18);
         level.setBlock(base.offset(6, 3, 1), Blocks.STONE.defaultBlockState(), 18);
@@ -47,9 +47,9 @@ public final class EngineeringGameTest
         ship.putLong("controller", helm.asLong());
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
-        WorldStore.get(level.getServer()).ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
         SystemsUpgrade.upgrade(level, ship);
-        ShipSystems.tick(level, ship);
+        ShipSystems.stepNow(level, ship);
         return new Fixture(base, helm, ship);
     }
 
@@ -57,7 +57,7 @@ public final class EngineeringGameTest
     public void journalReplayPreservesDeviceIdentityEnergyAndAir(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var f = fixture(ctx, 27500);
+        var f = fixture(ctx);
         var before = f.ship.getCompoundOrEmpty("systems").copy();
         var bounds = WorldStore.bounds(f.ship);
         var template = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
@@ -77,7 +77,7 @@ public final class EngineeringGameTest
     public void telemetryIsPassiveIndependentAndAvailableDuringBlackout(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var f = fixture(ctx, 24000);
+        var f = fixture(ctx);
         var p = ctx.makeMockServerPlayerInLevel();
         var other = ctx.makeMockServerPlayerInLevel();
         p.teleportTo(f.base.getX() + 4.5, f.base.getY() + 3, f.base.getZ() + 3.5);
@@ -136,7 +136,7 @@ public final class EngineeringGameTest
     public void profilesRefreshGrantsWithoutSpendingEnergyAndPreserveSwitches(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var f = fixture(ctx, 25000);
+        var f = fixture(ctx);
         var p = ctx.makeMockServerPlayerInLevel();
         p.teleportTo(f.base.getX() + 4.5, f.base.getY() + 3, f.base.getZ() + 3.5);
         try
@@ -174,7 +174,7 @@ public final class EngineeringGameTest
     public void anotherViewersReadCannotStealOrCancelDoorWork(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var f = fixture(ctx, 26000);
+        var f = fixture(ctx);
         var p = ctx.makeMockServerPlayerInLevel();
         var other = ctx.makeMockServerPlayerInLevel();
         p.teleportTo(f.base.getX() + 4.5, f.base.getY() + 3, f.base.getZ() + 3.5);
@@ -185,7 +185,7 @@ public final class EngineeringGameTest
             SystemsConsole.action(other, f.controller, ComputerTerminal.Action.CONFIGURE, "rooms");
             var session = ComputerTerminal.issue(other, f.controller, "", "systems", "");
             ComputerTerminal.close(other, session.session());
-            ShipSystems.tick(level, f.ship);
+            ShipSystems.stepNow(level, f.ship);
             ctx.assertTrue(level.getBlockState(f.base.offset(3, 3, 0)).getValue(DoorBlock.OPEN), "Closing a second viewer's status page cannot cancel the first player's door queue");
             ctx.succeed();
         }

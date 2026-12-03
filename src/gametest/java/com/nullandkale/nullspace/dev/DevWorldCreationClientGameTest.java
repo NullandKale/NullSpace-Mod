@@ -43,7 +43,7 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
         try
         {
             c.runOnClient(mc -> DevWorldCreation.open(mc, "World 5", "halcyon_horizon"));
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen, 1200);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen);
             c.runOnClient(mc ->
             {
                 var create = (CreateWorldScreen) mc.gui.screen();
@@ -69,7 +69,7 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
                 if (mc.gui.screen() instanceof ConfirmScreen confirm)
                     confirm.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b -> java.util.Set.of("Proceed", "Yes").contains(b.getMessage().getString())).findFirst().ifPresent(b -> click(confirm, b.getMessage().getString()));
                 return mc.level != null && mc.player != null && mc.getSingleplayerServer() != null && mc.player.level() == mc.level && mc.gui.screen() == null;
-            }, 6000);
+            });
             var checked = new AtomicBoolean();
             var failure = new AtomicReference<Throwable>();
             c.runOnClient(mc -> mc.getSingleplayerServer().execute(() ->
@@ -98,23 +98,11 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
                     failure.set(error);
                 }
             }));
-            ClientWaits.waitFor(c, mc -> checked.get() || failure.get() != null, 300);
+            ClientWaits.waitFor(c, mc -> checked.get() || failure.get() != null);
             if (failure.get() != null)
                 throw new AssertionError("Dev creation options failed", failure.get());
-            ClientWaits.forTime(c, 30, "the new world running a moment before it is closed");
-            var closing = new AtomicReference<net.minecraft.client.server.IntegratedServer>();
-            c.runOnClient(mc ->
-            {
-                closing.set(mc.getSingleplayerServer());
-                mc.disconnectFromWorld(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE);
-            });
-            ClientWaits.waitFor(c, mc -> mc.level == null && mc.player == null && mc.getSingleplayerServer() == null && closing.get().isShutdown(), 100);
-            ClientWaits.forTime(c, 10, "the title screen settling after the world closed");
-            c.runOnClient(mc ->
-            {
-                mc.clearDownloadedResourcePacks();
-                mc.gui.setScreen(new TitleScreen());
-            });
+            ClientWaits.closeWorld(c);
+            c.runOnClient(mc -> mc.clearDownloadedResourcePacks());
             ClientTestEvidence.passed(getClass());
         }
         finally

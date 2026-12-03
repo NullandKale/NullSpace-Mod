@@ -300,24 +300,19 @@ public final class DockingService
         com.nullandkale.nullspace.core.operations.Operations.register(Boarding.BOARDING);
         SYSTEM.ticking(ServerContext.Phase.NAVIGATION, server ->
         {
-            // A clamped berth is watched each tick (a damaged port, a joined hull settling); a dock that moves is an operation of its own, started here
-            // for any writer of a dock record that did not start it.
+            // A dock that moves, or a berth still being set up, is an operation of its own, started here for any writer of a dock record that did not start
+            // it; a berth that is set up is watched here each tick (a damaged port, a separation asked for).
             for (var tag : List.copyOf(WorldStore.get(server).ships()))
             {
                 var s = (CompoundTag) tag;
                 if (!s.contains("dock"))
                     continue;
-                if (s.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"))
+                var working = DockingManeuver.begin(server, s);
+                if (working.isEmpty() && s.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED") && !DockingManeuver.steppedNow(server, DockingService.id(s)))
                     DockingManeuver.tickMotion(server, s);
-                else
-                    DockingManeuver.begin(server, s);
             }
             DockingPorts.walkThrough(server);
-            if (server.getTickCount() % 5 == 0)
-                DockJoin.crossings(server);
-            if (server.getTickCount() % 40 == 0)
-                WorldStore.get(server).requestSave();
-        });
+        }).alsoEvery(5, DockJoin::crossings).alsoEvery(40, server -> WorldStore.get(server).requestSave());
     }
 
     private DockingService()

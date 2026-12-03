@@ -42,14 +42,9 @@ public final class SpaceMovementGameTest
         // Outside the hull, in vacuum.
         var out = f.base.offset(-8, 12, -8);
         player.teleportTo(space, out.getX() + .5, out.getY(), out.getZ() + .5, java.util.Set.of(), 0, 0, true);
-        // A wait that never finishes says what it saw instead of timing out silently.
+        // A wait that never finishes says what it saw: the test's limit fails it with this.
         var state = new String[]{"starting"};
-        var done = new boolean[1];
-        TestWaits.afterTicks(ctx, 1150, "the test's own limit, to say how far it got", () ->
-        {
-            if (!done[0])
-                ctx.fail("Timed out: " + state[0]);
-        });
+        TestWaits.describing(ctx, () -> state[0]);
         TestWaits.until(ctx, () ->
         {
             state[0] = "player in " + player.level().dimension().identifier() + " at " + player.blockPosition() + ", suited " + LifeSupport.suited(player) + ", mayfly " + player.getAbilities().mayfly + ", flying speed " + player.getAbilities().getFlyingSpeed();
@@ -73,7 +68,6 @@ public final class SpaceMovementGameTest
                 ctx.assertTrue(Math.abs(zombie.getY() - out.getY()) < 3, "It drifts toward the player instead of falling away: y " + zombie.getY() + " against " + out.getY());
                 zombie.discard();
                 f.close();
-                done[0] = true;
                 ctx.succeed();
             });
         });
@@ -105,7 +99,8 @@ public final class SpaceMovementGameTest
         space.addFreshEntity(falling);
         double floatY = floating.getY(), fallY = falling.getY();
         var floor = inside.getY() - 1;
-        TestWaits.until(ctx, () -> falling.onGround() && floating.tickCount > 40, () ->
+        // Both items move under the same physics each tick: once the falling one has landed, the floating one has had as long to drift or fall.
+        TestWaits.until(ctx, falling::onGround, () ->
         {
             ctx.assertTrue(floating.isNoGravity() && Math.abs(floating.getY() - floatY) < .05, "The item in vacuum hangs where it was dropped: y " + floating.getY() + " from " + floatY + ", no gravity " + floating.isNoGravity());
             ctx.assertTrue(!falling.isNoGravity() && falling.getY() < fallY - .5 && falling.getY() >= floor - .01, "The item in the ship's air falls to the deck: y " + falling.getY() + " from " + fallY);

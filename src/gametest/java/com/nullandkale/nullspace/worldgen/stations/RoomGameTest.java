@@ -171,17 +171,17 @@ public final class RoomGameTest
         for (int cx = origin.getX() >> 4; cx <= (origin.getX() + 180) >> 4; cx++)
             for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + 260) >> 4; cz++)
             {
-                level.setChunkForced(cx, cz, true);
+                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, cx, cz);
                 forced.add(new long[]{cx, cz});
             }
-        TestWaits.until(ctx, () -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(180, 40, 260))), () ->
+        TestWaits.loaded(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(180, 40, 260)), () ->
         {
             var area = new AABB(origin).expandTowards(200, 40, 280);
             int frames = level.getEntitiesOfClass(ItemFrame.class, area).size();
             int stands = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, area).size();
             int animals = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, area).size();
             for (var chunk : forced)
-                level.setChunkForced((int) chunk[0], (int) chunk[1], false);
+                com.nullandkale.nullspace.testing.TestWaits.release(ctx, level, (int) chunk[0], (int) chunk[1]);
             ctx.assertTrue(frames >= 20, "The gallery hung item frames: " + frames);
             ctx.assertTrue(stands >= 4, "The gallery stood suits on armor stands: " + stands);
             ctx.assertTrue(animals >= 2, "The gallery put animals in its pens: " + animals);

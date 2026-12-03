@@ -31,7 +31,7 @@ public final class SpacePopulationGameTest
         var space = server.getLevel(TravelService.SPACE);
         // P9: a zone the chart gives a station or derelict.
         String address = GalaxyPlan.population(StarSystems.galaxy(server)).keySet().stream().filter(z -> !z.equals(LocalSpaces.HOME)).findFirst().orElseThrow();
-        var source = StationGameTest.fixture(space, new BlockPos(1300000, 96, 1300000), true);
+        var source = StationGameTest.fixture(space, true);
         source.putString("localSpace", address);
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "orbital-explorer"), false);
         var player = new net.minecraft.server.level.ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
@@ -77,7 +77,8 @@ public final class SpacePopulationGameTest
             store.save();
             WorldStore.get(server).reload();
             SpacePopulation.discover(server, address);
-            TestWaits.afterTicks(ctx, 25, "a population pass, which must place nothing new", () ->
+            // The population's next pass after the reload, and the building it would start: where a duplicate would be placed.
+            TestWaits.nextPass(ctx, "space-population", () -> TestWaits.after(ctx, () ->
             {
                 var loaded = WorldStore.get(server);
                 var actualIds = loaded.ships().stream().map(t -> (CompoundTag) t).filter(s -> s.getBooleanOr("worldGenerated", false) && LocalSpaces.address(s).equals(address)).map(s -> s.getStringOr("id", "")).toList();
@@ -87,9 +88,9 @@ public final class SpacePopulationGameTest
                     ctx.assertTrue(!(space.getBlockEntity(generator) instanceof net.minecraft.world.Container inventory) || inventory.isEmpty(), "Revisiting never refills fuel");
                 // Intentionally remove a registered place. Its saved inventory is a tombstone, not
                 // a respawn timer.
-                loaded.ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(sites.getLast().id()));
+                com.nullandkale.nullspace.testing.TestVessels.removeIf(loaded, t -> ((CompoundTag) t).getStringOr("id", "").equals(sites.getLast().id()));
                 loaded.save();
-                TestWaits.afterTicks(ctx, 25, "a population pass, which must not rebuild the dismantled place", () ->
+                TestWaits.nextPass(ctx, "space-population", () -> TestWaits.after(ctx, () ->
                 {
                     ctx.assertTrue(WorldStore.get(server).repository().find(sites.getLast().id()) == null, "A dismantled place stays removed");
                     server.getPlayerList().remove(player);
@@ -99,8 +100,8 @@ public final class SpacePopulationGameTest
                     WorldStore.get(server).section("spacePopulation").remove(address);
                     WorldStore.get(server).save();
                     ctx.succeed();
-                });
-            });
+                }, () -> SpacePopulation.populationOf(server, address)));
+            }, () -> SpacePopulation.populationOf(server, address)));
         };
         TestWaits.loaded(ctx, poll[0]);
     }
@@ -108,7 +109,7 @@ public final class SpacePopulationGameTest
     private static void cleanup(net.minecraft.server.level.ServerLevel level, CompoundTag station)
     {
         var store = WorldStore.get(level.getServer());
-        store.ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(station.getStringOr("id", "")));
+        com.nullandkale.nullspace.testing.TestVessels.removeIf(store, t -> ((CompoundTag) t).getStringOr("id", "").equals(station.getStringOr("id", "")));
         for (var at : BlockPos.betweenClosed(WorldStore.bounds(station).min(), WorldStore.bounds(station).max()))
             if (!level.getBlockState(at).isAir())
             {

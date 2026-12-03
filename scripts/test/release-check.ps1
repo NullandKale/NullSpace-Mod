@@ -8,8 +8,8 @@
 #>
 param(
     # Server JVMs pulling from the shared test queue (see parallel-test.ps1).
-    [ValidateRange(1, 8)] [int] $ServerWorkers = 4,
-    [ValidateRange(1, 8)] [int] $GraphicsWorkers = 4,
+    [ValidateRange(1, 8)] [int] $ServerWorkers = 3,
+    [ValidateRange(1, 8)] [int] $GraphicsWorkers = 3,
     # Concurrent JVM pairs inside crash-test.ps1 and shipyard-crash-test.ps1.
     [ValidateRange(1, 8)] [int] $CrashWorkers = 2,
     # Run the optional scripts one after another, after the parallel check, instead of beside it.

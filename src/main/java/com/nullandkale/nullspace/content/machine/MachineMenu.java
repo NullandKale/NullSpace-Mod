@@ -46,13 +46,7 @@ public final class MachineMenu extends AbstractContainerMenu
     public final Container machine;
     private final Player player;
     public CompoundTag reading = new CompoundTag();
-    private int clock, nextEdit, nextPreview, response;
-
-    /** Whether the machine screen a player has open would take an edit now (one every two ticks); true with none open. */
-    public static boolean ready(net.minecraft.server.level.ServerPlayer player)
-    {
-        return !(player.containerMenu instanceof MachineMenu menu) || player.level().getServer().getTickCount() >= menu.nextEdit;
-    }
+    private int clock, response;
 
     private String notice = "";
 
@@ -361,24 +355,10 @@ public final class MachineMenu extends AbstractContainerMenu
     {
         if (!stillValid(p))
             return;
-        int tick = p.level().getServer().getTickCount();
-        if (action == 9)
-        {
-            if (tick < nextPreview)
-                return;
-            nextPreview = tick + 20;
-        }
-        else
-        {
+        // Every edit is taken as it comes; the screen sends the next only when this one is answered (see MachineScreen). A preview is the camera's
+        // picture, asked for again by the screen until it has one.
+        if (action != 9)
             response++;
-            if (tick < nextEdit)
-            {
-                notice = "Please wait a moment, then try again";
-                reply(p);
-                return;
-            }
-            nextEdit = tick + 2;
-        }
         var entity = (MachineBlockEntity) machine;
         var block = entity.getBlockState();
         boolean allowed = switch (action)

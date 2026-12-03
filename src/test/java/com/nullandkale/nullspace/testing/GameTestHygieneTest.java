@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <li>A launch takes the first free orbit slot, and another test's launch can take it while this one waits for loading: a test that holds the slot it expects
  * gets it from {@code TestWaits.launchSlot}, which checks again just before the launch.</li>
  * <li>Entities and chunks load on other threads and a test server never sleeps between ticks, so a fixed number of ticks is a few milliseconds: a test file that
- * launches, lands or recovers ships waits with {@code TestWaits.afterLoaded}, which also waits for the chunks the test holds to have their entities, and holds
+ * launches, lands or recovers ships waits with {@code TestWaits.loaded}, an area-load operation for each chunk the test holds, and holds
  * them with {@code TestWaits.hold} so that it knows which they are.</li>
  * </ul>
  */
@@ -38,14 +38,14 @@ class GameTestHygieneTest
     private static final Set<String> CRASH_HARNESS = Set.of("CrashRecoveryGameTest", "ShipYardCrashGameTest");
     /** Development fixtures and the helpers themselves, not tests: a fixture keeps registrations whose computers are gone, so a generated world keeps its pads, and builds worlds for performance runs. */
     private static final Set<String> FIXTURES_AND_HELPERS = Set.of("PerfWorld", "DevStoryFixture", "TestPads");
-    /** Ticks a test that waits for loading must have beyond its fixed waits (a wait for loading pauses 100 ms a tick, so this is about thirty seconds). */
+    /** Ticks a test that waits with TestWaits.until must have beyond its fixed waits (until pauses 100 ms a tick, so this is about thirty seconds). */
     private static final int LOADING_TICKS = 300;
     /** The calls that launch, land or recover a ship: a request and its ready acknowledgement end in a transfer a few ticks later. */
     private static final List<String> LAUNCHES = List.of("TravelService.transfer(", "TravelService.request(", "TravelService.ready(", "TransferRecovery.recover(");
     /** Static hooks every test on the server sees, and a level's saving switch. */
     private static final Pattern HOOK = Pattern.compile("(TravelService\\.failureInjector|WorldStore\\.writeObserver|ShipYardService\\.placementObserver|ShipYardService\\.deliveryObserver|\\b\\w+\\.noSave)\\s*=(?!=)\\s*([^;]*)");
     /** What lets other tests' code run: a wait or a callback for later. */
-    private static final Pattern WAIT = Pattern.compile("runAfterDelay\\(|runAtTickTime\\(|succeedWhen\\(|succeedOnTickWhen\\(|TestWaits\\.|eachTick\\(|onEachTick\\(|whenLoaded\\(|whenPassengersLoaded\\(");
+    private static final Pattern WAIT = Pattern.compile("runAfterDelay\\(|runAtTickTime\\(|succeedWhen\\(|succeedOnTickWhen\\(|TestWaits\\.(?![A-Z])|eachTick\\(|onEachTick\\(|whenLoaded\\(|whenPassengersLoaded\\(");
     /** The one test that launches side by side on purpose and reads which slots the launches reserved. */
     private static final Set<String> SLOT_READERS = Set.of("ConcurrentShipActionsGameTest", "TestWaits");
 
@@ -103,7 +103,7 @@ class GameTestHygieneTest
     }
 
     /** A wait of a number of ticks, outside the wait helpers. */
-    private static final Pattern FIXED_WAIT = Pattern.compile("\\.waitTicks\\(|\\.runAfterDelay\\(|TestWaits\\.afterLoaded\\(");
+    private static final Pattern FIXED_WAIT = Pattern.compile("\\.waitTicks\\(|\\.runAfterDelay\\(|\\.runAtTickTime\\(");
     private static final Set<String> WAIT_HELPERS = Set.of("TestWaits", "ClientWaits");
 
     /**
@@ -199,30 +199,7 @@ class GameTestHygieneTest
     }
 
     /** Server-wide switches a test may turn on: claiming, which the game keeps off. */
-    private static final Pattern SWITCH_ON = Pattern.compile("(Claims\\.enable)\\(true\\)");
-
-    /**
-     * A ship storage fixture index used by two tests. The index places the fixture's ship, pad and player, so two tests with one index build on the same
-     * ground and register the same pad when they run side by side (JourneyGameTest's encounter save test and station flow both used 44).
-     */
-    static List<String> sharedFixtureIndices(List<Source> all)
-    {
-        var users = new HashMap<Integer, List<String>>();
-        var call = Pattern.compile("(?:new\\s+(?:ShipStorageGameTest\\.)?Fixture|ConcurrentShipActionsGameTest\\.client|(?<![\\w.])client|journeyFlow)\\(ctx,\\s*(?:[^,()]+,\\s*)?(\\d+)\\)");
-        for (var source : all)
-        {
-            var matcher = call.matcher(source.text());
-            while (matcher.find())
-                users.computeIfAbsent(Integer.parseInt(matcher.group(1)), key -> new ArrayList<>()).add(source.name() + " (at character " + matcher.start() + ")");
-        }
-        var out = new ArrayList<String>();
-        users.forEach((index, places) ->
-        {
-            if (places.size() > 1)
-                out.add("fixture index " + index + " is used " + places.size() + " times: " + String.join(", ", places) + "; give each its own");
-        });
-        return out;
-    }
+    private static final Pattern SWITCH_ON = Pattern.compile("(Claims\\.enable)\\([^;]*?,\\s*true\\)");
 
     /**
      * The first entry of a list the whole server shares, taken as this test's: other tests add to the same list meanwhile (a station test boarded with
@@ -269,7 +246,7 @@ class GameTestHygieneTest
         var out = new ArrayList<String>();
         var matcher = Pattern.compile("\\.runAfterDelay\\(").matcher(source.text());
         while (matcher.find())
-            out.add(source.name() + ": waits with runAfterDelay (at character " + matcher.start() + ") in a file that launches, lands or recovers ships; use TestWaits.afterLoaded");
+            out.add(source.name() + ": waits with runAfterDelay (at character " + matcher.start() + ") in a file that launches, lands or recovers ships; use TestWaits.loaded");
         return out;
     }
 
@@ -289,20 +266,22 @@ class GameTestHygieneTest
     }
 
     /**
-     * A test in a file that holds chunks and waits for them to load whose tick limit leaves no room for the loading. A wait for loading pauses 100 ms a tick, so
-     * 300 ticks is about thirty seconds on top of the fixed waits; a limit of a hundred ticks ran out on a busy machine before the entities were loaded.
+     * A test that waits for the simulated world with {@code TestWaits.until} whose tick limit leaves no room for it. The state it waits for comes with the
+     * world's ticks, and part of that world's work runs on workers in real time (operations, saves, the light engine), so on a busy machine it takes more
+     * ticks than on an idle one; a limit sized to the quick case (a hundred ticks) ran out. The limit only ends a test that never gets there, so leave 300.
+     * (A wait for loading or for light holds the test's clock instead, so it never uses up the limit.)
      */
     static List<String> tightBudgets(Source source)
     {
-        if (!(source.text().contains("TestWaits.hold(") || source.text().contains("TestWaits.until(")) || CRASH_HARNESS.contains(source.name()) || FIXTURES_AND_HELPERS.contains(source.name()))
+        if (!source.text().contains("TestWaits.until(") || CRASH_HARNESS.contains(source.name()) || FIXTURES_AND_HELPERS.contains(source.name()))
             return List.of();
         var out = new ArrayList<String>();
         for (var test : tests(source.text()))
         {
-            if (!test.body().contains("TestWaits.afterLoaded(") && !test.body().contains("TestWaits.until(") && !test.body().contains("whenLoaded(") && !test.body().contains("whenPassengersLoaded("))
+            if (!test.body().contains("TestWaits.until("))
                 continue;
             int fixed = 0;
-            var waits = Pattern.compile("TestWaits\\.after(?:Loaded|Ticks)\\(\\s*\\w+\\s*,\\s*(\\d+)\\s*,").matcher(test.body());
+            var waits = Pattern.compile("TestWaits\\.afterTicks\\(\\s*\\w+\\s*,\\s*(\\d+)\\s*,").matcher(test.body());
             while (waits.find())
                 fixed += Integer.parseInt(waits.group(1));
             var limit = Pattern.compile("maxTicks\\s*=\\s*(\\d+)").matcher(test.arguments());
@@ -327,6 +306,123 @@ class GameTestHygieneTest
             out.add(source.name() + ": a wait that carries on after a tick count without what it waited for (at character " + matcher.start() + ", \"" + matcher.group().trim() + "\"); use TestWaits.until, or fail with a message");
         return out;
     }
+
+    /**
+     * A test that counts its own ticks, tries or looks to decide when to stop or go on: {@code if (++tries[0] > 160) fail}, {@code if (++ticks[0] < 20)
+     * return}, {@code ctx.getTick() > 1000}, a loop of at most so many waits. Each count is a guess at how long the work takes, and the journey test's ran out
+     * while its docking was still flying in from where the game really puts an arriving ship. A server test's one limit is its tick limit (with its clock held
+     * while it waits for loading or light, and its failure naming what it waited for); a graphical test's is ClientWaits.until or waitFor. A test that measures
+     * how long a game rule takes (a death without air) counts that, and compares it with the rule; it does not stop on it. Every source is checked: owning a
+     * world excuses choosing places, not counting waits. A scripted timeline (a filmed fall, a video's shots) steps with {@code ClientWaits.timeline}, which
+     * names each step and is the one tick step a loop may count; a loop of other waits is a count of tries. A count handed down through a method's parameters
+     * ({@code waitUntil(ctx, done, ticks - 1, then)}) is the same count.
+     */
+    static List<String> countedWaits(Source source)
+    {
+        var out = new ArrayList<String>();
+        var text = source.text();
+        var matcher = COUNTED.matcher(text);
+        while (matcher.find())
+            out.add(counted(source, matcher.start(), matcher.group()));
+        var parameter = COUNT_PARAMETER.matcher(text);
+        while (parameter.find())
+        {
+            int open = text.indexOf('{', parameter.end());
+            if (open < 0)
+                continue;
+            String body = text.substring(open, closing(text, open, '{', '}') + 1);
+            String name = parameter.group(1);
+            if (Pattern.compile("\\b" + name + "\\s*(?:-\\s*1\\b|--|<=?\\s*0\\b|==\\s*0\\b|>\\s*0\\b)|--\\s*" + name + "\\b").matcher(body).find() && CALLBACK_WAITS.matcher(body).find())
+                out.add(counted(source, parameter.start(), parameter.group()));
+        }
+        var loop = COUNTING_LOOP.matcher(text);
+        while (loop.find())
+        {
+            int open = text.indexOf('(', loop.start());
+            int close = closing(text, open, '(', ')');
+            String[] head = text.substring(open + 1, close).split(";", -1);
+            String body = statement(text, close + 1);
+            // A loop that steps something a set number of times within one tick (a fuse, a breath, a render pass) measures, and one over things (worlds,
+            // shots, rooms) waits once for each. One that waits and can end before its count, or whose counter is named for its waits, counts its tries.
+            if (head.length != 3 || !WAITS_INSIDE.matcher(body).find())
+                continue;
+            boolean endsEarly = head[1].isBlank() || head[1].contains("&&") || head[1].contains("||") || LOOP_EXIT.matcher(withoutLambdas(body)).find();
+            if (endsEarly || WAIT_COUNTER.matcher(head[0]).find())
+                out.add(counted(source, loop.start(), text.substring(loop.start(), close + 1)));
+        }
+        return out;
+    }
+
+    private static String counted(Source source, int at, String found)
+    {
+        return source.name() + ": counts its own ticks or tries to decide when to stop or go on (at character " + at + ", \"" + found.trim() + "\"); wait for the thing itself, and let the test's limit end it";
+    }
+
+    /** The index of the bracket that closes the one at {@code open}. */
+    private static int closing(String text, int open, char opening, char closer)
+    {
+        int depth = 0;
+        for (int at = open; at < text.length(); at++)
+        {
+            char c = text.charAt(at);
+            if (c == opening)
+                depth++;
+            else if (c == closer && --depth == 0)
+                return at;
+        }
+        return text.length() - 1;
+    }
+
+    /** The statement that starts after {@code from}: a block, or one statement (a nested loop's block ends it). */
+    private static String statement(String text, int from)
+    {
+        int start = from;
+        while (start < text.length() && Character.isWhitespace(text.charAt(start)))
+            start++;
+        if (start < text.length() && text.charAt(start) == '{')
+            return text.substring(start, closing(text, start, '{', '}') + 1);
+        int depth = 0;
+        for (int at = start; at < text.length(); at++)
+        {
+            char c = text.charAt(at);
+            if (c == '(' || c == '{')
+                depth++;
+            else if ((c == ')' || c == '}') && --depth == 0 && c == '}')
+                return text.substring(start, at + 1);
+            else if (c == ';' && depth == 0)
+                return text.substring(start, at + 1);
+        }
+        return text.substring(start);
+    }
+
+    /** {@code body} without the blocks of its lambdas, whose {@code return} ends the lambda and not the loop. */
+    private static String withoutLambdas(String body)
+    {
+        var out = new StringBuilder();
+        int from = 0;
+        var lambda = LAMBDA_BLOCK.matcher(body);
+        while (lambda.find(from))
+        {
+            out.append(body, from, lambda.start());
+            from = closing(body, lambda.end() - 1, '{', '}') + 1;
+        }
+        return out.append(body.substring(Math.min(from, body.length()))).toString();
+    }
+
+    private static final Pattern WAITS_INSIDE = Pattern.compile("waitTicks?\\(|forTime\\(|waitFor\\(|afterTicks\\(|runAfterDelay\\(|Thread\\.sleep\\(|waitForWorldLoad\\(|waitForChunksRender\\(|chunksRendered\\(|\\brendered\\(|\\barrived\\(");
+    /**
+     * A count of tries or ticks ({@code ++tries[0] > 160}, {@code ticks[0] += 2) < 40}), the test's own tick ({@code ctx.getTick() > 1000}), or any difference
+     * of the server's or a level's tick with a number taken earlier, compared ({@code server.getTickCount() - start >= 40}, {@code level.getGameTime() < at + 20}).
+     */
+    private static final Pattern COUNTED = Pattern.compile("\\+\\+\\w+\\[0\\]\\s*(?:>|>=|==|<|<=)\\s*\\d|\\w+\\[0\\]\\s*\\+=\\s*\\d+\\)\\s*(?:<|>)|ctx\\.getTick\\(\\)\\s*(?:<|>)|(?:getTickCount|getGameTime)\\(\\)\\s*-\\s*[\\w.\\[\\]]+(?:\\(\\))?\\s*(?:<|>|==|!=)|(?:getTickCount|getGameTime)\\(\\)\\s*(?:<|>)=?\\s*[\\w.\\[\\]]+(?:\\(\\))?\\s*\\+\\s*\\w");
+    /** A method that takes a count of ticks or tries: {@code int ticks}, {@code int triesLeft}, {@code int remaining}. */
+    private static final Pattern COUNT_PARAMETER = Pattern.compile("\\(\\s*[^()]*\\bint\\s+((?:ticks|tries|attempts|polls|remaining|left|budget|limit)\\w*)\\s*[,)]", Pattern.CASE_INSENSITIVE);
+    /** Waits that take what comes next as a callback, through which a count is handed on. */
+    private static final Pattern CALLBACK_WAITS = Pattern.compile("TestWaits\\.\\w+\\(|runAfterDelay\\(|waitFor\\(|forTime\\(");
+    private static final Pattern COUNTING_LOOP = Pattern.compile("\\bfor\\s*\\(\\s*int\\s+\\w+\\s*=");
+    private static final Pattern WAIT_COUNTER = Pattern.compile("int\\s+(?:wait|attempt|tick|tries|try|poll|look|pass|minute|second)\\w*\\s*=");
+    private static final Pattern LOOP_EXIT = Pattern.compile("\\bbreak\\b|\\breturn\\b");
+    private static final Pattern LAMBDA_BLOCK = Pattern.compile("->\\s*\\{");
 
     /** {@code if (ready || waited >= 150) then.run()}: a condition, or a count of ticks or tries that has reached a number, and then the rest of the test runs. */
     private static final Pattern CARRY_ON = Pattern.compile("if\\s*\\([^;{}]*\\|\\|\\s*(?:\\w*(?:waited|tries|attempts|ticks|elapsed|polls|looks)\\w*(?:\\[0\\])?|ctx\\.getTick\\(\\))\\s*>=?\\s*[\\w.]+\\s*\\)\\s*\\{?\\s*\\w+(?:\\[0\\])?\\.run\\(\\)", Pattern.CASE_INSENSITIVE);
@@ -420,15 +516,15 @@ class GameTestHygieneTest
      */
     static List<String> deliveriesWithoutLoading(Source source)
     {
-        if (!source.text().contains("@GameTest") || !source.text().contains("ShipYardService.deliver(") || source.text().contains("TestWaits.until(") || source.text().contains("TestWaits.loaded("))
+        if (!source.text().contains("@GameTest") || !source.text().contains("ShipYardService.deliver(") || source.text().contains("TestWaits.loaded(") || source.text().contains("HullEntities.load("))
             return List.of();
         return List.of(source.name() + ": delivers ships without waiting for the pad to load; wait with TestWaits.loaded(ctx, level, padArea, ...)");
     }
 
     /**
-     * A per-tick loop that does not pace itself to real time. A server that has fallen behind runs its ticks back to back, and a loop that counts its budget in
-     * ticks burned it while the work it watched still took real time: a journey test spent its 1,600 ticks in 32 seconds and stopped one phase short. Use
-     * {@code TestWaits.eachTick}. The performance test, which measures tick times, is exempt.
+     * A per-tick loop not driven by {@code TestWaits.eachTick}, the one driver of per-tick test work, so each such loop is found in one place and read for what
+     * it watches. A per-tick loop never counts its ticks to stop (see {@link #countedWaits}); it steps or measures, and a wait for a state is
+     * {@code TestWaits.until}. The performance test, which measures tick times, is exempt.
      */
     static List<String> unpacedTickLoops(Source source)
     {
@@ -437,7 +533,7 @@ class GameTestHygieneTest
         var out = new ArrayList<String>();
         var call = Pattern.compile("\\.onEachTick\\(").matcher(source.text());
         while (call.find())
-            out.add(source.name() + ": a per-tick loop with onEachTick (at character " + call.start() + "); use TestWaits.eachTick, which never runs faster than real time");
+            out.add(source.name() + ": a per-tick loop with onEachTick (at character " + call.start() + "); drive it with TestWaits.eachTick");
         return out;
     }
 
@@ -480,6 +576,7 @@ class GameTestHygieneTest
     {
         assertEquals(1, fixedTickWaits(new Source("SomeClientGameTest", "void f() {\n    context.waitTicks(20);\n}")).size());
         assertEquals(1, fixedTickWaits(new Source("SomeGameTest", "void f() {\n    ctx.runAfterDelay(5, () -> {});\n}")).size());
+        assertEquals(1, fixedTickWaits(new Source("SomeGameTest", "void f() {\n    ctx.runAtTickTime(80, () -> {});\n}")).size());
         assertEquals(0, fixedTickWaits(new Source("SomeGameTest", "void f() {\n    TestWaits.afterTicks(ctx, 5, \"a timeout running out\", () -> {});\n}")).size());
         assertEquals(0, fixedTickWaits(new Source("TestWaits", "void f() {\n    ctx.runAfterDelay(1, then);\n}")).size());
     }
@@ -524,18 +621,13 @@ class GameTestHygieneTest
     void waitsNeverCarryOnWithoutWhatTheyWaitedFor() throws IOException
     {
         none(sources().stream().flatMap(s -> waitsThatCarryOnWithout(s).stream()).collect(Collectors.toList()));
+        none(sources().stream().flatMap(s -> countedWaits(s).stream()).collect(Collectors.toList()));
     }
 
     @Test
     void pollingCallbacksNeverRescheduleThemselves() throws IOException
     {
         none(sources().stream().flatMap(s -> selfSchedulingCallbacks(s).stream()).collect(Collectors.toList()));
-    }
-
-    @Test
-    void everyShipStorageFixtureHasItsOwnIndex() throws IOException
-    {
-        none(sharedFixtureIndices(sources()));
     }
 
     @Test
@@ -598,7 +690,154 @@ class GameTestHygieneTest
         none(sources().stream().flatMap(s -> sameTickWaits(s).stream()).collect(Collectors.toList()));
     }
 
+    @Test
+    void testsTakeTheirPlacesFromTheGame() throws IOException
+    {
+        none(sources().stream().flatMap(s -> literalPlaces(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void graphicalTestsWaitForTheirTeleports() throws IOException
+    {
+        none(sources().stream().flatMap(s -> unawaitedTeleports(s).stream()).collect(Collectors.toList()));
+    }
+
+    private static final Pattern TELEPORT_WAITED = Pattern.compile("ClientWaits\\.(arrived|teleported|faced)\\(|TeleportAwaitAccessor");
+    private static final Pattern CLIENT_STEP = Pattern.compile("getInput\\(\\)|takeScreenshot|MachineTestUi\\.|ShipControlTestUi\\.|runOnClient|ClientWaits\\.(waitFor\\((c|ctx|context|mc)\\b|rendered|terminal|controller|chunksRendered|settled|until)");
+
+    /**
+     * A graphical test that teleports the player and goes on before the client has taken the teleport. The teleport reaches the client a tick or more later
+     * and carries a facing: a camera turned before it was turned back, so a click aimed at the next device or door along went somewhere else (SystemsClient,
+     * ShipYard and StationExpansion, December 2). Wait with {@code ClientWaits.arrived} or {@code teleported}. The local multiplayer test moves both players on a
+     * dedicated server and then uses screens alone.
+     */
+    static List<String> unawaitedTeleports(Source source)
+    {
+        if (!source.text().contains("ClientGameTestContext") || source.name().equals("LocalMultiplayerTest") || source.name().equals("ClientWaits"))
+            return List.of();
+        var out = new ArrayList<String>();
+        var lines = source.text().split("\n", -1);
+        for (int i = 0; i < lines.length; i++)
+        {
+            if (!lines[i].contains("teleportTo("))
+                continue;
+            int indent = lines[i].length() - lines[i].stripLeading().length();
+            int end = -1;
+            if (lines[i].matches(".*\\)\\);\\s*$") && (lines[i].contains("runOnServer") || lines[i].contains("computeOnServer")))
+                end = i;
+            else
+                for (int j = i + 1; j < Math.min(i + 60, lines.length) && end < 0; j++)
+                    if (lines[j].stripLeading().startsWith("})") && lines[j].length() - lines[j].stripLeading().length() < indent)
+                        end = j;
+            if (end < 0)
+                continue;
+            boolean waited = false;
+            for (int j = end + 1; j < Math.min(end + 40, lines.length); j++)
+            {
+                if (TELEPORT_WAITED.matcher(lines[j]).find())
+                {
+                    waited = true;
+                    break;
+                }
+                if (CLIENT_STEP.matcher(lines[j]).find())
+                    break;
+            }
+            if (!waited && !TELEPORT_WAITED.matcher(lines[end]).find())
+                out.add(source.name() + ":" + (i + 1) + ": teleports the player and goes on before the client has taken it; wait with ClientWaits.arrived or teleported");
+        }
+        return out;
+    }
+
+    @Test
+    void testsReachStatesThroughTheSystems() throws IOException
+    {
+        none(sources().stream().flatMap(s -> bypassedSystems(s).stream()).collect(Collectors.toList()));
+    }
+
+    /** Sources that build worlds of their own or measure, not shared-world tests: the performance tools, the crash harness, and the codec checks. */
+    private static boolean ownWorld(Source source)
+    {
+        return CRASH_HARNESS.contains(source.name()) || FIXTURES_AND_HELPERS.contains(source.name()) || source.name().startsWith("Perf") || source.name().equals("SpaceGridClientGameTest") || source.name().equals("PerformanceGameTest") || source.name().equals("ProtocolBoundaryGameTest");
+    }
+
+    private static final Pattern LITERAL_PLACE = Pattern.compile("new BlockPos\\((-?\\d{3,})\\s*[+,]|new BlockPos\\(-?\\d+,\\s*-?\\d+,\\s*(-?\\d{3,})\\)");
+
+    /**
+     * A world position a test chose itself. Tests share one world: places in space come from the game's own reservation (TestPlaces.space, the one launches
+     * and station builds use), ground from TestPlaces.ground, scene points from TestPlaces.scene in the test's lane. A small offset inside the test's own
+     * plot (ctx.absolutePos of a few blocks) is the framework's placement and passes, and so does a vector (a variable named delta or offset).
+     */
+    static List<String> literalPlaces(Source source)
+    {
+        // A graphical test has a world of its own; the shared world is the server tests'.
+        if (ownWorld(source) || source.name().equals("TestPlaces") || source.text().contains("implements FabricClientGameTest"))
+            return List.of();
+        var out = new ArrayList<String>();
+        var lines = source.text().split("\n", -1);
+        for (int i = 0; i < lines.length; i++)
+        {
+            // A vector is no place: a delta or an offset between two places.
+            if (lines[i].matches("\\s*var (delta|offset)\\w* = new BlockPos\\(.*"))
+                continue;
+            var m = LITERAL_PLACE.matcher(lines[i]);
+            if (m.find())
+                out.add(source.name() + ":" + (i + 1) + ": a world position chosen by the test: " + lines[i].strip() + "; take it from TestPlaces");
+        }
+        return out;
+    }
+
+    /** What the systems own, and the one place a test may reach it. */
+    private record Owned(Pattern use, Set<String> owners, String instead)
+    {}
+
+    private static final List<Owned> OWNED = List.of(new Owned(Pattern.compile("putDouble\\(\"sim[XYZ]\""), Set.of("TestPlaces"), "place it with TestPlaces.scene, sceneAt or sceneXZ (SceneService.setPose)"), new Owned(Pattern.compile("putString\\(\"state\",\\s*\"(CLAMPED|CONNECTING|UNDOCKING|SEPARATING|APPROACHING|ALIGNING|WAITING_CONSENT|EMERGENCY_BACKOFF)\""), Set.of("DockingFixtures"), "reach it through a request (DockingFixtures.atBerth) or say it is a starting stage with DockingFixtures.stage"), new Owned(Pattern.compile("\\.setChunkForced\\("), Set.of("TestWaits", "LocalMultiplayerTest"), "hold it with TestWaits.hold or forced, which the queue lets go when the test is done"), new Owned(Pattern.compile("\\.ships\\(\\)\\s*\\.(add|remove|removeIf)\\("), Set.of("TestVessels"), "add or remove the record with TestVessels, which tells the store it changed"), new Owned(Pattern.compile("ShipSystems\\.tick\\(|\\btickMotion\\("), Set.of(), "step it with ShipSystems.stepNow or DockingManeuver.stepNow, which the system's own tick then passes over"));
+
+    /**
+     * A test doing the work of a system itself: writing a vessel's scene position, a dock's stage, a forced chunk or a record list by hand, or stepping a
+     * system's tick while the system steps it too. Each has one entry point a test uses instead.
+     */
+    static List<String> bypassedSystems(Source source)
+    {
+        if (ownWorld(source))
+            return List.of();
+        var out = new ArrayList<String>();
+        var lines = source.text().split("\n", -1);
+        for (var owned : OWNED)
+        {
+            if (owned.owners().contains(source.name()))
+                continue;
+            for (int i = 0; i < lines.length; i++)
+                if (owned.use().matcher(lines[i]).find())
+                    out.add(source.name() + ":" + (i + 1) + ": " + lines[i].strip() + "; " + owned.instead());
+        }
+        return out;
+    }
+
     // The rules above are only worth their name while they find what they are for.
+
+    @Test
+    void theTeleportRuleSeesUnawaitedTeleports()
+    {
+        String moved = "void f(ClientGameTestContext c) {\n    world.getServer().runOnServer(server ->\n    {\n        p.teleportTo(level, 1, 2, 3, Set.of(), 0, 0, true);\n    });\n";
+        assertEquals(1, unawaitedTeleports(new Source("SomeClientGameTest", withoutComments(moved + "    c.getInput().lookAt(pos);\n}"))).size());
+        assertEquals(0, unawaitedTeleports(new Source("SomeClientGameTest", withoutComments(moved + "    ClientWaits.teleported(world);\n    c.getInput().lookAt(pos);\n}"))).size());
+        assertEquals(0, unawaitedTeleports(new Source("SomeClientGameTest", withoutComments(moved + "    ClientWaits.arrived(c, world);\n    c.takeScreenshot(\"x\");\n}"))).size());
+        assertEquals(1, unawaitedTeleports(new Source("SomeClientGameTest", withoutComments("void f(ClientGameTestContext c) {\n    world.getServer().runOnServer(server -> p.teleportTo(1, 2, 3));\n    c.takeScreenshot(\"x\");\n}"))).size());
+        assertEquals(0, unawaitedTeleports(new Source("SomeGameTest", withoutComments("void f(GameTestHelper ctx) {\n    p.teleportTo(1, 2, 3);\n}"))).size());
+    }
+
+    @Test
+    void theCountedWaitRuleSeesCounts()
+    {
+        assertEquals(1, countedWaits(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.until(ctx, () -> server.getTickCount() - start >= 40, then);\n}"))).size());
+        assertEquals(1, countedWaits(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.until(ctx, () -> level.getGameTime() > at + 20, then);\n}"))).size());
+        assertEquals(1, countedWaits(new Source("SomeGameTest", withoutComments("private static void waitUntil(GameTestHelper ctx, BooleanSupplier done, int ticks, Runnable then)\n{\n    if (ticks <= 0) { ctx.fail(\"never\"); return; }\n    TestWaits.loaded(ctx, () -> waitUntil(ctx, done, ticks - 1, then));\n}"))).size());
+        assertEquals(1, countedWaits(new Source("PerfThing", withoutComments("void f() {\n    if (++quietTicks[0] < 40) return;\n}"))).size());
+        assertEquals(1, countedWaits(new Source("SomeClientGameTest", withoutComments("void f() {\n    for (int tick = 0; tick < 3200 && landed < 4; tick += 2)\n    {\n        ClientWaits.forTime(c, 2, \"a frame\");\n    }\n}"))).size());
+        assertEquals(0, countedWaits(new Source("SomeClientGameTest", withoutComments("void f() {\n    for (int tick = 0; tick < 3200 && landed < 4; tick += 2)\n    {\n        ClientWaits.timeline(c, 2, \"the next frame of the fall\");\n    }\n}"))).size());
+        assertEquals(0, countedWaits(new Source("SomeGameTest", withoutComments("void f(int ticks) {\n    for (int i = 0; i < ticks; i++)\n        ShipSystems.stepNow(level, ship);\n}"))).size());
+        assertEquals(0, countedWaits(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.until(ctx, () -> server.getTickCount() > before, then);\n}"))).size());
+    }
 
     @Test
     void theRulesFindWhatTheyAreFor()
@@ -617,17 +856,17 @@ class GameTestHygieneTest
 
         String within = "void f() {\n    var previous = TravelService.failureInjector;\n    try\n    {\n        TravelService.failureInjector = stage -> { throw new TravelService.SimulatedCrash(); };\n        TravelService.transfer(a, b, c, d);\n    }\n    finally\n    {\n        TravelService.failureInjector = previous;\n    }\n}";
         assertEquals(0, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments(within))).size());
-        assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments(within.replace("        TravelService.transfer(a, b, c, d);\n", "        TestWaits.afterLoaded(ctx, 2, () -> TravelService.transfer(a, b, c, d));\n")))).size());
+        assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments(within.replace("        TravelService.transfer(a, b, c, d);\n", "        TestWaits.loaded(ctx, () -> TravelService.transfer(a, b, c, d));\n")))).size());
         assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    WorldStore.writeObserver = progress -> count[0]++;\n}"))).size());
         assertEquals(0, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    TravelService.failureInjector = stage -> {};\n    ctx.runAfterDelay(5, () -> {});\n}"))).size());
         assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    level.noSave = true;\n    ctx.runAfterDelay(5, () -> level.noSave = false);\n}"))).size());
         assertEquals(0, hooksHeldAcrossWaits(new Source("SomeClientGameTest", withoutComments("void f() {\n    WorldStore.writeObserver = progress -> count[0]++;\n}"))).size());
-        assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    Claims.enable(true);\n    ctx.runAfterDelay(1000, () -> Claims.enable(false));\n}"))).size());
-        assertEquals(0, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    Claims.enable(true);\n    try\n    {\n        claimed = Claims.claim(p, found);\n    }\n    finally\n    {\n        Claims.enable(false);\n    }\n}"))).size());
+        assertEquals(1, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    Claims.enable(server, true);\n    ctx.runAfterDelay(1000, () -> Claims.enable(server, false));\n}"))).size());
+        assertEquals(0, hooksHeldAcrossWaits(new Source("SomeGameTest", withoutComments("void f() {\n    Claims.enable(server, true);\n    try\n    {\n        claimed = Claims.claim(p, found);\n    }\n    finally\n    {\n        Claims.enable(server, false);\n    }\n}"))).size());
 
         var waits = new Source("SomeGameTest", withoutComments("void f() {\n    TravelService.transfer(a, b, c, d);\n    ctx.runAfterDelay(10, () -> {});\n}"));
         assertEquals(1, fixedWaits(waits).size());
-        var polls = new Source("SomeGameTest", withoutComments("void f() {\n    TravelService.transfer(a, b, c, d);\n    TestWaits.afterLoaded(ctx, 10, () -> {});\n}"));
+        var polls = new Source("SomeGameTest", withoutComments("void f() {\n    TravelService.transfer(a, b, c, d);\n    TestWaits.loaded(ctx, () -> {});\n}"));
         assertEquals(0, fixedWaits(polls).size());
         var unrelated = new Source("SomeGameTest", withoutComments("void f() {\n    ctx.runAfterDelay(10, () -> {});\n}"));
         assertEquals(0, fixedWaits(unrelated).size());
@@ -640,11 +879,11 @@ class GameTestHygieneTest
         var elsewhere = new Source("SomeGameTest", withoutComments("void f() {\n    level.setChunkForced(x, z, true);\n}"));
         assertEquals(0, untrackedHolds(elsewhere).size());
 
-        String tight = "@GameTest(maxTicks = 100)\npublic void waits(GameTestHelper ctx)\n{\n    TestWaits.hold(ctx, level, 1, 1);\n    TestWaits.afterLoaded(ctx, 10, () -> {});\n}";
+        String tight = "@GameTest(maxTicks = 100)\npublic void waits(GameTestHelper ctx)\n{\n    TestWaits.afterTicks(ctx, 10, \"a countdown\", () -> TestWaits.until(ctx, () -> ready, () -> {}));\n}";
         assertEquals(1, tightBudgets(new Source("SomeGameTest", withoutComments(tight))).size());
         assertEquals(0, tightBudgets(new Source("SomeGameTest", withoutComments(tight.replace("maxTicks = 100", "maxTicks = 310")))).size());
         assertEquals(1, tightBudgets(new Source("SomeGameTest", withoutComments(tight.replace("(maxTicks = 100)", "")))).size());
-        var noHolds = tight.replace("    TestWaits.hold(ctx, level, 1, 1);\n", "");
+        var noHolds = tight.replace("TestWaits.until(ctx, () -> ready, () -> {})", "{}");
         assertEquals(0, tightBudgets(new Source("SomeGameTest", withoutComments(noHolds))).size());
 
         var itself = new Source("SomeGameTest", withoutComments("void f() {\n    Runnable[] poll = {null};\n    poll[0] = () ->\n    {\n        if (!ready())\n        {\n            ctx.runAfterDelay(5, poll[0]);\n            return;\n        }\n    };\n    ctx.runAfterDelay(5, poll[0]);\n}"));
@@ -660,8 +899,6 @@ class GameTestHygieneTest
         String picker = "void f() {\n    while (!TransferLocks.spaceSlotFree(server, slot))\n        slot++;\n}";
         assertEquals(1, slotPickers(new Source("SomeGameTest", withoutComments(picker))).size());
         assertEquals(0, slotPickers(new Source("ConcurrentShipActionsGameTest", withoutComments(picker))).size());
-        assertEquals(1, sharedFixtureIndices(List.of(new Source("AGameTest", withoutComments("void f() {\n    var c = ConcurrentShipActionsGameTest.client(ctx, 44);\n}")), new Source("BGameTest", withoutComments("void g() {\n    journeyFlow(ctx, EncounterKind.ABANDONED_STATION.id, 44);\n}")))).size());
-        assertEquals(0, sharedFixtureIndices(List.of(new Source("AGameTest", withoutComments("void f() {\n    var f = new ShipStorageGameTest.Fixture(ctx, 44);\n}")), new Source("BGameTest", withoutComments("void g() {\n    var f = new Fixture(ctx, 45);\n}")))).size());
         assertEquals(1, firstOfSharedLists(new Source("SomeGameTest", withoutComments("void f() {\n    var intent = (CompoundTag) WorldStore.get(server).list(\"stationBoarding\").getFirst();\n}"))).size());
         assertEquals(0, firstOfSharedLists(new Source("SomeGameTest", withoutComments("void f() {\n    var intent = WorldStore.get(server).list(\"stationBoarding\").stream().filter(t -> mine(t)).findFirst().orElseThrow();\n}"))).size());
         assertEquals(1, forgottenStores(new Source("SomeGameTest", withoutComments("void f() {\n    store.save();\n    WorldStore.forget(server);\n}"))).size());
@@ -674,6 +911,21 @@ class GameTestHygieneTest
         assertEquals(1, waitsThatCarryOnWithout(new Source("SomeGameTest", withoutComments("void w(int waited) {\n    if (ready || waited >= 150)\n        then.run();\n}"))).size());
         assertEquals(1, waitsThatCarryOnWithout(new Source("SomeGameTest", withoutComments("void w() {\n    if (crews.values().stream().allMatch(m -> m.tagged()) || tries[0] > 40)\n        then.run();\n}"))).size());
         assertEquals(0, waitsThatCarryOnWithout(new Source("SomeGameTest", withoutComments("void w() {\n    TestWaits.until(ctx, () -> ready, then);\n    if (++tries[0] > 40)\n        ctx.fail(\"never came\");\n}"))).size());
+        assertEquals(1, countedWaits(new Source("SomeGameTest", "void w() {\n    if (++tries[0] > 160)\n        ctx.fail(\"never came\");\n}")).size());
+        assertEquals(1, countedWaits(new Source("SomeGameTest", "void w() {\n    if (++ticks[0] < 20)\n        return;\n}")).size());
+        assertEquals(1, countedWaits(new Source("SomeGameTest", "void w() {\n    if (++ticks[0] == 3190)\n        ctx.fail(\"stuck\");\n}")).size());
+        assertEquals(1, countedWaits(new Source("SomeGameTest", "void w() {\n    else if (ctx.getTick() > 1000)\n        ctx.fail(\"never\");\n}")).size());
+        assertEquals(1, countedWaits(new Source("SomeClientGameTest", "void w() {\n    for (int wait = 0; wait < 60 && found == 0; wait++)\n        ClientWaits.forTime(c, 20, \"a look\");\n}")).size());
+        assertEquals(0, countedWaits(new Source("SomeGameTest", "void w() {\n    for (int tick = 0; tick < 7; tick++)\n        creeper.tick();\n}")).size());
+        assertEquals(1, countedWaits(new Source("SomeGameTest", "void w() {\n    if (!air && (waited[0] += 10) < 400)\n        again();\n}")).size());
+        assertEquals(0, countedWaits(new Source("SomeGameTest", "void w() {\n    ctx.assertTrue(ticks[0] >= 360 && ticks[0] <= 460, \"death in about 20 s\");\n}")).size());
+        assertEquals(0, countedWaits(new Source("SkyFallClientGameTest", "void w() {\n    for (int tick = 0; tick < 3200 && landed < 4; tick += 2)\n        frame();\n}")).size());
+        assertEquals(1, countedWaits(new Source("ClientWaits", "void w() {\n    for (int minute = 1;; minute++)\n        try {\n            ClientGameTestImpl.waitForWorldLoad(c);\n            break;\n        } catch (AssertionError e) {\n            if (minute >= MINUTES)\n                throw e;\n        }\n}")).size());
+        assertEquals(1, countedWaits(new Source("SomeClientGameTest", "void w() {\n    for (int i = 0; i < 200 && covers() == 0; i++)\n        ClientWaits.waitFor(c, mc -> covers() > 0, 400);\n}")).size());
+        assertEquals(1, countedWaits(new Source("SomeClientGameTest", "void w() {\n    for (int i = 0; i < 30; i++) {\n        ClientWaits.forTime(c, 20, \"a look\");\n        if (found())\n            break;\n    }\n}")).size());
+        assertEquals(0, countedWaits(new Source("SomeClientGameTest", "void w() {\n    for (int i = 0; i < shots.size(); i++) {\n        place(i);\n        ClientWaits.forTime(c, 80, \"the shot\");\n        c.takeScreenshot(\"s\" + i);\n    }\n}")).size());
+        assertEquals(0, countedWaits(new Source("SomeClientGameTest", "void w() {\n    for (int n = 0; n < 3; n++) {\n        server.runOnServer(s -> {\n            if (s == null)\n                return;\n        });\n        ClientWaits.chunksRendered(c);\n    }\n}")).size());
+        assertEquals(0, countedWaits(new Source("SomeClientGameTest", "void w() {\n    for (int x = 0; x < 4; x++)\n        for (int z = 0; z < 4; z++) {\n            look(x, z);\n        }\n    ClientWaits.rendered(c);\n    return;\n}")).size());
         assertEquals(0, waitsThatCarryOnWithout(new Source("SomeGameTest", withoutComments("void w() {\n    if (distance < 384 || distance > 1280)\n        continue;\n    if (count < 8 || count > 300)\n        ctx.fail(\"out of range\");\n}"))).size());
         String untilBudget = "@GameTest(maxTicks = 100)\npublic void waits(GameTestHelper ctx)\n{\n    TestWaits.until(ctx, () -> ready, () -> {});\n}";
         assertEquals(1, tightBudgets(new Source("SomeGameTest", withoutComments(untilBudget))).size());
@@ -684,8 +936,21 @@ class GameTestHygieneTest
         assertEquals(0, directWorlds(new Source("SomeClientGameTest", withoutComments("void f() {\n    try (var server = c.worldBuilder().createServer(properties))\n    {\n    }\n}"))).size());
         String delivery = "@GameTest(maxTicks = 300)\npublic void delivers(GameTestHelper ctx)\n{\n    ctx.runAtTickTime(25, () -> ShipYardService.deliver(player, beacon, \"rivet_bolt\"));\n}";
         assertEquals(1, deliveriesWithoutLoading(new Source("SomeGameTest", withoutComments(delivery))).size());
-        assertEquals(0, deliveriesWithoutLoading(new Source("SomeGameTest", withoutComments(delivery.replace("ctx.runAtTickTime(25, () ->", "TestWaits.until(ctx, () -> TestWaits.areaLoaded(level, pad), () ->")))).size());
+        assertEquals(0, deliveriesWithoutLoading(new Source("SomeGameTest", withoutComments(delivery.replace("ctx.runAtTickTime(25, () ->", "TestWaits.loaded(ctx, level, pad, () ->")))).size());
         assertEquals(1, unpacedTickLoops(new Source("SomeGameTest", withoutComments("void f() {\n    ctx.onEachTick(() -> step());\n}"))).size());
+        assertEquals(1, literalPlaces(new Source("AGameTest", "var a = StationGameTest.fixtureAt(ctx, level, new BlockPos(1600000, 96, 1600000), true);")).size());
+        assertEquals(1, literalPlaces(new Source("AGameTest", "var base = ctx.absolutePos(new BlockPos(640, 64, 640));")).size());
+        assertEquals(1, literalPlaces(new Source("AGameTest", "var at = new BlockPos(3000 + tested * 64, 150, 3000);")).size());
+        assertEquals(0, literalPlaces(new Source("AGameTest", "var at = ctx.absolutePos(new BlockPos(2, 2, 2));")).size());
+        assertEquals(0, literalPlaces(new Source("AGameTest", "var delta = new BlockPos(4000, 70, 0);")).size());
+        assertEquals(0, literalPlaces(new Source("PerfWorld", "var origin = new BlockPos(4096, 96, 4096);")).size());
+        assertEquals(1, bypassedSystems(new Source("AGameTest", "ship.putDouble(\"simX\", 40);")).size());
+        assertEquals(1, bypassedSystems(new Source("AGameTest", "dock.putString(\"state\", \"CLAMPED\");")).size());
+        assertEquals(1, bypassedSystems(new Source("AGameTest", "level.setChunkForced(x, z, true);")).size());
+        assertEquals(1, bypassedSystems(new Source("AGameTest", "WorldStore.get(server).ships().add(s);")).size());
+        assertEquals(1, bypassedSystems(new Source("AGameTest", "ShipSystems.tick(level, ship);")).size());
+        assertEquals(0, bypassedSystems(new Source("DockingFixtures", "dock.putString(\"state\", \"CLAMPED\");")).size());
+        assertEquals(0, bypassedSystems(new Source("AGameTest", "ShipSystems.stepNow(level, ship);")).size());
         assertEquals(0, unpacedTickLoops(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.eachTick(ctx, () -> step());\n}"))).size());
     }
 

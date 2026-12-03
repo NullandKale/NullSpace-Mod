@@ -19,12 +19,12 @@ public final class SiteResetGameTest
     private record Site(String address, CompoundTag site, CompoundTag ship, BlockPos base)
     {}
 
-    private static Site site(GameTestHelper ctx, String address, int offset)
+    private static Site site(GameTestHelper ctx, String address)
     {
         var server = ctx.getLevel().getServer();
         var space = server.getLevel(TravelService.SPACE);
         var store = WorldStore.get(server);
-        var base = new BlockPos(1_900_000 + offset * 64, 96, 1_900_000);
+        var base = com.nullandkale.nullspace.testing.TestPlaces.space(server);
         var ship = new CompoundTag();
         String id = UUID.randomUUID().toString();
         ship.putString("id", id);
@@ -35,7 +35,7 @@ public final class SiteResetGameTest
         ship.putInt("depth", 8);
         ship.putInt("height", 8);
         ship.putBoolean("salvage", true);
-        store.ships().add(ship);
+        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
         // The derelict's hull, plus a chest a player left inside and a dropped item.
         for (int x = 0; x < 8; x++)
             for (int z = 0; z < 8; z++)
@@ -68,14 +68,14 @@ public final class SiteResetGameTest
         var store = WorldStore.get(server);
         long now = server.overworld().getGameTime();
 
-        var abandoned = site(ctx, "test_reset_abandoned", 0);
+        var abandoned = site(ctx, "test_reset_abandoned");
         abandoned.site().putLong("seen", now - SpacePopulation.RESET_TICKS - 1);
-        var occupied = site(ctx, "test_reset_occupied", 1);
+        var occupied = site(ctx, "test_reset_occupied");
         occupied.site().putLong("seen", now - SpacePopulation.RESET_TICKS - 1);
-        var claimed = site(ctx, "test_reset_claimed", 2);
+        var claimed = site(ctx, "test_reset_claimed");
         claimed.site().putLong("seen", now - SpacePopulation.RESET_TICKS - 1);
         claimed.ship().putString("owner", UUID.randomUUID().toString());
-        var fresh = site(ctx, "test_reset_fresh", 3);
+        var fresh = site(ctx, "test_reset_fresh");
         fresh.site().putLong("seen", now - 100);
 
         SpacePopulation.resetAbandoned(server, Set.of("test_reset_occupied"));
@@ -89,7 +89,7 @@ public final class SiteResetGameTest
         ctx.assertTrue(space.getBlockState(fresh.base()).is(Blocks.STONE_BRICKS) && fresh.site().getStringOr("state", "").equals("placed"), "A site left recently waits for the full reset time");
 
         for (var s : List.of(occupied, claimed, fresh))
-            store.ships().remove(s.ship());
+            com.nullandkale.nullspace.testing.TestVessels.remove(store, s.ship());
         for (var s : List.of(abandoned, occupied, claimed, fresh))
         {
             store.section("spacePopulation").remove(s.address());
