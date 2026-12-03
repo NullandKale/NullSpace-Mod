@@ -23,7 +23,7 @@ import net.minecraft.world.level.material.PushReaction;
  */
 public final class SpaceMaterials
 {
-    /** What a cluster drops: two gems, more with Fortune, itself with Silk Touch. A geode lined with them holds well over nine gems. */
+    /** What a cluster drops: two gems, more with Fortune, itself with Silk Touch. A geode lined with them holds well over nine gems on average (a few small ones hold fewer). */
     public static final int CLUSTER_GEMS = 2;
 
     public static final Item GREEN_GEM = Registry.register(BuiltInRegistries.ITEM, Identifier.parse("nullspace:green_gem"), new Item(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, Identifier.parse("nullspace:green_gem")))));

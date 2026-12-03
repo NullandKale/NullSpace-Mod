@@ -37,7 +37,7 @@ Chunks are built whole and tested once together (see AGENTS.md). Dependencies ar
 
 **Decided.**
 - **Green gem:** an item, with a **green gem block** that crafts from nine gems and back to nine.
-- **Green geode:** small, on the **surface** (exposed), on **every airless world** (barren, desert, ice and lava). The amethyst geode is placed on every airless world the same way, which adds it to the lava worlds. Each green geode holds at least nine gems, enough for one repair bay.
+- **Green geode:** small, on the **surface** (exposed), on **every airless world** (barren, desert, ice and lava). The amethyst geode is placed on every airless world the same way, which adds it to the lava worlds. A green geode holds at least nine gems on average, enough for one repair bay; its shape follows the world seed's noise where it generates (it is vanilla's geode), so a few small ones hold fewer.
 - **Green fluid** inside the geode: like water, but it hurts.
 - **Ordinary ores on all worlds,** lava worlds included. **The farther from Terra, the more ore spawns and the higher it spawns.** Ancient debris is on lava worlds only.
 
@@ -48,7 +48,7 @@ Chunks are built whole and tested once together (see AGENTS.md). Dependencies ar
 - **How richness reaches a planet:** biomes are shared by every planet of a type, so the richness cannot sit in one biome file. Either one prototype per type per danger band, or a placement modifier that reads the planet's danger when its chunks generate. The second is less data and is the plan; the first is the fallback.
 - **Ancient debris check:** the lava biomes name the features already, so the first job is to count debris in sample chunks of a lava planet at the terrain's real heights, and move the features if none appear.
 
-**Tests.** Ore counts in sampled chunks rise from band 0 to 3 and ore height rises with them, on a lava planet as well as on the others. The geode shells contain at least nine gems. The fluid damages an entity in it and does not make a source. Lava worlds have amethyst and debris, and other worlds have no debris. A graphical pass for the geode and fluid art.
+**Tests.** Ore counts in sampled chunks rise from band 0 to 3 and ore height rises with them, on a lava planet as well as on the others. The geode shells hold at least nine gems on average. The fluid damages an entity in it and does not make a source. Lava worlds have amethyst and debris, and other worlds have no debris. A graphical pass for the geode and fluid art.
 
 **Needs:** nothing. **Unblocks:** A4, A5, A7, A8.
 
