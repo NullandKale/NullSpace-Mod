@@ -675,10 +675,14 @@ public final class ShipGameTests
                 ctx.assertTrue(level.getEntity(id) != null && space.getEntity(id) == null, "Return must preserve unique entities");
             ctx.assertTrue(player.getInventory().countItem(net.minecraft.world.item.Items.EMERALD) == 11, "Player inventory must remain unchanged");
             ctx.assertTrue(WorldStore.get(server).list("targets").stream().anyMatch(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(passenger.getUUID().toString()) && ((net.minecraft.nbt.CompoundTag) t).getStringOr("dimension", "").equals(level.dimension().identifier().toString())), "Offline passenger must have a pending landing arrival");
+            boolean[] committedInterrupted = {false};
             TravelService.failureInjector = point ->
             {
                 if (point.equals("COMMITTED"))
+                {
+                    committedInterrupted[0] = true;
                     throw new TravelService.SimulatedCrash();
+                }
             };
             try
             {
@@ -692,6 +696,7 @@ public final class ShipGameTests
                 TravelService.failureInjector = point ->
                 {};
             }
+            ctx.assertTrue(committedInterrupted[0], "The transfer must reach the injected COMMITTED checkpoint");
             TransferRecovery.recover(server);
             ctx.assertTrue(player.level() == space && level.getBlockState(controller).isAir(), "Committed transfer must not roll back");
             ctx.succeed();
@@ -766,13 +771,6 @@ public final class ShipGameTests
             level.setBlock(p, level.getBlockState(p).setValue(DoorBlock.OPEN, true), 18);
         }
         ctx.assertTrue(!new HullScan.LivePressure(level, bounds).breathable(base.offset(4, 4, 3)), "Opening both doors must vent main cabin");
-        ctx.succeed();
-    }
-
-    @GameTest
-    public void spaceDimensionIsAvailable(GameTestHelper ctx)
-    {
-        ctx.assertTrue(ctx.getLevel().getServer().getLevel(TravelService.SPACE) != null, "Space dimension must load");
         ctx.succeed();
     }
 

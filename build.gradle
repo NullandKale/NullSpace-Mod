@@ -95,6 +95,9 @@ fabricApi {
 // The compat module: tests that need another mod on the classpath. It has its own dependencies, so nothing
 // here reaches the shipped jar or the normal test suite. Run it with scripts/test/Run-CompatTests.ps1.
 sourceSets {
+    // Review tools use Fabric's launch API, but are absent from the regression
+    // entrypoints. They are registered only with -PreviewTools=true.
+    gametest.java.srcDir 'src/review/java'
     compat {
         compileClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.gametest.output + sourceSets.gametest.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.gametest.output
@@ -332,10 +335,21 @@ tasks.named('runClientGameTest', JavaExec).configure {
 // Each job's server runs its slice through the same queue as a local worker (testing/QueuedServerTests): all of its tests share one world, side by
 // side, with no batches. Which classes share a world differs from a local run, and that is fine: a test must pass in any grouping.
 def gametestShard = providers.gradleProperty('gametestShard')
+def reviewTools = providers.gradleProperty('reviewTools').map { it.toBoolean() }.orElse(false)
 def gametestSources = layout.projectDirectory.dir('src/gametest/java').asFile
 tasks.named('processGametestResources', ProcessResources).configure {
     inputs.property('gametestShard', gametestShard.getOrElse('all'))
+    inputs.property('reviewTools', reviewTools)
+    inputs.file('src/review/resources/review-tools.json')
     doLast {
+        if (reviewTools.get()) {
+            if (gametestShard.present) throw new GradleException('Review tools cannot enter a regression shard')
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def mod = new groovy.json.JsonSlurper().parse(manifest)
+            def tools = new groovy.json.JsonSlurper().parse(file('src/review/resources/review-tools.json'))
+            tools.each { key, classes -> mod.entrypoints[key].addAll(classes) }
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(mod))
+        }
         if (!gametestShard.present) return
         def (index, count) = gametestShard.get().tokenize('/').collect { it.toInteger() }
         assert index >= 1 && index <= count, "gametestShard must look like 2/4, got ${gametestShard.get()}"

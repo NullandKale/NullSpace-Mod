@@ -34,6 +34,10 @@ class SceneContractTest
         assertTrue(c.accept(SpaceDefinitionCodec.encode(first)));
         assertFalse(c.accept(SpaceDefinitionCodec.encode(scene("test:a", 9))));
         assertFalse(c.accept(SpaceDefinitionCodec.encode(first)));
+        var malformed = SpaceDefinitionCodec.encode(scene("test:a", 11));
+        ((CompoundTag) malformed.getListOrEmpty("bodies").getFirst()).putDouble("radius", Double.NaN);
+        assertThrows(IllegalArgumentException.class, () -> c.accept(malformed));
+        assertEquals(first, c.scene());
         var bad = SpaceDefinitionCodec.encode(scene("test:a", 11));
         bad.putInt("version", 999);
         assertThrows(IllegalArgumentException.class, () -> c.accept(bad));
@@ -87,4 +91,33 @@ class SceneContractTest
         final var duplicate = tag;
         assertThrows(IllegalArgumentException.class, () -> SpaceDefinitionCodec.decode(duplicate));
     }
+
+    @Test
+    void wireDefinitionsRejectUnsupportedGeneratorsOversizedBytesAndInvalidBodyLists()
+    {
+        var encoded = SpaceDefinitionCodec.encode(new SpaceDefinition("test:empty", 0, 0, 1, 0, List.of(), List.of(), List.of()));
+        for (int mode = 0; mode < 4; mode++)
+        {
+            var bad = encoded.copy();
+            if (mode == 0)
+                bad.putInt("generator", 2);
+            if (mode == 1)
+                bad.putString("oversized", "x".repeat(70000));
+            if (mode == 2)
+            {
+                var list = new ListTag();
+                for (int i = 0; i < 65; i++)
+                    list.add(new CompoundTag());
+                bad.put("bodies", list);
+            }
+            if (mode == 3)
+            {
+                var list = new ListTag();
+                list.add(StringTag.valueOf("wrong type"));
+                bad.put("bodies", list);
+            }
+            assertThrows(IllegalArgumentException.class, () -> SpaceDefinitionCodec.decode(bad), "Malformed wire mode " + mode);
+        }
+    }
+
 }

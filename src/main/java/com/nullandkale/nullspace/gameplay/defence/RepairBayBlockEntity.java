@@ -71,7 +71,41 @@ public final class RepairBayBlockEntity extends BaseContainerBlockEntity
     @Override
     protected void setItems(NonNullList<ItemStack> items)
     {
+        working = -1;
         this.items = items;
+    }
+
+    @Override
+    public void setItem(int slot, ItemStack stack)
+    {
+        if (slot == working && getItem(slot) != stack)
+            working(-1);
+        super.setItem(slot, stack);
+    }
+
+    @Override
+    public ItemStack removeItem(int slot, int count)
+    {
+        var removed = super.removeItem(slot, count);
+        if (slot == working && !removed.isEmpty())
+            working(-1);
+        return removed;
+    }
+
+    @Override
+    public ItemStack removeItemNoUpdate(int slot)
+    {
+        var removed = super.removeItemNoUpdate(slot);
+        if (slot == working && !removed.isEmpty())
+            working(-1);
+        return removed;
+    }
+
+    @Override
+    public void clearContent()
+    {
+        working(-1);
+        super.clearContent();
     }
 
     @Override

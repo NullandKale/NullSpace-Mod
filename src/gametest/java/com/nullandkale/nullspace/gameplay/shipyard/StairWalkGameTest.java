@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 public final class StairWalkGameTest
 {
     @GameTest(maxTicks = 600)
-    public void aPlayerWalksUpEveryFlightWithoutJumping(GameTestHelper ctx)
+    public void aPlayerWalksUpTheNorthFlightOfBothMultideckShipsWithoutJumping(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().overworld();
         int tested = 0;
@@ -30,8 +30,7 @@ public final class StairWalkGameTest
             for (var e : ship.voxels().entrySet())
                 if (e.getValue().kind() == Kind.STAIR && e.getValue().facing() == Direction.NORTH && e.getKey().getY() >= 1 && ship.kind(e.getKey().south()) != Kind.STAIR && (foot == null || e.getKey().getY() < foot.getY()))
                     foot = e.getKey();
-            if (foot == null)
-                continue;
+            ctx.assertTrue(foot != null, "Both controlled multideck fixtures must contain a north flight: " + spec);
             tested++;
             var player = ctx.makeMockServerPlayerInLevel();
             // Stand on the landing in front of the lowest stair and walk straight up the lane.
@@ -50,7 +49,7 @@ public final class StairWalkGameTest
             // The upper deck stands one pitch above the lower.
             ctx.assertTrue(player.getY() >= start.getY() + 3.9, trace + " Walked up without jumping: " + spec + " ended at y " + player.getY() + " from " + start.getY() + " z " + player.getZ());
         }
-        ctx.assertTrue(tested > 0, "Found a flight");
+        ctx.assertTrue(tested == 2, "Walked the flight of both controlled multideck fixtures");
         ctx.succeed();
     }
 

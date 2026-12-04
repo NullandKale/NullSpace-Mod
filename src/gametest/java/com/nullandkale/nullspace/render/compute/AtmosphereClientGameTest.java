@@ -385,41 +385,6 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
             ClientWaits.arrived(context, world);
             ClientWaits.waitFor(context, client -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady());
             ClientWaits.settled(context, client -> SpaceSceneRenderer.viewport());
-            var samples = new ArrayList<double[]>();
-            for (int i = 0; i < 32; i++)
-            {
-                context.runOnClient(client ->
-                {
-                    var s = SpaceSceneRenderer.viewport().compute().stats();
-                    samples.add(new double[]{s.atmosphereMs(), s.surfaceMs(), s.volumeMs(), s.cpuMs()});
-                });
-                ClientWaits.forTime(context, 1, "one frame between timing samples");
-            }
-            context.runOnClient(client ->
-            {
-                var report = new com.google.gson.JsonObject();
-                report.addProperty("gpu", glGetString(GL_RENDERER));
-                report.addProperty("surfaceWidth", SpaceSettings.width());
-                report.addProperty("surfaceHeight", SpaceSettings.height());
-                report.addProperty("samples", samples.size());
-                report.addProperty("scope", "Native clear-weather scene: sky update, celestial surface, volume passes and CPU" + " surface submission; excludes native terrain/GUI draws");
-                String[] names = {"atmosphere_ms", "surface_ms", "volume_ms", "cpu_submission_ms"};
-                for (int i = 0; i < names.length; i++)
-                {
-                    int column = i;
-                    double[] sorted = samples.stream().mapToDouble(a -> a[column]).sorted().toArray();
-                    report.addProperty(names[i] + "_median", sorted[sorted.length / 2]);
-                    report.addProperty(names[i] + "_p95", sorted[(int) ((sorted.length - 1) * .95)]);
-                }
-                try
-                {
-                    Files.writeString(FabricLoader.getInstance().getGameDir().resolve("native-atmosphere-performance.json"), new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(report));
-                }
-                catch (java.io.IOException e)
-                {
-                    throw new IllegalStateException(e);
-                }
-            });
             context.takeScreenshot("nullspace-atmosphere-native-terrain-glass");
             world.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "weather thunder"));
             // The client's rain and thunder ramp up a step each tick: wait for them to be full.

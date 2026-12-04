@@ -72,10 +72,11 @@ public final class NanoEditor
     {
         for (int i = 0; i < input.length(); i++)
         {
-            char c = input.charAt(i);
+            int c = input.codePointAt(i);
+            i += Character.charCount(c) - 1;
             if (!escape.isEmpty())
             {
-                escape += c;
+                escape += Character.toString(c);
                 if (escape.equals("\033[") || escape.equals("\033O"))
                     continue;
                 if (escape.length() > 8 || c >= '@' && c <= '~')
@@ -94,7 +95,7 @@ public final class NanoEditor
             }
             if (mode == Mode.EXIT)
             {
-                char answer = Character.toLowerCase(c);
+                int answer = Character.toLowerCase(c);
                 if (answer == 'y')
                 {
                     if (save())
@@ -125,9 +126,9 @@ public final class NanoEditor
                     message = "Cancelled";
                 }
                 else if ((c == 127 || c == 8) && !prompt.isEmpty())
-                    prompt.setLength(prompt.length() - 1);
-                else if (c >= 32 && c <= 126 && prompt.length() < 60)
-                    prompt.append(c);
+                    prompt.setLength(Character.offsetByCodePoints(prompt, prompt.length(), -1));
+                else if (c >= 32 && !Character.isISOControl(c) && (c < Character.MIN_SURROGATE || c > Character.MAX_SURROGATE) && prompt.length() + Character.charCount(c) <= 60)
+                    prompt.appendCodePoint(c);
                 continue;
             }
             if (!edit(c))
@@ -137,7 +138,7 @@ public final class NanoEditor
     }
 
     /** One typed character in the text; returns false when it closes the editor. */
-    private boolean edit(char c)
+    private boolean edit(int c)
     {
         boolean wasCutting = cutting;
         cutting = false;
@@ -206,7 +207,9 @@ public final class NanoEditor
             {
                 if (col > 0)
                 {
-                    lines.get(row).deleteCharAt(--col);
+                    int previous = Character.offsetByCodePoints(lines.get(row), col, -1);
+                    lines.get(row).delete(previous, col);
+                    col = previous;
                     modified = true;
                 }
                 else if (row > 0)
@@ -220,8 +223,8 @@ public final class NanoEditor
             case '\t' -> insert(" ".repeat(TAB));
             default ->
             {
-                if (c >= 32 && c <= 126)
-                    insert(String.valueOf(c));
+                if (c >= 32 && !Character.isISOControl(c) && (c < Character.MIN_SURROGATE || c > Character.MAX_SURROGATE))
+                    insert(Character.toString(c));
             }
         }
         return true;
@@ -251,7 +254,7 @@ public final class NanoEditor
             case "\033[C", "\033OC" ->
             {
                 if (col < lines.get(row).length())
-                    col++;
+                    col = Character.offsetByCodePoints(lines.get(row), col, 1);
                 else if (row < lines.size() - 1)
                 {
                     row++;
@@ -261,7 +264,7 @@ public final class NanoEditor
             case "\033[D", "\033OD" ->
             {
                 if (col > 0)
-                    col--;
+                    col = Character.offsetByCodePoints(lines.get(row), col, -1);
                 else if (row > 0)
                     col = lines.get(--row).length();
             }
@@ -274,7 +277,7 @@ public final class NanoEditor
                 var line = lines.get(row);
                 if (col < line.length())
                 {
-                    line.deleteCharAt(col);
+                    line.delete(col, Character.offsetByCodePoints(line, col, 1));
                     modified = true;
                 }
                 else if (row < lines.size() - 1)
@@ -288,6 +291,8 @@ public final class NanoEditor
                 }
         }
         col = Math.min(col, lines.get(row).length());
+        if (col > 0 && col < lines.get(row).length() && Character.isLowSurrogate(lines.get(row).charAt(col)) && Character.isHighSurrogate(lines.get(row).charAt(col - 1)))
+            col--;
     }
 
     /** Finds the text after the cursor, wrapping to the top. */

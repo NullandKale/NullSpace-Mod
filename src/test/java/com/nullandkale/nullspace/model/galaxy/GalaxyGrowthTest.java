@@ -45,20 +45,13 @@ class GalaxyGrowthTest
     @Test
     void theChartHoldsAtMostTwentySixSystems()
     {
-        var galaxy = GalaxyPlan.generate(5);
-        int added = 0;
-        try
-        {
-            while (true)
-            {
-                galaxy = GalaxyPlan.withSystem(galaxy, galaxy.systems().get(added % galaxy.systems().size()).id(), added);
-                added++;
-                assertTrue(added < 40);
-            }
-        }
-        catch (IllegalArgumentException full)
-        {
-            assertTrue(galaxy.systems().size() <= 27, "Sol plus at most 26 more");
-        }
+        var systems = new java.util.ArrayList<GalaxyPlan.StarSystem>();
+        // A controlled full chart reaches the capacity guard directly; a failed
+        // search for a geometrically available position cannot count as success.
+        for (int i = 0; i < 27; i++)
+            systems.add(new GalaxyPlan.StarSystem(i == 0 ? "sol" : "sys_" + (char) ('a' + i - 1), "Star " + i, i * 20, 0, "G", 0, 1, i, java.util.List.of()));
+        var full = new GalaxyPlan.Galaxy(5, systems, java.util.List.of());
+        var error = assertThrows(IllegalArgumentException.class, () -> GalaxyPlan.withSystem(full, "sol", 0));
+        assertEquals("The chart cannot hold another star system", error.getMessage());
     }
 }

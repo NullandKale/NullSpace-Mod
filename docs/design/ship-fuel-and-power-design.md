@@ -141,7 +141,7 @@ The one-hour target only makes sense against how long it takes to get 8 coal's w
 
 ### Investigation results (November 25)
 
-From reading the power code and one run of [`FirstHourSurveyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java), which is opt-in (`-Dnullspace.survey.firsthour=true`) and does nothing in the normal suite.
+From reading the power code and one run of [`FirstHourSurveyGameTest`](../../src/review/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java), which is opt-in (`-Dnullspace.survey.firsthour=true`) and does nothing in the normal suite.
 
 **1. What burns while the ship sits still.** Each tick the bus serves each subsystem the smaller of its request, its equipment's capacity and its demand, and generators burn for what is served plus any battery charging ([`PowerSystem.allocate`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PowerSystem.java), [`PowerBus.tick`](../../src/main/java/com/nullandkale/nullspace/model/power/PowerBus.java)). A starting ship requests 1, 4 per Air Supply, 1, 3, 2 and 0.
 

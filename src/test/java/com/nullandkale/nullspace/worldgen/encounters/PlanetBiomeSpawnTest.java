@@ -53,8 +53,12 @@ class PlanetBiomeSpawnTest
         for (var name : WITH_AIR)
         {
             var found = monsters(biome(name));
-            if (found.isEmpty())
-                continue; // Mushroom islands have no monsters at all, as in vanilla.
+            if (name.equals("ocean_mushroom_fields"))
+            {
+                assertTrue(found.isEmpty(), "Mushroom islands have no monsters, as in vanilla");
+                continue;
+            }
+            assertFalse(found.isEmpty(), name + " must retain its monster population");
             assertTrue(found.contains("minecraft:zombie") && found.contains("minecraft:creeper"), name + " keeps its vanilla monsters: " + found);
             assertTrue(found.contains("nullspace:suited_zombie") && found.contains("nullspace:repair_bot"), name + " has our mobs mixed in: " + found);
             assertTrue(found.stream().noneMatch(t -> t.equals("nullspace:violet_blaze") || t.equals("nullspace:pale_cave_spider")), name + " keeps the blaze and the cave spider underground: " + found);

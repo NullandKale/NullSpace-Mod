@@ -516,6 +516,13 @@ public final class JourneyGameTest
             }
             else if (phase[0] == 3 && ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED") && ship.getCompoundOrEmpty("dock").getBooleanOr("joined", false) && !TransferLocks.inTransit(server, ship) && !TransferLocks.busy(c.player()))
             {
+                var selectedDock = ShipDestination.selected(ship);
+                ship.getCompoundOrEmpty("journey").remove("encounterDockSelected");
+                ship.put("destination", ShipDestination.region(server, "sol_luna").save());
+                ctx.assertTrue(JourneyService.selectEncounterDock(c.player(), ship) && ShipDestination.selected(ship).reference().equals(vesselId[0]) && ShipDestination.selected(ship).port().equals(WorldStore.pos(ship.getCompoundOrEmpty("dock"), "targetPort")), "An older paused journey restores its own occupied berth after docking");
+                ship.put("destination", ShipDestination.region(server, "sol_luna").save());
+                ctx.assertTrue(!JourneyService.selectEncounterDock(c.player(), ship) && ShipDestination.selected(ship).region().equals("sol_luna"), "Restoring an occupied berth still respects a later deliberate destination change");
+                ship.put("destination", selectedDock.save());
                 // The hulls are joined: walk across the docking arm into the encounter vessel (its berth's chamber).
                 var vessel = WorldStore.get(server).repository().find(vesselId[0]);
                 var berth = DockingPorts.readPort(level, vessel, WorldStore.pos(vessel, "base").offset(WorldStore.pos(ship.getCompoundOrEmpty("dock"), "targetPort")), false);

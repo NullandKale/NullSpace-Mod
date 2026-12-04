@@ -1,0 +1,29 @@
+{
+  "fabric-gametest": [
+    "com.nullandkale.nullspace.gameplay.shipyard.HabGalleryTimingGameTest",
+    "com.nullandkale.nullspace.gameplay.start.FirstHourSurveyGameTest",
+    "com.nullandkale.nullspace.perf.PerformanceGameTest",
+    "com.nullandkale.nullspace.worldgen.encounters.LiveStationSurveyGameTest",
+    "com.nullandkale.nullspace.worldgen.encounters.LootSurveyGameTest"
+  ],
+  "fabric-client-gametest": [
+    "com.nullandkale.nullspace.content.SpaceMaterialsClientGameTest",
+    "com.nullandkale.nullspace.gameplay.navigation.PlanetApproachReviewClientGameTest",
+    "com.nullandkale.nullspace.gameplay.shipyard.DerelictGalleryClientGameTest",
+    "com.nullandkale.nullspace.gameplay.shipyard.EnemyGalleryClientGameTest",
+    "com.nullandkale.nullspace.gameplay.shipyard.HabGalleryClientGameTest",
+    "com.nullandkale.nullspace.gameplay.shipyard.StationGalleryClientGameTest",
+    "com.nullandkale.nullspace.gameplay.start.EffectsVideoClientGameTest",
+    "com.nullandkale.nullspace.perf.SpaceGridClientGameTest",
+    "com.nullandkale.nullspace.render.compute.FogBlendClientGameTest",
+    "com.nullandkale.nullspace.render.compute.GraphicsSettingsBenchmarkClientGameTest",
+    "com.nullandkale.nullspace.render.compute.PlanetTypesClientGameTest",
+    "com.nullandkale.nullspace.render.compute.SkyFallClientGameTest",
+    "com.nullandkale.nullspace.worldgen.encounters.DerelictThreatsClientGameTest",
+    "com.nullandkale.nullspace.worldgen.ships.ManufacturerClientGameTest",
+    "com.nullandkale.nullspace.worldgen.ships.ManufacturerRoleClientGameTest",
+    "com.nullandkale.nullspace.worldgen.sites.VillagePortClientGameTest",
+    "com.nullandkale.nullspace.gameplay.habs.NaturalHabClientGameTest",
+    "com.nullandkale.nullspace.render.compute.GroundHorizonClientGameTest"
+  ]
+}

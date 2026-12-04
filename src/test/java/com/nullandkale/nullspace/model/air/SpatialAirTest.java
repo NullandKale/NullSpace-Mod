@@ -97,7 +97,7 @@ class SpatialAirTest
         a = empty();
         t = breached(breach, a, true);
         ticks = ticksUntil(a, t, breach, Map.of(), 0, 0, false);
-        assertTrue(ticks <= 45, "a 5x3 breach empties the room in about 2 s, took " + ticks);
+        assertTrue(ticks > 0 && ticks <= 45, "a 5x3 breach empties the room in about 2 s, took " + ticks);
     }
 
     static final int NORMAL = SpatialAir.output(SpatialAir.SUPPLY_POWER);

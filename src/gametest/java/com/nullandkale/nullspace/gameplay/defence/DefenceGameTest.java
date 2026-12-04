@@ -225,6 +225,60 @@ public final class DefenceGameTest
     }
 
     @GameTest(maxTicks = 300)
+    public void replacingAPaidToolRequiresANewFuelPayment(GameTestHelper ctx) throws java.io.IOException
+    {
+        var level = ctx.getLevel();
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var at = base.offset(3, 3, 2);
+        force(ctx, level, base, true);
+        var helm = ShipTestFixture.build(level, base);
+        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Repair replacement");
+        level.setBlock(at, DefenceBlocks.REPAIR_BAY.defaultBlockState(), 18);
+        var ship = ShipTopology.resolve(level, helm);
+        SystemsUpgrade.upgrade(level, ship);
+        var bay = (RepairBayBlockEntity) level.getBlockEntity(at);
+        var attendant = survivalPlayer(ctx);
+        attendant.teleportTo(level, at.getX() + .5, at.getY(), at.getZ() + 2.5, Set.of(), 0, 0, true);
+        var first = new ItemStack(Items.DIAMOND_PICKAXE);
+        first.setDamageValue(100);
+        bay.setItem(0, first);
+        int fuel = FuelSystem.available(level, ship);
+        until(ctx, () -> bay.working() == 0 && first.getDamageValue() < 100, () ->
+        {
+            ctx.assertTrue(fuel - FuelSystem.available(level, ship) >= RepairCost.unitsFor(100), "The first job really paid its fuel");
+            var generators = FuelSystem.generators(level, ship);
+            for (var generator : generators)
+                generator.draw(generator.available());
+            generators.getFirst().setItem(3, new ItemStack(Items.COAL));
+            var replacement = new ItemStack(Items.DIAMOND_PICKAXE);
+            replacement.setDamageValue(1500);
+            bay.removeItemNoUpdate(0);
+            bay.setItem(0, replacement);
+            ctx.assertTrue(bay.working() == -1, "Removing a paid tool invalidates its authorization immediately");
+            until(ctx, () -> bay.status().startsWith("Needs "), () ->
+            {
+                ctx.assertTrue(replacement.getDamageValue() == 1500, "An unpaid replacement never inherits the earlier repair");
+                ctx.assertTrue(FuelSystem.available(level, ship) > 0, "The fixture has power fuel, but cannot afford the new job");
+                // The other container mutation routes must invalidate the same authorization.
+                bay.working(0);
+                bay.setItem(0, first);
+                ctx.assertTrue(bay.working() == -1, "Direct replacement invalidates the paid job");
+                bay.working(0);
+                bay.removeItem(0, 1);
+                ctx.assertTrue(bay.working() == -1, "Menu/hopper removal invalidates the paid job");
+                bay.setItem(0, first);
+                bay.working(0);
+                bay.clearContent();
+                ctx.assertTrue(bay.working() == -1 && bay.isEmpty(), "Clearing inventory invalidates the paid job");
+                leave(level, attendant);
+                force(ctx, level, base, false);
+                com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+                ctx.succeed();
+            }, bay::status);
+        }, bay::status);
+    }
+
+    @GameTest(maxTicks = 300)
     public void anExplosionInASealedRoomUsesUpTheAirAndACreeperOnlyDentsIt(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();

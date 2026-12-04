@@ -1,6 +1,6 @@
 # Regression coverage
 
-This page retains dated coverage history. For the current source review, known gaps and test dispositions, see the [November 18 feature-freeze review](feature-freeze-review.md). Old case counts, known-bug lists and migration descriptions below are not current acceptance claims.
+This page retains dated coverage history. For feature coverage, see the [November 18 feature-freeze review](feature-freeze-review.md). The [December 3–4 case audit](test-audit.md) records the current test dispositions, verification results and unfixed findings. Old case counts, known-bug lists and migration descriptions below are not current acceptance claims.
 
 This pass expands tests around observable behavior and failure boundaries. Seeded simulations are repeatable; they check conservation, bounded work and independent coordinate frames. Native GameTests use Minecraft's real blocks, registries, serializers and server services. Graphical tests use the actual OpenGL client. Local multiplayer uses two separate client JVMs and a loopback dedicated server.
 
@@ -93,7 +93,7 @@ Run on 2026-10-26 against the working tree (no commits yet). `gradlew test runGa
 
 ### Known-bug register
 
-Each is a test that states the correct behavior. Unit tests carry `@Disabled("KNOWN BUG/QUIRK: ...")`; remove the line with the fix. The server test is unregistered (no `@GameTest`) so `runGameTest` stays green. Each was run once enabled and failed as described.
+Each is a test that states the correct behavior. Unit tests carry `@Disabled("KNOWN BUG/QUIRK: ...")`; remove the line with the fix. This dated register originally left the server test unregistered to keep `runGameTest` green. The December 3 audit restores `brokenTerminalsReleaseTheirComputerSlots` to the default inventory; its current result is recorded in the [case audit](test-audit.md). The historical entries below are not current pass/skip claims.
 
 | Test | Defect | Location |
 | --- | --- | --- |
@@ -132,7 +132,7 @@ Needs a powered ship fixture; reuse [`ShipTestFixture.build`](../../src/gametest
 - **Owner and actor semantics (needs a product decision first).** Today `owner` is stored but never enforced, any nearby player can open another's computer, and `launch`/`land`/`jump` act as the first nearby player. Write the tests for whichever policy is chosen: non-owner cannot run or edit; the acting player for travel is the session's player; detached scripts stop or pause when the owner is offline.
 - **Device budgets.** 32 calls per machine per tick, 64 per server per tick, 2 `inspect` per tick; exhaustion yields a one-tick retry, never a failure.
 - **Session end.** A session lives while its screen is open and the player can use the computer; it ends, and sends the closing screen, on the close packet, on disconnect, or when the player dies, moves out of range, leaves the level or becomes busy. Idle time alone never ends it.
-- **Removed terminal.** Breaking the block powers the machine off and keeps its disk; a replacement terminal at the same position reconnects to it.
+- **Removed terminal.** Breaking the block frees the computer's slot at once and keeps its disk, marked as without a terminal; server start loads no such disk, and a terminal placed at the same position gets the computer back (`ComputerServiceBoundaryGameTest.brokenTerminalsReleaseTheirComputerSlots`).
 - **`adopt` and `rebase`.** A standalone computer inside a newly registered ship migrates to ship-relative coordinates with its disk intact; `rebase` after a ground-origin change keeps scripts running at the same physical terminal.
 - **Duplicate ids.** Two saved records with the same `id` must not silently overwrite each other in the registry.
 - **`ship.thrust` bounds.** Huge, negative, NaN and fractional tick counts; unknown flight words; empty argument.
@@ -220,7 +220,7 @@ The [journal and save recovery design](../design/journals-and-save-recovery.md) 
 
 - **Unit.** [`StoreSlotsTest`](../../src/test/java/com/nullandkale/nullspace/core/save/StoreSlotsTest.java): slot alternation, the highest save number wins, a damaged newest copy is kept and the other loaded, a copy without a save number is damaged, no readable copy refuses to start, old `ships.nbt` migration. [`StoreRecordsTest`](../../src/test/java/com/nullandkale/nullspace/core/save/StoreRecordsTest.java): which entries changed, replay and rollback, applying twice, a rollback leaves unrelated changes alone. [`JournalsTest`](../../src/test/java/com/nullandkale/nullspace/core/save/JournalsTest.java): file names, order, sequence numbers, the deletion rule. [`JournalReplayTest`](../../src/test/java/com/nullandkale/nullspace/core/save/JournalReplayTest.java): an older copy brought up to the world, rolled-back journals, unfinished ones left alone.
 - **Native.** [`JournalGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/travel/JournalGameTest.java) (a real launch leaves a finished journal that is deleted once both copies include it; a rollback keeps another ship's change; a missing dimension, an unreadable file, a newer version and a broken hull are handled without stopping recovery, locked, listed and discarded through the commands; a build journal commits or rolls back blocks and records together). [`ShipIntegrityGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/ship/ShipIntegrityGameTest.java). [`PadRegistryRecoveryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/core/save/PadRegistryRecoveryGameTest.java). [`SaveCoordinatorGameTest`](../../src/gametest/java/com/nullandkale/nullspace/core/save/SaveCoordinatorGameTest.java) is now five cases: written with the world, two copies, failed writes, save-off, concurrent saves.
-- **Graphical, opt-in.** [`SpaceGridClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/perf/SpaceGridClientGameTest.java) launches thirteen glass ships and records them blinking into a grid in space.
+- **Graphical, opt-in.** [`SpaceGridClientGameTest`](../../src/review/java/com/nullandkale/nullspace/perf/SpaceGridClientGameTest.java) launches thirteen glass ships and records them blinking into a grid in space.
 - **Existing tests changed.** Tests that read `ships.nbt` read the newest copy through `WorldStore.storeFile()`. The save-interval assertions became world-save assertions. The animals and interrupted-transfer tests now run in their own environment: both launch to the first free orbit slot, and when another test launched at the same moment they lost the race and found the next slot's entities not loaded.
 
 Defects these tests exposed and fixed while building this: a chunk-load callback that threw inside the chunk pipeline left chunks half loaded, so entities never loaded; a check that flagged a stale controller stamp locked the ship it belonged to; and a journal waiting for entities for a build with no entities.

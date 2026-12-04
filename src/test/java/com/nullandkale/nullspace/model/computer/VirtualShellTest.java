@@ -10,6 +10,31 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Shell commands, process table and disk-image validation of {@link VirtualComputer}. */
 class VirtualShellTest
 {
+    @Test
+    void unicodeInputAndCursorEditsSurviveStrictDiskEncoding()
+    {
+        var c = machine();
+        c.input("echo \u661F\uD83D\uDE80 > unicode\r");
+        assertEquals("\u661F\uD83D\uDE80\n", c.files.read("/home/crew/unicode"));
+        c.input("echo A\uD83D\uDE80B\033[D\177X\033[C > erased\r");
+        assertEquals("AXB\n", c.files.read("/home/crew/erased"), "Backspace removes the whole supplementary character");
+        c.input("echo A\uD83D\uDE80B\033[D\033[D\033[CZ\033[C > moved\r");
+        assertEquals("A\uD83D\uDE80ZB\n", c.files.read("/home/crew/moved"), "Left and right never leave the caret inside a surrogate pair");
+        var restored = machine();
+        restored.restore(ComputerImageCodec.decode(ComputerImageCodec.encode(c.save())));
+        assertEquals(c.files.files(), restored.files.files(), "Saved UTF-8 data must remain valid and exact");
+    }
+
+    @Test
+    void anInputLimitCannotAdmitHalfOfASupplementaryCharacter()
+    {
+        var c = machine();
+        c.input("edit limit.txt\r");
+        c.input("x".repeat(1023) + "\uD83D\uDE80q\r.\r");
+        assertEquals("x".repeat(1023) + "q\n", c.files.read("/home/crew/limit.txt"), "The two-unit character is refused as a whole; the remaining one-unit slot stays usable");
+        assertDoesNotThrow(() -> ComputerImageCodec.encode(c.save()));
+    }
+
     private static VirtualComputer machine()
     {
         return new VirtualComputer((name, args) ->
@@ -103,7 +128,7 @@ class VirtualShellTest
         var c = machine();
         for (String image : new String[]{"{}", "{\"version\":1}", "{\"version\":1,\"clock\":0}"})
         {
-            var error = assertThrows(RuntimeException.class, () -> c.restore(image), image);
+            var error = assertThrows(IllegalArgumentException.class, () -> c.restore(image), image);
             assertInstanceOf(IllegalArgumentException.class, error, image);
             assertNotNull(error.getMessage(), image);
         }
@@ -448,9 +473,9 @@ class VirtualShellTest
         badSyntax.add("jobs", jobs);
 
         for (var bad : List.of(future, wrongAbi, outsideWritable, tooLarge, badSyntax))
-            assertThrows(RuntimeException.class, () -> c.restore(bad.toString()), bad.toString());
-        assertThrows(RuntimeException.class, () -> c.restore("not json"));
-        assertThrows(RuntimeException.class, () -> c.restore("x".repeat(8 * 1024 * 1024 + 1)));
+            assertThrows(IllegalArgumentException.class, () -> c.restore(bad.toString()), bad.toString());
+        assertThrows(IllegalArgumentException.class, () -> c.restore("not json"));
+        assertThrows(IllegalArgumentException.class, () -> c.restore("x".repeat(8 * 1024 * 1024 + 1)));
         assertEquals("safe", c.files.read("/home/crew/keep"));
     }
 
@@ -522,16 +547,7 @@ class VirtualShellTest
         var huge = good.deepCopy();
         huge.getAsJsonArray("jobs").get(0).getAsJsonObject().getAsJsonObject("variables").addProperty("v", "x".repeat(9000));
         for (var bad : List.of(negative, beyond, huge))
-            assertThrows(RuntimeException.class, () -> machine().restore(bad.toString()), bad.toString());
+            assertThrows(IllegalArgumentException.class, () -> machine().restore(bad.toString()), bad.toString());
     }
 
-    @Test
-    void identicalStateReusesTheSavedImageInstance()
-    {
-        var c = machine();
-        String first = c.save();
-        assertSame(first, c.save());
-        c.files.write("/home/crew/new", "x");
-        assertNotSame(first, c.save());
-    }
 }

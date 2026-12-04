@@ -157,7 +157,7 @@ public final class ShipHardwareGameTest
     }
 
     @GameTest
-    public void rectangularMonitorsShareStableCameraIdentityAndOldTilesKeepHullSeals(GameTestHelper ctx) throws java.io.IOException
+    public void rectangularMonitorsShareStableCameraIdentityAndHaveThinCollisionShapes(GameTestHelper ctx) throws java.io.IOException
     {
         var level = ctx.getLevel();
         var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);

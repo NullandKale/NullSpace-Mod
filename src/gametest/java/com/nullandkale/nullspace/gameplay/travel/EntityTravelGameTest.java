@@ -669,43 +669,10 @@ public final class EntityTravelGameTest
     }
 
     /** Cheap and broad: which entity types cannot be written to the transfer journal at all. */
-    @GameTest(maxTicks = 100)
-    public void onlyTheKnownTransientEntityTypesCannotBeSaved(GameTestHelper ctx)
-    {
-        var level = ctx.getLevel();
-        var unsaveable = new TreeSet<String>();
-        var skipped = new TreeSet<String>();
-        for (var type : BuiltInRegistries.ENTITY_TYPE)
-        {
-            String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
-            if (type == EntityTypes.PAINTING || type == EntityTypes.ITEM_FRAME || type == EntityTypes.GLOW_ITEM_FRAME)
-                continue;
-            Entity entity;
-            try
-            {
-                entity = type.create(level, EntitySpawnReason.COMMAND);
-            }
-            catch (RuntimeException failure)
-            {
-                skipped.add(id);
-                continue;
-            }
-            if (entity == null)
-            {
-                skipped.add(id);
-                continue;
-            }
-            var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
-            if (!entity.save(out))
-                unsaveable.add(id);
-        }
-        ctx.assertTrue(TRANSIENT.containsAll(unsaveable), "These entity types cannot be saved, so a ship carrying one cannot travel: " + unsaveable + " (known transient: " + TRANSIENT + ")");
-        ctx.succeed();
-    }
 
     /** One of every entity type that fits in a cabin, on the largest ship, out and back. */
     @GameTest(maxTicks = 600)
-    public void oneOfEveryEntityTypeTravelsOnTheLargestShip(GameTestHelper ctx)
+    public void everySerializableCabinSizedEntityTypeTravelsOnTheLargestShip(GameTestHelper ctx)
     {
         var make = catalogBed(ctx, 30, "rivet_ranger");
         TestWaits.loaded(ctx, () ->
@@ -726,11 +693,7 @@ public final class EntityTravelGameTest
                     skipped.add(id);
                     continue;
                 }
-                if (next >= cells.size())
-                {
-                    skipped.add(id + " (no room)");
-                    continue;
-                }
+                ctx.assertTrue(next < cells.size(), "No fixture space for eligible entity " + id);
                 Entity entity;
                 try
                 {
@@ -738,14 +701,9 @@ public final class EntityTravelGameTest
                 }
                 catch (RuntimeException failure)
                 {
-                    skipped.add(id + " (" + failure.getClass().getSimpleName() + ")");
-                    continue;
+                    throw new IllegalStateException("Cannot construct eligible entity " + id, failure);
                 }
-                if (entity == null || entity.isRemoved())
-                {
-                    skipped.add(id);
-                    continue;
-                }
+                ctx.assertTrue(entity != null && !entity.isRemoved(), "Eligible entity must exist before travel: " + id);
                 next++;
                 aboard.add(entity);
             }

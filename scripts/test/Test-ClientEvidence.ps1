@@ -42,8 +42,7 @@ foreach ($mode in @('unlocked','shared-reader','held')) {
         Write-JavaArguments $argFile @('-cp',($classes + [IO.Path]::PathSeparator + $spec.classpath),'com.nullandkale.nullspace.EvidenceProbe',$receipt)
         $process = Start-Process -FilePath $spec.executable -ArgumentList ('@"' + $argFile + '"') -WorkingDirectory $work -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $work 'test.log') -RedirectStandardError (Join-Path $work 'test.err.log')
         $null = $process.Handle
-        # The probe publishes once and exits; five minutes is the one real-time limit the tests use (TestWaits.LIMIT_MINUTES).
-        if (-not $process.WaitForExit(300000)) { throw "Evidence probe did not exit: $mode" }
+        Wait-VerificationProcess $process @((Join-Path $work 'test.log'), (Join-Path $work 'test.err.log')) "Evidence probe $mode" -StallSeconds 300 -LimitSeconds 300
         if ($handle) { $handle.Dispose(); $handle = $null }
         if ($mode -eq 'held') {
             if ($process.ExitCode -eq 0 -or (Read-SharedText $receipt) -ne $previous) { throw 'A held receipt must fail without publishing' }

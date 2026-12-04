@@ -189,11 +189,13 @@ public final class JourneySignalGameTest
             var patient = spawned.stream().filter(m -> m instanceof Zombie).findFirst().get();
             patient.teleportTo(bot.getX(), bot.getY(), bot.getZ());
             patient.setHealth(4);
-            // A repair bot patches up wounded crew near it: the patient's health rises (or it is gone).
+            // Disable incidental combat while observing the real repair-bot healing tick.
+            patient.setNoAi(true);
+            patient.setPermanentlyInvulnerable(true);
             TestWaits.describing(ctx, () -> "the repair bot patching up the patient: health " + patient.getHealth());
             TestWaits.until(ctx, () -> !patient.isAlive() || patient.getHealth() > 4, () ->
             {
-                ctx.assertTrue(!patient.isAlive() || patient.getHealth() > 4, "A repair bot patches up wounded crew near it");
+                ctx.assertTrue(patient.isAlive() && patient.getHealth() > 4, "A repair bot patches up wounded crew near it");
                 finish(ctx, store, far, home, base, safeBase, spawned);
                 ctx.succeed();
             });

@@ -96,7 +96,14 @@ public final class PadComputers
         }
         // A pad whose area is still loading is inspected the moment it has loaded, never refused (see Requests).
         int[] outcome = {0};
-        com.nullandkale.nullspace.core.operations.Requests.whenReady(player, p -> outcome[0] = inspectAndRegister(p, pos, name), p -> open(p, pos, "Loading the pad area; it is inspected as soon as it has loaded."), (p, refused) -> open(p, pos, com.nullandkale.nullspace.gameplay.ship.ShipMessages.failure(refused)));
+        var level = player.level();
+        var computer = pos.immutable();
+        com.nullandkale.nullspace.core.operations.Requests.whenReady(player, p ->
+        {
+            if (p.level() != level || !p.isAlive() || TransferLocks.busy(p) || TransferLocks.locked(level, computer) || !level.hasChunkAt(computer) || !level.getBlockState(computer).is(BLOCK) || p.distanceToSqr(computer.getX() + .5, computer.getY() + .5, computer.getZ() + .5) > 64 || !p.mayInteract(level, computer))
+                throw new IllegalArgumentException("Cannot use this pad computer. Move within 8 blocks and check the computer still exists and is accessible.");
+            outcome[0] = inspectAndRegister(p, computer, name);
+        }, p -> open(p, computer, "Loading the pad area; it is inspected as soon as it has loaded."), (p, refused) -> open(p, computer, com.nullandkale.nullspace.gameplay.ship.ShipMessages.failure(refused)));
         return outcome[0];
     }
 

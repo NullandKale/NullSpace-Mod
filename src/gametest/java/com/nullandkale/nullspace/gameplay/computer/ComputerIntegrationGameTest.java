@@ -42,7 +42,7 @@ public final class ComputerIntegrationGameTest
     }
 
     @GameTest
-    public void guestEditsRequestAnOrdinarySaveWithoutAnExplicitCheckpoint(GameTestHelper ctx) throws Exception
+    public void guestEditsRequestASaveWhenTheOrdinaryFlushRuns(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
         var server = level.getServer();
@@ -61,7 +61,8 @@ public final class ComputerIntegrationGameTest
             ComputerService.input(player, new ComputerService.Input(session, "echo durable_edit > ordinary\r", false));
             ComputerService.takeInput(server);
             ComputerService.flush(server);
-            store.save();
+            ctx.assertTrue(store.saveNumberCovering() == store.saveNumber() + 1, "The changed guest disk requests the next save");
+            WorldStore.worldSaved(server, false, false);
             var durable = WorldStore.read(store.storeFile()).getCompoundOrEmpty("standaloneComputers").getCompoundOrEmpty(key);
             ctx.assertTrue(restore(durable).files.files().getOrDefault("/home/crew/ordinary", "").equals("durable_edit\n"), "A guest edit schedules its own ordinary save rather than waiting for an unrelated world" + " mutation");
         }
@@ -294,6 +295,56 @@ public final class ComputerIntegrationGameTest
         });
     }
 
+    @GameTest
+    public void aStoredComputerKeepsItsDiskUntilItsDeployedTerminalIsConfirmedGone(GameTestHelper ctx)
+    {
+        var level = ctx.getLevel();
+        var server = level.getServer();
+        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        level.setBlock(base, Blocks.AIR.defaultBlockState(), 18);
+        var ship = new CompoundTag();
+        String id = UUID.randomUUID().toString();
+        ship.putString("id", id);
+        ship.putString("dimension", level.dimension().identifier().toString());
+        ship.putLong("base", base.asLong());
+        ship.putLong("controller", base.asLong());
+        ship.putInt("width", 1);
+        ship.putInt("depth", 1);
+        ship.putBoolean("stored", true);
+        var guest = new VirtualComputer((n, a) -> 0);
+        guest.files.write("/home/crew/precious", "stored disk\n");
+        var records = new CompoundTag();
+        records.put("0", disk(guest));
+        ship.put("computers", records);
+        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
+        var control = base.offset(4, 0, 4);
+        level.setBlock(control, ModBlocks.TERMINAL.defaultBlockState(), 18);
+        var player = ctx.makeMockServerPlayerInLevel();
+        String controlKey = level.dimension().identifier() + "/" + control.asLong();
+        TestWaits.onFinish(ctx, () ->
+        {
+            com.nullandkale.nullspace.testing.TestVessels.remove(server, WorldStore.get(server).repository().find(id));
+            WorldStore.get(server).section("standaloneComputers").remove(controlKey);
+            server.getPlayerList().remove(player);
+        });
+        ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
+        player.teleportTo(control.getX() + .5, control.getY(), control.getZ() + .5);
+        ComputerService.open(player, control); // Hydrates the saved stored computer too.
+        ComputerService.flush(server);
+        var current = WorldStore.get(server).repository().find(id);
+        ctx.assertTrue(restore(current.getCompoundOrEmpty("computers").getCompoundOrEmpty("0")).files.read("/home/crew/precious").equals("stored disk\n"), "An absent stored hull is not a destroyed terminal");
+        ctx.assertTrue(ComputerService.usage(server).machines() >= 2, "The stored image actually remains in the live registry");
+        int live = ComputerService.usage(server).machines();
+        current.putBoolean("stored", false);
+        ComputerService.flush(server);
+        // Once deployed and loaded, the missing terminal is a confirmed removal: the computer leaves the registry, and its disk stays, marked, for a terminal
+        // placed at that spot again.
+        var record = current.getCompoundOrEmpty("computers").getCompoundOrEmpty("0");
+        ctx.assertTrue(ComputerService.usage(server).machines() == live - 1, "A confirmed removal frees the computer's slot: " + ComputerService.usage(server).machines() + " of " + live);
+        ctx.assertTrue(record.getBooleanOr("terminalRemoved", false) && restore(record).files.read("/home/crew/precious").equals("stored disk\n"), "A confirmed removal keeps the disk, marked as without a terminal");
+        ctx.succeed();
+    }
+
     @GameTest(maxTicks = 300)
     public void detachedComputerComputesWhileColdThenResumesItsWaitingWorldAction(GameTestHelper ctx)
     {
@@ -337,7 +388,7 @@ public final class ComputerIntegrationGameTest
             var waiting = restore(live.getCompoundOrEmpty("computers").getCompoundOrEmpty(key));
             var job = waiting.processes.values().iterator().next().job();
             ctx.assertTrue(ScriptLanguage.number(job.variables.get("x")) == 42 && job.pc == 2, "Detached pure computation runs but the world instruction cannot advance while cold");
-            ctx.assertTrue(!coldBeforeFlush || !level.hasChunkAt(missing), "Computer scheduling and flushing do not load the hull");
+            ctx.assertTrue(coldBeforeFlush && !level.hasChunkAt(missing), "Computer scheduling and flushing do not load the hull");
             ShipTestFixture.build(level, base);
             level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
             level.setBlock(base.offset(1, 3, 6), ModBlocks.GENERATOR.defaultBlockState(), 18);

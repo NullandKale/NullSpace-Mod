@@ -1,0 +1,111 @@
+[
+  {
+    "id": "com.nullandkale.nullspace.model.computer.ComputerResilienceTest#guestDirectoriesAndWorkingDirectorySurviveRestore",
+    "source": "src/test/java/com/nullandkale/nullspace/model/computer/ComputerResilienceTest.java",
+    "decision": "remove-duplicate",
+    "replacement": "VirtualShellTest#imagesRoundTripFilesDirectoriesAndWorkingDirectory",
+    "reason": "Same mkdir/cd/echo/save/restore sequence and file/cwd expectations; only fixture names differ."
+  },
+  {
+    "id": "com.nullandkale.nullspace.model.computer.ComputerTest#conditionsShortCircuitNativeSideEffects",
+    "source": "src/test/java/com/nullandkale/nullspace/model/computer/ComputerTest.java",
+    "decision": "remove-duplicate",
+    "replacement": "CompiledExpressionTest#andOrDoNotEvaluateTheirRightSideWhenDecided; ComputerBoundaryTest#shortCircuitSkipsUndefinedVariablesDivisionAndNativeCalls",
+    "reason": "Same compiled-expression short-circuit path; replacements verify no host calls plus a positive right-side execution control and skipped faults."
+  },
+  {
+    "id": "com.nullandkale.nullspace.model.computer.ComputerTest#virtualPathsCannotReachTheHost",
+    "source": "src/test/java/com/nullandkale/nullspace/model/computer/ComputerTest.java",
+    "decision": "remove-duplicate",
+    "replacement": "VirtualFilesTest#parentSegmentsCannotClimbAboveTheRoot; VirtualFilesTest#pathsRejectUnsafeOrOversizedNames; VirtualFilesTest#writesAreLimitedToHomeAndEtcAndNeedAnExistingParent; VirtualFilesTest#fileSizeBoundaryIsExact",
+    "reason": "Only invokes VirtualFiles; each path/root/quota expectation is checked by the direct class tests with positive boundary controls."
+  },
+  {
+    "id": "com.nullandkale.nullspace.model.computer.ComputerTest#singleQuotesPreserveDollarSigns",
+    "source": "src/test/java/com/nullandkale/nullspace/model/computer/ComputerTest.java",
+    "decision": "remove-duplicate",
+    "replacement": "VirtualShellTest#quotingProtectsWhitespaceAndExpansionRules",
+    "reason": "Identical shell single/double quote and dollar expansion contract, retained with whitespace and escaped-word cases."
+  },
+  {
+    "id": "com.nullandkale.nullspace.model.computer.ScriptLanguageRegressionTest#longStringLiteralsInExpressionsNeverThrowAnError",
+    "source": "src/test/java/com/nullandkale/nullspace/model/computer/ScriptLanguageRegressionTest.java",
+    "decision": "remove-duplicate",
+    "replacement": "CompiledExpressionTest#longQuotedTokensAndMalformedTailsStayInsideTheGuestErrorBoundary",
+    "reason": "Same 8000-character quoted-expression input; replacement also checks exact evaluated text and rejected malformed tails."
+  },
+  {
+    "id": "com.nullandkale.nullspace.model.computer.VirtualShellTest#identicalStateReusesTheSavedImageInstance",
+    "source": "src/test/java/com/nullandkale/nullspace/model/computer/VirtualShellTest.java",
+    "decision": "remove-duplicate",
+    "replacement": "ComputerBoundaryTest#unchangedDisksReuseTheImageButActualEditsInvalidateIt",
+    "reason": "Basic same-save identity folded into the existing edit/no-op/remove invalidation test."
+  },
+  {
+    "id": "com.nullandkale.nullspace.model.space.VisualSnapshotTest#theOldSumUnderCountsEachListElementByItsOverhead",
+    "source": "src/test/java/com/nullandkale/nullspace/model/space/VisualSnapshotTest.java",
+    "decision": "remove-no-production-check",
+    "replacement": "VisualSnapshotTest#aFullVolumeStaysWithinTheBudgetTheClientEnforces",
+    "reason": "Exercises only vanilla ListTag arithmetic and the obsolete faulty formula; does not call production collector or validator. Retained test exercises the actual collector budget."
+  },
+  {
+    "id": "com.nullandkale.nullspace.NullSpaceGameTest#modLoadsAndWorldTicks",
+    "reason": "Only mod-loaded and vanilla stone persistence; every remaining native test requires the mod and actual server ticks.",
+    "replacement": "NullSpaceGameTest#versionCommandWorksForOrdinaryPlayersAndConsole"
+  },
+  {
+    "id": "com.nullandkale.nullspace.core.save.PersistenceBoundaryGameTest#unicodeImagesDecodeIdentically",
+    "reason": "Same pure codec calls, no live server dependency; unit round-trip fixtures now include NUL.",
+    "replacement": "ComputerImageCodecTest#imagesRoundTripIncludingMultibyteText"
+  },
+  {
+    "id": "com.nullandkale.nullspace.core.save.PersistenceBoundaryGameTest#corruptedAndFutureImagesCannotBecomeFreshDisks",
+    "reason": "Pure codec checksum, version and size rejection already independently asserted in unit cases.",
+    "replacement": "ComputerImageCodecTest#aCorruptedPayloadFailsItsChecksum;unknownVersionsAndShapesAreRejected;theByteBudgetIsEnforcedInBothDirections"
+  },
+  {
+    "id": "com.nullandkale.nullspace.core.save.PersistenceBoundaryGameTest#utf8ByteLimitsAndMalformedTextAreCheckedIndependently",
+    "reason": "No world dependency; boundary and malformed encodings transferred into stronger unit codec cases.",
+    "replacement": "ComputerImageCodecTest#theByteBudgetIsEnforcedInBothDirections;invalidUtf8WithAValidChecksumIsRejected;invalidUnicodeCannotBeEncoded"
+  },
+  {
+    "id": "com.nullandkale.nullspace.core.save.PersistenceBoundaryGameTest#repositorySnapshotsAndTransactionBoundariesAreExplicit",
+    "reason": "Same isolated ShipRepository operations already covered by unit snapshot, replacement and mutation boundary tests.",
+    "replacement": "ShipRepositoryTest#snapshotsAreIndependentCopies;transferAndRecoveryMustUseTheirOwnBoundary;replacingTheRootNotifiesListenersOnceAndIgnoresTheSameRoot"
+  },
+  {
+    "id": "com.nullandkale.nullspace.core.save.PersistenceBoundaryGameTest#failedRepositoryEditsCannotPublishPartialState",
+    "reason": "Same isolated repository rollback and record identity behavior as stronger unit cases.",
+    "replacement": "ShipRepositoryTest#invalidEditsAreRejectedWithoutPartialEffects;mutationsKeepTheLiveRecordIdentityForAdapters;mutationsPublishOnlyTheFieldsThatChanged"
+  },
+  {
+    "id": "com.nullandkale.nullspace.gameplay.ship.ShipGameTests#spaceDimensionIsAvailable",
+    "decision": "remove-redundant-smoke",
+    "replacement": "ShipGameTests#transferRoundTripAndInterruptedTransfers",
+    "reason": "Non-null space alone is a precondition of real transfer assertions; no independent behavior."
+  },
+  {
+    "id": "com.nullandkale.nullspace.gameplay.travel.EntityTravelGameTest#onlyTheKnownTransientEntityTypesCannotBeSaved",
+    "decision": "remove-vanilla-scan",
+    "replacement": "EntityTravelGameTest#everySerializableCabinSizedEntityTypeTravelsOnTheLargestShip",
+    "reason": "Only creates vanilla entity types and calls vanilla Entity.save; the real transfer sweep now fails on every eligible creation or travel refusal rather than silently skipping it."
+  },
+  {
+    "id": "com.nullandkale.nullspace.model.space.SpaceDefinitionGameTest#wireRoundTripAndRevisionValidation",
+    "decision": "remove-duplicate",
+    "replacement": "SceneContractTest#fullSceneRoundTripPreservesMotionVolumesAndGeneratedInstances;cacheRejectsOldAndInvalidUpdatesWithoutLosingTheActiveScene;nonFiniteSceneInputsAreRejectedBeforeRendering",
+    "reason": "Same pure codec and cache; fuller unit fixtures cover motion, generated instances, stale revisions, invalid updates and disconnect. Invalid radius cache seam transferred."
+  },
+  {
+    "id": "com.nullandkale.nullspace.model.space.SpaceDefinitionGameTest#oversizedAndUnsupportedDefinitionsFailBeforeAllocation",
+    "decision": "move-to-unit",
+    "replacement": "SceneContractTest#wireDefinitionsRejectUnsupportedGeneratorsOversizedBytesAndInvalidBodyLists",
+    "reason": "All four malformed wire fixtures retained in a direct JUnit case; no world access."
+  },
+  {
+    "id": "com.nullandkale.nullspace.gameplay.scene.SceneCacheGameTest#selfContainedVolumesReuseArraysAndRejectMalformedData",
+    "decision": "move-to-unit",
+    "replacement": "SceneVolumesTest#selfContainedVolumesReuseArraysAndRejectMalformedData",
+    "reason": "Entire packet expansion, shared-array identity, late revision, eviction, malformed light, subject bound, raw fallback and clear contracts retained; no native dependency."
+  }
+]

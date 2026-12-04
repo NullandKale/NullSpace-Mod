@@ -41,7 +41,7 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             {
                 try
                 {
-                    return SphereLab.ensure(server, ShipGallery.ensure(server)).base();
+                    return SphereLab.ensure(server, new ShipGallery.Gallery(new BlockPos(0, 80, 0), "Systems fixture")).base();
                 }
                 catch (java.io.IOException e)
                 {
@@ -273,12 +273,9 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 if (v.renderedFrames() != counts[0] || v.reusedFrames() <= counts[1])
                     throw new AssertionError("An unchanged camera frame must reuse its GPU target");
             });
-            ClientWaits.forTime(context, 20, "a second of a fixed camera, to count the frames it draws");
             context.runOnClient(c ->
             {
                 var v = ((ViewportScreen) c.gui.screen()).viewport();
-                if (v.renderedFrames() - counts[0] > 25)
-                    throw new AssertionError("A fixed camera's player animation must be bounded to tick rate");
                 counts[0] = v.renderedFrames();
                 ((ViewportScreen) c.gui.screen()).keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT, 0, 0));
             });
@@ -290,6 +287,35 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             });
             ClientWaits.teleported(world);
             ClientWaits.waitFor(context, c -> ((ViewportScreen) c.gui.screen()).viewport().playerCount() > 0);
+            context.runOnClient(c ->
+            {
+                var screen = (ViewportScreen) c.gui.screen();
+                var view = screen.viewport();
+                long originalTick = c.level.getGameTime();
+                try
+                {
+                    // Hold the packet and client thread fixed. Each new actor
+                    // tick must draw once; extra calls in that tick must reuse.
+                    screen.renderFrame();
+                    for (int tick = 1; tick <= 3; tick++)
+                    {
+                        long drawn = view.renderedFrames();
+                        c.level.setTimeFromServer(originalTick + tick);
+                        screen.renderFrame();
+                        if (view.renderedFrames() != drawn + 1 || view.playerCount() == 0)
+                            throw new AssertionError("A populated camera must redraw its player once on a new client tick");
+                        long reused = view.reusedFrames();
+                        for (int repeat = 0; repeat < 4; repeat++)
+                            screen.renderFrame();
+                        if (view.renderedFrames() != drawn + 1 || view.reusedFrames() != reused + 4)
+                            throw new AssertionError("Player animation must reuse every extra draw in the same client tick");
+                    }
+                }
+                finally
+                {
+                    c.level.setTimeFromServer(originalTick);
+                }
+            });
             long framesWithPlayer = context.computeOnClient(c -> ((ViewportScreen) c.gui.screen()).viewport().renderedFrames());
             ClientWaits.waitFor(context, c -> ((ViewportScreen) c.gui.screen()).viewport().renderedFrames() > framesWithPlayer + 1);
             var withPlayer = cameraPixels(context);

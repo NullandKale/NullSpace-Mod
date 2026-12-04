@@ -4,7 +4,7 @@ Measured November 14 on an NVIDIA GeForce RTX 3070 Laptop GPU (Ryzen 9 5900HS, O
 
 ## How it is measured
 
-[`GraphicsSettingsBenchmarkClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/render/compute/GraphicsSettingsBenchmarkClientGameTest.java) is opt-in: it does nothing unless `-Dnullspace.perf.graphics=true` is set, so it costs nothing in a sweep.
+[`GraphicsSettingsBenchmarkClientGameTest`](../../src/review/java/com/nullandkale/nullspace/render/compute/GraphicsSettingsBenchmarkClientGameTest.java) is opt-in: it does nothing unless `-Dnullspace.perf.graphics=true` is set, so it costs nothing in a sweep.
 
 ```powershell
 .\scripts\test\Run-FocusedTests.ps1 -Client -TimeoutMinutes 30 -Classes com.nullandkale.nullspace.render.compute.GraphicsSettingsBenchmarkClientGameTest -JvmProperties '-Dnullspace.perf.graphics=true'

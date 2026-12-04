@@ -29,6 +29,20 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class FrameworkTest
 {
+    private static final List<MinecraftServer> SERVERS = new ArrayList<>();
+
+    @org.junit.jupiter.api.AfterEach
+    void releaseStandInServers()
+    {
+        for (var server : SERVERS)
+            if (ServerContext.isActive(server))
+            {
+                ServerSystems.stopping(server);
+                ServerSystems.stopped(server);
+            }
+        SERVERS.clear();
+    }
+
     /** What the systems and operations did, in order, on the server of the running test. */
     private static final List<String> LOG = Collections.synchronizedList(new ArrayList<>());
 
@@ -108,7 +122,9 @@ class FrameworkTest
         {
             var field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
             field.setAccessible(true);
-            return (MinecraftServer) ((sun.misc.Unsafe) field.get(null)).allocateInstance(DedicatedServer.class);
+            var server = (MinecraftServer) ((sun.misc.Unsafe) field.get(null)).allocateInstance(DedicatedServer.class);
+            SERVERS.add(server);
+            return server;
         }
         catch (ReflectiveOperationException unavailable)
         {

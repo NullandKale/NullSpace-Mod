@@ -70,76 +70,69 @@ public final class HabFurnishingsGameTest
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 600)
-    public void theHabRoomsAreBuiltTheMachineHallHasItsMachinesTheControllerADaisAndTheFamiliesTheirBeds(GameTestHelper ctx)
+    /** Shared by the complete room matrix: one large hab build supplies both sets of oracles. */
+    public static int[] checkRooms(GameTestHelper ctx, BuiltHabs.Built cached)
     {
         int homes = 0, shrines = 0, bees = 0;
-        for (var maker : Maker.values())
-            for (var purpose : new StationSpec.Purpose[]{StationSpec.Purpose.HABITATION, StationSpec.Purpose.AGRICULTURE, StationSpec.Purpose.RESEARCH, StationSpec.Purpose.INDUSTRY})
-                for (long seed = 1; seed <= 2; seed++)
-                {
-                    var cached = BuiltHabs.get(maker, purpose, StationSpec.Size.STANDARD, seed);
-                    var hab = cached.hab();
-                    var made = cached.build().plan();
-                    var blocks = made.blocks();
-                    var points = made.points();
-                    for (var room : hab.plan().rooms())
+        var hab = cached.hab();
+        var made = cached.build().plan();
+        var blocks = made.blocks();
+        var points = made.points();
+        for (var room : hab.plan().rooms())
+        {
+            var i = room.interior();
+            int generators = 0, batteries = 0, terminals = 0, cores = 0, beds = 0, polished = 0, hives = 0, names = 0;
+            for (int x = i.x0(); x <= i.x1(); x++)
+                for (int y = i.y0(); y <= i.y1(); y++)
+                    for (int z = i.z0(); z <= i.z1(); z++)
                     {
-                        var i = room.interior();
-                        int generators = 0, batteries = 0, terminals = 0, cores = 0, beds = 0, polished = 0, hives = 0, names = 0;
-                        for (int x = i.x0(); x <= i.x1(); x++)
-                            for (int y = i.y0(); y <= i.y1(); y++)
-                                for (int z = i.z0(); z <= i.z1(); z++)
-                                {
-                                    var state = blocks.get(new BlockPos(x, y, z));
-                                    if (state == null)
-                                        continue;
-                                    if (state.is(ModBlocks.GENERATOR))
-                                        generators++;
-                                    else if (state.is(ModBlocks.BATTERY))
-                                        batteries++;
-                                    else if (state.is(ModBlocks.TERMINAL))
-                                        terminals++;
-                                    else if (state.is(ModBlocks.STATION_CORE))
-                                        cores++;
-                                    else if (state.is(Blocks.POLISHED_BLACKSTONE))
-                                        polished++;
-                                    else if (state.is(Blocks.BEEHIVE))
-                                        hives++;
-                                    else if (state.getBlock() instanceof net.minecraft.world.level.block.BedBlock)
-                                        beds++;
-                                }
-                        for (var point : points)
-                            if (point.name().equals("frame") && point.argument().startsWith("minecraft:name_tag") && i.x0() <= point.pos().getX() && point.pos().getX() <= i.x1() && i.z0() <= point.pos().getZ() && point.pos().getZ() <= i.z1() && i.y0() <= point.pos().getY() && point.pos().getY() <= i.y1())
-                                names++;
-                        var label = maker + " " + purpose + " " + seed + " " + room.id();
-                        switch (room.use())
-                        {
-                            case MACHINE_HALL -> ctx.assertTrue(generators >= 4 && batteries == generators && terminals >= 1, label + ": generators " + generators + ", batteries " + batteries + ", consoles " + terminals);
-                            case CONTROLLER_ROOM -> ctx.assertTrue(polished >= 9 && cores >= 1, label + ": a dais of " + polished + " with " + cores + " Station Cores");
-                            case FAMILY_QUARTERS ->
-                            {
-                                ctx.assertTrue(beds >= 4, label + ": beds " + beds);
-                                homes++;
-                            }
-                            case CHAPEL ->
-                            {
-                                ctx.assertTrue(names >= 4, label + ": a wall of " + names + " names");
-                                shrines++;
-                            }
-                            case APIARY ->
-                            {
-                                ctx.assertTrue(hives >= 2, label + ": hives " + hives);
-                                bees++;
-                            }
-                            default ->
-                                {
-                                }
-                        }
+                        var state = blocks.get(new BlockPos(x, y, z));
+                        if (state == null)
+                            continue;
+                        if (state.is(ModBlocks.GENERATOR))
+                            generators++;
+                        else if (state.is(ModBlocks.BATTERY))
+                            batteries++;
+                        else if (state.is(ModBlocks.TERMINAL))
+                            terminals++;
+                        else if (state.is(ModBlocks.STATION_CORE))
+                            cores++;
+                        else if (state.is(Blocks.POLISHED_BLACKSTONE))
+                            polished++;
+                        else if (state.is(Blocks.BEEHIVE))
+                            hives++;
+                        else if (state.getBlock() instanceof net.minecraft.world.level.block.BedBlock)
+                            beds++;
                     }
+            for (var point : points)
+                if (point.name().equals("frame") && point.argument().startsWith("minecraft:name_tag") && i.x0() <= point.pos().getX() && point.pos().getX() <= i.x1() && i.z0() <= point.pos().getZ() && point.pos().getZ() <= i.z1() && i.y0() <= point.pos().getY() && point.pos().getY() <= i.y1())
+                    names++;
+            var label = hab.plan().spec() + " " + room.id();
+            switch (room.use())
+            {
+                case MACHINE_HALL -> ctx.assertTrue(generators >= 4 && batteries == generators && terminals >= 1, label + ": generators " + generators + ", batteries " + batteries + ", consoles " + terminals);
+                case CONTROLLER_ROOM -> ctx.assertTrue(polished >= 9 && cores >= 1, label + ": a dais of " + polished + " with " + cores + " Station Cores");
+                case FAMILY_QUARTERS ->
+                {
+                    ctx.assertTrue(beds >= 4, label + ": beds " + beds);
+                    homes++;
                 }
-        ctx.assertTrue(homes > 0 && shrines > 0 && bees > 0, "Homes " + homes + ", shrines " + shrines + ", apiaries " + bees);
-        ctx.succeed();
+                case CHAPEL ->
+                {
+                    ctx.assertTrue(names >= 4, label + ": a wall of " + names + " names");
+                    shrines++;
+                }
+                case APIARY ->
+                {
+                    ctx.assertTrue(hives >= 2, label + ": hives " + hives);
+                    bees++;
+                }
+                default ->
+                    {
+                    }
+            }
+        }
+        return new int[]{homes, shrines, bees};
     }
 
     @GameTest(maxTicks = 600)
@@ -166,7 +159,7 @@ public final class HabFurnishingsGameTest
                             if (build.plan().blocks().get(new BlockPos(shaft.getX() - 1, y, shaft.getZ())) != null && build.plan().blocks().get(new BlockPos(shaft.getX() - 1, y, shaft.getZ())).is(Blocks.LADDER))
                                 ladders++;
                         ctx.assertTrue(ladders >= 8, maker + " " + seed + ": a ladder down the shaft: " + ladders);
-                        long ore = build.plan().blocks().values().stream().filter(s -> s.is(Blocks.IRON_ORE) || s.is(Blocks.COPPER_ORE) || s.is(Blocks.COAL_ORE)).count();
+                        long ore = build.plan().blocks().entrySet().stream().filter(e -> e.getKey().getY() < shaft.getY() - 11).map(java.util.Map.Entry::getValue).filter(s -> s.is(Blocks.IRON_ORE) || s.is(Blocks.COPPER_ORE) || s.is(Blocks.COAL_ORE)).count();
                         ctx.assertTrue(ore > 0, maker + " " + seed + ": ore in the cave walls");
                     }
                     else
@@ -177,7 +170,7 @@ public final class HabFurnishingsGameTest
                     }
                 }
             }
-        ctx.assertTrue(open > 0, "Some mine heads are on the deepest floor: " + open + " open, " + capped + " capped");
+        ctx.assertTrue(open > 0 && capped > 0, "Some mine heads are on the deepest floor: " + open + " open, " + capped + " capped");
         ctx.succeed();
     }
 

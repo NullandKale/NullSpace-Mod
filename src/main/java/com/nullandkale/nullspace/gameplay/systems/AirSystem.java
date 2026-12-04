@@ -21,6 +21,11 @@ final class AirSystem
 {
     static void rebuild(ServerLevel level, CompoundTag ship, ShipRuntime r, boolean initialize)
     {
+        if (r.pending != null)
+        {
+            r.pending.cancel(false);
+            r.pending = null;
+        }
         var s = state(ship);
         var grid = grid(ship);
         var base = WorldStore.pos(ship, "base");
@@ -75,8 +80,8 @@ final class AirSystem
         return scan.seals();
     }
 
-    /** What the worker that works the air out again gives back: the rooms, and the air with the rooms' new cells filled in. */
-    record Flooded(Atmosphere.Topology atmosphere, int[] air)
+    /** A topology plan and the live buffers it was prepared for; the worker never reads those live buffers. */
+    record Flooded(Atmosphere.Rebuild rebuild, int[] sourceAir, boolean[] sourceSeals)
     {}
 
     /**
@@ -94,10 +99,19 @@ final class AirSystem
             try
             {
                 var result = done.join();
-                r.air = result.air();
-                r.atmosphere = result.atmosphere();
-                r.rooms = r.atmosphere.rooms();
-                r.revision++;
+                if (!r.airDirty && r.air == result.sourceAir() && r.seals == result.sourceSeals())
+                {
+                    r.atmosphere = result.rebuild().apply(r.air);
+                    r.rooms = r.atmosphere.rooms();
+                    if (r.atmosphere.vented() > 0)
+                    {
+                        var saved = state(ship);
+                        saved.putLong("constructionVented", saved.getLongOr("constructionVented", 0) + r.atmosphere.vented());
+                    }
+                    r.revision++;
+                }
+                else
+                    r.airDirty = true;
             }
             catch (RuntimeException failure)
             {
@@ -110,10 +124,12 @@ final class AirSystem
         r.airDirty = false;
         r.airAt = now;
         var grid = grid(ship);
+        var sourceAir = r.air;
+        var sourceSeals = r.seals;
         var seals = r.seals.clone();
         var air = r.air.clone();
         // On the ship systems' worker (docs/design/lifecycle.md): dropped when the server stops, since the air is worked out again from the seals at the next start.
-        r.pending = ShipSystems.KEY.async(level.getServer(), () -> new Flooded(Atmosphere.rebuild(seals, air, false, grid), air));
+        r.pending = ShipSystems.KEY.async(level.getServer(), () -> new Flooded(Atmosphere.prepare(seals, air, false, grid), sourceAir, sourceSeals));
     }
 
     /** Works out again the cells a changed block can change: its own and those round it, where a door's frame is. Only for a vessel that keeps its seals. */

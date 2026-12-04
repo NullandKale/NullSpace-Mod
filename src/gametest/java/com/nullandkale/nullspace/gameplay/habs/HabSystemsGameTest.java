@@ -184,11 +184,16 @@ public final class HabSystemsGameTest
     public void theCameraWallTheGalleryTheQuarantineWardAndTheOreStoreAreBuiltAndTheKeyRoomsHaveACamera(GameTestHelper ctx)
     {
         int walls = 0, galleries = 0, wards = 0, stores = 0;
+        int homes = 0, shrines = 0, bees = 0;
         for (var maker : Maker.values())
-            for (var purpose : new StationSpec.Purpose[]{StationSpec.Purpose.RESEARCH, StationSpec.Purpose.SECURITY, StationSpec.Purpose.INDUSTRY, StationSpec.Purpose.HABITATION})
+            for (var purpose : new StationSpec.Purpose[]{StationSpec.Purpose.RESEARCH, StationSpec.Purpose.SECURITY, StationSpec.Purpose.INDUSTRY, StationSpec.Purpose.HABITATION, StationSpec.Purpose.AGRICULTURE})
                 for (long seed = 1; seed <= 2; seed++)
                 {
                     var cached = BuiltHabs.get(maker, purpose, StationSpec.Size.STANDARD, seed);
+                    var furnished = com.nullandkale.nullspace.worldgen.stations.HabFurnishingsGameTest.checkRooms(ctx, cached);
+                    homes += furnished[0];
+                    shrines += furnished[1];
+                    bees += furnished[2];
                     var hab = cached.hab();
                     var blocks = cached.build().plan().blocks();
                     for (var room : hab.plan().rooms())
@@ -242,17 +247,18 @@ public final class HabSystemsGameTest
                     }
                 }
         ctx.assertTrue(walls > 0 && galleries > 0 && wards > 0 && stores > 0, "Camera walls " + walls + ", galleries " + galleries + ", wards " + wards + ", ore stores " + stores);
+        ctx.assertTrue(homes > 0 && shrines > 0 && bees > 0, "Homes " + homes + ", shrines " + shrines + ", apiaries " + bees);
         ctx.succeed();
     }
 
     @GameTest(maxTicks = 100)
-    public void aPlazaAndASuiteDoNotNeedALongFirstPassage(GameTestHelper ctx)
+    public void beadedArmsHaveAShortFirstPassage(GameTestHelper ctx)
     {
         // Beads: on every arm there is a level whose first passage off the hall is short (the others clear the crossing arm's plaza with a long one).
         int arms = 0;
         for (var maker : Maker.values())
         {
-            var hab = BuiltHabs.get(HabGallery.spec(maker, StationSpec.Size.STANDARD, HabPlanner.Form.BEADS)).hab();
+            var hab = HabPlanner.generate(HabGallery.spec(maker, StationSpec.Size.STANDARD, HabPlanner.Form.BEADS));
             if (hab.form() != HabPlanner.Form.BEADS)
                 continue;
             var hub = hab.entry();

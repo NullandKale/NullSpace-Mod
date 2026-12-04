@@ -104,7 +104,7 @@ The field guide's line goes. The guide is on a lectern where the player can see 
 
 ### Results so far (November 25)
 
-From reading the starts, the respawn code and the recipes, and one run of the opt-in [`FirstHourSurveyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java). These assume the decided changes: plants need oxygen, airless planets have no plants, and supplies are placed in the ship.
+From reading the starts, the respawn code and the recipes, and one run of the opt-in [`FirstHourSurveyGameTest`](../../src/review/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java). These assume the decided changes: plants need oxygen, airless planets have no plants, and supplies are placed in the ship.
 
 | Need | Orbit start | Crash on a breathable planet | Crash on an airless planet |
 | --- | --- | --- | --- |

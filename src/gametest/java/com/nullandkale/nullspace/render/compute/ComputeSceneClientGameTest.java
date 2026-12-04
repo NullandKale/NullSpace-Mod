@@ -657,7 +657,6 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
             var benchmark = new SceneViewport[1];
             var fixture = new CompoundTag[1];
             var monitors = new SceneViewport[2];
-            var samples = new ArrayList<double[]>();
             var quadAllocations = new long[3];
             context.runOnClient(client ->
             {
@@ -687,67 +686,29 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
             });
             try
             {
-                for (int i = 0; i < 70; i++)
+                for (int i = 0; i < 16; i++)
                 {
-                    int frame = i;
+                    int frame = i % 8;
+                    boolean replay = i >= 8;
                     context.runOnClient(client ->
                     {
                         benchmark[0].render(fixture[0], frame * .1f, 0, 70);
                         int selected = frame % 2;
                         monitors[selected].render(fixture[0], frame * .1f + (selected == 0 ? -10 : 10), 0, 70);
-                        if (frame == 25)
+                        if (!replay && frame == 7)
                         {
                             quadAllocations[0] = benchmark[0].transformedQuadsCreated();
                             quadAllocations[1] = monitors[0].transformedQuadsCreated();
                             quadAllocations[2] = monitors[1].transformedQuadsCreated();
+                            check(java.util.Arrays.stream(quadAllocations).allMatch(n -> n > 0), "All three populated views must allocate actual transformed quads before reuse is checked");
                         }
-                        if (frame > 25)
+                        if (replay)
                         {
                             check(benchmark[0].transformedQuadsCreated() == quadAllocations[0] && monitors[0].transformedQuadsCreated() == quadAllocations[1] && monitors[1].transformedQuadsCreated() == quadAllocations[2], "Moving views must reuse transformed quad storage after warming up");
                         }
-                        var s = benchmark[0].compute().stats();
-                        var a = monitors[0].compute().stats();
-                        var b = monitors[1].compute().stats();
-                        if (frame >= 20 && s.surfaceMs() > 0)
-                            samples.add(new double[]{s.surfaceMs(), s.volumeMs(), s.resolveMs(), s.cpuMs(), a.surfaceMs() + a.atmosphereMs() + a.volumeMs() + a.resolveMs() + b.surfaceMs() + b.atmosphereMs() + b.volumeMs() + b.resolveMs(), (selected == 0 ? a : b).surfaceMs() + (selected == 0 ? a : b).atmosphereMs() + (selected == 0 ? a : b).volumeMs() + (selected == 0 ? a : b).resolveMs(), s.volumeIntegrationMs(), s.volumeReconstructionMs(), s.atmosphereMs()});
                     });
-                    ClientWaits.forTime(context, 1, "one frame between timing samples");
+                    ClientWaits.timeline(context, 1, "the next moving view and alternate monitor capture");
                 }
-                context.runOnClient(client ->
-                {
-                    try
-                    {
-                        var report = new com.google.gson.JsonObject();
-                        report.addProperty("gpu", glGetString(GL_RENDERER));
-                        report.addProperty("driver", glGetString(GL_VERSION));
-                        report.addProperty("width", 640);
-                        report.addProperty("height", 360);
-                        report.addProperty("samples", samples.size());
-                        report.addProperty("fixture", "sun, planet with atmosphere, moon, rough rock, nebula, two 32-cube four-deck" + " hulls, moving camera, two 320x180 monitor captures staggered one per" + " frame");
-                        report.addProperty("volume_width", benchmark[0].compute().volumeWidth());
-                        report.addProperty("volume_height", benchmark[0].compute().volumeHeight());
-                        report.addProperty("resident_bytes", benchmark[0].compute().stats().bytes());
-                        report.addProperty("all_views_resident_bytes", benchmark[0].compute().stats().bytes() + monitors[0].compute().stats().bytes() + monitors[1].compute().stats().bytes());
-                        String[] names = {"surface_ms", "volume_ms", "resolve_ms", "cpu_submission_ms", "two_monitors_capture_ms", "scheduled_monitors_ms", "volume_integration_ms", "volume_reconstruction_ms", "atmosphere_ms"};
-                        for (int j = 0; j < names.length; j++)
-                        {
-                            int field = j;
-                            double[] ordered = samples.stream().mapToDouble(a -> a[field]).sorted().toArray();
-                            if (ordered.length > 0)
-                            {
-                                report.addProperty(names[j] + "_median", ordered[ordered.length / 2]);
-                                report.addProperty(names[j] + "_p95", ordered[(int) ((ordered.length - 1) * .95)]);
-                            }
-                        }
-                        var path = client.gameDirectory.toPath().resolve("compute-performance.json");
-                        java.nio.file.Files.writeString(path, new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(report));
-                        NullSpace.LOGGER.info("Compute performance report {}", report);
-                    }
-                    catch (java.io.IOException e)
-                    {
-                        throw new java.io.UncheckedIOException(e);
-                    }
-                });
                 var captured = new java.util.concurrent.atomic.AtomicBoolean();
                 context.runOnClient(client -> net.minecraft.client.Screenshot.takeScreenshot(benchmark[0].target, image ->
                 {

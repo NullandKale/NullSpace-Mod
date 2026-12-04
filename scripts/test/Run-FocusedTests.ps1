@@ -14,7 +14,7 @@
   Needs rg on PATH (scripts/lib/LocalVerification.psm1). Start parallel client runs >= 15 s apart:
   several clients launched in the same second can freeze during startup.
 #>
-param([string[]] $Classes = @('com.nullandkale.nullspace.gameplay.travel.JournalGameTest'), [switch] $SkipBuild, [switch] $Client, [string[]] $ExtraMods = @(), [string[]] $JvmProperties = @(), [string[]] $ExtraClasspath = @(), [ValidateRange(1, 60)] [int] $TimeoutMinutes = 8, [ValidateRange(0.0, 0.9)] [double] $Jitter = 0, [long] $JitterSeed = 0)
+param([string[]] $Classes = @('com.nullandkale.nullspace.gameplay.travel.JournalGameTest'), [switch] $SkipBuild, [switch] $Client, [switch] $Review, [string[]] $ExtraMods = @(), [string[]] $JvmProperties = @(), [string[]] $ExtraClasspath = @(), [ValidateRange(1, 60)] [int] $TimeoutMinutes = 8, [ValidateRange(0.0, 0.9)] [double] $Jitter = 0, [long] $JitterSeed = 0)
 $kind = if ($Client) { 'client' } else { 'server' }
 $entry = if ($Client) { 'fabric-client-gametest' } else { 'fabric-gametest' }
 # Focused native GameTest run for a subset of classes; mirrors scripts/test/parallel-test.ps1's server job.
@@ -23,12 +23,17 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $root 'scripts/lib/LocalVerification.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $root 'scripts/lib/TestWorldCleanup.psm1') -Force
 Assert-VerificationInventory $Classes $Classes
+$reviewTools = Read-VerificationJson (Join-Path $root 'src/review/resources/review-tools.json')
 foreach ($class in $Classes) {
     if ($class -notmatch '^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$') { throw "Invalid test class name: $class" }
     $relative = $class.Replace('.', '/') + '.java'
-    if (-not (Test-Path -LiteralPath (Join-Path $root "src/gametest/java/$relative")) -and -not (Test-Path -LiteralPath (Join-Path $root "src/compat/java/$relative"))) { throw "Test class does not exist: $class" }
+    if ($Review) {
+        if (@($reviewTools.$entry) -notcontains $class -or -not (Test-Path -LiteralPath (Join-Path $root "src/review/java/$relative"))) { throw "Not a $kind review tool: $class" }
+    } elseif (Test-Path -LiteralPath (Join-Path $root "src/review/java/$relative")) {
+        throw "$class is a review tool, not a regression test. Select it explicitly with -Review."
+    } elseif (-not (Test-Path -LiteralPath (Join-Path $root "src/gametest/java/$relative")) -and -not (Test-Path -LiteralPath (Join-Path $root "src/compat/java/$relative"))) { throw "Test class does not exist: $class" }
 }
-if (-not $Client) { $null = @(Get-VerificationNativeInventory $root $Classes) }
+if (-not $Client) { $null = @(Get-VerificationNativeInventory $root $Classes -Review:$Review -IncludeManual) }
 if (-not $SkipBuild) {
     $export = if ($Client) { 'exportLocalClientLaunch' } else { 'exportLocalServerLaunch' }
     & "$root/scripts/build/Invoke-Gradle.ps1" gametestClasses processGametestResources $export --console=plain *> "$root/build/focused-build.log"
@@ -57,6 +62,7 @@ $launchConfig = Join-Path $work 'launch.cfg'
 $arguments = @($spec.jvmArgs | Where-Object { -not $_.StartsWith('@') -and -not $_.StartsWith('-Dfabric.dli.config=') })
 $arguments += @('-Xmx12G', "-Dfabric.dli.config=$launchConfig", "-Dfabric-api.gametest.report-file=$work/native-tests.xml")
 $arguments += @($JvmProperties)
+if (-not $Client) { $arguments += '-Dnullspace.test.explicitSelection=true' }
 if ($Jitter -gt 0) {
     $arguments += ('-Dnullspace.jitter=' + $Jitter.ToString([Globalization.CultureInfo]::InvariantCulture))
     if ($JitterSeed -ne 0) { $arguments += ('-Dnullspace.jitter.seed=' + $JitterSeed) }
@@ -86,12 +92,12 @@ try {
             $failure = $c.SelectSingleNode('failure|error|skipped')
             '{0}  {1}' -f $(if ($failure) { 'FAIL' } else { 'pass' }), $c.name
         }
-        $expected = @(Get-VerificationNativeInventory $root $Classes) + @('minecraft:always_pass')
+        $expected = @(Get-VerificationNativeInventory $root $Classes -Review:$Review -IncludeManual) + @('minecraft:always_pass')
         Assert-VerificationInventory $expected @($cases | ForEach-Object { $_.name })
         if ($failed.Count) { throw "$($failed.Count) focused tests failed or were skipped. See $work/native-tests.xml" }
     }
     Assert-VerificationFingerprint $root $fingerprint
-    Write-VerificationJson (Join-Path $work 'result.json') @{status='passed';classes=$Classes;inputsSha256=$fingerprint;exitCode=0}
+    Write-VerificationJson (Join-Path $work 'result.json') @{status='passed';reviewOnly=[bool]$Review;classes=$Classes;inputsSha256=$fingerprint;exitCode=0}
 } finally {
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit() }
     Remove-TestWorlds -Workspace $root -WorkRoot $work -ProcessIds @($p.Id) | Out-Null

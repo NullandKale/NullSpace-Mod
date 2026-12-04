@@ -77,6 +77,7 @@ class DerelictTiersTest
         for (long seed = 0; seed < 30; seed++)
         {
             var tiers = DerelictLoot.tiers(spots, spots.getFirst(), 3, seed);
+            assertEquals(4, tiers.size());
             assertTrue(tiers.values().stream().filter(t -> t == 3).count() <= 2);
             assertEquals(tiers, DerelictLoot.tiers(spots, spots.getFirst(), 3, seed));
         }
@@ -87,6 +88,8 @@ class DerelictTiersTest
     {
         var spots = rooms(18);
         var tiers = DerelictLoot.tiers(spots, spots.getFirst(), 3, 7);
+        assertEquals(17, tiers.size());
+        assertTrue(tiers.values().stream().anyMatch(t -> t == 3));
         for (var e : tiers.entrySet())
             if (e.getValue() == 3)
                 assertTrue(List.of("armory", "foundry", "workshop", "lab", "receiving_bay", "cargo_hold", "engineering", "archive", "cabin").contains(e.getKey().use()), e.getKey().use());

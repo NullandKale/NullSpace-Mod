@@ -29,12 +29,31 @@ import net.minecraft.world.level.storage.TagValueOutput;
  * and flown out and back. Everything that is plainly just a block is checked in bulk; the time goes to the
  * things that could be strange: block entities, fluids, plants that need support, and entities.
  *
- * <p>Without other mods installed there is nothing to test and every case passes at once. With them, each
- * anomaly is reported by name. Anomalies a person has looked at and accepted go in
- * {@code src/compat/resources/compat/known-issues.json}, so a new problem fails the run and an old one does not.
+ * <p>The selected mod fixtures must be loaded. Every anomaly fails, including
+ * findings labelled in {@code src/compat/resources/compat/known-issues.json}.
  */
 public final class ModCompatGameTest
 {
+    /** Establish the landing orientation before selecting world coordinates for mod fixtures. */
+    static java.util.function.Supplier<EntityTravelGameTest.Bed> bed(GameTestHelper ctx, int slot)
+    {
+        var make = EntityTravelGameTest.catalogBed(ctx, slot, "rivet_ranger");
+        return () ->
+        {
+            var delivered = make.get();
+            ctx.assertTrue(!delivered.floor().isEmpty(), "The empty control ship has standing cells");
+            var start = delivered.floor().getFirst();
+            delivered.player().teleportTo(start.getX() + .5, start.getY(), start.getZ() + .5);
+            var problems = EntityTravelGameTest.roundTrip(ctx, delivered, List.of(), Set.of());
+            ctx.assertTrue(problems.isEmpty(), "The empty compatibility control must complete its trip: " + problems);
+            // Landing faces the entrance toward the pad computer and can
+            // recenter a delivered ship. All subsequent trips use this pose.
+            var floor = EntityTravelGameTest.floor(delivered.level(), delivered.helm());
+            ctx.assertTrue(!floor.isEmpty(), "The returned control still has a sealed cabin");
+            return new EntityTravelGameTest.Bed(delivered.level(), delivered.space(), delivered.player(), delivered.helm(), delivered.shipId(), delivered.padId(), floor, delivered.orbit());
+        };
+    }
+
     /** What the game and its own test mod register; everything else is somebody else's content. */
     private static boolean ours(String namespace)
     {
@@ -74,18 +93,17 @@ public final class ModCompatGameTest
         }
     }
 
-    /** Writes the full report where the runner can find it, and fails on anything nobody has accepted. */
+    /** Writes every finding and fails on each, including known unfixed findings. */
     static void conclude(GameTestHelper ctx, String name, List<String> notes, Map<String, String> anomalies)
     {
         var accepted = known(name);
         var unexpected = new TreeMap<String, String>();
         anomalies.forEach((id, why) ->
         {
-            if (!accepted.contains(id))
-                unexpected.put(id, why);
+            unexpected.put(id, (accepted.contains(id) ? "KNOWN UNFIXED: " : "") + why);
         });
         var report = new ArrayList<String>(notes);
-        report.add(anomalies.size() + " anomalies, " + unexpected.size() + " not yet accepted");
+        report.add(anomalies.size() + " anomalies; all remain failures");
         unexpected.forEach((id, why) -> report.add("  " + id + ": " + why));
         try
         {
@@ -154,11 +172,10 @@ public final class ModCompatGameTest
         var spaces = namespaces();
         if (spaces.isEmpty())
         {
-            ctx.succeed();
-            return;
+            throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
-        var make = EntityTravelGameTest.catalogBed(ctx, 40, "rivet_ranger");
-        ctx.runAfterDelay(30, () ->
+        var make = bed(ctx, 40);
+        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
@@ -216,9 +233,10 @@ public final class ModCompatGameTest
             notes.add(spaces + ": " + tested + " entity types tested, " + tooBig + " too big for a cabin");
             // A no-save type cannot be in the journal, so it is not expected back; everything else must come back.
             aboard.removeIf(e -> !e.getType().canSerialize());
+            ctx.assertTrue(tested > 0 && !aboard.isEmpty(), "The selected namespaces must provide serializable cabin-sized entities");
             if (!aboard.isEmpty())
             {
-                var problems = EntityTravelGameTest.roundTrip(bed, aboard, Set.of());
+                var problems = EntityTravelGameTest.roundTrip(ctx, bed, aboard, Set.of());
                 for (var problem : problems)
                     anomalies.put(problem.length() > 90 ? problem.substring(0, 90) : problem, problem);
             }
@@ -226,7 +244,7 @@ public final class ModCompatGameTest
                 if (!(entity instanceof net.minecraft.server.level.ServerPlayer))
                     entity.discard();
             level.getServer().getPlayerList().remove(bed.player());
-            WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+            com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
             conclude(ctx, "entities", notes, anomalies);
         });
     }
@@ -255,65 +273,82 @@ public final class ModCompatGameTest
         return state.hasBlockEntity() || state.getBlock() instanceof EntityBlock || !state.getFluidState().isEmpty() || state.isRandomlyTicking() || state.getBlock() instanceof net.minecraft.world.level.block.FallingBlock || state.getProperties().stream().anyMatch(p -> p.getName().equals("half") || p.getName().equals("part") || p.getName().equals("waterlogged") || p.getName().equals("distance") || p.getName().equals("persistent"));
     }
 
-    /**
-     * Cells that can hold a test block without cutting the way from the player to anywhere else on the ship, farthest
-     * first, so a ship's own walkways stay open and its pressure and exit checks mean what they usually do.
-     */
-    static List<BlockPos> spareCells(List<BlockPos> floor, BlockPos start)
+    /** A closed two-block-high cell also holds the upper half of a modded block. */
+    static List<BlockPos> cage(BlockPos center)
     {
-        var all = new HashSet<>(floor);
-        var distance = new HashMap<BlockPos, Integer>();
-        var queue = new ArrayDeque<BlockPos>(List.of(start));
-        distance.put(start, 0);
-        while (!queue.isEmpty())
-        {
-            var at = queue.poll();
-            for (int dx = -1; dx <= 1; dx++)
-                for (int dz = -1; dz <= 1; dz++)
-                    for (int dy = -1; dy <= 1; dy++)
-                    {
-                        var next = at.offset(dx, dy, dz);
-                        if ((dx == 0) == (dz == 0) || !all.contains(next) || distance.containsKey(next))
-                            continue;
-                        distance.put(next, distance.get(at) + 1);
-                        queue.add(next);
-                    }
-        }
-        var ordered = new ArrayList<>(distance.keySet());
-        ordered.sort(Comparator.<BlockPos>comparingInt(p -> -distance.get(p)).thenComparingInt(p -> p.getY()).thenComparingInt(p -> p.getX()).thenComparingInt(p -> p.getZ()));
-        var removed = new HashSet<BlockPos>();
-        var spare = new ArrayList<BlockPos>();
-        for (var candidate : ordered)
-        {
-            if (candidate.equals(start))
-                continue;
-            removed.add(candidate);
-            if (connected(all, removed, start, distance.size() - removed.size()))
-                spare.add(candidate);
-            else
-                removed.remove(candidate);
-        }
-        return spare;
+        var walls = new ArrayList<BlockPos>(List.of(center.below(), center.above(2)));
+        for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL)
+            for (int y = -1; y <= 2; y++)
+                walls.add(center.relative(direction).above(y));
+        return walls;
     }
 
-    private static boolean connected(Set<BlockPos> all, Set<BlockPos> removed, BlockPos start, int expected)
+    /** Reserve the real helm/exit route while packing as many cargo fixtures as the ship can actually carry. */
+    static List<BlockPos> spareCells(EntityTravelGameTest.Bed bed, BlockPos start, boolean framed)
     {
-        var seen = new HashSet<BlockPos>(List.of(start));
-        var queue = new ArrayDeque<BlockPos>(List.of(start));
-        while (!queue.isEmpty())
+        var level = bed.level();
+        ShipService.preflight(level, bed.helm());
+        var ordered = new ArrayList<>(bed.floor());
+        ordered.sort(Comparator.<BlockPos>comparingInt(p -> -p.distManhattan(start)).thenComparingInt(BlockPos::getY).thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ));
+        var originals = new LinkedHashMap<BlockPos, BlockState>();
+        var spare = new ArrayList<BlockPos>();
+        try
         {
-            var at = queue.poll();
-            for (int dx = -1; dx <= 1; dx++)
-                for (int dz = -1; dz <= 1; dz++)
-                    for (int dy = -1; dy <= 1; dy++)
+            for (var candidate : ordered)
+            {
+                if (!level.getBlockState(candidate).isAir())
+                    continue;
+                var volume = new ArrayList<BlockPos>(List.of(candidate));
+                if (framed)
+                {
+                    var walls = cage(candidate);
+                    if (!level.getBlockState(candidate.above()).isAir() || walls.stream().anyMatch(at -> !level.getBlockState(at).isAir() && !level.getBlockState(at).isCollisionShapeFullBlock(level, at)))
+                        continue;
+                    volume.add(candidate.above());
+                    volume.addAll(walls);
+                }
+                if (volume.contains(start) || volume.contains(start.above()))
+                    continue;
+                var changed = new ArrayList<BlockPos>();
+                for (var at : volume)
+                    if (level.getBlockState(at).isAir())
                     {
-                        var next = at.offset(dx, dy, dz);
-                        if ((dx == 0) == (dz == 0) || !all.contains(next) || removed.contains(next) || !seen.add(next))
-                            continue;
-                        queue.add(next);
+                        originals.put(at, level.getBlockState(at));
+                        changed.add(at);
+                        level.setBlock(at, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 18);
                     }
+                try
+                {
+                    // The old graph pruned every leaf until only the player's
+                    // cell remained: connected did not mean an exit survived.
+                    // Test the accumulated maximum collision volume instead.
+                    ShipService.preflight(level, bed.helm());
+                    if (framed)
+                    {
+                        // Plants and fluids cannot be structural supports for
+                        // the cage. Its roof and sides must travel without one.
+                        level.setBlock(candidate, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                        level.setBlock(candidate.above(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                        ShipService.preflight(level, bed.helm());
+                        level.setBlock(candidate, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 18);
+                        level.setBlock(candidate.above(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 18);
+                    }
+                    spare.add(candidate);
+                }
+                catch (HullScan.Failure blocked)
+                {
+                    for (var at : changed)
+                        level.setBlock(at, originals.remove(at), 18);
+                }
+            }
         }
-        return seen.size() >= expected;
+        finally
+        {
+            originals.forEach((at, state) -> level.setBlock(at, state, 18));
+        }
+        if (spare.isEmpty())
+            throw new IllegalStateException("The control ship has no cargo cells outside its required standing route");
+        return spare;
     }
 
     record Placed(BlockPos cell, BlockState state, BlockState original)
@@ -331,17 +366,16 @@ public final class ModCompatGameTest
         var spaces = namespaces();
         if (spaces.isEmpty())
         {
-            ctx.succeed();
-            return;
+            throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
-        var make = EntityTravelGameTest.catalogBed(ctx, 50, "rivet_ranger");
-        ctx.runAfterDelay(30, () ->
+        var make = bed(ctx, 50);
+        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
             var start = bed.floor().getFirst();
             bed.player().teleportTo(start.getX() + .5, start.getY(), start.getZ() + .5);
-            var cells = spareCells(bed.floor(), start);
+            var cells = spareCells(bed, start, false);
             var anomalies = new TreeMap<String, String>();
             var notes = new ArrayList<String>();
             var states = new ArrayList<BlockState>();
@@ -368,8 +402,9 @@ public final class ModCompatGameTest
                         interesting++;
                 }
             }
+            ctx.assertTrue(blocks > 0 && !states.isEmpty(), "The selected namespaces must provide block states");
             notes.add(spaces + ": " + blocks + " blocks, " + states.size() + " states to try (" + interesting + " could be strange), " + cells.size() + " free cells per batch");
-            ctx.assertTrue(cells.size() >= 20, "The test ship has room: " + cells.size() + " cells");
+            ctx.assertTrue(!cells.isEmpty(), "The test ship has cargo cells outside its required standing route");
             int offset = 0, batches = 0;
             while (offset < states.size())
             {
@@ -377,18 +412,18 @@ public final class ModCompatGameTest
                 for (int i = 0; i < cells.size() && offset < states.size(); i++)
                     batch.add(new Placed(cells.get(i), states.get(offset++)));
                 batches++;
-                runBatch(bed, batch, anomalies);
+                runBatch(ctx, bed, batch, anomalies);
             }
             notes.add(batches + " batches, " + doors.size() + " door types swapped into doorways");
-            runDoors(bed, doors, anomalies);
+            runDoors(ctx, bed, doors, anomalies);
             level.getServer().getPlayerList().remove(bed.player());
-            WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+            com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
             conclude(ctx, "blocks", notes, anomalies);
         });
     }
 
     /** Each modded door goes where one of the ship's own doors is, so the frame, the seal and the way out are all real. */
-    private static void runDoors(EntityTravelGameTest.Bed bed, List<BlockState> doors, Map<String, String> anomalies)
+    private static void runDoors(GameTestHelper ctx, EntityTravelGameTest.Bed bed, List<BlockState> doors, Map<String, String> anomalies)
     {
         var level = bed.level();
         var scan = ShipService.inspect(level, bed.helm()).scan();
@@ -399,8 +434,9 @@ public final class ModCompatGameTest
             if (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock && state.getValue(net.minecraft.world.level.block.DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER && !level.getBlockState(at.below()).is(com.nullandkale.nullspace.content.ModBlocks.DOCKING_BASE))
                 slots.add(at.immutable());
         }
-        if (slots.isEmpty() || doors.isEmpty())
+        if (doors.isEmpty())
             return;
+        ctx.assertTrue(!slots.isEmpty(), "The door sweep must have a real doorway for every mod door");
         for (int offset = 0; offset < doors.size(); offset += slots.size())
         {
             var batch = new ArrayList<Placed>();
@@ -413,7 +449,7 @@ public final class ModCompatGameTest
                 batch.add(new Placed(slot, lower.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER), old));
                 batch.add(new Placed(slot.above(), lower.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), level.getBlockState(slot.above())));
             }
-            runBatch(bed, batch, anomalies);
+            runBatch(ctx, bed, batch, anomalies);
         }
     }
 
@@ -431,16 +467,16 @@ public final class ModCompatGameTest
     }
 
     /** Places a batch, flies the ship out and back, and notes each block that was refused or came back different. */
-    static void runBatch(EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies)
+    static void runBatch(GameTestHelper ctx, EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies)
     {
-        runBatch(bed, batch, anomalies, null);
+        runBatch(ctx, bed, batch, anomalies, null);
     }
 
-    static void runBatch(EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies, java.util.function.Consumer<List<Placed>> afterPlace)
+    static void runBatch(GameTestHelper ctx, EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies, java.util.function.Consumer<List<Placed>> afterPlace)
     {
         try
         {
-            runBatchChecked(bed, batch, anomalies, afterPlace);
+            runBatchChecked(ctx, bed, batch, anomalies, afterPlace);
         }
         catch (RuntimeException failure)
         {
@@ -449,7 +485,7 @@ public final class ModCompatGameTest
         }
     }
 
-    private static void runBatchChecked(EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies, java.util.function.Consumer<List<Placed>> afterPlace)
+    private static void runBatchChecked(GameTestHelper ctx, EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies, java.util.function.Consumer<List<Placed>> afterPlace)
     {
         var level = bed.level();
         var space = bed.space();
@@ -494,7 +530,7 @@ public final class ModCompatGameTest
             before.put(placed.cell().subtract(base), data(level, placed.cell()));
         }
         int slot = EntityTravelGameTest.firstFreeSlot(server);
-        EntityTravelGameTest.hold(space, slot * TravelService.SPACE_SPACING - 2, slot * TravelService.SPACE_SPACING + 33, -2, 33, true);
+        EntityTravelGameTest.hold(ctx, space, slot * TravelService.SPACE_SPACING - 2, slot * TravelService.SPACE_SPACING + 33, -2, 33);
         var launched = TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(level, bed.helm()));
         if (launched.outcome() != TravelService.Outcome.COMPLETED)
         {

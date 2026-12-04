@@ -81,7 +81,7 @@ public final class HullEntities
     private static final com.nullandkale.nullspace.core.systems.ServerSystem<Held> HELD = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("area-load-tickets", server -> new Held()));
 
     /** Which level each entity manager belongs to, for the event that it has taken up loaded entities (see EntityLoadsMixin). */
-    private static final Map<Object, ServerLevel> LEVELS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, java.lang.ref.WeakReference<ServerLevel>> LEVELS = Collections.synchronizedMap(new WeakHashMap<>());
 
     /** An area to load: its level and bounds. */
     public record Area(ServerLevel level, HullScan.Bounds bounds)
@@ -116,7 +116,7 @@ public final class HullEntities
         var held = HELD.state(level.getServer());
         if (!operation.finished() && held.holding.add(operation))
         {
-            LEVELS.put(((ServerLevelEntitiesAccessor) level).nullspace$entities(), level);
+            LEVELS.put(((ServerLevelEntitiesAccessor) level).nullspace$entities(), new java.lang.ref.WeakReference<>(level));
             hold(held, level, bounds, 1);
             com.nullandkale.nullspace.core.operations.Operations.whenFinished(operation, done ->
             {
@@ -143,6 +143,11 @@ public final class HullEntities
                     level.getChunkSource().removeTicketWithRadius(TICKET, chunk, 2);
                 }
             }
+        if (counts.isEmpty())
+        {
+            held.chunks.remove(level);
+            LEVELS.remove(((ServerLevelEntitiesAccessor) level).nullspace$entities());
+        }
     }
 
     /**
@@ -151,7 +156,8 @@ public final class HullEntities
      */
     public static void entitiesTakenUp(Object manager)
     {
-        var level = LEVELS.get(manager);
+        var owner = LEVELS.get(manager);
+        var level = owner == null ? null : owner.get();
         if (level == null)
             return;
         for (var operation : com.nullandkale.nullspace.core.operations.Operations.unfinished(level.getServer(), LOAD))

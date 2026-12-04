@@ -19,6 +19,93 @@ import net.minecraft.world.level.storage.LevelResource;
 
 public final class PadLifecycleGameTest
 {
+    private static void deferredRegistration(GameTestHelper ctx, int invalidation)
+    {
+        var level = ctx.getLevel();
+        var server = level.getServer();
+        var repo = PadRepository.get(server);
+        var fixture = pad(ctx, level, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85), 8);
+        var computer = fixture.computer();
+        var area = new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(computer.offset(-34, -1, -34), computer.offset(34, -1, 34));
+        var player = ctx.makeMockServerPlayerInLevel();
+        player.teleportTo(computer.getX() + .5, computer.getY(), computer.getZ() + .5);
+        TestWaits.onFinish(ctx, () ->
+        {
+            server.getPlayerList().remove(player);
+            try
+            {
+                repo.replace(repo.all().stream().filter(p -> !p.computer().equals(computer) || !p.dimension().equals(fixture.dimension()) && !p.dimension().equals(TravelService.SPACE.identifier().toString())).toList());
+            }
+            catch (java.io.IOException failure)
+            {
+                throw new IllegalStateException(failure);
+            }
+        });
+        ctx.assertTrue(!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, area), "The request must really wait for cold area entities");
+        ctx.assertTrue(PadComputers.action(player, computer, "Deferred " + fixture.id().substring(0, 8)) == 0, "The first attempt is deferred");
+        var load = com.nullandkale.nullspace.core.operations.Operations.unfinished(server, com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.LOAD).stream().filter(o -> o.<com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.Area>job().bounds().equals(area)).findFirst().orElseThrow();
+        switch (invalidation)
+        {
+            case 1 -> player.teleportTo(computer.getX() + 20.5, computer.getY(), computer.getZ() + .5);
+            case 2 -> level.setBlock(computer, Blocks.AIR.defaultBlockState(), 18);
+            case 3 ->
+            {
+                var space = server.getLevel(TravelService.SPACE);
+                // A real usable computer at the same coordinates makes following the
+                // player a detectable registration, instead of an unrelated missing-block refusal.
+                pad(ctx, space, computer.offset(1, -1, -2), 8);
+                player.teleportTo(space, computer.getX() + .5, computer.getY(), computer.getZ() + .5, Set.of(), 0, 0, true);
+            }
+            case 4 -> player.setHealth(0);
+            default ->
+                {
+                }
+        }
+        TestWaits.onDone(ctx, load, () ->
+        {
+            // The old defect can start another area's load in the player's new dimension.
+            // Wait for that work too before deciding whether a redirected scan registered.
+            var redirected = com.nullandkale.nullspace.core.operations.Operations.unfinished(server, com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.LOAD).stream().filter(o -> o.<com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.Area>job().bounds().equals(area)).toList();
+            TestWaits.onAll(ctx, redirected, () ->
+            {
+                var registered = repo.controller(fixture.dimension(), computer);
+                ctx.assertTrue((registered != null) == (invalidation == 0), "Only a player still authorized at the original computer may register after loading, scenario " + invalidation);
+                ctx.assertTrue(repo.controller(TravelService.SPACE.identifier().toString(), computer) == null, "A dimension change cannot redirect the deferred scan");
+                ctx.succeed();
+            });
+        });
+    }
+
+    @GameTest(maxTicks = 400)
+    public void aNearbyPlayerRegistersWhenTheColdAreaFinishesLoading(GameTestHelper ctx)
+    {
+        deferredRegistration(ctx, 0);
+    }
+
+    @GameTest(maxTicks = 400)
+    public void aDeferredRegistrationRejectsAPlayerWhoLeft(GameTestHelper ctx)
+    {
+        deferredRegistration(ctx, 1);
+    }
+
+    @GameTest(maxTicks = 400)
+    public void aDeferredRegistrationRejectsARemovedComputer(GameTestHelper ctx)
+    {
+        deferredRegistration(ctx, 2);
+    }
+
+    @GameTest(maxTicks = 400)
+    public void aDeferredRegistrationCannotFollowAPlayerAcrossDimensions(GameTestHelper ctx)
+    {
+        deferredRegistration(ctx, 3);
+    }
+
+    @GameTest(maxTicks = 400)
+    public void aDeferredRegistrationRejectsADeadPlayer(GameTestHelper ctx)
+    {
+        deferredRegistration(ctx, 4);
+    }
+
     @GameTest
     public void missingComputerAndChangedFloorReturnPadStatus(GameTestHelper ctx)
     {

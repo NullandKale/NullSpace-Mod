@@ -6,6 +6,7 @@
     "GameTestServerQueueMixin",
     "GameTestServerStopMixin",
     "GameTestHelperAccessor",
+    "GameTestPlayerCleanupMixin",
     "GameTestClockMixin",
     "TeleportAwaitAccessor"
   ],

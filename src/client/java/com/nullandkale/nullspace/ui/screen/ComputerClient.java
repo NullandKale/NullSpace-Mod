@@ -43,8 +43,8 @@ public final class ComputerClient
                     int queued = PENDING.stream().mapToInt(q -> q.text.length()).sum();
                     if (queued + text.length() > 32768)
                         return;
-                    for (int at = 0; at < text.length(); at += 256)
-                        PENDING.addLast(new Pending(id, text.substring(at, Math.min(text.length(), at + 256))));
+                    for (var packet : com.nullandkale.nullspace.model.computer.KeyboardPackets.split(text))
+                        PENDING.addLast(new Pending(id, packet));
                 });
                 screen = new TerminalScreen(device, () ->
                 {
@@ -52,7 +52,7 @@ public final class ComputerClient
                     {
                         var key = PENDING.removeFirst();
                         var batch = new StringBuilder(key.text);
-                        while (!PENDING.isEmpty() && PENDING.getFirst().session.equals(key.session) && batch.length() + PENDING.getFirst().text.length() <= 256)
+                        while (!PENDING.isEmpty() && PENDING.getFirst().session.equals(key.session) && batch.length() + PENDING.getFirst().text.length() <= com.nullandkale.nullspace.model.computer.KeyboardPackets.MAX_LENGTH)
                             batch.append(PENDING.removeFirst().text);
                         ClientPlayNetworking.send(new ComputerService.Input(key.session, batch.toString(), false));
                     }

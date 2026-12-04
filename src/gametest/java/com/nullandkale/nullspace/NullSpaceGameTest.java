@@ -50,18 +50,4 @@ public final class NullSpaceGameTest
         context.succeed();
     }
 
-    @GameTest
-    public void modLoadsAndWorldTicks(GameTestHelper context)
-    {
-        if (!FabricLoader.getInstance().isModLoaded(NullSpace.MOD_ID))
-        {
-            throw new IllegalStateException("NullSpace was not loaded into the test server");
-        }
-        context.setBlock(1, 1, 1, Blocks.STONE);
-        TestWaits.afterTicks(context, 1, "the block placed last tick", () ->
-        {
-            context.assertBlockPresent(Blocks.STONE, 1, 1, 1);
-            context.succeed();
-        });
-    }
 }

@@ -138,21 +138,18 @@ public final class SpaceMaterialsGameTest
                 if (!body.landable())
                     continue;
                 ServerLevel level = server.getLevel(PlanetSurfaces.dimension(server, body.id()));
-                if (level == null)
-                    continue;
+                ctx.assertTrue(level != null, "Created surface exists: " + body.id());
                 int band = PlanetDimensions.band(level);
                 int expected = Math.clamp(StarSystems.danger(server, body.id()), 0, 3);
                 seen.add(body.id() + "=" + band);
-                if (level.dimension().identifier().getNamespace().equals("nullspace") && !body.surface().equals(GalaxyPlan.planetDimension(body.id())))
-                    continue;
-                ctx.assertTrue(band == expected || band == 0, body.id() + " is band " + band + " but its danger is " + expected);
+                ctx.assertTrue(band == expected, body.id() + " is band " + band + " but its danger is " + expected);
                 checked++;
                 if (band > 0)
                     far++;
             }
         ctx.assertTrue(checked > 0, "Some planets exist: " + seen);
         ctx.assertTrue(PlanetDimensions.band(server.overworld()) == 0, "Terra is band 0");
-        ctx.assertTrue(far > 0 || seen.size() < 3, "A planet outside Sol has a nonzero band: " + seen);
+        ctx.assertTrue(far > 0, "A planet outside Sol has a nonzero band: " + seen);
         ctx.succeed();
     }
 

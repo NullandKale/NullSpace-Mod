@@ -175,11 +175,21 @@ public final class ComputerService
     private record Location(ServerLevel level, BlockPos position, CompoundTag ship)
     {}
 
+    private static final class RemovedTerminal extends IllegalArgumentException
+    {
+        RemovedTerminal()
+        {
+            super("Computer block was removed");
+        }
+    }
+
     private static Location locate(Machine m)
     {
         var ship = ship(m);
         if (!m.ship.isEmpty() && ship == null)
             throw new ScriptLanguage.Unavailable("Ship metadata is unavailable");
+        if (ship != null && com.nullandkale.nullspace.gameplay.ownership.ShipTitles.stored(ship))
+            throw new ScriptLanguage.Unavailable("Ship is stored");
         String dim = ship == null ? m.dimension : ship.getStringOr("dimension", "");
         var level = WorldStore.level(m.server, dim);
         var pos = ship == null ? BlockPos.of(m.position) : WorldStore.pos(ship, "base").offset(BlockPos.of(m.position));
@@ -188,7 +198,7 @@ public final class ComputerService
         if (TransferLocks.locked(level, pos))
             throw new ScriptLanguage.Unavailable("Ship is in transit");
         if (!level.getBlockState(pos).is(ModBlocks.TERMINAL))
-            throw new IllegalArgumentException("Computer block was removed");
+            throw new RemovedTerminal();
         return new Location(level, pos, ship);
     }
 
@@ -274,6 +284,9 @@ public final class ComputerService
                 if (r.machines.size() >= 256)
                     break;
                 var data = map.getCompoundOrEmpty(key);
+                // A computer whose terminal was broken keeps its disk, but takes no slot until a terminal stands there again (open).
+                if (data.getBooleanOr(REMOVED, false))
+                    continue;
                 try
                 {
                     var m = new Machine(server, s.getStringOr("id", ""), "", Long.parseLong(key), data);
@@ -291,7 +304,7 @@ public final class ComputerService
             if (r.machines.size() >= 256)
                 break;
             int slash = key.lastIndexOf('/');
-            if (slash < 0)
+            if (slash < 0 || map.getCompoundOrEmpty(key).getBooleanOr(REMOVED, false))
                 continue;
             try
             {
@@ -322,8 +335,7 @@ public final class ComputerService
             catch (IllegalArgumentException ignored)
             {
             }
-        for (var existing : r.machines.values())
-            adopt(existing);
+        retireRemoved(r);
         String shipId = vessel == null ? "" : vessel.getStringOr("id", "");
         long local = vessel == null ? position.asLong() : position.subtract(WorldStore.pos(vessel, "base")).asLong();
         String dim = vessel == null ? level.dimension().identifier().toString() : "";
@@ -335,10 +347,23 @@ public final class ComputerService
                 player.sendSystemMessage(net.minecraft.network.chat.Component.literal("World computer limit reached"));
                 return;
             }
-            var data = new CompoundTag();
-            data.putString("id", UUID.randomUUID().toString());
-            data.putString("owner", player.getUUID().toString());
-            machine = new Machine(server, shipId, dim, local, data);
+            // A terminal placed where a broken one stood gets that computer back, its files and jobs included.
+            var records = vessel == null ? WorldStore.get(server).section("standaloneComputers") : vessel.getCompoundOrEmpty("computers");
+            String key = vessel == null ? dim + "/" + local : Long.toString(local);
+            var saved = records.getCompoundOrEmpty(key);
+            if (saved.getBooleanOr(REMOVED, false) && !saved.getStringOr("id", "").isEmpty())
+            {
+                saved.remove(REMOVED);
+                machine = new Machine(server, shipId, dim, local, saved);
+                WorldStore.get(server).requestSave();
+            }
+            else
+            {
+                var data = new CompoundTag();
+                data.putString("id", UUID.randomUUID().toString());
+                data.putString("owner", player.getUUID().toString());
+                machine = new Machine(server, shipId, dim, local, data);
+            }
             r.machines.put(machine.id, machine);
             save(machine);
         }
@@ -569,11 +594,75 @@ public final class ComputerService
     {
         var s = KEY.existing(server);
         if (s != null)
+        {
+            retireRemoved(s);
             for (var m : s.machines.values())
             {
                 adopt(m);
                 save(m);
             }
+        }
+    }
+
+    /** Marks a saved computer whose terminal was broken: it keeps its disk, takes no slot, and comes back when a terminal is placed at its spot. */
+    private static final String REMOVED = "terminalRemoved";
+
+    /**
+     * Retire only a loaded terminal confirmed gone, never a cold, stored or moving computer. It leaves the running registry (its slot is free at once) and its
+     * sessions end; its saved disk stays, marked, for a terminal placed at the same spot.
+     */
+    private static void retireRemoved(State runtime)
+    {
+        if (TravelService.worldMutation())
+            return;
+        for (var iterator = runtime.machines.values().iterator(); iterator.hasNext();)
+        {
+            var machine = iterator.next();
+            adopt(machine);
+            // A ship that no longer exists took its computers' disks with its record: its machines leave the registry and their slots are free.
+            if (!machine.ship.isEmpty() && ship(machine) == null)
+            {
+                iterator.remove();
+                endSessions(runtime, machine);
+                continue;
+            }
+            try
+            {
+                locate(machine);
+            }
+            catch (RemovedTerminal gone)
+            {
+                save(machine);
+                var vessel = ship(machine);
+                var records = machine.ship.isEmpty() ? WorldStore.get(machine.server).section("standaloneComputers") : vessel.getCompoundOrEmpty("computers");
+                String key = machine.ship.isEmpty() ? machine.dimension + "/" + machine.position : Long.toString(machine.position);
+                if (records.getCompoundOrEmpty(key).getStringOr("id", "").equals(machine.id))
+                {
+                    records.getCompoundOrEmpty(key).putBoolean(REMOVED, true);
+                    WorldStore.get(machine.server).requestSave();
+                }
+                iterator.remove();
+                endSessions(runtime, machine);
+            }
+            catch (ScriptLanguage.Unavailable | IllegalArgumentException unavailable)
+            {
+                // Missing dimensions/metadata and unloaded or locked hulls are not destruction.
+            }
+        }
+    }
+
+    /** Ends the sessions on a machine that left the registry, closing their screens. */
+    private static void endSessions(State runtime, Machine machine)
+    {
+        runtime.sessions.entrySet().removeIf(entry ->
+        {
+            if (entry.getValue().machine != machine)
+                return false;
+            var player = machine.server.getPlayerList().getPlayer(entry.getKey());
+            if (player != null && ServerPlayNetworking.canSend(player, Screen.TYPE))
+                ServerPlayNetworking.send(player, new Screen(entry.getValue().id, "", false));
+            return true;
+        });
     }
 
     /** The terminal is loaded and still a terminal, within reach, and neither it nor the player is held by a move. */
@@ -603,6 +692,7 @@ public final class ComputerService
         KEY.ticking(ServerContext.Phase.COMPUTERS, server ->
         {
             hydrate(server);
+            retireRemoved(state(server));
             takeInput(server);
             var r = state(server);
             r.executionTick = server.getTickCount();

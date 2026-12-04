@@ -66,19 +66,34 @@ class RoomLootTablesTest
             for (var file : files.filter(f -> f.toString().endsWith(".json")).toList())
                 for (var pool : JsonParser.parseString(Files.readString(file)).getAsJsonObject().getAsJsonArray("pools"))
                 {
-                    assertTrue(pool.getAsJsonObject().getAsJsonObject("rolls").get("max").getAsInt() >= 1, file.toString());
+                    var rolls = pool.getAsJsonObject().getAsJsonObject("rolls");
+                    assertTrue(rolls.get("min").getAsInt() >= 0 && rolls.get("max").getAsInt() >= Math.max(1, rolls.get("min").getAsInt()), file.toString());
+                    assertFalse(pool.getAsJsonObject().getAsJsonArray("entries").isEmpty(), file.toString());
                     for (var entry : pool.getAsJsonObject().getAsJsonArray("entries"))
                     {
                         var e = entry.getAsJsonObject();
                         assertTrue(e.get("name").getAsString().contains(":"), file + " names its items with a namespace");
                         assertTrue(!e.has("weight") || e.get("weight").getAsInt() > 0, file.toString());
+                        if (e.has("modifier"))
+                        {
+                            var value = e.get("modifier");
+                            var modifiers = value.isJsonArray() ? value.getAsJsonArray() : new JsonArray();
+                            if (!value.isJsonArray())
+                                modifiers.add(value);
+                            for (var modifier : modifiers)
+                                if (modifier.getAsJsonObject().get("type").getAsString().equals("minecraft:set_count"))
+                                {
+                                    var count = modifier.getAsJsonObject().getAsJsonObject("count");
+                                    assertTrue(count.get("min").getAsInt() > 0 && count.get("max").getAsInt() >= count.get("min").getAsInt(), file.toString());
+                                }
+                        }
                     }
                 }
         }
     }
 
     @Test
-    void aDerelictRoomAlwaysHoldsSomethingAndGetsBetterWithDanger() throws Exception
+    void aDerelictRoomHasGuaranteedLootAndRetainsItsFindChoicesWithDanger() throws Exception
     {
         for (var key : KEYS)
         {
@@ -86,13 +101,13 @@ class RoomLootTablesTest
             for (int tier = 0; tier <= 3; tier++)
             {
                 var table = read("derelict/" + key + "_" + tier);
+                assertTrue(table.getAsJsonArray("pools").asList().stream().map(e -> e.getAsJsonObject()).anyMatch(pool -> pool.getAsJsonObject("rolls").get("min").getAsInt() > 0 && !pool.getAsJsonArray("entries").isEmpty()), key + " tier " + tier + " guarantees a nonempty roll");
                 int finds = table.getAsJsonArray("pools").get(table.getAsJsonArray("pools").size() - 1).getAsJsonObject().getAsJsonArray("entries").size();
                 assertTrue(finds >= previous, key + " keeps its finds as danger rises");
                 previous = finds;
             }
         }
-        // Tier 0 and tier 3 each carry finds in the last pool.
-        assertTrue(read("derelict/archive_3").getAsJsonArray("pools").size() > read("derelict/archive_0").getAsJsonArray("pools").size() - 1);
+
     }
 
     @Test

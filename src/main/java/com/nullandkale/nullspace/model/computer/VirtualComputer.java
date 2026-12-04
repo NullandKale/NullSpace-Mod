@@ -118,12 +118,13 @@ public final class VirtualComputer implements ScriptLanguage.Host
         boolean repaint = false;
         for (int i = 0; i < input.length(); i++)
         {
-            char c = input.charAt(i);
+            int c = input.codePointAt(i);
+            i += Character.charCount(c) - 1;
             if (c == 0)
                 continue;
             if (!escape.isEmpty())
             {
-                escape += c;
+                escape += Character.toString(c);
                 if (escape.equals("\033["))
                     continue;
                 if (escape.length() > 8)
@@ -148,9 +149,9 @@ public final class VirtualComputer implements ScriptLanguage.Host
                         caret = line.length();
                     }
                     else if (sequence.equals("\033[D"))
-                        caret = Math.max(0, caret - 1);
+                        caret = caret == 0 ? 0 : line.offsetByCodePoints(caret, -1);
                     else if (sequence.equals("\033[C"))
-                        caret = Math.min(line.length(), caret + 1);
+                        caret = caret == line.length() ? caret : line.offsetByCodePoints(caret, 1);
                     repaint = true;
                 }
                 continue;
@@ -245,15 +246,16 @@ public final class VirtualComputer implements ScriptLanguage.Host
             {
                 if (caret > 0)
                 {
-                    line = line.substring(0, caret - 1) + line.substring(caret);
-                    caret--;
+                    int previous = line.offsetByCodePoints(caret, -1);
+                    line = line.substring(0, previous) + line.substring(caret);
+                    caret = previous;
                     repaint = true;
                 }
             }
-            else if (c >= 32 && c <= 126 && line.length() < 1024)
+            else if (c >= 32 && !Character.isISOControl(c) && (c < Character.MIN_SURROGATE || c > Character.MAX_SURROGATE) && line.length() + Character.charCount(c) <= 1024)
             {
-                line = line.substring(0, caret) + c + line.substring(caret);
-                caret++;
+                line = line.substring(0, caret) + Character.toString(c) + line.substring(caret);
+                caret += Character.charCount(c);
                 repaint = true;
             }
         }

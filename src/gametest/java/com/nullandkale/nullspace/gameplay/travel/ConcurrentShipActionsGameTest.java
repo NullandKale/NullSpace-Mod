@@ -108,7 +108,9 @@ public final class ConcurrentShipActionsGameTest
         ctx.getLevel().getServer().getPlayerList().placeNewPlayer(connection, f.player, cookie);
         f.player.setGameMode(GameType.SURVIVAL);
         f.home();
-        return new Client(f, connection, channel);
+        var client = new Client(f, connection, channel);
+        TestWaits.onFinish(ctx, client::close);
+        return client;
     }
 
     private static net.minecraft.nbt.CompoundTag ground(Client client)

@@ -75,6 +75,11 @@ public final class TransferReplay
                 be.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data.get()));
                 be.setChanged();
             }
+            // Registration can depend on another half of a block. Run it only after every
+            // entity has its exact journal data, including its original external identity.
+            for (var at : positions(snapshot, min))
+                if (level.getBlockEntity(at) instanceof TransferredBlockEntity restored)
+                    restored.nullspace$afterTransferLoad();
         }
         finally
         {

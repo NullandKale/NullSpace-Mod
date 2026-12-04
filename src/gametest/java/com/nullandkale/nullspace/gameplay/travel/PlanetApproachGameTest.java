@@ -150,6 +150,7 @@ public final class PlanetApproachGameTest
             String emergency = ControllerChecks.reason(client.player(), ship, pad(client), ShipControl.Action.EMERGENCY_LAND);
             ctx.assertTrue(emergency.isEmpty(), "An emergency landing is offered without fuel: " + emergency);
             long engines = count(space, ship, ModBlocks.ENGINE);
+            ctx.assertTrue(engines > 0 && count(space, ship, ModBlocks.GENERATOR) > 0 && count(space, ship, ModBlocks.AIR_SUPPLY) > 0, "The crash fixture starts with engines, generators and bridge air");
             double before = distance(server, ship);
             ctx.assertTrue(before > 1000, "The fixture starts well away from the planet: " + before);
             PlanetApproach.begin(client.player(), ship, pad(client), true);
@@ -161,11 +162,11 @@ public final class PlanetApproachGameTest
                 var level = client.fixture().surface;
                 var landed = WorldStore.get(server).repository().find(id);
                 ctx.assertTrue(!landed.getBooleanOr("crashLanding", false), "The crash is applied once");
-                ctx.assertTrue(engines == 0 || count(level, landed, BrokenMachines.ENGINE) > 0, "The crash breaks engines");
+                ctx.assertTrue(count(level, landed, BrokenMachines.ENGINE) > 0, "The crash breaks engines");
                 var controller = WorldStore.pos(landed, "controller");
                 var generators = BlockPos.betweenClosedStream(WorldStore.bounds(landed).min(), WorldStore.bounds(landed).max()).map(BlockPos::immutable).filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR) || level.getBlockState(p).is(BrokenMachines.GENERATOR)).sorted(java.util.Comparator.comparingDouble(p -> p.distSqr(controller))).toList();
-                ctx.assertTrue(generators.isEmpty() || level.getBlockState(generators.getFirst()).is(ModBlocks.GENERATOR), "The generator nearest the helm survives the crash");
-                ctx.assertTrue(count(level, landed, ModBlocks.AIR_SUPPLY) > 0 || count(level, landed, BrokenMachines.AIR_SUPPLY) == 0, "An air supply survives for the bridge");
+                ctx.assertTrue(!generators.isEmpty() && level.getBlockState(generators.getFirst()).is(ModBlocks.GENERATOR), "The generator nearest the helm survives the crash");
+                ctx.assertTrue(count(level, landed, ModBlocks.AIR_SUPPLY) > 0, "An air supply survives for the bridge");
                 ctx.assertTrue(SceneService.observer(client.player()) != null, "The crew is still aboard their ship");
                 client.close();
                 ctx.succeed();

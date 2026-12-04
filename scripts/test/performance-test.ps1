@@ -24,7 +24,7 @@ if (@($StartupJournals | Where-Object { $_ -lt 0 -or $_ -gt 10000 }).Count) { th
 
 Import-Module (Join-Path $RepoRoot 'scripts/lib/LocalVerification.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $RepoRoot 'scripts/lib/TestWorldCleanup.psm1') -Force
-& "$RepoRoot/scripts/build/Invoke-Gradle.ps1" exportLocalServerLaunch --no-configuration-cache --no-daemon --console=plain
+& "$RepoRoot/scripts/build/Invoke-Gradle.ps1" exportLocalServerLaunch -PreviewTools=true --no-configuration-cache --no-daemon --console=plain
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $spec = Get-Content -LiteralPath "$RepoRoot/build/local-server-launch.json" -Raw | ConvertFrom-Json
 $runRoot = Join-Path $RepoRoot ('build/performance/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $Label)

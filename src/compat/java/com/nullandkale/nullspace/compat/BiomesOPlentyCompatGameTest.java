@@ -25,7 +25,7 @@ import biomesoplenty.block.entity.AnomalyBlockEntity;
 /**
  * Biomes O' Plenty, the part of its content that the registry sweeps cannot set up for themselves: two fluids that
  * must stay in their basin, leaves that must stay on their tree, grass that spreads, and the anomaly block.
- * Everything here compiles against the mod, and every case passes at once when the mod is not loaded.
+ * Everything here compiles against the mod; a selected case requires it to be loaded.
  */
 public final class BiomesOPlentyCompatGameTest
 {
@@ -58,11 +58,10 @@ public final class BiomesOPlentyCompatGameTest
     {
         if (!loaded())
         {
-            ctx.succeed();
-            return;
+            throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
-        var make = EntityTravelGameTest.catalogBed(ctx, slot, "rivet_ranger");
-        ctx.runAfterDelay(30, () ->
+        var make = ModCompatGameTest.bed(ctx, slot);
+        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var start = bed.floor().getFirst();
@@ -78,15 +77,15 @@ public final class BiomesOPlentyCompatGameTest
     {
         var level = site.level();
         level.getServer().getPlayerList().remove(site.bed().player());
-        WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(site.bed().shipId()));
+        com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(site.bed().shipId()));
         ModCompatGameTest.conclude(ctx, name, notes, anomalies);
     }
 
-    private static void trip(Site site, Map<String, String> anomalies, String label)
+    private static void trip(GameTestHelper ctx, Site site, Map<String, String> anomalies, String label)
     {
         try
         {
-            for (var problem : EntityTravelGameTest.roundTrip(site.bed(), List.of(), Set.of()))
+            for (var problem : EntityTravelGameTest.roundTrip(ctx, site.bed(), List.of(), Set.of()))
                 anomalies.put(label + ": " + (problem.length() > 80 ? problem.substring(0, 80) : problem), problem);
         }
         catch (IllegalArgumentException refused)
@@ -146,7 +145,7 @@ public final class BiomesOPlentyCompatGameTest
                 level.scheduleTick(center, fluids.get(i), fluids.get(i).getTickDelay(level));
                 before.add(fluidAround(level, center, fluids.get(i)));
             }
-            trip(site, anomalies, "Fluids");
+            trip(ctx, site, anomalies, "Fluids");
             for (int i = 0; i < fluids.size(); i++)
             {
                 var center = site.areas().get(i);
@@ -241,12 +240,13 @@ public final class BiomesOPlentyCompatGameTest
             build.run();
             tickAll(level, leafCells, 200, 4242);
             int control = count(level, leafCells, BOPBlocks.FIR_LEAVES);
+            ctx.assertTrue(control == leafCells.size(), "Every leaf against the control trunk survives its random ticks");
             for (var at : leafCells)
                 level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
             level.setBlock(c, Blocks.AIR.defaultBlockState(), 18);
             level.setBlock(c.above(), Blocks.AIR.defaultBlockState(), 18);
             build.run();
-            trip(site, anomalies, "Tree");
+            trip(ctx, site, anomalies, "Tree");
             int arrivedWith = count(level, leafCells, BOPBlocks.FIR_LEAVES);
             tickAll(level, leafCells, 200, 4242);
             int after = count(level, leafCells, BOPBlocks.FIR_LEAVES);
@@ -292,8 +292,9 @@ public final class BiomesOPlentyCompatGameTest
             build.run();
             tickAll(level, patch, 400, 99);
             int control = count(level, patch, BOPBlocks.ORIGIN_GRASS_BLOCK);
+            ctx.assertTrue(control > 1, "The control grass actually spreads before travel is compared");
             build.run();
-            trip(site, anomalies, "Grass");
+            trip(ctx, site, anomalies, "Grass");
             tickAll(level, patch, 400, 99);
             int after = count(level, patch, BOPBlocks.ORIGIN_GRASS_BLOCK);
             notes.add("origin grass in a 3 x 3 dirt patch after 400 random ticks per cell: " + control + " cells without a trip, " + after + " after a trip");
@@ -313,8 +314,7 @@ public final class BiomesOPlentyCompatGameTest
     {
         if (!loaded())
         {
-            ctx.succeed();
-            return;
+            throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
         var level = ctx.getLevel();
         var base = new BlockPos(330000, 70, 270000);
@@ -358,7 +358,7 @@ public final class BiomesOPlentyCompatGameTest
                 end(ctx, site, notes, anomalies, "biomesoplenty-anomaly");
                 return;
             }
-            trip(site, anomalies, "Anomaly");
+            trip(ctx, site, anomalies, "Anomaly");
             if (!(level.getBlockEntity(at) instanceof AnomalyBlockEntity))
                 anomalies.put("biomesoplenty:anomaly", "lost its block entity in the trip");
             ctx.runAfterDelay(60, () ->

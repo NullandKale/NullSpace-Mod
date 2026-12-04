@@ -28,15 +28,12 @@ import net.minecraft.world.level.storage.LevelResource;
 /** Opt-in only: prepare and verify execute in separate JVMs against the same disposable save. */
 public final class CrashRecoveryGameTest
 {
-    @GameTest(maxTicks = 400)
+    @GameTest(manualOnly = true, maxTicks = 400)
     public void restart(GameTestHelper ctx) throws java.io.IOException
     {
         String mode = System.getProperty("nullspace.crash.mode", "");
         if (mode.isEmpty())
-        {
-            ctx.succeed();
-            return;
-        }
+            throw new IllegalArgumentException("This process driver requires its crash/restart script and mode");
         var server = ctx.getLevel().getServer();
         var planet = server.overworld();
         boolean landing = System.getProperty("nullspace.crash.direction", "launch").equals("landing");
@@ -54,11 +51,13 @@ public final class CrashRecoveryGameTest
         var targetController = landing ? landingTransform.apply(spaceController) : spaceController;
         var sourceMin = landing ? new BlockPos(0, 96, 0) : base.above();
         var targetMin = landing ? base.above() : new BlockPos(0, 96, 0);
+        var computerLocal = new BlockPos(3, 2, 4);
         planet.setChunkForced(256, 256, true);
         space.setChunkForced(0, 0, true);
         if (mode.equals("prepare"))
         {
             ShipTestFixture.build(planet, base);
+            planet.setBlock(base.above().offset(computerLocal), ModBlocks.TERMINAL.defaultBlockState(), 18);
             TestPads.register(planet, base.offset(-1, 1, 3), new PadScanner.Pad(4096, 4103, 96, 4096, 4103), "Crash Home");
             for (int x = 2; x <= 5; x++)
                 planet.setBlock(base.offset(x, 3, 5), new net.minecraft.world.level.block.Block[]{ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.AIR_SUPPLY, ModBlocks.LOCAL_SCANNER}[x - 2].defaultBlockState(), 18);
@@ -102,6 +101,7 @@ public final class CrashRecoveryGameTest
                 vessel.getListOrEmpty("crew").add(offline);
                 manifest.putString("offline", offline.getStringOr("id", ""));
                 var computer = new VirtualComputer((name, args) -> 0);
+                ctx.assertTrue(source.getBlockState(sourceMin.offset(computerLocal)).is(ModBlocks.TERMINAL), "The saved disk belongs to a real terminal in the source hull");
                 for (int i = 0; i < 4; i++)
                     computer.files.write("/home/crew/cargo" + i, "\u661f\uD83D\uDE80".repeat(5461));
                 computer.files.write("/home/crew/job.py", "x = 7\nsleep(50)\nx = 8");
@@ -112,7 +112,7 @@ public final class CrashRecoveryGameTest
                 disk.putString("owner", player.getUUID().toString());
                 disk.put("image", ComputerImageCodec.encode(computer.save()));
                 var computers = new CompoundTag();
-                computers.put(Long.toString(BlockPos.ZERO.asLong()), disk);
+                computers.put(Long.toString(computerLocal.asLong()), disk);
                 vessel.put("computers", computers);
                 manifest.put("systems", vessel.getCompoundOrEmpty("systems").copy());
                 WorldStore.write(file, manifest);
@@ -164,7 +164,9 @@ public final class CrashRecoveryGameTest
                 if (committed)
                     RotatedShipState.ship(expectedState, landing ? landingTransform : new ShipTransform(base.above(), new BlockPos(0, 96, 0), 8, 8, 0));
                 ctx.assertTrue(vessel != null && vessel.getCompoundOrEmpty("systems").equals(expectedState.getCompoundOrEmpty("systems")), "Real restart must preserve device identities, power configuration, stored energy," + " and finite room air exactly");
-                var computerRecord = vessel.getCompoundOrEmpty("computers").getCompoundOrEmpty(Long.toString(landing && committed ? landingTransform.local(BlockPos.ZERO).asLong() : BlockPos.ZERO.asLong()));
+                var recoveredComputerLocal = landing && committed ? landingTransform.local(computerLocal) : computerLocal;
+                ctx.assertTrue(authoritative.getBlockState(WorldStore.pos(vessel, "base").offset(recoveredComputerLocal)).is(ModBlocks.TERMINAL), "Recovery preserves the physical terminal at its transformed position");
+                var computerRecord = vessel.getCompoundOrEmpty("computers").getCompoundOrEmpty(Long.toString(recoveredComputerLocal.asLong()));
                 var restoredComputer = new VirtualComputer((name, args) -> 0);
                 restoredComputer.restore(ComputerImageCodec.decode(computerRecord.get("image")));
                 ctx.assertTrue(restoredComputer.files.read("/home/crew/cargo3").equals("\u661f\uD83D\uDE80".repeat(5461)) && restoredComputer.processes.size() == 1 && restoredComputer.processes.values().iterator().next().job().pc == 2, "Fresh JVM recovery preserves a large Unicode computer disk and sleeping detached" + " program counter");

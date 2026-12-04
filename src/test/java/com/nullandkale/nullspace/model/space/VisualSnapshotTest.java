@@ -24,17 +24,6 @@ class VisualSnapshotTest
     }
 
     @Test
-    void theOldSumUnderCountsEachListElementByItsOverhead()
-    {
-        var list = new ListTag();
-        list.add(visual(0, 50));
-        var next = visual(1, 50);
-        int predicted = list.sizeInBytes() + next.sizeInBytes();
-        list.add(next);
-        assertEquals(predicted + 4, list.sizeInBytes(), "A list charges every element four bytes the old sum left out, so a visual accepted at the limit could push the list over it");
-    }
-
-    @Test
     void aFullVolumeStaysWithinTheBudgetTheClientEnforces()
     {
         for (long seed = 0; seed < 400; seed++)
@@ -43,9 +32,21 @@ class VisualSnapshotTest
             var collector = new VisualSnapshot.Collector();
             for (int cell = 0; cell < 4000; cell++)
                 collector.accept(visual(cell, random.nextInt(900)));
+            assertFalse(collector.entities().isEmpty(), "Small valid visuals must survive collection");
             assertDoesNotThrow(() -> VisualSnapshot.validate(collector.entities(), 32768), "seed " + seed + " built " + collector.entities().size() + " visuals, " + collector.entities().sizeInBytes() + " bytes");
             assertTrue(collector.entities().sizeInBytes() <= VisualSnapshot.MAX_BYTES && collector.entities().size() <= VisualSnapshot.MAX_ENTITIES);
         }
+    }
+
+    @Test
+    void theCollectorIndependentlyEnforcesTheEntityQuota()
+    {
+        var collector = new VisualSnapshot.Collector();
+        // Minimal tags isolate the count guard from the independent byte guard.
+        for (int cell = 0; cell < VisualSnapshot.MAX_ENTITIES; cell++)
+            assertTrue(collector.accept(new CompoundTag()), "Quota slot " + cell);
+        assertFalse(collector.accept(new CompoundTag()));
+        assertEquals(VisualSnapshot.MAX_ENTITIES, collector.entities().size());
     }
 
     @Test

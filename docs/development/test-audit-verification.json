@@ -1,0 +1,178 @@
+{
+  "status": "implementation_fixes_verified",
+  "review_dates_local": [
+    "2026-12-03",
+    "2026-12-04"
+  ],
+  "final_inputs_sha256": "1dcc55f14232c9cabeac5f359c813cf093bf074207e702d7620771d5fb91a65a",
+  "combined_sweep": {
+    "path": "build/parallel-verification/20261204-100512-877758/result.json",
+    "inputs_sha256": "95e1587d141adc770f90fe5c527a84f0771552121cbde8156b8468c0ddced9c7",
+    "status": "failed",
+    "all_selected_results_collected": true,
+    "native_failures_before_corrections": 5,
+    "graphical_passed": 33
+  },
+  "interpretation": "Latest applicable passes combine one frozen broad integration batch and affected reruns after every selected outcome was collected. The final optional Waystones position correction was rerun with the mod loaded; standard native/client paths do not load that target. This is not a second full release-certification sweep.",
+  "inventory": {
+    "original_cases": 1204,
+    "current_cases_all_profiles": 1198,
+    "current_classes_all_profiles": 296,
+    "default_declared_cases": 1159,
+    "unit_methods": 740,
+    "deleted_cases": 16,
+    "merged_cases": 10,
+    "native_contracts_moved_to_unit": 2,
+    "explicit_review_cases": 24,
+    "explicit_process_drivers": 3,
+    "implementation_regressions_added": 16
+  },
+  "unit": {
+    "executions": 849,
+    "passed": 849,
+    "failed": 0,
+    "skipped": 0,
+    "interpretation": "Complete follow-up unit batch had one cursor-fixture failure; its corrected 36-case class passed, and the new Nano regression has a separate passing XML. Unchanged cases retain their broad XML plus the complete follow-up batch receipt.",
+    "receipts": [
+      "build/test-audit/fixes-followup-checks.log",
+      "build/test-audit/fixes-followup-focused-checks.log",
+      "build/test-audit/final-unit-extra"
+    ]
+  },
+  "latest_applicable_outcomes": {
+    "native": {
+      "PASS": 386
+    },
+    "client": {
+      "PASS": 33
+    },
+    "compat": {
+      "PASS": 12
+    }
+  },
+  "unfixed_regression_failures": {},
+  "focused_receipts": [
+    "build/focused-tests/20261204-103827-ComputerServiceBoundaryGameTest-bb6e/result.json",
+    "build/focused-tests/20261204-102055-BiomesOPlentyCompatGameTest-f8de/native-tests.xml",
+    "build/focused-tests/20261204-104927-PositionKeyedModsCompatGameTest-7ab8/result.json",
+    "build/local-crash/20261204-103954-ba1fa0/result.json",
+    "build/local-multiplayer/20261204-104545-140b6c/result.json"
+  ],
+  "behavior_comparisons": {
+    "states_considered": 928,
+    "unsupported_states": 113,
+    "stable_tick_comparisons": 723,
+    "survival_comparisons": 773,
+    "anomalies": 0
+  },
+  "mutation": {
+    "gradleExit": 1,
+    "mutation": "Reverse orbit ordering",
+    "witness": "REVIEW_MUTATION_WITNESS: 545 wrong selections; seed=1 choice=barren expected=sol_luna actual=sol_4_a\n",
+    "killedBy": "rankingUsesDistanceThenPlanetThenOrbitThenId()",
+    "sourceSha256": "fe647e20fde16e513edb276110ea287b899595e6d5114c9ad245a58f1db622b6",
+    "status": "killed"
+  },
+  "timing_observations_seconds": {
+    "baseline_slowest_native_worker": 1541.7751458999999,
+    "reviewed_slowest_native_worker": 912.0815809,
+    "baseline_combined_hab": 1404.458,
+    "reviewed_combined_hab": 805.16,
+    "bounded_focused_hab": 120.23,
+    "comparison_limit": "Focused run has less contention; not an equivalent-load benchmark.",
+    "implementation_batch_slowest_native_worker": 872.4
+  },
+  "not_selected": [
+    "Full shipyard crash matrix",
+    "24 explicit review tools (compiled, excluded from defaults)",
+    "Planet restart was passed in the prior audit; not rerun in this implementation batch"
+  ],
+  "additional_implementation_findings": {
+    "executed_isolated_probes": [
+      "Stale air flood overwrites live consumption",
+      "Queued worker future is never resolved by shutdown cancellation",
+      "Replacement tool inherits paid repair"
+    ],
+    "source_inspection": [
+      "Deferred pad registration skips reauthorization",
+      "Weak map value retains its key through the level",
+      "UTF-16 input packet split can separate a surrogate pair"
+    ],
+    "status": "fixed; original counterexamples retained as historical evidence"
+  },
+  "prior_audit": {
+    "status": "review_completed_with_unfixed_findings",
+    "final_inputs_sha256": "d0bc0a88369e6e961baa17f352d5968e7e751fe3c85f44623db53c1f9ebce330",
+    "combined_sweep": {
+      "path": "build/parallel-verification/20261203-205851-2317d9/result.json",
+      "inputs_sha256": "f787351ad7d3532972c28fbb52be7e73d15cf90108cecbf0087ced2b39c816f1",
+      "status": "failed",
+      "all_selected_results_collected": true
+    },
+    "unit": {
+      "executions": 841,
+      "passed": 841,
+      "failed": 0,
+      "skipped": 0,
+      "receipt": "build/parallel-verification/20261203-205851-2317d9/unit"
+    },
+    "latest_applicable_outcomes": {
+      "native": {
+        "PASS": 377,
+        "FAIL": 1
+      },
+      "client": {
+        "PASS": 33
+      },
+      "compat": {
+        "PASS": 11,
+        "FAIL": 1
+      }
+    },
+    "unfixed_regression_failures": {
+      "com.nullandkale.nullspace.gameplay.computer.ComputerServiceBoundaryGameTest#brokenTerminalsReleaseTheirComputerSlots": "FAIL: build/parallel-verification/20261203-205851-2317d9/server-3/native-tests.xml; name=nullspace-test:computer_service_boundary_game_test_broken_terminals_release_their_computer_slots; seconds=2.713; (-5814872, 4, 6058731) Slots of broken terminals must be reusable by new terminals on tick 0",
+      "com.nullandkale.nullspace.compat.PositionKeyedModsCompatGameTest#aWaystoneStaysOneWaystone": "FAIL: build/focused-tests/20261204-082356-BiomesOPlentyCompatGameTest-f63c/native-tests.xml; name=nullspace-test:position_keyed_mods_compat_game_test_a_waystone_stays_one_waystone; seconds=97.195; (-14270101, 4, 3663685) Content from other mods that stops or changes a ship (position-waystones):\ndatabase held 66 waystone(s) before the trip\nafter the trip: 66 waystone(s), one at the spot\n1 anomalies; all remain failures\n  waystone identity: KNOWN UNFIXED: the waystone at the spot is a different one: 8abadf4b-a8bb-40df-a189-b3badcf6061a became 944d9c44-c576-4ab1-84b2-228aa3f8e3ab on tick 25"
+    }
+  },
+  "implementation_fixes": [
+    "Live air survives asynchronous topology publication; stale plans are rejected and current construction loss is accounted",
+    "Area-load ownership uses weak level values and removes completed mappings; no timed GC assertion is claimed",
+    "Repair inventory changes revoke paid authorization",
+    "Deferred pad actions bind the original world/position and revalidate access",
+    "UTF-16 packet cuts preserve pairs; shell/editor input and editing preserve Unicode through exact real-client paste and disk persistence",
+    "Worker cancellation resolves running, queued and subsequent futures",
+    "Removed loaded terminals release capacity, saved records and sessions while preserving cold/stored/moving machines",
+    "Waystones wait for transferred NBT and register both halves at the base; UUID and bound references survive travel",
+    "Legacy paused journeys restore their own authoritative berth reservation while respecting later choices"
+  ],
+  "physical_transfer_crash": {
+    "passed": 16,
+    "failed": 0,
+    "fresh_jvms": 32,
+    "prepare_exit": 86,
+    "verify_exit": 0,
+    "receipt": "build/local-crash/20261204-103954-ba1fa0/result.json"
+  },
+  "multiplayer": {
+    "status": "passed",
+    "roles": 2,
+    "unicode_paste_across_old_packet_boundary": true,
+    "receipt": "build/local-multiplayer/20261204-104545-140b6c/result.json"
+  },
+  "final_checks": {
+    "log": "build/test-audit/fixes-final-build.log",
+    "tasks": [
+      "assemble",
+      "verifyContentAssets",
+      "spotlessCheck"
+    ],
+    "case_ledger": "all 1198 declared cases match saved manual source reviews",
+    "status": "passed",
+    "artifact": {
+      "artifact": "build/libs/nullspace-0.9.3.jar",
+      "sha256": "4a22d2c006dd0abdd6bae7e75074725a3923c1edc59ed1eef57a398b810c7d0e",
+      "compiled_classes_matched": 977,
+      "mixin_manifest_matched": true
+    }
+  }
+}

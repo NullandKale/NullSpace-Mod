@@ -24,7 +24,7 @@ import com.supermartijn642.movingelevators.elevator.ElevatorGroupCapability;
 /**
  * Mods that keep a list of things by position outside the blocks themselves: Waystones' database, Chunk Loaders'
  * tickets, Moving Elevators' groups. A ship that takes its blocks away has to leave those lists as it found them,
- * and the registry sweeps cannot see a list. Each case passes at once when its mod is not loaded.
+ * and the registry sweeps cannot see a list. Each selected case requires its mod to be loaded.
  */
 public final class PositionKeyedModsCompatGameTest
 {
@@ -50,11 +50,10 @@ public final class PositionKeyedModsCompatGameTest
     {
         if (!loaded(mod))
         {
-            ctx.succeed();
-            return;
+            throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
-        var make = EntityTravelGameTest.catalogBed(ctx, slot, "rivet_ranger");
-        ctx.runAfterDelay(30, () ->
+        var make = ModCompatGameTest.bed(ctx, slot);
+        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var start = bed.floor().getFirst();
@@ -75,15 +74,15 @@ public final class PositionKeyedModsCompatGameTest
     {
         var level = site.level();
         level.getServer().getPlayerList().remove(site.bed().player());
-        WorldStore.get(level.getServer()).ships().removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(site.bed().shipId()));
+        com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(site.bed().shipId()));
         ModCompatGameTest.conclude(ctx, "position-" + name, notes, anomalies);
     }
 
-    private static void trip(Site site, Map<String, String> anomalies)
+    private static void trip(GameTestHelper ctx, Site site, Map<String, String> anomalies)
     {
         try
         {
-            for (var problem : EntityTravelGameTest.roundTrip(site.bed(), List.of(), Set.of()))
+            for (var problem : EntityTravelGameTest.roundTrip(ctx, site.bed(), List.of(), Set.of()))
                 anomalies.put(problem.length() > 80 ? problem.substring(0, 80) : problem, problem);
         }
         catch (RuntimeException refused)
@@ -109,11 +108,41 @@ public final class PositionKeyedModsCompatGameTest
                 return;
             }
             var uid = placed.get().getWaystoneUid();
+            // The pinned mod's createBoundScroll helper constructs a warp scroll instead.
+            // Bind the actual registered item, and prove the reference works before travel.
+            var bound = new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("waystones:bound_scroll")));
+            WaystonesAPI.setBoundWaystone(bound, placed.get());
+            var originalBinding = WaystonesAPI.getBoundWaystone(site.bed().player(), bound);
+            ctx.assertTrue(originalBinding.isPresent() && originalBinding.get().isValid() && originalBinding.get().getWaystoneUid().equals(uid) && originalBinding.get().getPos().equals(site.spot()) && originalBinding.get().getDimension() == level.dimension(), "The scroll must resolve to the actual waystone base before the trip");
+            var local = site.spot().subtract(WorldStore.pos(site.bed().ship(), "base"));
             int known = WaystonesAPI.getAllWaystones(server).size();
             notes.add("database held " + known + " waystone(s) before the trip");
             ctx.runAfterDelay(20, () ->
             {
-                trip(site, anomalies);
+                var previous = com.nullandkale.nullspace.gameplay.travel.TravelService.failureInjector;
+                boolean[] reachedSpace = {false};
+                try
+                {
+                    com.nullandkale.nullspace.gameplay.travel.TravelService.failureInjector = stage ->
+                    {
+                        previous.accept(stage);
+                        if (!stage.equals("COMMITTED") || site.bed().player().level() != site.bed().space())
+                            return;
+                        reachedSpace[0] = true;
+                        var current = WaystonesAPI.getWaystone(server, uid);
+                        if (current.isEmpty() || current.get().getDimension() != site.bed().space().dimension() || !current.get().getPos().equals(WorldStore.pos(site.bed().ship(), "base").offset(local)))
+                            anomalies.put("orbit identity", "Original UUID must resolve to its new position in space");
+                        if (WaystonesAPI.getAllWaystones(server).size() != known)
+                            anomalies.put("orbit database size", "Transfer must not register a second identity in space");
+                    };
+                    trip(ctx, site, anomalies);
+                }
+                finally
+                {
+                    com.nullandkale.nullspace.gameplay.travel.TravelService.failureInjector = previous;
+                }
+                if (!reachedSpace[0])
+                    anomalies.put("orbit check", "The identity assertion must actually run in space");
                 var after = WaystonesAPI.getWaystoneAt(level, site.spot());
                 int now = WaystonesAPI.getAllWaystones(server).size();
                 notes.add("after the trip: " + now + " waystone(s), " + (after.isPresent() ? "one at the spot" : "none at the spot"));
@@ -123,6 +152,9 @@ public final class PositionKeyedModsCompatGameTest
                     anomalies.put("waystone identity", "the waystone at the spot is a different one: " + uid + " became " + after.get().getWaystoneUid());
                 if (now != known)
                     anomalies.put("database size", "the database held " + known + " waystone(s) before the trip and " + now + " after");
+                var destination = WaystonesAPI.getBoundWaystone(site.bed().player(), bound);
+                if (destination.isEmpty() || !destination.get().isValid() || !destination.get().getWaystoneUid().equals(uid) || !destination.get().getPos().equals(site.spot()) || destination.get().getDimension() != level.dimension())
+                    anomalies.put("bound scroll", "A pre-transfer scroll must still resolve to the same waystone base on return; actual " + destination.map(d -> d.getDimension().identifier() + " " + d.getPos() + " " + d.getWaystoneUid()).orElse("unbound"));
                 end(ctx, site, notes, anomalies, "waystones");
             });
         });
@@ -155,14 +187,15 @@ public final class PositionKeyedModsCompatGameTest
                 notes.add("before: chunk loaded " + before.isChunkLoaded(chunk) + ", " + before.getChunksLoadedByPlayer(owner).size() + " chunk(s) for the owner");
                 if (!before.isChunkLoaded(chunk))
                     anomalies.put("(setup)", "the chunk loader did not load its chunk when placed, so there is nothing to check");
-                trip(site, anomalies);
+                int ticketsBefore = before.getChunksLoadedByPlayer(owner).size();
+                trip(ctx, site, anomalies);
                 var after = ChunkLoadingCapability.get(level);
                 var space = ChunkLoadingCapability.get(site.bed().space());
                 notes.add("after: chunk loaded " + after.isChunkLoaded(chunk) + ", " + after.getChunksLoadedByPlayer(owner).size() + " chunk(s) for the owner; space holds " + space.getChunksLoadedByPlayer(owner).size());
                 if (!after.isChunkLoaded(chunk))
                     anomalies.put("chunk", "the chunk loader's chunk is no longer loaded after the trip");
-                if (after.getChunksLoadedByPlayer(owner).size() != before.getChunksLoadedByPlayer(owner).size())
-                    anomalies.put("tickets", "the owner held " + before.getChunksLoadedByPlayer(owner).size() + " chunk(s) before and " + after.getChunksLoadedByPlayer(owner).size() + " after");
+                if (after.getChunksLoadedByPlayer(owner).size() != ticketsBefore)
+                    anomalies.put("tickets", "the owner held " + ticketsBefore + " chunk(s) before and " + after.getChunksLoadedByPlayer(owner).size() + " after");
                 if (!space.getChunksLoadedByPlayer(owner).isEmpty())
                     anomalies.put("space tickets", "the chunk loader left " + space.getChunksLoadedByPlayer(owner).size() + " ticket(s) in space");
                 end(ctx, site, notes, anomalies, "chunkloaders");
@@ -188,7 +221,7 @@ public final class PositionKeyedModsCompatGameTest
                 notes.add("before: " + before + " group(s)");
                 if (before == 0)
                     anomalies.put("(setup)", "no group formed when the controller was placed, so there is nothing to check");
-                trip(site, anomalies);
+                trip(ctx, site, anomalies);
                 ctx.runAfterDelay(30, () ->
                 {
                     int after = ElevatorGroupCapability.get(level).getGroups().size();

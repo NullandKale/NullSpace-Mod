@@ -27,7 +27,32 @@ public final class TestWaits
     private record Held(ServerLevel level, long chunk)
     {}
 
-    private static final Map<GameTestHelper, List<Held>> HELD = new WeakHashMap<>();
+    private static final Map<GameTestHelper, List<Held>> HELD = new java.util.IdentityHashMap<>();
+    private static final Map<GameTestHelper, List<Runnable>> CLEANUP = new java.util.IdentityHashMap<>();
+    private static final java.util.Set<net.minecraft.gametest.framework.GameTestInfo> CLEANUP_FAILURES = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    public static boolean cleanupFailed(net.minecraft.gametest.framework.GameTestInfo info)
+    {
+        return CLEANUP_FAILURES.contains(info);
+    }
+
+    /** Releases a test-owned resource after success or failure, before another test takes its lane. Server-thread only. */
+    public static void onFinish(GameTestHelper ctx, Runnable cleanup)
+    {
+        CLEANUP.computeIfAbsent(ctx, ignored -> new ArrayList<>()).add(cleanup);
+    }
+
+    /** Called by the test-only helper mixin for every native mock player, including players created by fixture helpers. */
+    public static void mockPlayer(GameTestHelper ctx, net.minecraft.server.level.ServerPlayer player)
+    {
+        onFinish(ctx, () ->
+        {
+            var server = ctx.getLevel().getServer();
+            // A respawn may have replaced this object with another player of the same UUID.
+            if (server.getPlayerList().getPlayer(player.getUUID()) == player || player.level().players().contains(player))
+                server.getPlayerList().remove(player);
+        });
+    }
 
     /** Forces a chunk loaded for this test and remembers it, so that {@link #loaded} can wait for its entities. */
     public static void hold(GameTestHelper ctx, ServerLevel level, int chunkX, int chunkZ)
@@ -68,6 +93,30 @@ public final class TestWaits
     /** Lets go of every chunk held by a test that is done, except those another running test also holds (called by the test queue each tick). */
     public static void releaseFinished()
     {
+        record Releasing(net.minecraft.gametest.framework.GameTestInfo test, Runnable action)
+        {}
+        var callbacks = new ArrayList<Releasing>();
+        for (var iterator = CLEANUP.entrySet().iterator(); iterator.hasNext();)
+        {
+            var entry = iterator.next();
+            var info = ((com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor) entry.getKey()).nullspace$testInfo();
+            if (info != null && info.isDone())
+            {
+                for (var callback : entry.getValue())
+                    callbacks.add(new Releasing(info, callback));
+                iterator.remove();
+            }
+        }
+        for (var cleanup : callbacks)
+            try
+            {
+                cleanup.action().run();
+            }
+            catch (RuntimeException | AssertionError error)
+            {
+                CLEANUP_FAILURES.add(cleanup.test());
+                com.nullandkale.nullspace.NullSpace.LOGGER.error("NULLSPACE_FIXTURE_CLEANUP_FAILED {}", cleanup.test().id(), error);
+            }
         synchronized (HELD)
         {
             var done = new ArrayList<Held>();
@@ -394,6 +443,8 @@ public final class TestWaits
             ctx.runAfterDelay(1, () ->
             {
                 awaiting(ctx, null);
+                if (failure != null)
+                    throw new IllegalStateException("The light engine failed while preparing this fixture", failure);
                 then.run();
             });
         }));

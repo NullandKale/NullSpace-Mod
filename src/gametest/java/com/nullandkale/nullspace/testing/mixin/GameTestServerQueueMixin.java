@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Replaces the GameTest server's fixed batches with the shared queue ({@link QueuedServerTests}). */
 @Mixin(GameTestServer.class)
@@ -25,6 +26,17 @@ abstract class GameTestServerQueueMixin
     @Shadow
     @Final
     private Stopwatch stopwatch;
+
+    @Inject(method = "evaluateTestsToRun", at = @At("HEAD"), cancellable = true)
+    private void nullspace$selectExplicitDrivers(net.minecraft.server.MinecraftServer server, CallbackInfoReturnable<java.util.List<net.minecraft.gametest.framework.GameTestBatch>> info)
+    {
+        // These batches are replaced by our queue. Vanilla removes manualOnly
+        // tests even from an explicit selection and exits before startTests.
+        // Let the queue validate and apply that selection, including drivers.
+        String selection = System.getProperty("fabric-api.gametest.filter", "");
+        if (!selection.isBlank())
+            info.setReturnValue(java.util.List.of());
+    }
 
     @Inject(method = "startTests", at = @At("HEAD"), cancellable = true)
     private void nullspace$startQueue(ServerLevel level, CallbackInfo info)

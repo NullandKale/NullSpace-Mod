@@ -66,6 +66,7 @@ class RoomTreeTest
             var layout = Shapes.layout(spec);
             var edges = edges(layout);
             int n = layout.spaces.size();
+            assertTrue(n > 0, spec + " must actually contain rooms");
             var parent = new int[n];
             Arrays.setAll(parent, i -> i);
             int cycles = 0;

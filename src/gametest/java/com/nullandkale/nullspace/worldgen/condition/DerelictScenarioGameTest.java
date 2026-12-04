@@ -191,7 +191,7 @@ public final class DerelictScenarioGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        int tornSeen = 0;
+        int tornSeen = 0, intactSeen = 0;
         // A breach wreck of each kind, at danger 3, forced to tell the breach story so there is always a hull to tear.
         for (var v : vessels(1, 0xB0B1E5L))
         {
@@ -224,7 +224,10 @@ public final class DerelictScenarioGameTest
                 boolean intact = !report.damaged().contains(room.id());
                 long breathing = cells.stream().filter(after::breathable).count();
                 if (intact && sealedBefore.get(room.id()))
+                {
+                    intactSeen++;
                     ctx.assertTrue(breathing == cells.size(), label + ": the whole room " + room.id() + " (" + room.use() + ") keeps its air, " + breathing + " of " + cells.size() + " cells");
+                }
                 if (!intact && breathing == 0)
                     anyTorn = true;
             }
@@ -236,6 +239,7 @@ public final class DerelictScenarioGameTest
             }
             clear(level, base, wreck.plan());
         }
+        ctx.assertTrue(intactSeen > 0, "The scenario must exercise whole rooms that were sealed before damage");
         ctx.assertTrue(tornSeen >= 2, "The scenario saw torn rooms vent: " + tornSeen);
         ctx.succeed();
     }

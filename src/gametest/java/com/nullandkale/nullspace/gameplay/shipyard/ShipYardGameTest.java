@@ -78,6 +78,11 @@ public final class ShipYardGameTest
                 for (var entry : blocks.entrySet())
                     if (entry.getValue().is(Blocks.FARMLAND))
                         ctx.assertTrue(ctx.getLevel().getBlockState(origin.offset(entry.getKey())).is(Blocks.FARMLAND), "Farm soil survives furnishing and native ticks");
+                    else if (entry.getValue().is(Blocks.WATER))
+                    {
+                        var fluid = level.getFluidState(origin.offset(entry.getKey()));
+                        ctx.assertTrue(fluid.is(net.minecraft.tags.FluidTags.WATER) && fluid.isSource(), "Every planted source remains in its channel at " + entry.getKey());
+                    }
                 for (var at : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(32, 32, 32)))
                     if (ctx.getLevel().getFluidState(at).is(net.minecraft.tags.FluidTags.WATER))
                         ctx.assertTrue(blocks.getOrDefault(at.subtract(origin), Blocks.AIR.defaultBlockState()).is(Blocks.WATER), "Water stays in its planted channel at " + at);

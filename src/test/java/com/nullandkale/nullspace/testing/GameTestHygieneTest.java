@@ -697,6 +697,36 @@ class GameTestHygieneTest
     }
 
     @Test
+    void cleanupsReleaseOnlyWhatTheirTestMade() throws IOException
+    {
+        none(sources().stream().flatMap(s -> sharedResetsInCleanup(s).stream()).collect(Collectors.toList()));
+    }
+
+    /** Whole-server resets: each clears or replaces state other tests are using at the same moment. */
+    private static final Pattern SHARED_RESET = Pattern.compile("ComputerService\\.replaced\\(|\\.reload\\(\\)|TransferRecovery\\.recover\\(|\\.replace\\(\\w+\\.snapshot\\(\\)");
+
+    /**
+     * A test's cleanup (TestWaits.onFinish) that resets a shared service. The hook releases what the test itself made, after success or failure: its mock
+     * players and connections, its job, its own ship or pads. A whole-service reset in it (the computer service's recovery reset cleared every other test's
+     * terminal sessions) is the test reaching into the others; a leftover that troubles other tests is the game's to handle (test hygiene, shared world).
+     */
+    static List<String> sharedResetsInCleanup(Source source)
+    {
+        var out = new ArrayList<String>();
+        var text = source.text();
+        var call = Pattern.compile("onFinish\\(").matcher(text);
+        while (call.find())
+        {
+            int open = call.end() - 1;
+            String body = text.substring(open, closing(text, open, '(', ')') + 1);
+            var reset = SHARED_RESET.matcher(body);
+            if (reset.find())
+                out.add(source.name() + ": a test cleanup resets a shared service (at character " + call.start() + ", \"" + reset.group() + "\"); release only what the test made");
+        }
+        return out;
+    }
+
+    @Test
     void graphicalTestsWaitForTheirTeleports() throws IOException
     {
         none(sources().stream().flatMap(s -> unawaitedTeleports(s).stream()).collect(Collectors.toList()));
@@ -814,6 +844,14 @@ class GameTestHygieneTest
     }
 
     // The rules above are only worth their name while they find what they are for.
+
+    @Test
+    void theCleanupRuleSeesSharedResets()
+    {
+        assertEquals(1, sharedResetsInCleanup(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.onFinish(ctx, () ->\n    {\n        ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);\n    });\n}"))).size());
+        assertEquals(1, sharedResetsInCleanup(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.onFinish(ctx, () -> WorldStore.get(server).reload());\n}"))).size());
+        assertEquals(0, sharedResetsInCleanup(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.onFinish(ctx, () -> server.getPlayerList().remove(player));\n    ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);\n}"))).size());
+    }
 
     @Test
     void theTeleportRuleSeesUnawaitedTeleports()

@@ -68,7 +68,7 @@ public final class QueuedServerTests
         String selection = System.getProperty("fabric-api.gametest.filter");
         Set<Identifier> selected = selection == null || selection.isBlank() ? null : new HashSet<>(GameTestServer.getTestsForSelection(server.registryAccess(), selection).map(test -> test.key().identifier()).toList());
         var loose = new ArrayList<Holder.Reference<GameTestInstance>>();
-        server.registryAccess().lookupOrThrow(Registries.TEST_INSTANCE).listElements().filter(test -> !test.value().manualOnly()).filter(test -> selected == null || selected.contains(test.key().identifier())).forEach(test ->
+        server.registryAccess().lookupOrThrow(Registries.TEST_INSTANCE).listElements().filter(test -> explicitlySelected() || !test.value().manualOnly()).filter(test -> selected == null || selected.contains(test.key().identifier())).forEach(test ->
         {
             String owner = classOf.get(test.key().identifier());
             if (owner == null)
@@ -103,6 +103,9 @@ public final class QueuedServerTests
 
     private boolean tick()
     {
+        // Clean before reporting a class or reusing its lane. Cleanup failures fail
+        // that class's queue receipt while the remaining selected checks still run.
+        TestWaits.releaseFinished();
         for (var iterator = running.entrySet().iterator(); iterator.hasNext();)
         {
             var entry = iterator.next();
@@ -110,12 +113,10 @@ public final class QueuedServerTests
                 continue;
             iterator.remove();
             if (entry.getKey() != null)
-                queue.finish(entry.getKey(), !failedToStart.contains(entry.getKey()) && entry.getValue().stream().noneMatch(GameTestInfo::hasFailed));
+                queue.finish(entry.getKey(), !failedToStart.contains(entry.getKey()) && entry.getValue().stream().noneMatch(info -> info.hasFailed() || TestWaits.cleanupFailed(info)));
         }
         freeLanes();
         refill();
-        // A finished test's held chunks are let go: a worker runs a few dozen classes, and every chunk each of them forced stayed loaded to the end.
-        TestWaits.releaseFinished();
         finished = drained && running.isEmpty() && tracker.isDone();
         return finished;
     }
@@ -303,7 +304,7 @@ public final class QueuedServerTests
             String mod = entrypoint.getProvider().getMetadata().getId();
             for (Class<?> level = type; level != null; level = level.getSuperclass())
                 for (Method method : level.getDeclaredMethods())
-                    if (method.isAnnotationPresent(GameTest.class))
+                    if (method.isAnnotationPresent(GameTest.class) && (!method.getAnnotation(GameTest.class).manualOnly() || explicitlySelected()))
                         classes.put(Identifier.fromNamespaceAndPath(mod, snake(type.getSimpleName() + "_" + method.getName())), type.getName());
         }
         return classes;
@@ -312,5 +313,10 @@ public final class QueuedServerTests
     private static String snake(String name)
     {
         return name.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean explicitlySelected()
+    {
+        return Boolean.getBoolean("nullspace.test.explicitSelection") || !System.getProperty("fabric-api.gametest.filter", "").isBlank();
     }
 }

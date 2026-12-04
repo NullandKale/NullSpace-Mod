@@ -16,14 +16,16 @@ class ComputerBoundaryTest
         c.files.write("/home/crew/busy.py", "x = 0\nwhile True:\n    x = x + 1\n");
         for (int i = 0; i < 8; i++)
             c.run("/home/crew/busy.py", ScriptLanguage.Syntax.PYTHON, true);
+        assertEquals(8, c.processes.size());
         for (int i = 0; i < 64; i++)
             assertTrue(c.tick(false, true, 1) <= 1);
+        assertEquals(8, c.processes.size(), "All jobs must survive the scheduling window");
         for (var p : c.processes.values())
             assertTrue(ScriptLanguage.number(p.job().variables.get("x")) > 0);
     }
 
     @Test
-    void sleepingAndUnattendedJobsCannotBlockReadyJobs()
+    void sleepingJobsCannotBlockAReadyJob()
     {
         var c = new VirtualComputer((n, a) -> 0);
         c.files.write("/home/crew/sleep.py", "sleep(50)\n");
@@ -92,6 +94,7 @@ class ComputerBoundaryTest
     {
         var c = new VirtualComputer((n, a) -> 0);
         String first = c.save();
+        assertSame(first, c.save(), "An immediate unchanged save reuses the image");
         c.tick(false, true);
         assertSame(first, c.save());
         c.files.write("/home/crew/new", "new");

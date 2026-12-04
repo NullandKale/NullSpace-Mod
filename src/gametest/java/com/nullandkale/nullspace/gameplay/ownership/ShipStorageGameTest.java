@@ -113,8 +113,14 @@ public final class ShipStorageGameTest
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "recall-" + index), false);
         var p = new ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
         server.getPlayerList().placeNewPlayer(connection, p, cookie);
+        TestWaits.onFinish(ctx, () ->
+        {
+            if (server.getPlayerList().getPlayer(p.getUUID()) == p || p.level().players().contains(p))
+                server.getPlayerList().remove(p);
+            channel.finishAndReleaseAll();
+        });
         p.setGameMode(GameType.SURVIVAL);
         return p;
     }
@@ -144,6 +150,15 @@ public final class ShipStorageGameTest
             var ship = StationGameTest.fixtureAt(space, base, true);
             com.nullandkale.nullspace.testing.TestPlaces.sceneAt(ship, com.nullandkale.nullspace.testing.TestPlaces.farScene(ctx.getLevel().getServer()));
             id = ship.getStringOr("id", "");
+            TestWaits.onFinish(ctx, () ->
+            {
+                var current = ship();
+                if (current != null)
+                    if (current.getBooleanOr("stored", false))
+                        com.nullandkale.nullspace.testing.TestVessels.remove(surface.getServer(), current);
+                    else
+                        StationGameTest.cleanup(WorldStore.level(surface.getServer(), current.getStringOr("dimension", "")), current);
+            });
             player = player(ctx, index);
             CrewRelease.authorize(ship, player);
             home();

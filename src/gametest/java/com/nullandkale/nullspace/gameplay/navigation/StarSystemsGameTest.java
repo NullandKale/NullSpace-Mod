@@ -141,17 +141,30 @@ public final class StarSystemsGameTest
         scene.putString("playerMarker", "preserve this edit");
         var oldHome = SceneCatalog.get(server).copy();
         var ship = new CompoundTag();
+        String shipId = UUID.randomUUID().toString();
+        ship.putString("id", shipId);
+        ship.putString("dimension", "minecraft:overworld");
+        ship.putLong("base", com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 100).asLong());
         var selected = new ShipDestination(ShipDestination.Kind.REGION, region.id(), BlockPos.ZERO, region.id(), region.name(), "Orbit");
         ship.put("destination", selected.save());
+        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
         store.save();
+        // An unchanged record may intentionally keep its object on reload.
+        // Remove only the live selection, so a no-op reload cannot pass.
+        ship.remove("destination");
+        ctx.assertTrue(ShipDestination.selected(ship) == null, "The unsaved control no longer has its destination");
         WorldStore.get(server).reload();
         var loaded = WorldStore.get(server);
         ctx.assertTrue(loaded.section("galaxy").equals(chart), "Chart is read from the world save, not rerolled");
         ctx.assertTrue(LocalSpaces.get(server, region.id()).equals(region), "Per-world cache refreshes after reload");
-        ctx.assertTrue(ShipDestination.selected(ship).region().equals(region.id()), "Selection accepts generated stable addresses");
+        var restored = loaded.repository().find(shipId);
+        ctx.assertTrue(restored != null, "The saved ship is present after reload");
+        var destination = ShipDestination.selected(restored);
+        ctx.assertTrue(destination != null && destination.kind() == selected.kind() && destination.reference().equals(selected.reference()) && destination.port().equals(selected.port()) && destination.region().equals(selected.region()) && destination.name().equals(selected.name()), "Every persisted destination field survives deserialization; availability is recomputed");
         ctx.assertTrue(SceneCatalog.region(server, region.id()).getStringOr("playerMarker", "").equals("preserve this edit"), "Edited regional scenes are never replaced");
         ctx.assertTrue(SceneCatalog.get(server).equals(oldHome), "Existing home scene is preserved");
         SceneCatalog.region(server, region.id()).remove("playerMarker");
+        com.nullandkale.nullspace.testing.TestVessels.remove(loaded, restored);
         loaded.save();
         ctx.succeed();
     }

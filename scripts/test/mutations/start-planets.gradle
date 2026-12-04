@@ -1,0 +1,42 @@
+// Explicit oracle experiment; never applied by ordinary test/check/build.
+allprojects {
+    afterEvaluate {
+        if (project == rootProject) {
+            sourceSets.test.java.srcDir(file('scripts/test/mutations/java'))
+            def sourceRoot = layout.buildDirectory.dir('test-audit/orbit-mutation/src')
+            def mutant = layout.buildDirectory.dir('test-audit/orbit-mutation/mutant-classes')
+            def generate = tasks.register('generateOrbitMutation') {
+                inputs.file('src/main/java/com/nullandkale/nullspace/gameplay/start/StartPlanets.java')
+                outputs.dir(sourceRoot)
+                doLast {
+                    def original = file('src/main/java/com/nullandkale/nullspace/gameplay/start/StartPlanets.java').text
+                    def seam = '.thenComparingDouble(Body::orbitRadius)'
+                    if (original.count(seam) != 1) throw new GradleException('Orbit comparator seam changed; review the mutation')
+                    def destination = sourceRoot.get().file('com/nullandkale/nullspace/gameplay/start/StartPlanets.java').asFile
+                    destination.parentFile.mkdirs()
+                    destination.text = original.replace(seam, '.thenComparingDouble(b -> -b.orbitRadius())')
+                }
+            }
+            def compile = tasks.register('compileOrbitMutation', JavaCompile) {
+                dependsOn tasks.named('classes'), generate
+                source sourceRoot
+                classpath = sourceSets.main.output + sourceSets.main.compileClasspath
+                destinationDirectory = mutant
+                javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+            }
+            tasks.named('test', Test) {
+                dependsOn compile
+                // Fabric's launcher creates another class loader over unmodified output.
+                // These selection cases are pure Java; the witness verifies the actual loaded code.
+                classpath = files(mutant) + classpath.filter { !it.name.startsWith('fabric-loader-junit-') }
+                filter {
+                    includeTestsMatching 'com.nullandkale.nullspace.gameplay.start.StartPlanetsTest'
+                    includeTestsMatching 'com.nullandkale.nullspace.gameplay.start.ReviewMutationWitnessTest'
+                }
+                reports.junitXml.outputLocation = layout.buildDirectory.dir('test-audit/orbit-mutation/results')
+                reports.html.outputLocation = layout.buildDirectory.dir('test-audit/orbit-mutation/report')
+                testLogging { events 'passed', 'failed'; showStandardStreams = true }
+            }
+        }
+    }
+}

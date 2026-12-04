@@ -216,6 +216,7 @@ class SpaceDefinitionTest
         var extent = new Vec3(100, 20, 37);
         var field = new SpaceDefinition.Field("partial", Vec3.ZERO, extent, 16, 1, 1, 4, 9, 0);
         var s = new SpaceDefinition("test:space", 0, 0, 1, 0, List.of(), List.of(), List.of(field));
+        assertFalse(s.instances().isEmpty(), "This populated field must actually exercise shape bounds");
         for (var b : s.instances())
         {
             double r = b.radius() * (1 + b.roughness());

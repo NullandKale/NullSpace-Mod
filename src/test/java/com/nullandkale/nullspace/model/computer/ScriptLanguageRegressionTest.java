@@ -70,34 +70,20 @@ class ScriptLanguageRegressionTest
     }
 
     @Test
-    void longStringLiteralsNeverThrowAnError()
+    void longStringAssignmentsKeepTheirExactValuesAndOversizedValuesFailInsideTheGuest()
     {
-        // StackOverflowError is not a RuntimeException, so it escapes every guest-error handler.
-        for (int length : new int[]{1_000, 4_000, 16_000})
+        for (int length : new int[]{1_000, 4_000, 8_192})
         {
-            String source = "x = '" + "a".repeat(length) + "'\n";
-            try
-            {
-                ScriptLanguage.compile(source, PY);
-            }
-            catch (IllegalArgumentException rejected)
-            {
-                // A clean guest-visible rejection is acceptable; a host Error is not.
-            }
+            String contents = "a".repeat(length);
+            var job = run("x = '" + contents + "'\n", PY);
+            assertTrue(job.done);
+            assertEquals("", job.failure);
+            assertEquals(contents, job.variables.get("x"));
         }
-    }
-
-    @Test
-    void longStringLiteralsInExpressionsNeverThrowAnError()
-    {
-        try
-        {
-            CompiledExpression.compile("'" + "a".repeat(8_000) + "'");
-        }
-        catch (IllegalArgumentException rejected)
-        {
-            // acceptable
-        }
+        var oversized = run("x = '" + "a".repeat(16_000) + "'\n", PY);
+        assertTrue(oversized.done);
+        assertEquals("Line 1: Value exceeds memory limit", oversized.failure);
+        assertFalse(oversized.variables.containsKey("x"));
     }
 
     // --- Python syntax -------------------------------------------------------------------------

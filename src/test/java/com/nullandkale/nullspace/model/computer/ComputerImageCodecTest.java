@@ -63,12 +63,14 @@ class ComputerImageCodecTest
     @Test
     void invalidUtf8WithAValidChecksumIsRejected()
     {
-        var forged = ComputerImageCodec.encode("x");
-        byte[] invalid = {(byte) 0xC3, (byte) 0x28};
-        forged.putByteArray("utf8", invalid);
-        forged.putByteArray("sha256", sha256(invalid));
-        var error = assertThrows(IllegalArgumentException.class, () -> ComputerImageCodec.decode(forged));
-        assertTrue(error.getMessage().contains("UTF-8"));
+        for (byte[] invalid : new byte[][]{{(byte) 0xc3, 0x28}, {(byte) 0xf0, (byte) 0x9f}, {(byte) 0xed, (byte) 0xa0, (byte) 0x80}, {(byte) 0xc0, (byte) 0x80}})
+        {
+            var forged = ComputerImageCodec.encode("");
+            forged.putByteArray("utf8", invalid);
+            forged.putByteArray("sha256", sha256(invalid));
+            var error = assertThrows(IllegalArgumentException.class, () -> ComputerImageCodec.decode(forged));
+            assertTrue(error.getMessage().contains("UTF-8"));
+        }
     }
 
     @Test
@@ -78,6 +80,10 @@ class ComputerImageCodecTest
         var tag = ComputerImageCodec.encode(exact);
         assertEquals(exact.length(), ComputerImageCodec.decode(tag).length());
         assertThrows(IllegalArgumentException.class, () -> ComputerImageCodec.encode(exact + "a"));
+        String multibyteExact = "\u661f".repeat(ComputerImageCodec.MAX_BYTES / 3) + "xx";
+        assertEquals(ComputerImageCodec.MAX_BYTES, ComputerImageCodec.encode(multibyteExact).getByteArray("utf8").orElseThrow().length);
+        assertEquals(multibyteExact, ComputerImageCodec.decode(ComputerImageCodec.encode(multibyteExact)));
+        assertThrows(IllegalArgumentException.class, () -> ComputerImageCodec.encode(multibyteExact + "x"));
         // Multibyte characters count by encoded size, not by Java length.
         String wide = "é".repeat(ComputerImageCodec.MAX_BYTES / 2 + 1);
         assertThrows(IllegalArgumentException.class, () -> ComputerImageCodec.encode(wide));

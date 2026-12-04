@@ -14,80 +14,40 @@ import net.minecraft.world.level.block.DoorBlock;
 
 public final class HabGalleryGameTest
 {
-    @GameTest(maxTicks = 1200)
-    public void everySmallHabInTheGalleryHasASurfaceDoorBuriedWallsAndAWalkWayDownToItsGrove(GameTestHelper ctx)
-    {
-        var server = ctx.getLevel().getServer();
-        var placed = HabGallery.build(server);
-        ctx.assertTrue(placed.size() == HabGallery.MAKERS.size(), "A hab for each maker: " + placed.size());
-        for (var hab : placed)
-            check(ctx, server.overworld(), hab);
-        ctx.succeed();
-    }
-
-    @GameTest(maxTicks = 2400)
-    public void everyMediumHabInTheGalleryHasASurfaceDoorBuriedWallsAndAWalkWayDownToItsGrove(GameTestHelper ctx)
-    {
-        var server = ctx.getLevel().getServer();
-        var placed = HabGallery.build(server, com.nullandkale.nullspace.worldgen.stations.StationSpec.Size.STANDARD);
-        for (var hab : placed)
-            check(ctx, server.overworld(), hab);
-        ctx.succeed();
-    }
-
-    /** A large hab is up to 512 by 512: it is built a slice a tick, as the command does, and then checked. */
-    @GameTest(maxTicks = 600000)
-    public void everyLargeHabInTheGalleryIsBuiltInSlicesAndHasASurfaceDoorBuriedWallsAndAWalkWayDownToItsGrove(GameTestHelper ctx)
-    {
-        var server = ctx.getLevel().getServer();
-        var job = HabGallery.start(server, com.nullandkale.nullspace.worldgen.stations.StationSpec.Size.LARGE);
-        var tick = new Runnable[1];
-        tick[0] = () ->
-        {
-            try
-            {
-                long started = System.currentTimeMillis();
-                boolean finished = job.step(HabGallery.PER_TICK);
-                com.nullandkale.nullspace.NullSpace.LOGGER.info("LARGE GALLERY tick {}: {} after {} ms", ctx.getTick(), job.progress(), System.currentTimeMillis() - started);
-                if (!finished)
-                {
-                    // A new Runnable each time: the framework forgets a task that schedules itself again.
-                    TestWaits.afterTicks(ctx, 2, "the next slice of the gallery", () -> tick[0].run());
-                    return;
-                }
-            }
-            catch (RuntimeException error)
-            {
-                com.nullandkale.nullspace.NullSpace.LOGGER.error("The large hab gallery failed in the test", error);
-                throw error;
-            }
-            for (var hab : job.placed())
-            {
-                ctx.assertTrue(hab.build().plan().blocks().keySet().stream().mapToInt(BlockPos::getX).max().orElse(0) < HabPlanner.MAX_WIDTH, hab.label() + " is inside 512 blocks across");
-                check(ctx, server.overworld(), hab);
-            }
-            ctx.succeed();
-        };
-        TestWaits.loaded(ctx, tick[0]);
-    }
-
-    /**
-     * The gallery the plain command builds: a grid of every size and layout form, with the crew in, built a slice a tick as the command builds it.
-     * Every hab is checked, and the whole gallery is timed, so a slow build shows up as a slow test.
+    /** One owned gallery replaces overlapping launches of the same coordinates.
+     * The thirteen cells cover every supported size/form pair and all makers.
+     * The first compact cell also supplies the real-light and unload checks.
      */
     @GameTest(maxTicks = 600000)
     public void theWholeGridGalleryIsBuiltAsTheCommandBuildsItAndEveryHabInItIsChecked(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
-        long started = System.nanoTime();
-        int[] index = {0};
-        // Each hab is checked as soon as it is placed and then let go: thirteen of them are too many blocks to hold at once.
+        var level = server.overworld();
+        int[] checked = {0};
+        var first = new HabGallery.Placed[1];
+        var large = new HabGallery.Placed[1];
         var job = HabGallery.start(server, com.nullandkale.nullspace.worldgen.stations.StationSpec.Size.STANDARD, HabGallery.EVERYTHING, true).checking(hab ->
         {
-            ctx.assertTrue(hab.build().hab().form() == HabGallery.EVERYTHING.get(index[0]).form(), hab.label() + " has the form its cell asks for: " + hab.build().hab().form());
-            check(ctx, server.overworld(), hab);
-            index[0]++;
+            var expected = HabGallery.EVERYTHING.get(checked[0]);
+            ctx.assertTrue(hab.build().hab().form() == expected.form(), hab.label() + " has its requested layout form");
+            ctx.assertTrue(hab.build().hab().plan().spec().maker() == expected.maker(), hab.label() + " has its requested maker");
+            ctx.assertTrue(hab.build().hab().plan().width() <= HabPlanner.MAX_WIDTH, hab.label() + " fits the maximum width");
+            check(ctx, level, hab);
+            var plan = hab.build().hab().plan();
+            var box = new net.minecraft.world.phys.AABB(hab.origin()).expandTowards(plan.width(), plan.height(), plan.depth());
+            var crew = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, box, m -> m.isPersistenceRequired() && (m instanceof net.minecraft.world.entity.monster.Enemy || m instanceof com.nullandkale.nullspace.content.entity.RepairBot));
+            ctx.assertTrue(!crew.isEmpty(), hab.label() + " contains its crew");
+            int lobbyTop = hab.origin().getY() + hab.build().hab().groundY();
+            ctx.assertTrue(crew.stream().noneMatch(m -> m.getY() >= lobbyTop), hab.label() + " keeps crew out of the lobby");
+            if (checked[0] == 8)
+                large[0] = hab;
+            if (checked[0]++ == 0)
+            {
+                first[0] = hab;
+                com.nullandkale.nullspace.gameplay.habs.HabVesselGameTest.checkRegistered(ctx, hab);
+            }
         });
+        TestWaits.onFinish(ctx, job::release);
         var tick = new Runnable[1];
         tick[0] = () ->
         {
@@ -96,51 +56,30 @@ public final class HabGalleryGameTest
                 TestWaits.afterTicks(ctx, 1, "the next slice of the gallery", () -> tick[0].run());
                 return;
             }
-            com.nullandkale.nullspace.NullSpace.LOGGER.info("HAB GALLERY grid of {} habs built in {} ms", job.placed().size(), (System.nanoTime() - started) / 1_000_000);
-            ctx.assertTrue(index[0] == HabGallery.EVERYTHING.size(), "A hab for every cell of the grid was checked: " + index[0]);
-            ctx.succeed();
+            ctx.assertTrue(checked[0] == HabGallery.EVERYTHING.size(), "Every grid cell was checked: " + checked[0]);
+            var hab = first[0];
+            chunks(ctx, level, hab, true);
+            lit(ctx, level, hab, () ->
+            {
+                chunks(ctx, level, hab, false);
+                TestWaits.describing(ctx, () -> "all chunks of the compact hab unloading");
+                TestWaits.until(ctx, () -> unloaded(level, hab), () ->
+                {
+                    chunks(ctx, level, hab, true);
+                    lit(ctx, level, hab, () ->
+                    {
+                        chunks(ctx, level, hab, false);
+                        chunks(ctx, level, large[0], true);
+                        com.nullandkale.nullspace.gameplay.habs.HabVesselGameTest.checkAirUpdates(ctx, large[0], () ->
+                        {
+                            chunks(ctx, level, large[0], false);
+                            ctx.succeed();
+                        });
+                    });
+                });
+            });
         };
         TestWaits.loaded(ctx, tick[0]);
-    }
-
-    /** Each form of layout stands in the gallery too: the small gallery in the stacked form (the others need room a small hab has not), checked like any other. */
-    @GameTest(maxTicks = 600000)
-    public void theSmallGalleryInTheStackedFormHasItsDoorsGroveAndWalkway(GameTestHelper ctx)
-    {
-        var server = ctx.getLevel().getServer();
-        var job = HabGallery.start(server, com.nullandkale.nullspace.worldgen.stations.StationSpec.Size.COMPACT, HabPlanner.Form.STACKED, false);
-        while (!job.step(Integer.MAX_VALUE / 2))
-        {
-        }
-        for (var hab : job.placed())
-        {
-            ctx.assertTrue(HabPlanner.formFor(hab.build().hab().plan().spec()) == HabPlanner.Form.STACKED, hab.label() + " is stacked");
-            check(ctx, server.overworld(), hab);
-        }
-        ctx.succeed();
-    }
-
-    /** The medium gallery as a ring, with the crew in it: every hab is checked, the crew stand in its rooms and none are in the lobby. */
-    @GameTest(maxTicks = 600000)
-    public void theMediumGalleryInTheRingFormWithItsCrewHasItsDoorsGroveAndWalkway(GameTestHelper ctx)
-    {
-        var server = ctx.getLevel().getServer();
-        var job = HabGallery.start(server, com.nullandkale.nullspace.worldgen.stations.StationSpec.Size.STANDARD, HabPlanner.Form.RING, true);
-        while (!job.step(Integer.MAX_VALUE / 2))
-        {
-        }
-        for (var hab : job.placed())
-        {
-            var plan = hab.build().hab();
-            ctx.assertTrue(HabPlanner.formFor(plan.plan().spec()) == HabPlanner.Form.RING, hab.label() + " is a ring");
-            check(ctx, server.overworld(), hab);
-            var box = new net.minecraft.world.phys.AABB(hab.origin().getX(), hab.origin().getY(), hab.origin().getZ(), hab.origin().getX() + plan.plan().width(), hab.origin().getY() + plan.plan().height(), hab.origin().getZ() + plan.plan().depth());
-            var crew = server.overworld().getEntitiesOfClass(net.minecraft.world.entity.Mob.class, box, m -> m.isPersistenceRequired() && (m instanceof net.minecraft.world.entity.monster.Enemy || m instanceof com.nullandkale.nullspace.content.entity.RepairBot));
-            ctx.assertTrue(!crew.isEmpty(), hab.label() + " has its crew in it: " + crew.size());
-            int lobbyTop = hab.origin().getY() + plan.groundY();
-            ctx.assertTrue(crew.stream().noneMatch(m -> m.getY() >= lobbyTop), hab.label() + " has no crew in the lobby");
-        }
-        ctx.succeed();
     }
 
     private static void check(GameTestHelper ctx, ServerLevel level, HabGallery.Placed hab)
@@ -188,25 +127,40 @@ public final class HabGalleryGameTest
         var grove = plan.groveRoom().interior();
         int groveStand = hab.origin().getY() + plan.groveRoom().standY();
         ctx.assertTrue(hab.origin().getY() >= level.getMinY(), hab.label() + " is entirely above the bottom of the world");
-        var reached = reach(level, inside, hab.origin().offset(grove.x0(), 0, grove.z0()), hab.origin().offset(grove.x1(), 0, grove.z1()), groveStand);
+        var bounds = new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(hab.origin(), hab.origin().offset(plan.plan().width() - 1, plan.plan().height() - 1, plan.plan().depth() - 1));
+        var reached = reach(level, inside, hab.origin().offset(grove.x0(), 0, grove.z0()), hab.origin().offset(grove.x1(), 0, grove.z1()), groveStand, bounds);
         ctx.assertTrue(reached, hab.label() + ": no walkway from the surface door to the grove");
     }
 
-    @GameTest(maxTicks = 1500)
-    public void theRoomsOfAHabAreLitByTheRealLightEngineLikeThoseOfAStation(GameTestHelper ctx)
+    private static void chunks(GameTestHelper ctx, ServerLevel level, HabGallery.Placed hab, boolean hold)
     {
-        var server = ctx.getLevel().getServer();
-        var level = server.overworld();
-        var hab = HabGallery.build(server).getFirst();
+        var plan = hab.build().hab().plan();
+        for (int x = hab.origin().getX() >> 4; x <= (hab.origin().getX() + plan.width()) >> 4; x++)
+            for (int z = hab.origin().getZ() >> 4; z <= (hab.origin().getZ() + plan.depth()) >> 4; z++)
+                if (hold)
+                {
+                    TestWaits.hold(ctx, level, x, z);
+                    level.getChunk(x, z);
+                }
+                else
+                    TestWaits.release(ctx, level, x, z);
+    }
+
+    private static boolean unloaded(ServerLevel level, HabGallery.Placed hab)
+    {
+        var plan = hab.build().hab().plan();
+        for (int x = hab.origin().getX() >> 4; x <= (hab.origin().getX() + plan.width()) >> 4; x++)
+            for (int z = hab.origin().getZ() >> 4; z <= (hab.origin().getZ() + plan.depth()) >> 4; z++)
+                if (level.getChunkSource().hasChunk(x, z))
+                    return false;
+        return true;
+    }
+
+    private static void lit(GameTestHelper ctx, ServerLevel level, HabGallery.Placed hab, Runnable then)
+    {
         var origin = hab.origin();
         var plan = hab.build().hab().plan();
-        // Keep the hab's chunks loaded while the light engine settles.
-        var chunks = new java.util.ArrayList<net.minecraft.world.level.ChunkPos>();
-        for (int cx = origin.getX() >> 4; cx <= (origin.getX() + plan.width()) >> 4; cx++)
-            for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + plan.depth()) >> 4; cz++)
-                chunks.add(new net.minecraft.world.level.ChunkPos(cx, cz));
-        chunks.forEach(c -> com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, c.x(), c.z()));
-        java.util.function.Supplier<int[]> measure = () ->
+        TestWaits.lit(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(plan.width(), 64, plan.depth())), () ->
         {
             int standing = 0, lit = 0;
             for (var room : plan.rooms())
@@ -227,75 +181,21 @@ public final class HabGalleryGameTest
                         }
                 }
             }
-            return new int[]{lit, standing};
-        };
-        TestWaits.lit(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(plan.width(), 64, plan.depth())), () ->
-        {
-            var m = measure.get();
-            chunks.forEach(c -> com.nullandkale.nullspace.testing.TestWaits.release(ctx, level, c.x(), c.z()));
-            ctx.assertTrue(m[1] > 100 && m[0] >= m[1] * 0.95, "At least 95 percent of the standing cells have block light 8 or more: " + m[0] + " of " + m[1]);
-            ctx.succeed();
+            ctx.assertTrue(standing > 100 && lit >= standing * 0.95, "At least 95 percent of standing cells have block light 8 before and after unloading: " + lit + " of " + standing);
+            then.run();
         });
     }
 
-    @GameTest(maxTicks = 2000)
-    public void aHabKeepsItsLightWhenItsChunksUnloadAfterTheBuildAndLoadAgain(GameTestHelper ctx)
+    /** Checks routes inside this hab only. Wandering into terrain both hid broken internal routes and generated unrelated chunks synchronously. */
+    private static boolean reach(ServerLevel level, BlockPos start, BlockPos lo, BlockPos hi, int stand, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds bounds)
     {
-        var server = ctx.getLevel().getServer();
-        var level = server.overworld();
-        var hab = HabGallery.build(server).getFirst();
-        var origin = hab.origin();
-        var plan = hab.build().hab().plan();
-        // Nothing holds the chunks: after the build they fall out of memory and are saved, as when a player is far away. Wait until none is loaded.
-        TestWaits.describing(ctx, () -> "the hab's unheld chunks unloading");
-        TestWaits.until(ctx, () ->
-        {
-            for (int cx = origin.getX() >> 4; cx <= (origin.getX() + plan.width()) >> 4; cx++)
-                for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + plan.depth()) >> 4; cz++)
-                    if (level.getChunkSource().hasChunk(cx, cz))
-                        return false;
-            return true;
-        }, () ->
-        {
-            for (int cx = origin.getX() >> 4; cx <= (origin.getX() + plan.width()) >> 4; cx++)
-                for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + plan.depth()) >> 4; cz++)
-                    level.getChunk(cx, cz);
-            TestWaits.lit(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(plan.width(), 64, plan.depth())), () ->
-            {
-                int standing = 0, lit = 0;
-                for (var room : plan.rooms())
-                {
-                    var i = room.interior();
-                    for (int story = 0; story < room.levels(); story++)
-                    {
-                        int y = room.y() + story * com.nullandkale.nullspace.worldgen.stations.StationPlan.PITCH + 2;
-                        for (int x = i.x0(); x <= i.x1(); x++)
-                            for (int z = i.z0(); z <= i.z1(); z++)
-                            {
-                                var at = origin.offset(x, y, z);
-                                if (!level.getBlockState(at).isAir() || !level.getBlockState(at.above()).isAir() || level.getBlockState(at.below()).isAir())
-                                    continue;
-                                standing++;
-                                if (level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, at) >= 8)
-                                    lit++;
-                            }
-                    }
-                }
-                ctx.assertTrue(standing > 100 && lit >= standing * 0.95, "After unloading and loading again, at least 95 percent of the standing cells have block light 8 or more: " + lit + " of " + standing);
-                ctx.succeed();
-            });
-        });
-    }
-
-    /** True if standing cells lead from {@code start} to a standing cell inside the box on the row {@code stand}, stepping up or down one block at a time. */
-    private static boolean reach(ServerLevel level, BlockPos start, BlockPos lo, BlockPos hi, int stand)
-    {
+        if (!inside(bounds, start) || !standable(level, start))
+            return false;
         var seen = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
         var queue = new it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue();
         queue.enqueue(start.asLong());
         seen.add(start.asLong());
-        int limit = 8_000_000;
-        while (!queue.isEmpty() && limit-- > 0)
+        while (!queue.isEmpty())
         {
             var at = BlockPos.of(queue.dequeueLong());
             if (at.getY() == stand && at.getX() >= lo.getX() && at.getX() <= hi.getX() && at.getZ() >= lo.getZ() && at.getZ() <= hi.getZ())
@@ -304,14 +204,14 @@ public final class HabGalleryGameTest
                 for (int step : new int[]{-1, 1})
                 {
                     var next = at.above(step);
-                    if (ladder(level, next) && seen.add(next.asLong()))
+                    if (inside(bounds, next) && ladder(level, next) && seen.add(next.asLong()))
                         queue.enqueue(next.asLong());
                 }
             for (var side : Direction.Plane.HORIZONTAL)
                 for (int step = -1; step <= 1; step++)
                 {
                     var next = at.relative(side).above(step);
-                    if (seen.contains(next.asLong()) || !standable(level, next))
+                    if (!inside(bounds, next) || seen.contains(next.asLong()) || !standable(level, next))
                         continue;
                     // Stepping up needs the head room over the starting cell as well.
                     if (step == 1 && !passable(level, at.above(2)))
@@ -321,6 +221,11 @@ public final class HabGalleryGameTest
                 }
         }
         return false;
+    }
+
+    private static boolean inside(com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds bounds, BlockPos at)
+    {
+        return at.getX() >= bounds.min().getX() && at.getX() <= bounds.max().getX() && at.getY() >= bounds.min().getY() && at.getY() < bounds.max().getY() && at.getZ() >= bounds.min().getZ() && at.getZ() <= bounds.max().getZ();
     }
 
     private static boolean passable(ServerLevel level, BlockPos pos)

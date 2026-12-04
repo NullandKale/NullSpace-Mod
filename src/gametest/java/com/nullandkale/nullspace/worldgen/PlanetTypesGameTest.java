@@ -32,7 +32,7 @@ public final class PlanetTypesGameTest
     }
 
     @GameTest(maxTicks = 100)
-    public void airlessTypesGrowNothingAndEveryTypeHasItsSignatureOres(GameTestHelper ctx)
+    public void airlessTypesGrowNothingAndEveryTypeGeneratesSomeSignatureOre(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var report = new StringBuilder();
@@ -67,4 +67,33 @@ public final class PlanetTypesGameTest
         com.nullandkale.nullspace.NullSpace.LOGGER.info("Planet types: {}", report);
         ctx.succeed();
     }
+
+    @GameTest(maxTicks = 200)
+    public void everySignatureOreFamilyPlacesItsOwnBlocksInAControlledHost(GameTestHelper ctx)
+    {
+        // Natural samples can miss rare ores or an entire mountain biome. Exercise each
+        // registered feature separately, then inspect actual output rather than place()'s flag.
+        var families = Map.of("ore_gold", List.of(Blocks.GOLD_ORE, Blocks.DEEPSLATE_GOLD_ORE), "ore_copper_small", List.of(Blocks.COPPER_ORE, Blocks.DEEPSLATE_COPPER_ORE), "ore_diamond_small", List.of(Blocks.DIAMOND_ORE, Blocks.DEEPSLATE_DIAMOND_ORE), "ore_lapis", List.of(Blocks.LAPIS_ORE, Blocks.DEEPSLATE_LAPIS_ORE), "ore_ancient_debris_large", List.of(Blocks.ANCIENT_DEBRIS), "ore_quartz", List.of(Blocks.NETHER_QUARTZ_ORE), "ore_nether_gold", List.of(Blocks.NETHER_GOLD_ORE), "ore_redstone", List.of(Blocks.REDSTONE_ORE, Blocks.DEEPSLATE_REDSTONE_ORE), "ore_emerald", List.of(Blocks.EMERALD_ORE, Blocks.DEEPSLATE_EMERALD_ORE), "ore_iron", List.of(Blocks.IRON_ORE, Blocks.DEEPSLATE_IRON_ORE));
+        var level = ctx.getLevel();
+        var center = ctx.absolutePos(new BlockPos(32, 80, 32));
+        var min = center.offset(-12, -12, -12);
+        var max = center.offset(12, 12, 12);
+        for (var family : families.entrySet())
+        {
+            boolean nether = family.getValue().contains(Blocks.ANCIENT_DEBRIS) || family.getValue().contains(Blocks.NETHER_QUARTZ_ORE) || family.getValue().contains(Blocks.NETHER_GOLD_ORE);
+            var host = (nether ? Blocks.NETHERRACK : Blocks.STONE).defaultBlockState();
+            for (var at : BlockPos.betweenClosed(min, max))
+                level.setBlock(at, host, 18);
+            var feature = level.registryAccess().lookupOrThrow(Registries.FEATURE).getValue(Identifier.parse("nullspace:signature/" + family.getKey()));
+            ctx.assertTrue(feature != null, "Registered signature feature: " + family.getKey());
+            for (int seed = 0; seed < 8; seed++)
+                feature.place(level, level.getChunkSource().getGenerator(), net.minecraft.util.RandomSource.create(8319 + seed), center);
+            long ores = BlockPos.betweenClosedStream(min, max).filter(at -> family.getValue().contains(level.getBlockState(at).getBlock())).count();
+            ctx.assertTrue(ores > 0, "The " + family.getKey() + " feature actually places its own ore, not another family's");
+        }
+        for (var at : BlockPos.betweenClosed(min, max))
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
+        ctx.succeed();
+    }
+
 }

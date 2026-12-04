@@ -69,6 +69,20 @@ class PlanetSurfacesDataTest
         {
             var signatures = features(type).stream().filter(f -> f.startsWith("nullspace:signature/")).distinct().toList();
             assertFalse(signatures.isEmpty(), type + " has signature ores");
+            var required = switch (type)
+            {
+                case "desert" -> List.of("ore_gold", "ore_copper");
+                case "ice" -> List.of("ore_diamond", "ore_lapis");
+                case "lava" -> List.of("ore_gold", "ore_quartz", "ore_ancient_debris");
+                case "ocean" -> List.of("ore_copper");
+                case "jungle" -> List.of("ore_iron");
+                case "barren" -> List.of("ore_redstone", "ore_emerald");
+                case "toxic" -> List.of("ore_copper", "ore_lapis");
+                default -> throw new AssertionError("Unknown planet type " + type);
+            };
+            for (var family : required)
+                assertTrue(signatures.stream().anyMatch(id -> id.startsWith("nullspace:signature/" + family)), type + " must wire every signature family: " + family);
+
             for (var placed : signatures)
             {
                 var name = placed.substring("nullspace:".length());

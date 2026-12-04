@@ -188,18 +188,20 @@ function Assert-VerificationDiskSpace([long] $AvailableBytes, [long] $RequiredBy
         throw ('Insufficient space for disposable test worlds: {0:N2} GiB free; {1:N2} GiB required before launch. Remove old generated test worlds or choose another workspace drive.' -f ($AvailableBytes/1GB),($RequiredBytes/1GB))
     }
 }
-function Get-VerificationNativeInventory([string] $Workspace, [string[]] $Classes) {
+function Get-VerificationNativeInventory([string] $Workspace, [string[]] $Classes, [switch] $Review, [switch] $IncludeManual) {
     Assert-VerificationInventory $Classes $Classes
     $mod=Read-VerificationJson (Join-Path $Workspace 'src/gametest/resources/fabric.mod.json')
     foreach($class in $Classes) {
         if($class -notmatch '^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$'){throw 'Invalid native test class name'}
-        $source=Join-Path $Workspace ('src/gametest/java/'+$class.Replace('.','/')+'.java')
+        $sourceRoot=if($Review){'src/review/java/'}else{'src/gametest/java/'}
+        $source=Join-Path $Workspace ($sourceRoot+$class.Replace('.','/')+'.java')
         if(-not (Test-Path -LiteralPath $source)){$source=Join-Path $Workspace ('src/compat/java/'+$class.Replace('.','/')+'.java')}
         $text=[IO.File]::ReadAllText($source)
         $methods=[regex]::Matches($text,'@GameTest(?:\([^)]*\))?\s+public\s+void\s+(\w+)\s*\(')
         if(-not $methods.Count -or $methods.Count -ne [regex]::Matches($text,'(?m)^\s*@GameTest\b').Count){throw "Cannot derive the full native inventory for $class"}
         $simple=$class.Substring($class.LastIndexOf('.')+1)
         foreach($method in $methods) {
+            if (-not $IncludeManual -and $method.Value -match 'manualOnly\s*=\s*true') { continue }
             $name=$simple+'_'+$method.Groups[1].Value
             $snake=[regex]::Replace($name,'([a-z])([A-Z])','$1_$2').ToLowerInvariant()
             $mod.id+':'+$snake

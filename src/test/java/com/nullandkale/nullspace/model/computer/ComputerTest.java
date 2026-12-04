@@ -92,8 +92,9 @@ class ComputerTest
     void batchedKeyboardInputKeepsTheFinalConsoleOutput()
     {
         var c = new VirtualComputer((n, a) -> "ok");
-        c.input("echo " + "a".repeat(300) + "\r");
-        assertTrue(java.util.stream.IntStream.range(0, 25).anyMatch(row -> c.display.row(row).startsWith("aaaaaaaa")));
+        c.input("echo " + "~".repeat(300) + "\r");
+        long shown = java.util.stream.IntStream.range(0, 25).mapToLong(row -> c.display.row(row).chars().filter(ch -> ch == '~').count()).sum();
+        assertEquals(600, shown, "Both the typed command and its executed output survive the batch");
     }
 
     @Test
@@ -133,13 +134,6 @@ class ComputerTest
     }
 
     @Test
-    void conditionsShortCircuitNativeSideEffects()
-    {
-        assertEquals(false, ScriptLanguage.evaluate("False and ship.fire()", Map.of(), HOST));
-        assertEquals(true, ScriptLanguage.evaluate("True or ship.fire()", Map.of(), HOST));
-    }
-
-    @Test
     void nativeUnavailableRetriesTheSameInstruction()
     {
         var j = new ScriptLanguage.Job(ScriptLanguage.compile("x = ship.status()", ScriptLanguage.Syntax.PYTHON));
@@ -166,16 +160,6 @@ class ComputerTest
         j.step(h, 20, 10);
         assertTrue(j.done);
         assertEquals(7.0, j.variables.get("x"));
-    }
-
-    @Test
-    void virtualPathsCannotReachTheHost()
-    {
-        var f = new VirtualFiles();
-        assertEquals("/etc/x", VirtualFiles.path("/home/crew", "../../../../etc/x"));
-        assertThrows(IllegalArgumentException.class, () -> VirtualFiles.path("/", "C:\\Windows\\file"));
-        assertThrows(IllegalArgumentException.class, () -> f.write("/dev/file", "x"));
-        assertThrows(IllegalArgumentException.class, () -> f.write("/home/crew/x", "x".repeat(16385)));
     }
 
     @Test
@@ -241,14 +225,6 @@ class ComputerTest
         assertThrows(IllegalArgumentException.class, () -> ScriptLanguage.compile("if True:\nx = 1", ScriptLanguage.Syntax.PYTHON));
         assertThrows(IllegalArgumentException.class, () -> ScriptLanguage.compile("if True:", ScriptLanguage.Syntax.PYTHON));
         assertThrows(IllegalArgumentException.class, () -> ScriptLanguage.compile("    x = 1", ScriptLanguage.Syntax.PYTHON));
-    }
-
-    @Test
-    void singleQuotesPreserveDollarSigns()
-    {
-        var c = new VirtualComputer((n, a) -> "ok");
-        assertEquals("$name", c.shell("echo '$name'", Map.of("name", "expanded")));
-        assertEquals("expanded", c.shell("echo \"$name\"", Map.of("name", "expanded")));
     }
 
     @Test

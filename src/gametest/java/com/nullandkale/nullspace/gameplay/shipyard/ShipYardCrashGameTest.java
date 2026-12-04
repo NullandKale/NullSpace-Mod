@@ -39,15 +39,12 @@ public final class ShipYardCrashGameTest
         return result;
     }
 
-    @GameTest(maxTicks = 300)
+    @GameTest(manualOnly = true, maxTicks = 300)
     public void restart(GameTestHelper ctx) throws java.io.IOException
     {
         String mode = System.getProperty("nullspace.shipyard.crash.mode", "");
         if (mode.isEmpty())
-        {
-            ctx.succeed();
-            return;
-        }
+            throw new IllegalArgumentException("This process driver requires its crash/restart script and mode");
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
         var base = new BlockPos(8192, 96, 8192);

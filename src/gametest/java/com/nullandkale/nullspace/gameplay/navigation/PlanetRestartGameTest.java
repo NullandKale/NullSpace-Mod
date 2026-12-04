@@ -16,15 +16,12 @@ import net.minecraft.world.level.block.Blocks;
 /** Opt-in fresh-process persistence check driven by planet-restart-test.ps1. */
 public final class PlanetRestartGameTest
 {
-    @GameTest(maxTicks = 1200)
+    @GameTest(manualOnly = true, maxTicks = 1200)
     public void restart(GameTestHelper ctx) throws Exception
     {
         String mode = System.getProperty("nullspace.planet.restart.mode", "");
         if (mode.isEmpty())
-        {
-            ctx.succeed();
-            return;
-        }
+            throw new IllegalArgumentException("This process driver requires its crash/restart script and mode");
         var server = ctx.getLevel().getServer();
         var store = WorldStore.get(server);
         var bodies = StarSystems.galaxy(server).systems().stream().flatMap(s -> s.bodies().stream()).filter(b -> b.landable() && b.surface().equals(GalaxyPlan.planetDimension(b.id()))).limit(2).toList();

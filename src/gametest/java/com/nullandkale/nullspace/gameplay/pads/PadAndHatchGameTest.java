@@ -249,7 +249,8 @@ public final class PadAndHatchGameTest
         for (var block : List.of(Blocks.STRUCTURE_BLOCK, Blocks.FURNACE, Blocks.BLAST_FURNACE, Blocks.SMOKER))
         {
             level.setBlock(at, block.defaultBlockState(), 18);
-            HullScan.inspect(level, helm, pad(base), true);
+            var inspected = HullScan.inspect(level, helm, pad(base), true);
+            ctx.assertTrue(inspected.blocks().contains(at) && inspected.boarding() != null, "The supported " + block + " is included in a boardable inspected hull");
         }
         ctx.succeed();
     }

@@ -102,7 +102,7 @@ Each chunk is built completely, then checked once with one combined set of tests
   - [`PowerBusTest`](../../src/test/java/com/nullandkale/nullspace/model/power/PowerBusTest.java) and new unit tests for the per-machine sum, the ceilings and the overclock curve;
   - the native systems tests ([`ShipSystemsGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/systems/ShipSystemsGameTest.java), [`ShipHardwareGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/systems/ShipHardwareGameTest.java), [`EngineeringGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/systems/EngineeringGameTest.java)) and the air balance tests;
   - a native test for canister filling;
-  - the [first-hour survey](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java) rerun, to read the new burn;
+  - the [first-hour survey](../../src/review/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java) rerun, to read the new burn;
   - a graphical look at the machine screens and the controller countdown.
 
 ### 6. The first hour
@@ -124,7 +124,7 @@ Each chunk is built completely, then checked once with one combined set of tests
 
 ### 7. Measure and tune
 
-- **Effort survey:** add to [`FirstHourSurveyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java): on each planet type, how many canister trips (2 minutes each, 30-second refills, one or two canisters) it takes to gather 8 coal.
+- **Effort survey:** add to [`FirstHourSurveyGameTest`](../../src/review/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java): on each planet type, how many canister trips (2 minutes each, 30-second refills, one or two canisters) it takes to gather 8 coal.
 - **Tuning:** tune the idle numbers and record the results in [ship fuel and power](../design/ship-fuel-and-power-design.md#investigation-results-november-25).
 - **Tests:** the survey, and only the tests whose numbers change.
 

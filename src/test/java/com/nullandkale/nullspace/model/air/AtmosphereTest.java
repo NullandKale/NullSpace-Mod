@@ -9,6 +9,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class AtmosphereTest
 {
     @Test
+    void preparedConstructionRedistributesTheLiveQuantityAndDoesNotMutateItsSnapshot()
+    {
+        var seals = solid();
+        var air = empty();
+        int a = Atmosphere.index(6, 6, 6), b = a + 1, isolated = a + 4;
+        seals[a] = seals[b] = seals[isolated] = false;
+        Atmosphere.rebuild(seals, air, true);
+        seals[a] = seals[isolated] = true;
+        var snapshot = air.clone();
+        var plan = Atmosphere.prepare(seals, snapshot, false, Atmosphere.SHIP);
+        assertArrayEquals(air, snapshot, "Preparation only reads the worker snapshot");
+        air[a] = 200; // Consumption or explosion damage after the worker started.
+        air[b] = 1400; // Supply after the worker started.
+        air[isolated] = 75;
+        var topology = plan.apply(air);
+        assertEquals(1600, air[b]);
+        assertEquals(-1, air[a]);
+        assertEquals(-1, air[isolated]);
+        assertEquals(200, topology.displaced());
+        assertEquals(75, topology.vented());
+        assertEquals(1675, total(air) + topology.vented());
+    }
+
+    @Test
     void fillingAThickWallMovesGasFromItsMiddleIntoSurvivingRooms()
     {
         boolean[] seals = solid();

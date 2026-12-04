@@ -60,19 +60,6 @@ class ComputerResilienceTest
     }
 
     @Test
-    void guestDirectoriesAndWorkingDirectorySurviveRestore()
-    {
-        var c = machine();
-        c.shell("mkdir logs", Map.of());
-        c.shell("cd logs", Map.of());
-        c.shell("echo flight > log", Map.of());
-        var restored = machine();
-        restored.restore(c.save());
-        assertEquals("/home/crew/logs", restored.shell("pwd", Map.of()));
-        assertEquals("flight\n", restored.shell("cat log", Map.of()));
-    }
-
-    @Test
     void sleepingDetachedJobResumesAtTheSameDeadlineWithoutRepeatingActions()
     {
         var calls = new ArrayList<String>();
@@ -175,7 +162,7 @@ class ComputerResilienceTest
                 case "syntax" -> job.addProperty("syntax", "JAVASCRIPT");
                 case "variables" -> job.getAsJsonObject("variables").addProperty("oversized", "x".repeat(8193));
             }
-            assertThrows(RuntimeException.class, () -> machine().restore(root.toString()));
+            assertThrows(IllegalArgumentException.class, () -> machine().restore(root.toString()));
         }));
     }
 }

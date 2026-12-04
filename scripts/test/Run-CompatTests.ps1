@@ -4,8 +4,8 @@
 .DESCRIPTION
   The compat module (src/compat) is compiled against the mods under test, which Gradle pins and downloads from
   Modrinth (see compatMods in build.gradle and gradle.properties). The mods load beside NullSpace in a disposable
-  server, and every test class in src/compat runs. Per-mod classes skip themselves when their mod is not loaded.
-  Reports go to the work folder as compat-*.txt. Accepted findings live in src/compat/resources/compat/known-issues.json.
+  server, and every test class in src/compat runs. A missing selected mod fixture fails the check.
+  Reports go to the work folder as compat-*.txt. Known findings are labelled but still fail the check.
   The jars are downloaded into build/ only; they are never committed or redistributed.
 .EXAMPLE
   .\scripts\test\Run-CompatTests.ps1

@@ -70,6 +70,57 @@ public final class Atmosphere
         }
     }
 
+    private record Displacement(int[] sources, int[] destinations)
+    {}
+
+    /** A topology prepared off-thread. Quantities are read only when it is applied on the owning thread. */
+    public static final class Rebuild
+    {
+        private final Topology topology;
+        private final List<Displacement> displacements;
+        private final boolean initialize;
+
+        private Rebuild(Topology topology, List<Displacement> displacements, boolean initialize)
+        {
+            this.topology = topology;
+            this.displacements = List.copyOf(displacements);
+            this.initialize = initialize;
+        }
+
+        public Topology apply(int[] air)
+        {
+            if (air.length != topology.grid().cells())
+                throw new IllegalArgumentException("Invalid atmosphere grid");
+            for (int i = 0; i < air.length; i++)
+                if (topology.roomAt()[i] >= 0 && air[i] < 0)
+                    air[i] = initialize ? FULL : 0;
+            long displaced = 0, vented = 0;
+            for (var movement : displacements)
+            {
+                long quantity = 0;
+                for (int cell : movement.sources())
+                    quantity += Math.max(0, air[cell]);
+                int count = movement.destinations().length;
+                if (count == 0)
+                    vented += quantity;
+                else
+                {
+                    displaced += quantity;
+                    long share = quantity / count, extra = quantity % count;
+                    for (int n = 0; n < count; n++)
+                    {
+                        int cell = movement.destinations()[n];
+                        air[cell] = Math.toIntExact(air[cell] + share + (n < extra ? 1 : 0));
+                    }
+                }
+            }
+            for (int i = 0; i < air.length; i++)
+                if (topology.roomAt()[i] < 0)
+                    air[i] = -1;
+            return new Topology(topology.rooms(), topology.roomAt(), displaced, vented, topology.grid());
+        }
+    }
+
     public static int index(int x, int y, int z)
     {
         return x + z * 32 + y * 1024;
@@ -86,6 +137,12 @@ public final class Atmosphere
     }
 
     public static Topology rebuild(boolean[] seals, int[] previous, boolean initialize, Grid grid)
+    {
+        return prepare(seals, previous, initialize, grid).apply(previous);
+    }
+
+    /** Finds rooms and displacement paths without changing the snapshot used to find them. */
+    public static Rebuild prepare(boolean[] seals, int[] previous, boolean initialize, Grid grid)
     {
         int cells = grid.cells();
         var neighbors = neighborMasks(grid);
@@ -120,12 +177,10 @@ public final class Atmosphere
             if (!seals[i] && (!outside.get(i) || previous[i] >= 0))
             {
                 interior.set(i);
-                if (previous[i] < 0)
-                    previous[i] = initialize ? FULL : 0;
             }
         // Follow whole clusters of newly filled old air cells. Thick walls must not
         // silently delete the gas in their middle. Old solid cells remain barriers.
-        long displaced = 0, vented = 0;
+        var displacements = new ArrayList<Displacement>();
         var filled = new BitSet(cells);
         int[] destinations = null, marked = null;
         int stamp = 0;
@@ -138,7 +193,6 @@ public final class Atmosphere
                     marked = new int[cells];
                 }
                 int count = 0;
-                long quantity = 0;
                 head = 0;
                 tail = 0;
                 stamp++;
@@ -147,7 +201,6 @@ public final class Atmosphere
                 while (head < tail)
                 {
                     int i = queue[head++], mask = neighbors[i];
-                    quantity += previous[i];
                     for (int d = 0; d < 6; d++)
                         if ((mask & (1 << d)) != 0)
                         {
@@ -164,19 +217,8 @@ public final class Atmosphere
                             }
                         }
                 }
-                if (count == 0)
-                    vented += quantity;
-                else
-                {
-                    displaced += quantity;
-                    long share = quantity / count, extra = quantity % count;
-                    for (int n = 0; n < count; n++)
-                        previous[destinations[n]] = Math.toIntExact(previous[destinations[n]] + share + (n < extra ? 1 : 0));
-                }
+                displacements.add(new Displacement(Arrays.copyOf(queue, tail), Arrays.copyOf(destinations, count)));
             }
-        for (int i = 0; i < cells; i++)
-            if (!interior.get(i))
-                previous[i] = -1;
         var result = new ArrayList<Room>();
         int[] roomAt = new int[cells];
         Arrays.fill(roomAt, -1);
@@ -211,7 +253,7 @@ public final class Atmosphere
             }
             result.add(new Room(Arrays.copyOf(queue, tail), leaks));
         }
-        return new Topology(List.copyOf(result), roomAt, displaced, vented, grid);
+        return new Rebuild(new Topology(List.copyOf(result), roomAt, 0, 0, grid), displacements, initialize);
     }
 
     private static byte[] neighborMasks(Grid grid)

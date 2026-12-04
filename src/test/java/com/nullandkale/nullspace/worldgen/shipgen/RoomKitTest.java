@@ -19,6 +19,7 @@ class RoomKitTest
                 for (int windows : new int[]{1, 2})
                     if (use.destination() && use != RoomUse.HUB && ShipGenerator.room(use, tier, windows) != null)
                         out.add(new Object[]{use, tier, windows});
+        assertFalse(out.isEmpty(), "The kit matrix must exercise actual generated rooms");
         return out;
     }
 

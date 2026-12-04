@@ -182,6 +182,7 @@ public final class DerelictDamageGameTest
     @GameTest(maxTicks = 200)
     public void aRoomThatIsNotDamagedKeepsItsFurnishings(GameTestHelper ctx)
     {
+        int intactRooms = 0;
         for (var v : vessels(SEEDS / 2))
         {
             var result = wreck(v, 1);
@@ -195,6 +196,7 @@ public final class DerelictDamageGameTest
             {
                 if (result.report().damaged().contains(room.id()) || dockRooms.contains(room.id()))
                     continue;
+                intactRooms++;
                 var i = room.interior().shift(0, v.dz());
                 for (int x = i.x0(); x <= i.x1(); x++)
                     for (int z = i.z0(); z <= i.z1(); z++)
@@ -209,6 +211,7 @@ public final class DerelictDamageGameTest
                         }
             }
         }
+        ctx.assertTrue(intactRooms > 0, "The fixtures must exercise intact furnished rooms");
         ctx.succeed();
     }
 

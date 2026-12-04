@@ -19,6 +19,7 @@ final class Workers
     private final ServerSystem.Shutdown shutdown;
     private final ThreadPoolExecutor pool;
     private final AtomicLong done = new AtomicLong(), failed = new AtomicLong();
+    private final java.util.Set<CompletableFuture<?>> pending = ConcurrentHashMap.newKeySet();
     private volatile boolean cancelled;
 
     Workers(String system, int threads, int priority, ServerSystem.Shutdown shutdown)
@@ -39,6 +40,13 @@ final class Workers
     <T> CompletableFuture<T> async(Supplier<T> work)
     {
         var future = new CompletableFuture<T>();
+        pending.add(future);
+        future.whenComplete((value, failure) -> pending.remove(future));
+        if (cancelled)
+        {
+            future.cancel(false);
+            return future;
+        }
         try
         {
             pool.execute(() ->
@@ -81,6 +89,8 @@ final class Workers
         {
             cancelled = true;
             pool.shutdownNow();
+            for (var future : pending)
+                future.cancel(false);
             return;
         }
         pool.shutdown();

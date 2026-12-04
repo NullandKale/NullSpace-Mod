@@ -76,12 +76,6 @@ public final class ComputeClientGameTest implements FabricClientGameTest
             if (glGetInteger(GL_CURRENT_PROGRAM) != old || glGetError() != GL_NO_ERROR)
                 throw new AssertionError("Compute state/error regression");
         });
-        try (var world = ClientWaits.world(context))
-        {
-            ClientWaits.chunksRendered(world.getConnection());
-            ClientWaits.rendered(context);
-            context.takeScreenshot("nullspace-gl43-native-world");
-        }
         ClientTestEvidence.passed(getClass());
     }
 }

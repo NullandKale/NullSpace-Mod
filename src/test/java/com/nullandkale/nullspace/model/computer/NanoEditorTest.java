@@ -7,6 +7,21 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The console's full-screen editor, driven by keys as a player types them, beside the line-by-line {@code edit} that stays. */
 class NanoEditorTest
 {
+    @Test
+    void unicodeEditingSearchingAndVerticalMovementPreserveWholeCharacters()
+    {
+        var c = computer();
+        c.input("nano unicode.txt\rA\uD83D\uDE80B\r\u661FX\r");
+        // Search from the empty third line wraps to the supplementary character.
+        c.input("\027\uD83D\uDE80\r\033[3~\023");
+        assertEquals("AB\n\u661FX\n\n", c.files.read("/home/crew/unicode.txt"), "Search accepts the character and Delete removes its entire pair");
+        c.input("\uD83D\uDE80\033[C\177\023");
+        assertEquals("A\uD83D\uDE80\n\u661FX\n\n", c.files.read("/home/crew/unicode.txt"), "Backspace after moving right removes B, not half of the preceding pair");
+        c.input("\033[B\033[AQ\023");
+        assertEquals("AQ\uD83D\uDE80\n\u661FX\n\n", c.files.read("/home/crew/unicode.txt"), "Vertical movement clamps the caret to a character boundary");
+        assertDoesNotThrow(() -> ComputerImageCodec.encode(c.save()));
+    }
+
     private static final String UP = "\033[A", DOWN = "\033[B", RIGHT = "\033[C", END = "\033[F", HOME = "\033[H", DELETE = "\033[3~";
 
     private static VirtualComputer computer()
@@ -89,10 +104,11 @@ class NanoEditorTest
     {
         var c = computer();
         c.input("nano big.txt\r");
-        String chunk = "x".repeat(1000);
-        for (int i = 0; i < 20; i++)
+        String chunk = "x".repeat(1023);
+        for (int i = 0; i < 16; i++)
             c.input(chunk + "\r");
+        c.input("overflow");
         c.input("\017\030");
-        assertTrue(c.files.read("/home/crew/big.txt").length() <= VirtualFiles.MAX_FILE, "A file never grows past the limit");
+        assertEquals((chunk + "\n").repeat(16), c.files.read("/home/crew/big.txt"), "The full file survives and additional input is refused");
     }
 }

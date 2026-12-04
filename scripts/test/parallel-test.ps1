@@ -95,7 +95,7 @@ try {
     $queueRoot = Join-Path $runRoot 'queue'
     $kinds = [ordered]@{}
     if (-not $ClientsOnly) {
-        $kindClasses = @($mod.entrypoints.'fabric-gametest')
+        $kindClasses = @($mod.entrypoints.'fabric-gametest' | Where-Object { @(Get-VerificationNativeInventory $root @($_)).Count -gt 0 })
         $costs = Get-VerificationNativeDurations (Join-Path $root 'build/parallel-verification') $root $kindClasses
         $manifest.nativeTimingEstimates = $costs
         $kinds.server = [pscustomobject]@{kind='server'; classes=$kindClasses; costs=$costs; workers=$ServerWorkers; prefix='server'}

@@ -234,7 +234,20 @@ public final class JourneyService
             return true;
         }
         String vessel = WorldStore.get(player.level().getServer()).section("encounters").getCompoundOrEmpty(region).getStringOr("vessel", "");
-        var berth = ShipDestination.catalog(player, ship).stream().filter(d -> d.kind() == ShipDestination.Kind.PORT && d.region().equals(region) && d.reference().equals(vessel) && !d.state().equalsIgnoreCase("Occupied") && !d.state().equalsIgnoreCase("Unavailable")).findFirst();
+        Optional<ShipDestination> berth = Optional.empty();
+        var target = WorldStore.get(player.level().getServer()).repository().find(vessel);
+        var dock = ship.getCompoundOrEmpty("dock");
+        String own = ship.getStringOr("id", "-");
+        // An older paused save can already be approaching or clamped at its own berth.
+        // The picker calls that berth occupied (and omits docked mobile targets entirely).
+        // Restore only the reservation whose authoritative marker names this ship.
+        if (target != null && LocalSpaces.address(target).equals(region) && dock.getStringOr("source", "").equals(own) && dock.getStringOr("target", "").equals(vessel) && dock.contains("targetPort") && target.getCompoundOrEmpty("dockLinks").getCompoundOrEmpty(dock.getStringOr("targetNode", "")).getStringOr("source", "").equals(own))
+        {
+            var port = WorldStore.pos(dock, "targetPort");
+            berth = Optional.of(new ShipDestination(ShipDestination.Kind.PORT, vessel, port, region, target.getStringOr("home", "Ship") + " / Port " + port.getX() + "," + port.getY() + "," + port.getZ(), "Occupied"));
+        }
+        if (berth.isEmpty())
+            berth = ShipDestination.catalog(player, ship).stream().filter(d -> d.kind() == ShipDestination.Kind.PORT && d.region().equals(region) && d.reference().equals(vessel) && !d.state().equalsIgnoreCase("Occupied") && !d.state().equalsIgnoreCase("Unavailable")).findFirst();
         if (berth.isEmpty())
             return false;
         ship.put("destination", berth.get().save());

@@ -38,7 +38,8 @@ public final class PlantAirGameTest
         for (int i = 0; i < 20; i++)
         {
             meal(level, at);
-            if (!level.getBlockState(at).is(Blocks.OAK_SAPLING) || level.getBlockState(at).getValue(SaplingBlock.STAGE) > 0)
+            var state = level.getBlockState(at);
+            if (state.is(net.minecraft.tags.BlockTags.LOGS) || state.is(Blocks.OAK_SAPLING) && state.getValue(SaplingBlock.STAGE) > 0)
                 return true;
         }
         return false;

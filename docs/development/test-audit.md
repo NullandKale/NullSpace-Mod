@@ -1,142 +1,133 @@
-# Test audit
+# Test case audit — December 3–4, 2026
 
-The current comprehensive review is [Feature-freeze repository review — November 18](feature-freeze-review.md), with [all Java test sources and dispositions](test-review.csv) and [all design documents](design-review.csv). The preliminary assessment and November 14 measurements below are retained as dated evidence; their scope, counts and open items do not describe the completed expanded review.
+This replaces the former class-level blanket-keep review. The review read every declared unit, native, graphical and compatibility test source, including fixture helpers and the implementation paths behind the changed checks. Documentation was read in descending modification order. The frozen reading inventory is under `build/test-audit/read-original/`.
 
-## Preliminary cleanup assessment (November 18)
+The six implementation findings and the subsequent terminal-capacity, Waystones and journey failures are fixed. The [implementation batch](#implementation-fix-batch) records the changes and latest applicable passing checks; earlier failures below remain as historical counterexamples.
 
-Scope: inspect the build, verification scripts, test registrations and Java call sites; apply cleanup with no gameplay changes. Performance tuning and broad architectural changes remain deferred. This is a static follow-up to the November 14 audit below, not a new coverage or mutation measurement.
+The [case ledger](test-review.csv) records each current case's concrete oracle calls, test-helper paths, source/dependency digest, disposition and verification evidence. Historical names have redirect or removal rows. [Removal records](test-removals.json) identify the retained replacement, including transferred fixtures. A method count, assertion count, hash, screenshot or green launch is not proof of behavioral sensitivity. The indexed predicates are **source review**, not an assertion that every production mutation has been executed.
 
-## Current inventory
+`python scripts/test/audit-tests.py --include-review --check-ledger docs/development/test-review.csv` rejects missing reviews and changed case/helper sources. `--obligations <output.json>` produces navigation evidence with the full fixture/action and exact checks; it always leaves the verdict pending. It does not grant new tests an automatic keep decision.
 
-- 323 common/server Java files and 63 client Java files before cleanup.
-- 100 JUnit test classes before cleanup; 99 after moving the planning diagnostic out of JUnit. Helpers and standalone benchmarks are excluded from these class counts.
-- 106 registered native GameTest classes declaring 369 methods, plus 45 registered client classes. Runtime native case counts can differ from declared method counts.
-- No `@Disabled` or `@Ignore` annotations found in `src/test` or `src/gametest`.
+## Inventory and dispositions
 
-The existing local receipt `build/parallel-verification/20261118-130728-26c153/result.json` reports 760 unit executions and all four native and four graphical workers passed. That is prior evidence, not verification of this cleanup. `logs/ci.log` separately contains a large-hab rebuild assertion failure; the log alone does not establish a failure on the current sources, and this pass does not weaken that assertion.
+The original inventory contained 1,204 actual declared cases, excluding the queued-client adapter. It initially missed one fully qualified JUnit annotation while mistakenly counting that adapter; those two inventory errors have been corrected.
 
-## Changes
+| Lane | Current declared cases | Default execution |
+| --- | ---: | --- |
+| JUnit | 740 | Yes; parameterized/dynamic executions are counted separately in XML |
+| Native | 389 | 386 ordinary cases; three explicit fresh-process drivers |
+| Graphical | 33 | Yes |
+| Compatibility | 12 | Separate runner with the selected mods actually loaded |
+| Native review tools | 6 | Explicit only |
+| Graphical review tools | 18 | Explicit only |
 
-| Finding | Action | Evidence |
+Sixteen redundant or nonbehavioral cases were deleted, ten native cases were consolidated into retained checks, and two pure native contracts moved to JUnit. Four cases were added or restored during the audit: an independent selection-ranking fixture, an independent visual entity-quota fixture, per-family ore placement, and the formerly hidden broken-terminal regression. The implementation fix batch adds sixteen regressions, giving 1,198 current cases across 296 classes and all profiles, including the 24 explicit tools. Renames correct claims that the old predicates did not establish.
+
+Review tools live in `src/review/java`, with their catalog in `src/review/resources/review-tools.json`. They still compile, but default manifests and shards omit them. Use `Run-FocusedTests.ps1 -Review`, adding `-Client` for graphical tools and the tool's enabling properties through `-JvmProperties`. Direct Gradle diagnostic launches use `-PreviewTools=true`; combining it with a regression shard is rejected. A tool receipt is marked `reviewOnly`.
+
+## Concrete false passes corrected
+
+- A breach-time upper bound accepted the `-1` timeout sentinel. It now requires positive completion.
+- Editor capacity checked only an upper bound, so an empty saved file passed. It now requires the exact full contents and rejected overflow.
+- Console output could match the echoed input. The fixture now distinguishes typed text from executed output.
+- Fairness and layout sweeps could iterate no jobs or lose candidates. They now require the expected counts/identities before checking the outcomes.
+- Planet selection checked type and stability without independently checking ranking. Controlled fixtures pin distance, planet/moon, orbit and lexical ties; missing-type and Terra/ocean controls are explicit.
+- A reload test inspected an unsaved local ship. It now saves a real record and reacquires the deserialized ship by ID.
+- Healing accepted a dead patient. It now requires a living patient with increased health.
+- The entity travel sweep silently skipped creation failures, removed entities and lack of room. Every eligible cabin-sized serializable type must now be created and travel.
+- The autosave test explicitly saved the store. It now checks the requested save number and durable data through the ordinary world-save hook.
+- A sapling disappearing counted as growth; a water channel disappearing counted as contained water; a committed transfer could pass without reaching its injected checkpoint. Each now has a positive outcome/checkpoint requirement.
+- Aggregate signature ore counts hid missing families. Biome data must wire every expected family, and each registered family must place its own actual blocks in a controlled solid host. Natural terrain sampling retains its narrower vegetation/some-ore claim.
+- Compatibility helpers had 11 compile errors from obsolete context-free APIs. They now carry the actual test context and wait for loading. Missing selected mods/candidates fail. Mutable ticket counts are snapshotted before travel, and known anomaly keys no longer suppress regressions.
+- Three crash/restart methods reported default no-op passes. They are now `manualOnly`; an explicit invocation without its required mode fails.
+
+## Removed work and retained coverage
+
+The hab gallery previously placed 36 world habs across overlapping cases. One sliced 13-cell matrix now covers every supported size/form pair and all makers. Its actual world checks remain, with crew checks per cell. The first compact cell supplies real-light checks before and after every footprint chunk actually unloads; the large cell supplies air-update checks. No second fixture is built for those assertions. Live stack inspection also found that the route flood fill generated chunks outside the hab. It now stays inside that hab, so an unrelated terrain route cannot satisfy the internal-walkway check.
+
+The two hab room matrices now share the union of their five purposes: 30 full builds replace 48. The beaded passage planning check no longer generates a block map. The systems graphical case builds its sphere annex without an unrelated 20-plot gallery. Screenshot-only showroom/sound tours, an unrelated compute-world photograph, and timing-only sample collection were removed from otherwise behavioral cases. Quad-storage reuse requires actual allocations in all three populated moving views, warms all eight camera poses and then replays the same poses. The player-animation check controls client game time within one callback: each new tick must draw exactly once, and four additional draws in that tick must reuse exactly four times. Its original timed upper bound failed under the combined run.
+
+Native mock players are tracked by a test-only helper mixin and retired after success or failure. Owned ship-storage fixtures and embedded connections register completion cleanup; deliberately disconnecting a fixture early does not dispose its ship. Stored ships have no world hull to clear. Cleanup runs before another test reuses the lane. Stand-in scheduler servers are stopped after each JUnit case.
+
+## Executed mutation evidence
+
+Reversing `StartPlanets`' orbit comparator survived all six original selection tests. A witness confirmed the mutant was actually loaded and produced **545 wrong selections over 300 seeds**; seed 1's barren selection changed from `sol_luna` to `sol_4_a`. The strengthened `rankingUsesDistanceThenPlanetThenOrbitThenId` fails on that same mutant, reporting outer orbit 50 instead of inner orbit 20.
+
+Run `scripts/test/Prove-StartPlanetOracle.ps1` to reproduce. It generates mutated classes outside production outputs, verifies their class-loader origin, requires that specific regression failure, and writes `build/test-audit/orbit-mutation/result.json`. A passing experiment means the mutant was killed; its nested Gradle test failure is expected. This experiment establishes sensitivity at this seam; it is not a mutation score for the whole repository.
+
+## Original audit verification
+
+The combined unit/content/format/native/graphical sweep completed under `build/parallel-verification/20261203-205851-2317d9/`. Every selected native case and graphical class ran; none were missing or skipped. All selected outcomes were collected before fixing fixtures. The resulting [verification summary](test-audit-verification.json) combines the unchanged passing results with focused reruns of the affected classes; it is not a new release certification of one final broad sweep.
+
+| Check | Final applicable result |
+| --- | --- |
+| JUnit | 841 executions passed, zero skipped; all 732 declared methods mapped to XML, including dynamic names |
+| Default native | 377 of 378 passed; the broken-terminal capacity regression fails |
+| Graphical | All 33 passed after the two affected classes were repaired and rerun |
+| Compatibility | 11 of 12 passed with all 12 cached mod jars loaded; Waystones identity fails |
+| Explicit planet restart | Passed in two fresh JVMs: prepare exit 86, verify exit 0, marker checked |
+| Source hygiene and tooling | 27 affected JUnit hygiene checks passed; PowerShell harness checks, content validation, native/compat compilation and final formatting passed |
+| Profile separation | Actual Gradle review opt-in, review/shard rejection and default-manifest restoration passed |
+
+The main run exposed three fixture mistakes alongside the valid terminal regression: a timed frame limit, an allocation check before all camera poses had warmed, and an assertion about a destination's derived availability. The reload fixture now removes the destination only in memory after saving, then requires every persisted field to return from disk. Unchanged repository records intentionally retain their object identity, so identity replacement is not an oracle.
+
+Compatibility execution exposed additional fixture defects that compilation could not find: the first landing rotates/recenters the delivered ship; the cargo-cell graph could leave only the player's cell and remove the exit route; cage walls could leak around non-solid fixtures; and cage cleanup could remove an original ceiling. The empty ship now completes a real control trip before coordinates are chosen. Cargo packing must pass real preflight with cumulative solid cargo, and a framed cell must also pass empty. Two-high cells support their own walls/roof, hanging variants stay inside them, and cleanup restores only owned cells. The block sweep completed 1,906 state attempts and 14 doorway variants; the container sweep compared 609 filled inventory slots, and all 29 eligible mod entity types travelled. A state-attempt count alone does not establish a valid placement for every unsupported registry variant. The ticking case executed **723 stable tick comparisons and 773 survival comparisons**; either count being zero fails it. Its 113 unsupported states are explicitly outside that comparison.
+
+| Timing observation | Earlier receipt | Reviewed fixture |
+| --- | ---: | ---: |
+| Slowest native worker, combined sweep | 1,541.775 s | 912.082 s |
+| Hab gallery, combined sweep | 1,404.458 s | 805.160 s |
+| Hab gallery after bounding traversal, focused run | Same earlier combined case: 1,404.458 s | 120.230 s |
+
+These are observed runs on this machine, not equivalent-load benchmarks. The combined worker observation is about 41 percent shorter. The focused hab result has less contention; it also completes all thirteen hab checks, real-light/unload checks and large-vessel air checks. No second broad integration sweep was run after those focused fixes.
+
+## Findings before the implementation fix batch
+
+`ComputerServiceBoundaryGameTest.brokenTerminalsReleaseTheirComputerSlots` was explicitly unregistered to keep the suite green. It is restored to default execution and fails: `ComputerService.flush` saves machines without retiring loaded, removed terminals, so capacity is not reusable after 256 distinct terminals.
+
+In the original run, `PositionKeyedModsCompatGameTest.aWaystoneStaysOneWaystone` checked the correct returned position. The database still had 66 entries and a waystone existed at the spot, but its identity changed. The historical known-issue entry labelled this **KNOWN UNFIXED** without suppressing the failure. That label has been removed after the implementation fix.
+
+Several computer fixtures still call whole-service recovery resets, which can clear other fixtures' sessions and unsaved runtime state. Reload/recovery tests also replace shared records. The collected run passed the other cases, but that is not a proof that every queue order is free from interference.
+
+The original audit did not select the complete physical transfer/delivery crash matrices or two-client multiplayer. The implementation batch below adds the full transfer matrix and multiplayer; the delivery matrix remains outside this batch. The 24 explicit review tools compile and are omitted from the default manifests; no screenshot or benchmark is recorded as a default regression pass. The executed comparator mutation establishes sensitivity at one selection seam; the per-case source review is not a full mutation score.
+
+## Initial implementation findings
+
+These were found outside the original test-fixture changes. The three isolated probes below intentionally failed before the original integration and are not part of its passing JUnit count. Their sources and XML are retained under `build/review-probes/`. The implementation batch below addresses these findings; its verification is recorded separately.
+
+| Priority | Finding and observable consequence | Evidence |
 | --- | --- | --- |
-| `RoomsLiving.pen` and `StationFurnishings.stock` are unused private helpers | Removed both | No calls or method references in either declaring class; neither is a registered callback |
-| `HabTimingTest` logs planner timings but only asserts `slowest >= 0`, with `slowest` initialized to zero | Preserved its diagnostic loop as `HabPlanningBenchmark`, invoked explicitly by `benchmarkHabPlanning` | Planner correctness still has separate assertions in `HabPlannerTest`, `HabRoomCountTest` and `HabWingsTest` |
-| Verification guide describes three native workers, 2 GiB heaps and native balancing by measured duration | Updated the guide | Current `parallel-test.ps1` defaults to four native and four graphical workers with 4 GiB heaps; native membership follows CI's declared-case split |
+| P1 | [AirSystem.refresh](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/AirSystem.java:98) publishes the worker's old air array over live consumption. Air can be recreated or later changes lost while the rebuild is in flight. | Executed `ReviewAirProbeTest`: start at 1,000, spend down to 200, complete the old flood; actual returns to 1,000 instead of 200. |
+| P1 | [Workers.stop](../../src/main/java/com/nullandkale/nullspace/core/systems/Workers.java:83) discards queued runnables on `shutdownNow()` without resolving their returned futures. Awaiters can remain pending forever. | Executed `ReviewWorkersProbeTest`: the queued future remains incomplete after cancellation. |
+| P1 | [PadComputers.action](../../src/main/java/com/nullandkale/nullspace/gameplay/pads/PadComputers.java:99) retries `inspectAndRegister` after asynchronous loading, without repeating the initial reach/block/interaction checks. The request can register after those conditions cease to hold. | Call-path inspection through `Requests.whenReady`: only current player existence/aliveness is checked at retry. |
+| P2 | [RepairBays.work](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/RepairBays.java:38) associates paid progress with a slot rather than the paid tool. Replacing a damaged tool inherits its repair without paying again. | Executed `ReviewInventoryProbeTest`: a replacement with damage 1,500 becomes 1,495 with no fuel source. |
+| P2 | [HullEntities.LEVELS](../../src/main/java/com/nullandkale/nullspace/gameplay/ship/structure/HullEntities.java:84) uses weak manager keys but strong level values; each level retains its manager. The value-to-key path prevents collection. | Ownership inspection; no executed GC claim. |
+| P2 | [ComputerClient](../../src/client/java/com/nullandkale/nullspace/ui/screen/ComputerClient.java:46) splits queued input at UTF-16 index 256. A supplementary character crossing that boundary becomes two isolated surrogate fragments. | Source inspection; the current packet split does not use code-point boundaries. |
 
-## Keep and follow up
+## Implementation fix batch
 
-The November 14 dead-code list below is historical. `StationLayout.loops` is used by `StationLayoutTest`; `SpaceBvh.intersect` and `box` are exercised by `SpaceDefinitionTest`, and the hierarchy is built by the client renderer. Those methods stay. `Furnishings.hub` and `Shapes.dome` have enum-dispatch callers; absent coverage is insufficient evidence to remove a supported branch. Private command and callback methods referenced through `::` also stay.
+The six implementation findings and both failing regressions above are fixed. Air workers now prepare topology and displacement paths; publication applies them to live quantities, rejects changed seals or replaced buffers, and accounts for actual construction venting. Area-load callbacks hold weak level references and remove completed mappings. Repair inventory mutations revoke paid progress. Deferred pad requests retain their original level/position and repeat access checks. Terminal packets preserve surrogate pairs. Cancelling workers resolves running, queued and subsequent futures.
 
-Do not use the old unit coverage verdict as proof for all tests added since November 14. This pass found one vacuous test and did not collect new per-test coverage. Behavioral assertions, boundary cases, persistence tests and failure regressions remain valuable even when their executed lines overlap.
+Removed loaded terminals now release runtime capacity and sessions; their saved disks stay, marked as without a terminal, are not loaded at start, and come back to a terminal placed at the same spot (owner, December 4: the audit first deleted them). A deleted ship's computers also leave the registry. Unloaded, stored and moving ship computers remain intact. Waystones registration waits until all transferred block entities have their exact journal data, using the same replay path for transfer and recovery. Both halves register the shared database entry at the lower block; identity-only checks had missed the upper half moving bound references one block upward.
 
-Review tools still warrant a separate, explicit batch: `LootSurveyGameTest` and `LiveStationSurveyGameTest` pass without doing a survey unless `nullspace.survey.sites` is set; `HabGalleryTimingGameTest` logs construction timings; station, derelict and manufacturer screenshot galleries provide review artifacts. Preserve these tools. Moving them to an opt-in lane requires updating Gradle sharding, local inventory checks, focused runners and receipts together, then verifying the changed selection. `CreativeScannerClientGameTest` already exercises real controls and has failure assertions, so it must remain a behavioral test.
+The integration batch also exposed two real defects. The shell and Nano discarded non-ASCII input after transport; they now preserve code points, including cursor movement/deletion and limits that cannot admit half a surrogate pair. Older paused journeys could refuse their own occupied berth; selection now recognizes the authoritative reservation belonging to that ship, while retaining the one-time selection rule and later deliberate choices.
 
-The largest production classes include `StationStructure` (991 lines), `DerelictDamage` (869) and `ShipTransfer` (767). Size alone does not justify extracting them during the freeze. Changes to construction, damage or transfer boundaries need a concrete maintenance problem and their own integration batch.
+Sixteen added regressions cover these seams with exact outcomes: live air publication and stale plans, construction conservation, cancellation callbacks, UTF-8 packet round trips and the actual input codec/guest shell, paid tool replacement, five real deferred pad scenarios including a usable matching computer in the other dimension, stored-computer preservation, and Unicode editing/searching/limits. Existing capacity and Waystones tests require saved-record retirement/rehydration, exact identity/position in space, and a genuinely bound scroll before and after travel. The multiplayer flight-log check now performs an actual clipboard paste across the old packet cut and requires its exact supplementary text after travel and reconnect; it restores the prior clipboard in the same callback.
 
-## Verification of this batch
+All selected outcomes were collected before each correction batch. The broad run found five native failures; their affected five classes then passed all 31 cases together. Fixture corrections retain their behavior checks: a deferred pad name must fit the registration limit; capacity decreases by the exact number of owned terminals while unrelated cold computers survive; a launch waits for the actual area loads it needs; crash-recovery disks belong to real physical terminals; and the bound-scroll fixture uses the registered item because the pinned mod's factory constructs an unbound warp scroll. The physical crash matrix retains its disk/program-counter, systems, cargo, UUID-uniqueness and real rejoin checks.
 
-Passed `.\scripts\build\Invoke-Gradle.ps1 build compileGametestJava verifyContentAssets -x runGameTest --continue --offline --console=plain`: build and packaging, Java compilation, 759 unit executions across 99 classes (zero failures, errors or skips), Spotless and content verification. The old timing test no longer appears in the JUnit reports, and `HabPlanningBenchmark` compiles. Log: `logs/feature-freeze-cleanup-check.log`.
+The [verification summary](test-audit-verification.json) and per-case ledger combine the frozen broad integration with affected reruns. No second broad sweep was run. The final Waystones-only position correction was checked with that mod loaded; the other native/client runs do not load its target class.
 
-Native registration matches all 106 declared classes; client registration matches all 45 `FabricClientGameTest` implementations. `git diff --check` passes. `benchmarkHabPlanning --dry-run --offline` passes and selects only compilation prerequisites and the benchmark, with no test or Minecraft launch. The benchmark itself was not measured or run.
+| Check | Latest applicable result |
+| --- | --- |
+| JUnit | 849 passing executions across 740 methods; the complete follow-up batch's sole cursor-fixture failure was corrected and its 36-case class passed; the new Nano case also has a passing XML |
+| Default native | All 386 cases passed, with no missing or skipped cases |
+| Graphical | All 33 classes passed; room telemetry and the actual docked station interior were also inspected |
+| Compatibility | All 12 cases passed with the 12 pinned mod jars loaded; the final three position-keyed cases passed together |
+| Physical transfer crash/restart | All 16 launch/landing cases passed in 32 fresh JVMs; prepare exit 86, verify exit 0 and markers checked |
+| Two-client multiplayer | Passed, including real Unicode paste, saved files, travel, offline return, reconnect, shared controls and concurrent purchases |
+| Build and source review | Packaged build, content validation and formatting passed; all 1,198 declared cases match their saved manual source reviews |
 
-No native, graphical, multiplayer or crash launch was selected: the production deletions are unreachable private methods, and the only execution-path change moves the vacuous diagnostic outside the default unit suite. No claim of new graphical or gameplay validation is made.
+Primary receipts: `build/parallel-verification/20261204-100512-877758/result.json`, `build/focused-tests/20261204-103827-ComputerServiceBoundaryGameTest-bb6e/result.json`, `build/focused-tests/20261204-104927-PositionKeyedModsCompatGameTest-7ab8/result.json`, `build/local-crash/20261204-103954-ba1fa0/result.json`, and `build/local-multiplayer/20261204-104545-140b6c/result.json`.
 
----
-
-# Test audit (November 14)
-
-Goal: decide for every test whether the project needs it, and find the gaps that matter. No target of 100 percent coverage.
-
-## What was measured
-
-| Evidence | How | Covers |
-| --- | --- | --- |
-| Registration and assertions | Static pass over every test class: registered in [`fabric.mod.json`](../../src/gametest/resources/fabric.mod.json), has an assertion, disabled or commented out | All 220 test files |
-| Per-test coverage | [`CoverageByTestListener`](../../src/test/java/com/nullandkale/nullspace/testing/CoverageByTestListener.java) writes the JaCoCo data of every unit test to its own file (`NULLSPACE_COVERAGE_DIR` plus `-Pcoverage=true`); each test's probes were compared with every other test's | 83 unit classes, 687 executions |
-| Whole-suite coverage | One `parallel-test.ps1 -Graphics -GraphicsWorkers 2 -ServerWorkers 4 -Coverage` sweep, merged with `combinedCoverageReport` | 687 unit, 310 native, 36 graphical: all passed; 84.6 percent of main lines |
-| Mutation sample | A small harness changed one operator at a time in nine pure classes and ran that class's tests (41 mutants). PIT would give a fuller picture, but running its downloaded jars was refused | 9 classes |
-
-The listener resets the agent after each test, so a `test.exec` written during such a run is empty. Do not use that run for a normal coverage report.
-
-## Verdicts
-
-**Unit tests (83 classes, 578 methods): keep all.** Every class reaches main code that no other unit class reaches. 108 of the 687 executions reach nothing the others miss, and almost all of those are parameterized cases (one per seed in `FlightInvariantTest`, per packet in `TerminalTransportTest`, per missing ring block in `PadMutationTest`, per scene field in `SceneContractTest`). They are boundary checks, not duplicates, and were kept.
-
-**Mutation sample: 28 of 41 changes caught (68 percent).** The 13 survivors:
-
-| Class | Survivor | Verdict |
-| --- | --- | --- |
-| `DerelictLoot` | the hoard room takes the treasure (`spot == hoard`) | **Real gap, fixed:** `theHoardRoomTakesTheTreasure...` in `DerelictTiersTest`; the same change is now caught |
-| `DerelictLoot` | two hash-mixing multiplications | Equivalent for any test: a hash only needs to scatter |
-| `VirtualFiles` | a leading NUL or backslash in a path | Equivalent: the check is redundant with the character whitelist after it. Boundary cases added anyway |
-| `LocalSpaces` | the journey-region branch of `get` | Not a gap in the suite: it needs a server, and the journey GameTests cover it. The unit class cannot |
-| `PowerBus`, `SpatialAir`, `JourneyPlan` | one `<` against `<=` at a boundary each | Boundary values untested. Low value; left |
-| `TerminalBuffer` (2), `FlightDynamics` (2) | an index offset, an RGB bounds check, and two tuning constants | The flight tests are invariant tests (finite, bounded, conserved) by design and do not pin tuning constants. The terminal ones are worth a boundary case if that parser changes again |
-
-**Native GameTests (307 methods in 83 classes) and graphical tests (36): not proven one by one.** The evidence is that all pass, that together with the unit tests they cover 84.6 percent of main lines, and the assertion pass. Per-class coverage for them would need one Minecraft launch per class. By role:
-
-- **Behaviour checks (the great majority): keep.** They exercise real registries, saves, journals and networking that no unit test can.
-- **Review tools: keep, but they are not regression tests.** Screenshot galleries with no assertions of their own: [`StationGalleryClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/shipyard/StationGalleryClientGameTest.java), [`DerelictGalleryClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/shipyard/DerelictGalleryClientGameTest.java), [`CreativeScannerClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/navigation/CreativeScannerClientGameTest.java), `ManufacturerClientGameTest`, `ManufacturerRoleClientGameTest`, `DerelictThreatsClientGameTest`; the two survey tools [`LootSurveyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/encounters/LootSurveyGameTest.java) and [`LiveStationSurveyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/encounters/LiveStationSurveyGameTest.java) (empty passes unless `nullspace.survey.sites` is set); and the performance tests, which are deferred. They fail only when something crashes or a wait times out. Splitting them into an opt-in tier would shorten the sweep; not done.
-- **Assertions made by a helper, not by the method:** the 19 methods with no direct assertion are one-line delegates to helpers that assert (`EntityTravelGameTest.finish`, `JourneyGameTest.journeyFlow`, the landing-rotation edge cases). Fine.
-
-## Changes made
-
-- **Deleted** `ShipGeneratorTest.dumpForReview` and its `dump` helper: a floor-plan dump tool disguised as a test, which did nothing unless an environment variable was set and asserted nothing.
-- **Fixed** a defect I introduced earlier: the two survey GameTests were unregistered, which made the sweep's inventory check refuse to run. They are registered and empty unless a survey is asked for; the new Scanner screenshot test is registered too.
-- **Added** the hoard-room test and leading-character path cases.
-- **Kept** the "never throws" regressions in `CompiledExpressionTest` and `ScriptLanguageRegressionTest`: their assertion is that no host `Error` escapes, which is what the bug was.
-
-## Gaps that matter
-
-Whole-suite coverage is 84.6 percent of main lines. The weak spots, by missed lines:
-
-| Class | Covered | Why it matters |
-| --- | --- | --- |
-| `ControllerTerminal` | 46 percent | The terminal's input handling and action routing; most paths are only reached by a person |
-| `StationService`, `DockingService`, `ShipService` | 54 to 55 percent | Station, docking and ship actions: refusals and edge cases rather than the main flows |
-| `GeneratedStations` | 16 percent | `/nullspace station orbital` listing and generation commands |
-| `PadAllocation` | 19 percent | Pad sizing; the unit test covers only part of it |
-| `VirtualFiles` | 49 percent | The guest file system's directory commands (`mkdir`, `list`) |
-| `gameplay.combat` | 60 percent | Weapons: two native tests |
-| `core.mixin` | 0 percent | JaCoCo cannot see mixins; they run in every launch |
-
-**Code that nothing in the whole suite runs:** `Shapes.dome` (45 lines: no catalog ship uses a dome shape), `Furnishings.hub` (28 lines: no design uses a hub room), `TransferRecovery.handleLegacy` (a legacy migration), `SpaceBvh.intersect` and `box`, `StationLayout.loops`, `RoomsLiving.pen`, `StationFurnishings.stock`, `ShipSensors.contacts` (the computer's `contacts` command), `JournalCommands.retry`, `StationService.showProblem`. Four of these have no caller at all and look dead (`SpaceBvh.box`, `StationLayout.loops`, `RoomsLiving.pen`, `Furnishings.hub` is reachable only through a use no design has); the rest are reachable and untested. Deleting dead code was out of this audit's scope.
-
-## Not proven
-
-- Each native and graphical test's own value, as above.
-- Mutation results beyond nine classes and 41 changes: a sample, not a score.
-- That equivalent mutants are all equivalent; each one above was read, not proven.
-
-## Feature-level view
-
-The class-level audit above says whether each test earns its place. This section asks the other question: for each thing a player does, is there a test that does it the way a player does, from the action to the visible result?
-
-| Feature (player journey) | Scenario test that does it end to end | Verdict |
-| --- | --- | --- |
-| Start a world, pick a ship | [`SpaceStartClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/start/SpaceStartClientGameTest.java): Create New World, ship picker, login, saved settings | Covered |
-| Fuel, register, launch, return | [`FirstTripClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/ship/FirstTripClientGameTest.java) through the real GUI, with two real preflight failures; `crash-test.ps1` halts the JVM at the launch and landing boundaries | Covered |
-| Choose a destination, Engage, dock, return | [`CourseClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/navigation/CourseClientGameTest.java) (real Engage buttons, berth, undock, landing); [`ScannerBlockClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/navigation/ScannerBlockClientGameTest.java) | Covered |
-| Journey, signal, visit, resume | [`JourneyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/navigation/JourneyGameTest.java) (server-side, real queue and handshake); no client test clicks Visit signal | Covered on the server; not through the UI |
-| Die, respawn, recall a ship | [`ShipStorageClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/ownership/ShipStorageClientGameTest.java) | Covered |
-| Store a ship, hand it over with a title | [`ShipTitleGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/ownership/ShipTitleGameTest.java), `ShipStorageGameTest`; no client test | Covered on the server |
-| Two players aboard one ship | `multiplayer-test.ps1`: pilot and crew clients on a loopback server | Covered |
-| Station: dock, board, walk, return | [`StationClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/station/StationClientGameTest.java) | Covered |
-| Derelict: from the dock, reach loot | [`DerelictScenarioGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/condition/DerelictScenarioGameTest.java): a walker from the dock cell, over 36 vessels at every danger (and calibrated on each whole vessel first), reaches a loot chest, breaking only jammed doors | Covered (the loot is not opened) |
-| Derelict: torn rooms vent, whole rooms keep their air | Same class: a breach wreck of each kind is placed in space and the game's own `LivePressure` checks every whole room keeps all its air and some damaged room has none | Covered |
-| Loot budget | [`LootBudgetGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/encounters/LootBudgetGameTest.java): 72 vessels at four dangers, every chest rolled for real: one chest per room, no top-end item in a room chest, at most one per vessel, none below danger 3 but the basic upgrade, four or five high rooms at danger 3, and the advanced upgrade and totem shares | Covered |
-| Creative Scanner: choose settings, click Start FTL, arrive | [`CreativeScannerClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/navigation/CreativeScannerClientGameTest.java) cycles the real buttons, types a seed, presses Start FTL, and waits for the ship to reach a signal made with exactly those settings | Covered |
-| Build a station | `StationExpansionClientGameTest`; the design is not settled | Deferred |
-
-The core loop and the new features are now covered end to end. The remaining server-only rows (journeys, titles) have no client click-through.
-
-### Scenario tests built (November 14)
-
-All four proposed scenarios were built. Each was run, and two were proved able to fail:
-
-1. **A wreck is playable.** Its first run failed on the walker itself (it asked for three blocks of headroom, so it could not walk through a door); the whole-vessel calibration caught that. Its next failure was a real wreck whose route was sealed by a jammed door, which the design allows, so the walker may now break doors and nothing else. It passes for all 36 vessels at four dangers.
-2. **Wrecks keep their bubbles.** Passes. Proved by mutation: letting a breach cut a wall the room shares with a neighbour makes it fail.
-3. **The loot budget as assertions.** Passes. Proved by mutation: letting every room be high tier makes it fail.
-4. **The creative builder by click.** Passes: the server log shows `Starting FTL to a salvage ship at danger 3, breach` from the buttons, and the ship reached a signal with seed 777.
-
-Not done: opening the chest in a wreck at the end of a real docking walk in a graphical test.
+The separate shipyard crash matrix and 24 explicit review tools were not executed in this batch; the tools compile and remain excluded from default regressions. The prior planet-restart receipt is retained as prior evidence. Weak ownership was checked through the reference graph and normal lifecycle/load paths; no timed garbage-collection claim is made. Shared service resets in some fixtures remain a follow-up isolation concern, despite the collected passing queue order.

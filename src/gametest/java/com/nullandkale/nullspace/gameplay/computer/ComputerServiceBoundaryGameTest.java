@@ -107,12 +107,8 @@ public final class ComputerServiceBoundaryGameTest
         ctx.succeed();
     }
 
-    /**
-     * KNOWN BUG, deliberately not registered with {@code @GameTest} so the suite stays green: a
-     * machine is never removed from the registry, so breaking terminals does not free their slots and
-     * after 256 distinct terminals every new terminal is refused for the life of the server. Add the
-     * annotation once {@link ComputerService} releases machines whose terminal block is gone.
-     */
+    /** Broken terminals must release registry capacity; this regression previously had its annotation removed. */
+    @GameTest
     public void brokenTerminalsReleaseTheirComputerSlots(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
@@ -122,6 +118,7 @@ public final class ComputerServiceBoundaryGameTest
         try
         {
             ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
+            int created = 0;
             for (int i = 0; i < 300; i++)
             {
                 var pos = terminal(ctx, i);
@@ -129,14 +126,29 @@ public final class ComputerServiceBoundaryGameTest
                 keys.add(key(ctx, pos));
                 if (openAndClose(player, pos).equals(NONE))
                     break;
+                created++;
             }
             for (var pos : blocks)
                 ctx.getLevel().setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
+            ctx.assertTrue(ComputerService.usage(server).machines() == 256, "The regression must begin with a full runtime registry");
             ComputerService.flush(server);
+            int survivors = 256 - created;
+            ctx.assertTrue(created > 0 && ComputerService.usage(server).machines() == survivors, "Confirmed removals retire exactly this fixture's machines while preserving unrelated cold computers");
+            // A broken terminal's computer keeps its disk, marked as standing nowhere (ComputerService's "terminalRemoved"), for a terminal placed there again.
+            var section = WorldStore.get(server).section("standaloneComputers");
+            ctx.assertTrue(keys.subList(0, created).stream().allMatch(k -> section.getCompoundOrEmpty(k).getBooleanOr("terminalRemoved", false) && section.getCompoundOrEmpty(k).get("image") instanceof net.minecraft.nbt.CompoundTag), "Removed computers keep their saved disks, marked as without a terminal");
+            String firstId = section.getCompoundOrEmpty(keys.get(0)).getStringOr("id", "");
+            ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
             var fresh = terminal(ctx, 299);
             blocks.add(fresh);
             keys.add(key(ctx, fresh));
             ctx.assertTrue(!openAndClose(player, fresh).equals(NONE), "Slots of broken terminals must be reusable by new terminals");
+            ctx.assertTrue(ComputerService.usage(server).machines() == survivors + 1, "Rehydration loads no computer whose terminal was broken");
+            // A terminal placed back where the first one stood gets that computer, its disk included.
+            var again = terminal(ctx, 0);
+            ctx.assertTrue(!openAndClose(player, again).equals(NONE), "A terminal placed where a broken one stood opens");
+            ctx.assertTrue(ComputerService.usage(server).machines() == survivors + 2, "It takes one slot again");
+            ctx.assertTrue(section.getCompoundOrEmpty(keys.get(0)).getStringOr("id", "").equals(firstId) && !section.getCompoundOrEmpty(keys.get(0)).getBooleanOr("terminalRemoved", false), "It is the same computer, no longer marked as removed");
         }
         finally
         {
@@ -228,6 +240,44 @@ public final class ComputerServiceBoundaryGameTest
         finally
         {
             cleanUp(ctx, List.of(key), List.of(pos), player, bystander);
+        }
+        ctx.succeed();
+    }
+
+    @GameTest
+    public void pastedSupplementaryCharactersSurviveTheInputPacketCodec(GameTestHelper ctx) throws Exception
+    {
+        var level = ctx.getLevel();
+        var server = level.getServer();
+        var pos = terminal(ctx, 0);
+        var player = ctx.makeMockServerPlayerInLevel();
+        String key = key(ctx, pos);
+        try
+        {
+            player.teleportTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
+            ComputerService.open(player, pos);
+            var session = ComputerService.session(player);
+            ctx.assertTrue(!session.equals(NONE), "The real terminal session must open");
+            String expected = "a".repeat(250) + "\uD83D\uDE80".repeat(20);
+            for (var packet : com.nullandkale.nullspace.model.computer.KeyboardPackets.split("echo " + expected + " > unicode\r"))
+            {
+                var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), level.registryAccess());
+                try
+                {
+                    ComputerService.Input.CODEC.encode(buffer, new ComputerService.Input(session, packet, false));
+                    ComputerService.input(player, ComputerService.Input.CODEC.decode(buffer));
+                }
+                finally
+                {
+                    buffer.release();
+                }
+            }
+            ComputerService.takeInput(server);
+            ctx.assertTrue(durable(ctx, key).files.read("/home/crew/unicode").equals(expected + "\n"), "Packet encoding and the real guest shell must preserve the pasted characters exactly");
+        }
+        finally
+        {
+            cleanUp(ctx, List.of(key), List.of(pos), player);
         }
         ctx.succeed();
     }

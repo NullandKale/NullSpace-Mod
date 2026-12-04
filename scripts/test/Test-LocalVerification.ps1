@@ -11,7 +11,8 @@ $null=New-Item -ItemType Directory -Force -Path $ArtifactRoot
 & (Join-Path $PSScriptRoot 'Test-GraphicalWindows.ps1') -ArtifactRoot (Join-Path $ArtifactRoot 'window-layout')
 $fixture=Join-Path $ArtifactRoot 'fixture'
 foreach($directory in @('src','gradle','scripts','docs','build')){$null=New-Item -ItemType Directory -Force -Path (Join-Path $fixture $directory)}
-function Check([bool] $Condition,[string] $Message){if(-not $Condition){throw $Message}}
+$script:checksRun = 0
+function Check([bool] $Condition,[string] $Message){$script:checksRun++;if(-not $Condition){throw $Message}}
 function Reject([scriptblock] $Action){$rejected=$false;try{& $Action}catch{$rejected=$true};Check $rejected 'Expected rejection'}
 $source=Join-Path $fixture 'src/Example.java'
 [IO.File]::WriteAllText($source,'before')
@@ -115,6 +116,26 @@ Write-VerificationJson (Join-Path $nativeResources 'fabric.mod.json') @{id='fixt
 [IO.File]::WriteAllText((Join-Path $nativeSources 'FooGameTest.java'),"package example;`nclass FooGameTest {`n@GameTest(maxTicks=7)`npublic void utf8ByteLimits() {}`n@GameTest`npublic void simpleRun() {}`n}")
 $nativeNames=@(Get-VerificationNativeInventory $fixture @('example.FooGameTest'))
 Assert-VerificationInventory @('fixture-test:foo_game_test_utf8byte_limits','fixture-test:foo_game_test_simple_run') $nativeNames
+$nativeSource = Join-Path $nativeSources 'FooGameTest.java'
+$nativeText = [IO.File]::ReadAllText($nativeSource)
+[IO.File]::WriteAllText($nativeSource, $nativeText.Insert($nativeText.LastIndexOf('}'), "`n@GameTest(manualOnly = true, maxTicks = 100)`npublic void processDriver() {}`n"))
+Assert-VerificationInventory $nativeNames @(Get-VerificationNativeInventory $fixture @('example.FooGameTest'))
+Assert-VerificationInventory @($nativeNames + 'fixture-test:foo_game_test_process_driver') @(Get-VerificationNativeInventory $fixture @('example.FooGameTest') -IncludeManual)
+
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$registered = Read-VerificationJson (Join-Path $repo 'src/gametest/resources/fabric.mod.json')
+$review = Read-VerificationJson (Join-Path $repo 'src/review/resources/review-tools.json')
+foreach ($entry in @('fabric-gametest', 'fabric-client-gametest')) {
+    Check (@($review.$entry | Where-Object { $_ -in @($registered.entrypoints.$entry) }).Count -eq 0) 'A review tool entered the default regression profile'
+    foreach ($class in @($review.$entry)) {
+        $relative = $class.Replace('.', '/') + '.java'
+        Check ((Test-Path -LiteralPath (Join-Path $repo "src/review/java/$relative")) -and -not (Test-Path -LiteralPath (Join-Path $repo "src/gametest/java/$relative"))) "Review tool has the wrong source root: $class"
+    }
+}
+$reviewNative = @(Get-VerificationNativeInventory $repo @($review.'fabric-gametest') -Review)
+Check ($reviewNative.Count -eq 6) 'The explicit native diagnostic inventory lost a tool case'
+Reject { Get-VerificationNativeInventory $repo @($review.'fabric-gametest') }
+
 Reject { Get-VerificationNativeInventory $fixture @('../escape') }
 [IO.File]::WriteAllText((Join-Path $nativeSources 'EmptyGameTest.java'),'class EmptyGameTest {}')
 Reject { Get-VerificationNativeInventory $fixture @('example.EmptyGameTest') }
@@ -122,5 +143,5 @@ Write-VerificationJson (Join-Path $fixture 'src/gametest/resources/fabric.mod.js
 Assert-VerificationNativeRegistration $fixture
 [IO.File]::WriteAllText((Join-Path $nativeSources 'LostGameTest.java'),"package example;`nclass LostGameTest {`n@GameTest`npublic void unregisteredCase() {}`n}")
 Reject { Assert-VerificationNativeRegistration $fixture }
-Write-VerificationJson (Join-Path $ArtifactRoot 'result.json') @{status='passed';checks=41;shardWorkers=@(1,2,6,8);retentionResult='retention/result.json';parallelRetentionResult='parallel-retention/result.json';worldCleanupResult='world-cleanup/result.json';localRetentionResult='local-retention/result.json';localPlayResult='local-play/result.json';windowLayoutResult='window-layout/result.json';fingerprint=$initial}
+Write-VerificationJson (Join-Path $ArtifactRoot 'result.json') @{status='passed';checks=$script:checksRun;shardWorkers=@(1,2,6,8);retentionResult='retention/result.json';parallelRetentionResult='parallel-retention/result.json';worldCleanupResult='world-cleanup/result.json';localRetentionResult='local-retention/result.json';localPlayResult='local-play/result.json';windowLayoutResult='window-layout/result.json';fingerprint=$initial}
 Write-Host 'Local verification harness checks passed'

@@ -59,6 +59,8 @@ import net.minecraft.world.level.Level;
 /** Invoked only by multiplayer-test.ps1. Separate JVM clients and a loopback dedicated server. */
 public final class LocalMultiplayerTest
 {
+    private static final String FLIGHT_LOG = "a".repeat(250) + "\uD83D\uDE80\u661F_multiplayer_flight_log";
+
     private static void verifyPilotViewport(ClientGameTestContext ctx)
     {
         ctx.runOnClient(c ->
@@ -185,7 +187,7 @@ public final class LocalMultiplayerTest
                 throw new AssertionError("A persistence assertion must not invoke a device");
             });
             disk.restore(ComputerImageCodec.decode(computers.getCompoundOrEmpty(key).get("image")));
-            if (disk.files.files().containsKey("/home/crew/flightlog") && disk.files.read("/home/crew/flightlog").equals("multiplayer_flight_log\n"))
+            if (disk.files.files().containsKey("/home/crew/flightlog") && disk.files.read("/home/crew/flightlog").equals(FLIGHT_LOG + "\n"))
                 return true;
         }
         return false;
@@ -463,8 +465,17 @@ public final class LocalMultiplayerTest
                 ctx.runOnClient(c ->
                 {
                     var screen = (TerminalScreen) c.gui.screen();
-                    for (char ch : "echo multiplayer_flight_log > flightlog".toCharArray())
-                        screen.charTyped(new net.minecraft.client.input.CharacterEvent(ch));
+                    var clipboard = c.keyboardHandler.getClipboard();
+                    try
+                    {
+                        // The supplementary character straddles the old 256-unit packet cut.
+                        c.keyboardHandler.setClipboard("echo " + FLIGHT_LOG + " > flightlog");
+                        screen.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_V, 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL));
+                    }
+                    finally
+                    {
+                        c.keyboardHandler.setClipboard(clipboard);
+                    }
                     screen.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, 0, 0));
                 });
                 ClientWaits.waitFor(dedicated, server ->

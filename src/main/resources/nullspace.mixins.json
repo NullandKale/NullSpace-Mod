@@ -16,6 +16,7 @@
     "ShipExplosionMixin",
     "SceneLightMixin",
     "TransitBlockEntityMixin",
+    "WaystoneLoadMixin",
     "ShipBlockEventsAccessor",
     "MinecraftServerSaveMixin",
     "PlanetDimensionsMixin",
