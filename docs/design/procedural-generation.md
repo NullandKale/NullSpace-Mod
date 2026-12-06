@@ -73,7 +73,16 @@ For surfaces the intended density is one guaranteed site within about 200 blocks
 
 ### Pad Package (not built)
 
-An item for reaching new ground without walking. Used aboard a ship in orbit of any landable body (not the End), it places a new registered pad with its Pad Computer at a random spot on the surface below, at least 1,000 blocks from every other pad, using the starter-pad site finder, named after the planet and set as the ship's destination. It is consumed, and fails without being consumed if no body or clear site is available. The planned recipe is a Pad Computer and one diamond with cheap materials, so each new pad costs a diamond and a computer.
+**Redesigned December 5 (owner)**, as the way down when a planet's pads are held ([pad holding](planet-farms.md#pad-holding)). It finds a generated pad instead of making a new one, and is found instead of crafted.
+
+- **What it finds.** Used aboard a ship in orbit of a landable body, it sets the ship's destination to the nearest generated pad on that body that is free: a **village port** on Terra ([`VillagePorts`](../../src/main/java/com/nullandkale/nullspace/worldgen/sites/VillagePorts.java) builds one beside about one village in three), or a **hab's pad** on any planet.
+- **Habs get pads (owner's direction).** Each hab gets a registered pad beside its entrance, built with the hab. Hab sites are a pure function of the world seed, one per 768-block cell ([`HabSites`](../../src/main/java/com/nullandkale/nullspace/gameplay/habs/HabSites.java)), so a hab's place is known before it exists, and every planet with habs has landing places beyond its starter pad.
+- **A hab pad is wrecked by the landing (owner, December 5).** Landing on it does to the pad what the [crash start](crash-start.md#generation-methods) does to its pad: 35 percent of the ring blown away, a broken Pad Computer, and explosions around the outside that leave craters, with the ship's footprint shielded so the ship itself is unharmed ([`CrashSites`](../../src/main/java/com/nullandkale/nullspace/gameplay/start/CrashSites.java)). The pad is no longer registered. To land there again, or to make it an outpost, the player rebuilds it: mend the ring and replace the computer. So each hab gives one free landing, and a held planet opens by one site per package.
+- *Proposed:* "nearest" is measured from the planet's starter pad, so each package opens the next site outward. A site not built yet is built by the package's use, as an operation, and the landing goes ahead when it is ready.
+- **Not craftable.** Found in station loot. *Proposed:* in command and cargo rooms, rare enough that a held planet stays held for a while.
+- It is consumed when the destination is set, and fails without being consumed if no free generated pad can be found.
+
+*Superseded:* the earlier design placed a new pad at a random clear spot at least 1,000 blocks from every other pad, crafted from a Pad Computer and a diamond.
 
 ## Persistence and reset
 

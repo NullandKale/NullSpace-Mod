@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "nullspace:charcoal_block"
+  ],
+  "result": {
+    "id": "minecraft:charcoal",
+    "count": 9
+  }
+}

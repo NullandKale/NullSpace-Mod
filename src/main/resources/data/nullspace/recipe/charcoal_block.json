@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "###",
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "minecraft:charcoal"
+  },
+  "result": {
+    "id": "nullspace:charcoal_block",
+    "count": 1
+  }
+}

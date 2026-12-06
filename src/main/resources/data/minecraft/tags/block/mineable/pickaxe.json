@@ -25,6 +25,8 @@
         "nullspace:green_gem_cluster",
         "nullspace:salvage_turret",
         "nullspace:repair_bay",
-        "nullspace:door_panel"
+        "nullspace:door_panel",
+        "nullspace:charcoal_block",
+        "nullspace:mining_laser"
     ]
 }

@@ -72,10 +72,12 @@ public final class NullSpace implements ModInitializer
         com.nullandkale.nullspace.content.BrokenMachines.initialize();
         com.nullandkale.nullspace.content.SpaceMaterials.initialize();
         com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.initialize();
+        com.nullandkale.nullspace.gameplay.farms.FarmBlocks.initialize();
         com.nullandkale.nullspace.gameplay.boss.SpaceBoss.initialize();
         com.nullandkale.nullspace.gameplay.trees.GoldenTrees.initialize();
         com.nullandkale.nullspace.gameplay.habs.HabDoors.initialize();
         com.nullandkale.nullspace.worldgen.OreRichness.initialize();
+        com.nullandkale.nullspace.worldgen.ScoreRarity.initialize();
         com.nullandkale.nullspace.worldgen.SignatureOreFeature.initialize();
         ControllerBlockEntity.initialize();
         SiteThreats.initialize();

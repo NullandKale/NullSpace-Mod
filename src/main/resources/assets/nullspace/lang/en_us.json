@@ -74,5 +74,9 @@
   "key.nullspace.air_view": "Air view",
   "key.category.nullspace.nullspace": "NullSpace",
   "death.attack.nullspace.vacuum": "%1$s ran out of air",
-  "death.attack.nullspace.vacuum.player": "%1$s ran out of air while fighting %2$s"
+  "death.attack.nullspace.vacuum.player": "%1$s ran out of air while fighting %2$s",
+  "block.nullspace.charcoal_block": "Block of Charcoal",
+  "block.nullspace.mining_laser": "Mining Laser",
+  "gamerule.nullspace.chunk_loaded_machines": "Chunk-loaded farm machines per player",
+  "gamerule.nullspace.chunk_loaded_machines.description": "How many farm machines each player may keep running with nobody near, on a server. 0 turns machine chunk loading off."
 }

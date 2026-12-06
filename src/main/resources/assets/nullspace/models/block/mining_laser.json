@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "nullspace:block/mining_laser_top",
+    "bottom": "nullspace:block/mining_laser_bottom",
+    "side": "nullspace:block/mining_laser_side"
+  }
+}

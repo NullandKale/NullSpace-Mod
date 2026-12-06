@@ -87,6 +87,63 @@ The default start. Two choices set how hard it is: **the ship** and **the planet
 
 Travel works like this today: click a place on the controller's Trip tab (or set a farther one at the Scanner) and press **Engage**, which previews and runs every phase; a landing first flies close to the planet (the individual **Launch**, **Jump**, **Land**, **Dock** and **Undock** buttons remain under Manual steps; see [ship navigation](ship-navigation.md)).
 
+## D. Outposts and farms
+
+*Designed December 5, not built* ([planet farms](planet-farms.md)). These come after the starts converge, so the player knows how to fly, land and keep the ship running, but has not read the guide and knows nothing about farms. The owner's loop: **venture out far to explore, come back to resupply, then send out smaller missions to set up farms at places found on the first trip.** Each story names the screens it needs, for the menu audit ([comparison](space-game-comparison.md#menus-what-the-player-stories-show)), where the aim is a machine's own screen and nothing more; and how it is balanced: the lever, and the number a playtest checks ([balancing](planet-farms.md#balancing)).
+
+**D1. A long trip finds places worth coming back to.**
+*What I know:* the chart shows each place's contents; harder places are richer.
+*Done when:* I come home from a far trip with green gems and a short list of places I mean to return to: a breathable planet on my route, a hard barren world, a nebula. Gems are rare near Sol and common far out, so the trip is why I have them.
+*Screens:* the chart I already use.
+*Balance:* the geode rate (one chunk in `96 / score`). A far trip should bring home about a farm set: one gem each for a Tree Farm and a Cargo Scoop and most of a laser's gem block, one or two geodes.
+
+**D2. I set up my first farm.**
+*What I know:* picking up a green gem showed new recipes in my recipe book (*proposed:* the farm recipes appear when the first gem is picked up, as vanilla recipes appear with an ingredient).
+*What I see:* the Tree Farm's slot for drones, and a screen that says what it is missing.
+*Done when:* without the guide I lay a cobblestone ring on dirt, place the farm, put saplings in a chest touching it, a fuelled generator touching it and drones in its slot, and watch drones plant. Whenever it stops, its screen says why in plain words: no air, no drones, no fuel, no saplings, the ring is broken, the output is full.
+*Screens:* the farm's own.
+*Balance:* the setup cost (a gem, the recipes, the drones, a generator). It should pay back its fuel and materials within one long trip.
+
+**D3. My outpost works while I am away.**
+*Done when:* I come back to a full chest. On a server, I know the machine keeps running only with its switch on, how many of my places I have used (5 by default), and where my loaded machines are when I run out.
+*Screens:* the machine's own; the list of my loaded machines appears only when the switch refuses.
+*Balance:* the output store. A farm stops when its chest is full, so the chest sets how long being away pays: a full-sized farm should fill a double chest in about the length of a long trip.
+
+**D4. My outposts are stops on my route.**
+*Done when:* on a long trip I land at my tree farm's pad, take the charcoal, refuel and go on, and that beats flying home for fuel. The outpost is a waypoint, as Fallout 4's settlements were in survival.
+*Screens:* the controller, as for any landing.
+*Balance:* fuel made against fuel used. One visit to a full farm should refuel the ship for the next long leg; the levers are the ring's size, the drone count and the generator's draw while drones are out.
+
+**D5. I spend the journey working aboard.**
+*Done when:* during an FTL journey I process what the outposts made, and the journey feels like time I used, not time I waited. The farms put out raw things on purpose: logs, ore, sand and gunpowder. Aboard, I build **hopper-fed smelters** from vanilla furnaces, cargo chests feeding them and chests catching what comes out, so logs become charcoal and ore becomes ingots while I craft TNT, sort the cargo and tend crops and animals. Automating the ship's own processing is part of improving the ship.
+*Screens:* vanilla furnaces, hoppers, crafting tables and chests.
+*Balance:* processing against journey length. A full farm's haul should take a modest smelter row about one journey to work through (a furnace takes 10 seconds an item), so a bigger smelter is a real improvement and a journey is never idle.
+
+**D6. I mine a hard world with a laser.**
+*Done when:* I see the rhythm without being told: a stack of TNT in, a double chest of ore out. A laser on a far, hard world clearly yields more than one near Sol, and that is why I put it there. When it stops, it says why: no TNT, chest full, bedrock, no fuel.
+*Screens:* the laser's own.
+*Balance:* TNT per shot, the sweep's reach (8 blocks), fuel per shot and the gem block it costs. A stack of TNT should give 150 to 300 ore, about twice as much far out as near Sol, and more ore than the same real time spent mining by hand.
+
+**D7. I mine asteroids by flying.**
+*Done when:* I learn from the scanner that a nebula's rocks hold gunpowder and sand, shoot rocks within the scoop's reach, and see the items arrive in the containers touching the scoop, with the room left shown on its screen. One nebula run gives me everything for a stack of TNT.
+*Screens:* the scanner and the scoop's own.
+*Balance:* what a rock holds by size, hits to break it, and the scoop's reach (64 blocks). A half-hour nebula run should make about a stack of TNT.
+
+**D8. My ship mines while I work aboard.**
+*Done when:* parked in a nebula while I smelt, craft and sort (the same time aboard as in D5), drones in the scoop bring rocks in slowly, and I come out of a work session with more than I went in. Flying and shooting is several times faster, so drones mine the time I would spend aboard anyway. A ship cannot be left behind in single player, since its pilot is always aboard; the only thing that mines while its owner is away is the owner's own station in a zone with rocks. The scoop tells me when its containers are full or no rock is in reach.
+*Screens:* the scoop's own.
+*Balance:* the drone rate. A work session's worth of drone mining should bring about a quarter of what the same time flying would.
+
+**D9. Rich places are shared, and contested.** (multiplayer)
+*Done when:* I can find the crowded system and the nebulae on the chart and see why everyone goes there. Several crews can mine one field, and a field mined out comes back over the days, the same for everyone. If another crew holds a planet's pads by keeping a ship on them, a Pad Package found in a station gets me down at a hab's pad, which the landing wrecks; I can rebuild it into my own pad.
+*Screens:* the controller and the chart.
+*Balance:* the field's size (about 1,300 rocks) and regrowth (a mined-out field back in about a week of in-game days); the Pad Package's rarity in station loot. A nebula should keep two or three crews supplied without emptying for good.
+
+**D10. My crew holds a place.** (multiplayer)
+*Done when:* by keeping a ship on a pad, and lifting off only when a friend is ready to land, my crew keeps a landing spot for as long as one of us is online, and everyone can see a pad is occupied before they set off.
+*Screens:* the controller's place list, which already marks a pad occupied.
+*Balance:* none beyond D9: holding is limited by being online, and broken by a found Pad Package.
+
 ## Why a station would matter
 
 A station belongs in the loop when visiting it lets the player do something they care about, such as supplies, work on the ship, or a place to explore. The question for any station is: **what can I do here that makes this trip worthwhile?** Decide that before making more variants. Layout, equipment, signs and interactions follow from the purpose, and manufacturer style gives it character.

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RGR",
+    "IDI",
+    "RCR"
+  ],
+  "key": {
+    "G": "nullspace:green_gem_block",
+    "I": "minecraft:iron_block",
+    "D": "minecraft:dispenser",
+    "R": "minecraft:redstone",
+    "C": "nullspace:circuit_board"
+  },
+  "result": {
+    "id": "nullspace:mining_laser",
+    "count": 1
+  }
+}

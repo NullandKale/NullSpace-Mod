@@ -1,0 +1,163 @@
+# Planet farms: tree farms, mining lasers and asteroid mining
+
+**Status (December 6): the foundation and the Mining Laser are built (0.10.0 commit 1); the Tree Farm, asteroid mining and pads are not yet.** The decisions below are the owner's, from the December 5 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Numbers are placeholders to tune in playtests.
+
+Farms are how a planet keeps paying after the first visit: the player builds one where the planet is good for it, leaves, and comes back for what it made. They follow the rule of [planet resources](planet-resources.md): NullSpace adds the places and Minecraft supplies the things, so a farm makes vanilla items. They are modelled on MineFactory Reloaded's machines, and add as little as possible: **no pipes and no power network**. A machine takes from and gives to the containers touching it, and is powered by a generator touching it.
+
+## What farms are for
+
+**Automated farms are what Minecraft players already want.** Mods make them, and vanilla players build iron, gold, raid and tree farms, many of them on glitches such as TNT duplication, because a farm gathers in quantity what hands gather slowly. The two automations vanilla is worst at are felling trees and mining, which is why the first two machines are those. Vanilla farms also run only near a player, so players keep characters standing by them; chunk loading is what mods sell on top.
+
+**A vanilla farm is built where the world gives something home can't**: a witch hut, an ocean monument, the Nether roof. Players travel there and keep going back, and that is an outpost. Ours need the same: a farm whose place doesn't matter gets built at home, and makes no outpost. Each tier's place matters for its own reason:
+
+- **Tree Farm: the route.** Travel costs fuel and goes in hops, and the generator already puts stepping stones along every long link ([jumps and range](star-systems.md#jumps-range-and-fuel)). A tree farm on a breathable planet on the way is a fuel stop: land on its pad, take the charcoal, go on. This is Fallout 4's settlement in survival mode, a waypoint that makes long trips possible ([comparison](space-game-comparison.md)).
+- **Mining Laser: the score.** Signature veins grow with a planet's difficulty, so a laser far out yields more.
+- **Asteroids: the zone.** Rocks exist only in space.
+
+**The ship processes what outposts make.** Farms put out raw things: logs, ore, sand, gunpowder. Turning them into charcoal, ingots and TNT happens in furnaces and at crafting tables, and the place for that is the ship during a journey, which is meant to be time aboard (improving the ship, sorting storage, restocking, tending crops and animals). Raw output gives the journey work. This is why charcoal stays a furnace's job.
+
+**Sinks.** A farm is worth building only while what it makes is used up. Fuel goes to idling, jumps and the [repair bay](habs-and-rewards.md#repair-bay-tier-2) (a stack or more per repair); TNT goes to the laser; ore goes to ships, machines and upgrades.
+
+## Decisions
+
+- **Three tiers, built together.** A **Tree Farm** on a jungle world, whose drones plant and fell trees inside a cobblestone ring; a **Mining Laser** on a barren world, which blasts a shaft straight down with TNT, sweeps the ore around each shot and fills the chest above it; and **asteroid mining**, by the ship's cannon and a Cargo Scoop, or slowly by drones in the scoop, which in a nebula gives the sand and gunpowder the laser's TNT is made of. Each tier pays for the next: wood is fuel, fuel is range, asteroids are TNT, and TNT is ore.
+- **Every output feeds the ship.** Starfield's outposts made things nobody needed; a farm here makes fuel, ore and explosives, which is what the ship and the next tier cost.
+- **Charcoal comes from vanilla furnaces.** The Tree Farm puts out logs; the player builds furnaces with hoppers to make charcoal.
+- **Power from a touching generator.** A machine runs only while a [`Generator`](../../src/main/java/com/nullandkale/nullspace/content/machine/MachineBlockEntity.java) touching it has fuel. Today a generator burns only as part of a ship ([`FuelSystem.generators`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/FuelSystem.java) reads ship equipment); a generator that is not part of a ship and touches a farm machine burns for that machine.
+- **Machines chunk load.** In single player every machine keeps running while the player is away. On a server, each player switches chunk loading on per machine, and has a limited number set by the server owner, **5 by default**.
+- **A charcoal block**, 9 charcoal, burning like vanilla's coal block: compact fuel for generators.
+- **Farms cost green gems (owner, December 5).** Green gems grow only on airless worlds ([green gems](habs-and-rewards.md#green-gems)), so a farm comes after a trip out. A **Tree Farm** and a **Cargo Scoop** each take one gem; a **Mining Laser** takes a **green gem block** (nine gems), because it should be expensive. A drone takes none.
+- **Gems become a far-trip find (owner, December 5).** There are far too many today: a green geode of nine or more gems is placed in one chunk in four on every airless world ([`green_geode` placement](../../src/main/resources/data/nullspace/worldgen/placed_feature/green_geode.json)), Luna and Ares included. Geodes become rarer overall and more common with a planet's difficulty score, like signature veins. *Proposed:* one chunk in `96 / score`, so one in 48 on Luna and Ares (score 2) and one in 12 at score 8. This also makes the repair bay (a gem block) and the portable beacon cost more, which fits them as rewards.
+
+## The loop farms serve
+
+The owner's loop: **venture out far to explore, come back to resupply, then send out smaller missions to set up farms at places found on the first trip.** The long trip finds the places and the gems; the short trips build outposts there; the outposts then supply the next long trip.
+
+## Tree Farm
+
+**The area.** Placed like the [pad computer](pad-previews-and-hatches.md): inside a cobblestone ring with grass or dirt floor, found by the same scan ([`PadScanner`](../../src/main/java/com/nullandkale/nullspace/gameplay/pads/PadScanner.java), up to 32 blocks of floor each way). A ring registered as a landing pad cannot also be a farm, and the reverse.
+
+**Drones.** The farm has one drone slot. *Proposed:* drones stack to 8 in it, and each drone in the slot is a worker; with none, the farm does nothing. A drone is a craftable item and, while working, a friendly entity with the [`RepairBot`](../../src/main/java/com/nullandkale/nullspace/content/entity/RepairBot.java)'s body: it flies, needs no air and cannot pass through walls. Drones exist as entities only while they are out working, so an idle farm has none. **A drone can be destroyed (owner, December 6):** while working it takes damage like any mob (*proposed:* the repair bot's 16 health), and one that dies is lost, so a farm can lose workers and need restocking; its screen shows how many it has.
+
+**Work.**
+
+- The farm takes saplings from any container touching it, and puts logs, sticks, apples and spare saplings into containers touching it. With nowhere to put them, it stops.
+- Drones plant on a fixed grid inside the ring. *Proposed:* four saplings of a kind that grows a giant tree (jungle, spruce, dark oak) go in as a 2×2; spacing is tuned in play.
+- When a tree has grown, drones fly to it, take every log and leaf of that tree (connected to it, not its neighbours'), carry the drops back and replant.
+- Plants still need air ([`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java)): a farm grows on breathable planets or in a hab with air. On airless ground its screen says why nothing grows.
+
+**Power.** *Proposed:* it draws from its generator only while drones are out.
+
+**Charcoal.** Made by vanilla furnaces: the farm's output chest feeds a row of furnaces by hopper, and a hopper under them can feed the generator, so a farm fuels itself with vanilla blocks. A furnace burns one log in 10 seconds and a giant jungle tree is about 100 logs, so a large ring needs a row of furnaces; how many is the player's to build. One giant tree's charcoal runs a small ship for about 12 hours ([fuel](planet-resources.md#fuel)): after tier 1, fuel is no longer scarce, and that is the reward that buys the range for tier 2.
+
+## Mining Laser
+
+- **TNT.** One slot, one stack (64). Each shot uses one TNT and some generator fuel.
+- **Output.** The container directly above the laser, a chest or a double chest. With none or a full one, it stops.
+- **A shot.** A beam to the bottom of the shaft, then an explosion there that hurts entities but breaks no blocks and destroys no dropped items (vanilla's `ExplosionDamageCalculator` has `shouldBlockExplode` and `shouldDamageEntity` for exactly this). The 3×3×3 cube below the laser's current depth is removed into the chest, and the next shot is three blocks lower.
+- **The ore sweep.** Each shot also takes every ore block in its three-block layer out to 8 blocks from the shaft, a 17×17 slab, and leaves the stone around them. Without it a shaft would find 5 to 10 ore blocks from the surface to the bottom (about half a percent of the ground is ore) for 55 TNT: a chest of cobblestone, which is the Starfield outpost the farms exist to avoid. With it a stack of TNT yields roughly 150 to 300 ore blocks, more on worlds whose signature veins have grown with their score. *Proposed:* an ore is any block in the `c:ores` convention tag, so other mods' ores count.
+- *Proposed:* blocks drop as mined with an unenchanted diamond pickaxe, so every ore yields. Fluids in the cube are cleared, not kept; lava flowing back in is cleared by the next shot. The laser stops at bedrock or anything else that cannot be broken, and says so.
+- **The rhythm.** The core alone is 27 blocks a shot × 64 shots, 1,728 items, one chest of full stacks; with the sweep's ore a double chest holds a stack's output. Surface to bottom is about 55 shots. Each visit is a stack in and a chest out.
+- **Air.** On an airless planet the blast costs no air ([explosions take air](rewards-work-plan.md)); inside a ship or hab it drains air like any TNT.
+- **Built (December 6)** as [`MiningLaserBlockEntity`](../../src/main/java/com/nullandkale/nullspace/gameplay/farms/MiningLaserBlockEntity.java), with the shot's reach in [`LaserShot`](../../src/main/java/com/nullandkale/nullspace/gameplay/farms/LaserShot.java) and the system in [`FarmMachines`](../../src/main/java/com/nullandkale/nullspace/gameplay/farms/FarmMachines.java). Claude's numbers, to tune in playtest: a shot every 5 seconds once fuelled (a stack lasts about five minutes), an eighth of a coal per shot (a stack burns eight coal). The recipe is a green gem block over a dispenser between iron blocks, with redstone and a circuit board ([`build-farm-art.py`](../../scripts/art/build-farm-art.py)); it appears in the recipe book with the first green gem. A shot whose ore would not all fit in the chest is not made, so nothing is lost; the laser waits until the chest changes. A ship or station in the next core stops the shaft; a hab is ground, so a laser works inside one. Its screen ([`FarmScreen`](../../src/client/java/com/nullandkale/nullspace/ui/screen/FarmScreen.java)) shows the TNT slot, why it stopped, the depth, the shots of fuel left in its generator and the chunk loading switch; the beam is drawn for a second after each shot.
+- **Where.** Best on Barren worlds: no plants, no air to lose, and signature veins of redstone and emerald that grow with the planet's score ([signature ores](planet-resources.md#signature-ores)). Barren has no seas (its sea level is −63), but it does have lava lakes on the surface and underground, water and lava springs, and aquifers below ([`barren_stony_peaks.json`](../../src/main/resources/data/nullspace/worldgen/biome/planet/barren_stony_peaks.json)), so a shaft meets fluids.
+
+## Asteroid mining
+
+The laser eats TNT, and a stack of TNT is 320 gunpowder and 256 sand. Creepers average about one gunpowder each and spawn only near a player, so no farm makes gunpowder while its owner is away. Asteroids are the supply, and the one tier that is flown rather than built: the player's piloting and gunnery feed the machines that run while they are gone.
+
+- **Rocks already have identities.** Every rock in a field is generated from its field cell with a stable id, radius and seed ([`SpaceDefinition.instances`](../../src/main/java/com/nullandkale/nullspace/model/space/SpaceDefinition.java)); a Drift asteroid field holds about 1,300, and systems have clusters of their own ([`StarSystems`](../../src/main/java/com/nullandkale/nullspace/gameplay/navigation/StarSystems.java)). What is new is saved state: the region's list of broken rocks, so a broken rock stays broken for everyone and the renderer leaves it out.
+- **Rocks by zone (owner, December 5).** What a rock holds depends on the kind of zone it is in, so each kind of stepping stone has a purpose. **TNT is one trip:** everything it is made of comes from one kind of zone, because two mining trips for the laser's fuel is one manual step too many. *Proposed:*
+
+  | Zone | Rocks give |
+  | --- | --- |
+  | Nebula | gunpowder and sand, in TNT's ratio (5 to 4): the laser's whole supply |
+  | Asteroid field, and the clusters in star systems | raw iron, raw copper, raw gold, gravel |
+  | Rogue planet | coal, and now and then lapis, redstone or a diamond |
+
+  Nebulae and rogue planets have one loose rock today and no fields; they get rock fields of their own. Existing worlds get them through the same one-time catalog update that added asteroid belts and comets ([space renderer plan](space-compute-renderer-plan.md)), keeping every body they have. Nebulae sit on routes as stepping stones, so the TNT outpost is also a waypoint.
+- **Breaking.** The ship's cannon ([`ShipCombat`](../../src/main/java/com/nullandkale/nullspace/gameplay/combat/ShipCombat.java)) hits rocks as it hits hulls; bigger rocks take more hits. What a rock holds grows with its size.
+- **Collecting: straight into the scoop (owner, December 5).** A **Cargo Scoop** is a ship block, powered by the ship like its other equipment. When a rock breaks within the scoop's reach, its items go straight into the containers touching the scoop; there are no debris clouds, so nothing new is saved or drawn in space beyond the broken-rock list. Aiming and flying close still pay. *Proposed:* the reach is 64 blocks from the ship; a rock broken out of reach, by a ship without a scoop, or into full containers loses what does not fit, and the scoop's screen shows the room left.
+- **Slow and automatic, or fast and flown (owner, December 5).** The scoop has a drone slot, for the same drones the Tree Farm uses. While the ship, or a station, stays in a zone with rocks and the scoop holds drones, the drones break nearby rocks one at a time and bring what they hold back into the containers touching the scoop. It is slow; flying and shooting is the fast way. Drones mine the time the crew spends aboard anyway, parked in a zone while they smelt, craft and sort (the same reason for time aboard as during a journey). A ship cannot be left behind in single player, since its pilot is always aboard; only a player's own station in a zone with rocks mines while its owner is away. Rocks are scene data, not blocks, so automatic mining is a server operation that marks a rock broken and moves items: it holds a loading-only ticket on the scoop's chunk, and on a server it counts as one chunk-loaded machine ([chunk loading](#chunk-loading)). It stops when the containers are full or no rock is in reach.
+- **The target.** *Proposed:* yields are set in playtest so that a half-hour nebula run feeds about a stack of TNT, and automatic mining is several times slower.
+
+## Valuable places
+
+Farms make some places worth much more than others, and on a server everyone shares one chart, so those places draw players and become places people want to hold.
+
+- **The crowded system.** The chart has Sol and four random systems, whose planet counts come from the bands 1–2, 3–4, 5–6 and 7–9, one each ([star systems](star-systems.md)). So every world has exactly one crowded system of seven to nine planets. Planet types are set by distance from the star (lava, desert and toxic close in; ocean and jungle in the middle; ice and barren far out), so the crowded system is the one most likely to hold every type: fuel, ore and gems in one place.
+- **Nebulae.** With rocks by zone, every stack of TNT starts in a nebula, and nebulae are stepping stones on long routes.
+- **A free-for-all, for now (owner, December 5).** No zone can be claimed. Fields are large, so several crews can mine one at once, and what holds a place comes down to ship cannons and turrets. A player's station stays protected as it is: visitors cannot open its storage or use its machines ([station reference](station-reference.md)). Farms on a planet's surface have no protection of their own; server owners who want land claims use a claims mod.
+- **Collision may be needed.** Ships today avoid bodies and each other instead of colliding: there is no impact damage, and asteroid fields are obstacles for routing only ([ship navigation](ship-navigation.md)). Contested fields with cannons in them may need real collisions, between ships and with rocks. That is its own design, not part of this one.
+- **What limits crowding.** Each player's chunk-loaded machines (5 by default on a server), and how fast rock fields come back ([rock regrowth](#rock-regrowth)).
+
+### Pad holding
+
+Landing needs a free registered pad, and pads have no owner ([`PadRegistry`](../../src/main/java/com/nullandkale/nullspace/gameplay/pads/PadRegistry.java)). A ship parked on a pad blocks it for as long as its owner or any crew member is online; only after all of them have been offline for an in-game day may anyone store it away ([abandoned ships](ship-recall.md)). A group can therefore hold a pad indefinitely by lifting off only when a friend is ready to land, whose request reserves the pad as it frees. Each planet's first pad is the starter pad near its origin, and any other pad must be built on the surface, so **holding a planet's only pad closes the planet**: nobody else can land to build another.
+
+- **No eviction (owner, December 5).** Pads stay unowned; a parked ship leaves when its crew lifts off or when it is abandoned. Holding a pad is a real way to hold a place, at an outpost or anywhere else.
+- **The way past a held pad is a found Pad Package (owner, December 5)**, which lands the ship at the nearest generated pad instead of the starter pad: a village port on Terra, or a hab's pad on any planet. It is not craftable; it is found in station loot. See [the Pad Package](procedural-generation.md#pad-package-not-built). Holding a planet's pads then costs the holders something only as long as nobody has found a package.
+
+## Rock regrowth
+
+**Decided (owner, December 5): each field regrows at a fixed rate, the same in single player and on a server.** Broken rocks re-form one at a time over world time, back up to the field's full count, and never beyond it. A zone therefore yields a fixed amount per in-game day: all of it to a player alone, and shared between everyone mining it on a server, which is what makes a rich zone worth being in. In single player, world time passes only while the game runs, so a field regrows while the player plays. This is how the world refills, like a crop growing; it does not limit how fast anyone mines.
+
+- **Large fields.** *Proposed:* nebula and rogue planet fields are as large as an asteroid field's (about 1,300 rocks), so a contested zone holds room for several crews.
+- **The rate.** *Proposed:* set in playtest so that a field fully mined out is back in about a week of in-game days, and one drone barge working a field alone takes rocks out a little faster than they come back.
+- **Saved state.** Each broken rock is saved with the world time it broke, and is back once its time has come; nothing ticks while nobody looks, and the renderer and the drones both read the same list.
+
+## Chunk loading
+
+**What a ticket costs (Minecraft 26.3).** A chunk ticket carries flags: loading (in memory), simulation (blocks, entities and random ticks run) and keep dimension active. `/forceload` sets all of them. A level with no players and no active ticket stops ticking entities after 300 ticks. A farm's cost is which flags it holds and for how long.
+
+**Who gets it.**
+
+- **Single player:** every machine is loaded while it has work. The host of an integrated server keeps this when the world is opened to LAN; the limit applies to guests.
+- **A server:** each machine's screen has a chunk loading switch. Switching it on counts against the player who switched it; switching it off or breaking the machine frees the place. At the limit, the switch refuses and names the player's loaded machines and where they are. A machine without it runs only while a player is near, as vanilla does. **A switched-on machine keeps running while its player is offline (owner, December 6)**; the limit bounds the cost.
+- **The limit** is a game rule, `nullspace:chunk_loaded_machines` (`/gamerule nullspace:chunk_loaded_machines 3`), default 5; 0 turns machine chunk loading off for players. A game rule rather than a config file, because vanilla already gives server owners the command for it. Lowered below what a player has switched on, their earliest switches stay loaded and the rest wait for room ([`FarmMachines.keptLoaded`](../../src/main/java/com/nullandkale/nullspace/gameplay/farms/FarmMachines.java)).
+
+**Only while there is work.** A loaded machine holds its ticket only while it can make progress, and releases it when it has no fuel, no drones, no TNT, nothing planted or to plant, or a full output. How long it runs unattended is set by what it holds, not by a timer: a laser fires at most 64 times between visits.
+
+**Which flags.**
+
+- A **Tree Farm** holds simulation on its ring's chunks (up to 5×5 for the largest ring): its saplings grow by vanilla's random ticks and its drones are entities.
+- A **Mining Laser** needs no simulation: each shot is a direct block edit made by the farm system, so it holds a loading-only ticket on the one to four chunks its shaft covers, and its planet can go idle between shots.
+
+**The farm system** is a managed server system ([lifecycle](lifecycle.md)) that owns every machine's ticket and saved state, and re-takes the tickets of loaded machines when the server starts. A machine's work across ticks is an operation ([operations](operations.md)).
+
+## Balancing
+
+Every number in this design is a placeholder; this is how they get set. Each lever is checked against a story in [player stories](player-stories.md#d-outposts-and-farms), which names the number a playtest records.
+
+**Measure in player time.** Every output is compared as real minutes of play per unit (a stack of charcoal, a stack of TNT, a stack of ore), three ways: gathered by hand in vanilla, made by a farm, and flown for.
+
+**The rules the numbers must keep.**
+
+1. **A farm beats hands, but costs a trip.** Per real hour it makes more than a player gathering by hand, and it costs gems, which come from far away, plus the trip to build it. It should repay its setup within one long trip.
+2. **Being there beats automation.** Flying and shooting mines several times faster than drones; drones only fill time the crew is aboard anyway.
+3. **Far beats near.** A farm's place must matter: a laser far out yields about twice one near Sol, and gems come mostly from far worlds.
+4. **Output matches what is used.** A tree farm makes about what the ship burns on its route; a laser about what ships, machines and upgrades take. Chests that fill and are never emptied mean a farm makes too much.
+5. **Processing fills a journey.** A full farm's haul takes a modest hopper-fed smelter row about one journey to work through.
+
+**The levers.**
+
+| Lever | Placeholder | Checked by |
+| --- | --- | --- |
+| Geode rate | one chunk in `96 / score` | D1 |
+| Gem costs | 1 for a Tree Farm or Cargo Scoop, a gem block for a laser | D1, D2 |
+| Drones per slot | 8 | D2, D4 |
+| Ring size | up to 32 blocks of floor each way, as a pad | D4 |
+| Generator draw | while drones are out, or per laser shot | D2, D4, D6 |
+| Output store | the containers touching the machine | D3 |
+| Laser core and sweep | 3×3×3 core, ore out to 8 blocks | D6 |
+| TNT per shot | 1 | D6 |
+| Rock yield, hits to break | grows with a rock's size | D7 |
+| Scoop reach | 64 blocks | D7 |
+| Drone mining rate | a quarter of flying, in the same time | D8 |
+| Field size, regrowth | about 1,300 rocks; back in about a week of in-game days | D9 |
+| Chunk-loaded machines | 5 per player on a server | D3 |
+| Pad Package rarity | rare, in command and cargo rooms | D9 |
+
+## Not in this design
+
+- **Farms on ships.** A machine on a ship would draw from the ship's power bus as a new kind of load; the first version runs from a generator on the ground.

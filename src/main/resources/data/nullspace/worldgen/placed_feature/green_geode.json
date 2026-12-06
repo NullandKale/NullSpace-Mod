@@ -2,8 +2,8 @@
   "feature": "nullspace:green_geode",
   "placement": [
     {
-      "type": "minecraft:rarity_filter",
-      "chance": 4
+      "type": "nullspace:score_rarity",
+      "per": 96
     },
     {
       "type": "minecraft:in_square"

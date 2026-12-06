@@ -255,11 +255,12 @@ def main():
     amethyst['blocks']['inner_placements'] = ['minecraft:small_amethyst_bud', 'minecraft:medium_amethyst_bud', 'minecraft:large_amethyst_bud', 'minecraft:amethyst_cluster']
     write_json(DATA / 'nullspace/worldgen/feature/amethyst_geode_surface.json', amethyst)
 
-    for name, rarity in (('green_geode', 4), ('amethyst_geode_surface', 4)):
+    # The green geode grows rarer near Sol and commoner far out: one chunk in 96 / score (ScoreRarity), a far-trip find (docs/design/planet-farms.md).
+    for name, rarity in (('green_geode', {'type': 'nullspace:score_rarity', 'per': 96}), ('amethyst_geode_surface', {'type': 'minecraft:rarity_filter', 'chance': 4})):
         write_json(DATA / f'nullspace/worldgen/placed_feature/{name}.json', {
             'feature': f'nullspace:{name}',
             'placement': [
-                {'type': 'minecraft:rarity_filter', 'chance': rarity},
+                rarity,
                 {'type': 'minecraft:in_square'},
                 {'type': 'minecraft:heightmap', 'heightmap': 'OCEAN_FLOOR_WG'},
                 {'type': 'minecraft:offset', 'x': 0, 'y': -2, 'z': 0},

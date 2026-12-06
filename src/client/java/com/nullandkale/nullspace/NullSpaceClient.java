@@ -77,6 +77,8 @@ public final class NullSpaceClient implements ClientModInitializer
         RepairBotRenderer.register();
         com.nullandkale.nullspace.render.entity.SpaceWitherRenderer.register();
         com.nullandkale.nullspace.render.block.TurretRenderer.register();
+        com.nullandkale.nullspace.render.block.LaserBeamRenderer.register();
+        net.minecraft.client.gui.screens.MenuScreens.register(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.MENU, com.nullandkale.nullspace.ui.screen.FarmScreen::new);
         com.nullandkale.nullspace.render.entity.StowawayRenderers.register();
         net.minecraft.client.gui.screens.MenuScreens.register(MachineMenus.MENU, MachineScreen::new);
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(MachineMenus.View.TYPE, (packet, context) -> context.client().execute(() ->
