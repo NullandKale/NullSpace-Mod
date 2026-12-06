@@ -127,10 +127,15 @@ public final class Piloting
             return false;
         var direction = delta.scale(1 / distance);
         double radius = 28;
-        var definition = SpaceDefinitionCodec.decode(SceneCatalog.forShip(server, own));
+        var catalog = SceneCatalog.forShip(server, own);
+        var definition = SpaceDefinitionCodec.decode(catalog);
         double time = server.overworld().getGameTime() / 20.0 - definition.epoch();
-        for (var body : definition.bodies())
+        for (int index = 0; index < definition.bodies().size(); index++)
         {
+            var body = definition.bodies().get(index);
+            // A broken rock is gone until it comes back (docs/design/planet-farms.md#rock-regrowth).
+            if (body.kind() == 3 && com.nullandkale.nullspace.model.space.BrokenRocks.isBroken(catalog, index))
+                continue;
             var center = body.at(time);
             double bound = body.radius() * (1 + body.roughness()) + radius;
             if (old.center().distanceToSqr(center) < bound * bound)

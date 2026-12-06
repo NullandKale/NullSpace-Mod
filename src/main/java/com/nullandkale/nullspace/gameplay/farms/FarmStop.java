@@ -6,7 +6,7 @@ package com.nullandkale.nullspace.gameplay.farms;
  */
 public enum FarmStop
 {
-    READY, WORKING, NO_TNT, NO_OUTPUT, OUTPUT_FULL, NO_GENERATOR, NO_FUEL, BEDROCK, IN_THE_WAY, ABOARD, NOBODY_NEAR, RING_BROKEN, PAD_RING, NO_AIR, NO_DRONES, NO_SAPLINGS, NO_CONTAINER, GROWING;
+    READY, WORKING, NO_TNT, NO_OUTPUT, OUTPUT_FULL, NO_GENERATOR, NO_FUEL, BEDROCK, IN_THE_WAY, ABOARD, NOBODY_NEAR, RING_BROKEN, PAD_RING, NO_AIR, NO_DRONES, NO_SAPLINGS, NO_CONTAINER, GROWING, NOT_ABOARD, NO_ROCKS, NOBODY_ABOARD, NO_POWER, NO_MINERS, NO_HOLD;
 
     /** The words the screen shows, and the outcome of the machine's operation when it stops for this. */
     public String text()
@@ -31,6 +31,12 @@ public enum FarmStop
             case NO_SAPLINGS -> "Nothing to plant: put saplings in a chest touching it (dark and pale oak need four)";
             case NO_CONTAINER -> "Put a chest touching it: saplings come from it and the wood goes into it";
             case GROWING -> "Waiting for its saplings to grow";
+            case NOT_ABOARD -> "Build it into a ship or station: a scoop gathers rocks in space";
+            case NO_ROCKS -> "No rock within 64 blocks: its drones mine rocks in space, near the ship";
+            case NOBODY_ABOARD -> "A ship's drones mine only while someone is aboard";
+            case NO_POWER -> "No power: the ship powers its scoop as it does a weapon";
+            case NO_MINERS -> "Load drones to mine nearby rocks; rocks you shoot fill it without them";
+            case NO_HOLD -> "Put a chest touching it: what the rocks hold goes into it";
         };
     }
 

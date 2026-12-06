@@ -116,7 +116,7 @@ public final class SceneCatalog
             return space;
         }
         if (address.equals(LocalSpaces.HOME))
-            return get(server);
+            return regrown(server, get(server));
         var store = WorldStore.get(server);
         var regions = store.section("localScenes");
         if (regions.contains(address))
@@ -124,7 +124,7 @@ public final class SceneCatalog
             var cached = regions.getCompoundOrEmpty(address);
             // Generated views from an older layout are rebuilt; hand-made ones are kept.
             if (!cached.contains("systemGenerator") || cached.getIntOr("layoutVersion", 1) >= StarSystems.SCENE_LAYOUT)
-                return cached;
+                return regrown(server, cached);
         }
         var generated = StarSystems.scene(server, address);
         if (generated.isPresent())
@@ -187,6 +187,17 @@ public final class SceneCatalog
         regions.put(address, template);
         store.requestSave();
         return template;
+    }
+
+    /**
+     * A saved region with the broken rocks whose time has come let back (docs/design/planet-farms.md#rock-regrowth). Every reader of a region (each viewer's
+     * frame, a shot, piloting) comes through here, so a region with players checks its next return time as it is read and one with none does no work.
+     */
+    private static CompoundTag regrown(MinecraftServer server, CompoundTag region)
+    {
+        if (com.nullandkale.nullspace.model.space.BrokenRocks.regrow(region, server.overworld().getGameTime()))
+            WorldStore.get(server).requestSave();
+        return region;
     }
 
     private static CompoundTag body(String kind, String name, double x, double y, double z, double radius, int color, boolean emission)

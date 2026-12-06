@@ -17,7 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 
 /**
- * A farm machine's screen (docs/design/player-stories.md#d-outposts-and-farms): its slot (TNT for a laser, drones for a tree farm), why it stopped in plain
+ * A farm machine's screen (docs/design/player-stories.md#d-outposts-and-farms): its slot (TNT for a laser, drones for a tree farm or a scoop), why it stopped in plain
  * words, and its chunk loading switch. The screen reads plain numbers ({@link #STATUS} and the rest), and its switch is a menu button ({@link #SWITCH_BUTTON}),
  * so the menu needs no packets of its own.
  */
@@ -25,11 +25,11 @@ public final class FarmMenu extends AbstractContainerMenu
 {
     /**
      * What the screen is sent: the status ({@link FarmStop} ordinal), the switch ({@link FarmMachines#switchState}), the viewer's loaded machines and the limit,
-     * the machine's two readings ({@link FarmMachine#readings}), and which machine it is ({@link #LASER} or {@link #TREE_FARM}).
+     * the machine's two readings ({@link FarmMachine#readings}), and which machine it is ({@link #LASER}, {@link #TREE_FARM} or {@link #SCOOP}).
      */
     public static final int STATUS = 0, SWITCH = 1, MINE = 2, LIMIT = 3, FIRST = 4, SECOND = 5, KIND = 6, DATA = 7;
 
-    public static final int LASER = 0, TREE_FARM = 1;
+    public static final int LASER = 0, TREE_FARM = 1, SCOOP = 2;
 
     public static final int SWITCH_BUTTON = 0;
 
@@ -57,13 +57,13 @@ public final class FarmMenu extends AbstractContainerMenu
             @Override
             public boolean mayPlace(ItemStack stack)
             {
-                return machine instanceof FarmMachine ? machine.canPlaceItem(0, stack) : stack.is(data.get(KIND) == TREE_FARM ? FarmBlocks.DRONE_ITEM : Items.TNT);
+                return machine instanceof FarmMachine ? machine.canPlaceItem(0, stack) : stack.is(data.get(KIND) == LASER ? Items.TNT : FarmBlocks.DRONE_ITEM);
             }
 
             @Override
             public int getMaxStackSize()
             {
-                return data.get(KIND) == TREE_FARM ? TreeFarmBlockEntity.DRONES : super.getMaxStackSize();
+                return data.get(KIND) == LASER ? super.getMaxStackSize() : TreeFarmBlockEntity.DRONES;
             }
         });
         addStandardInventorySlots(inventory, 8, 84);
@@ -97,7 +97,7 @@ public final class FarmMenu extends AbstractContainerMenu
                     case LIMIT -> FarmMachines.limit(server);
                     case FIRST -> machine.readings(level)[0];
                     case SECOND -> machine.readings(level)[1];
-                    case KIND -> machine instanceof TreeFarmBlockEntity ? TREE_FARM : LASER;
+                    case KIND -> machine instanceof TreeFarmBlockEntity ? TREE_FARM : machine instanceof com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity ? SCOOP : LASER;
                     default -> 0;
                 };
             }

@@ -133,6 +133,9 @@ public final class ShipCombat
         double sceneTime = level.getServer().overworld().getGameTime() / 20.0 - definition.epoch();
         for (var body : definition.bodies())
         {
+            // Rocks are traced with the fields' rocks below, less those broken.
+            if (body.kind() == 3)
+                continue;
             double distance = SpaceShapes.intersect(origin, direction, body, sceneTime, 10000);
             if (distance < bodyDistance)
             {
@@ -140,7 +143,9 @@ public final class ShipCombat
                 bodyName = catalog.getListOrEmpty("bodies").stream().map(t -> (CompoundTag) t).filter(b -> b.getStringOr("id", "").equals(body.id())).map(b -> b.getStringOr("name", body.id())).findFirst().orElse(body.id());
             }
         }
-        double range = Math.min(10000, bodyDistance);
+        String region = LocalSpaces.address(owner);
+        var rock = com.nullandkale.nullspace.gameplay.rocks.Rocks.trace(level.getServer(), region, origin, direction, Math.min(10000, bodyDistance));
+        double range = Math.min(10000, rock.map(com.nullandkale.nullspace.gameplay.rocks.Rocks.Hit::distance).orElse(bodyDistance));
         int queried = 0;
         var candidates = ships(level).stream().filter(ship -> LocalSpaces.together(owner, ship)).map(ship -> candidate(ship, origin, direction, range)).filter(Objects::nonNull).sorted(Comparator.comparingDouble(Candidate::entry).thenComparing(c -> c.ship.getStringOr("id", ""))).toList();
         for (var contact : candidates)
@@ -155,6 +160,8 @@ public final class ShipCombat
         }
         owner.putLong("weaponReadyAt", now + 40);
         com.nullandkale.nullspace.gameplay.sound.ShipSounds.play(level, Vec3.atCenterOf(gun), "weapon.fire");
+        if (rock.isPresent() && (closest == null || rock.get().distance() < closest.distance))
+            return rock(level, owner, region, rock.get());
         if (bodyDistance < 10000 && (closest == null || bodyDistance < closest.distance))
             return "Shot blocked by " + bodyName;
         if (closest == null)
@@ -162,6 +169,36 @@ public final class ShipCombat
         var impact = SceneService.pose(closest.ship).toUniverse(closest.local);
         explodeRegion(level, impact, 4, source, null, LocalSpaces.address(owner));
         return "Impact on " + closest.ship.getStringOr("home", closest.ship.getStringOr("id", "Ship"));
+    }
+
+    /**
+     * A shot that met a rock (docs/design/planet-farms.md#asteroid-mining): it takes a hit, and once it has taken enough for its size it breaks. What it held
+     * goes into the ship's scoops if it broke within their reach; out of reach, without a scoop, or where there is no room, it is lost.
+     */
+    private static String rock(ServerLevel level, CompoundTag owner, String region, com.nullandkale.nullspace.gameplay.rocks.Rocks.Hit hit)
+    {
+        var outcome = com.nullandkale.nullspace.gameplay.rocks.Rocks.hit(level.getServer(), region, hit.index());
+        if (!outcome.broken())
+            return "Rock hit: " + outcome.hitsLeft() + (outcome.hitsLeft() == 1 ? " more hit breaks it" : " more hits break it");
+        String held = items(outcome.drops());
+        if (hit.distance() > com.nullandkale.nullspace.gameplay.rocks.Rocks.REACH)
+            return "Rock broken out of the scoop's reach (64 blocks): " + held + " lost";
+        var lost = com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.collect(level, owner, outcome.drops());
+        if (lost.isEmpty())
+            return "Rock broken: " + held + " into the scoop";
+        int total = outcome.drops().stream().mapToInt(net.minecraft.world.item.ItemStack::getCount).sum(), left = lost.stream().mapToInt(net.minecraft.world.item.ItemStack::getCount).sum();
+        if (left == total)
+            return "Rock broken: " + held + " lost, with no powered scoop aboard with room for it";
+        return "Rock broken: " + held + "; " + items(lost) + " lost for want of room";
+    }
+
+    /** Stacks in words: "3 Gunpowder, 2 Sand". */
+    private static String items(List<net.minecraft.world.item.ItemStack> stacks)
+    {
+        var words = new ArrayList<String>();
+        for (var stack : stacks)
+            words.add(stack.getCount() + " " + stack.getHoverName().getString());
+        return words.isEmpty() ? "nothing" : String.join(", ", words);
     }
 
     private static List<CompoundTag> ships(ServerLevel level)

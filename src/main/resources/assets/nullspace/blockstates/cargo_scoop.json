@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "nullspace:block/cargo_scoop"
+    }
+  }
+}

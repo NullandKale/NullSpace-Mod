@@ -485,6 +485,7 @@ public final class FarmMachines
         {
             case "mining_laser" -> "Mining Laser";
             case TreeFarmBlockEntity.KIND -> "Tree Farm";
+            case com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.KIND -> "Cargo Scoop";
             default -> record.getStringOr("kind", "machine");
         };
         return kind + " at " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " on " + place;

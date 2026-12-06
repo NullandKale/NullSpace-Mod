@@ -528,7 +528,8 @@ class GameTestHygieneTest
      */
     static List<String> unpacedTickLoops(Source source)
     {
-        if (source.name().equals("TestWaits") || source.name().equals("PerformanceGameTest"))
+        // Performance scenarios pace their own ticks to real time, which is what they measure.
+        if (source.name().equals("TestWaits") || source.name().equals("PerformanceGameTest") || source.name().startsWith("Perf"))
             return List.of();
         var out = new ArrayList<String>();
         var call = Pattern.compile("\\.onEachTick\\(").matcher(source.text());

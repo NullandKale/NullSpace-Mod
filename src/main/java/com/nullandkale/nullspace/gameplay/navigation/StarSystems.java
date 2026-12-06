@@ -342,9 +342,9 @@ public final class StarSystems
     /**
      * Version of generated orbit views. Saved views with an older version are regenerated (2:
      * asteroid fields with larger rocks and a dust haze; features lit by a distant star; 3: toxic worlds have visible yellow-green air; 4: each orbit's own
-     * scenery, rocks, comets and nebulae drawn from its seed).
+     * scenery, rocks, comets and nebulae drawn from its seed; 5: nebulae and rogue planets have rock fields to mine, everything else as it was).
      */
-    public static final int SCENE_LAYOUT = 4;
+    public static final int SCENE_LAYOUT = 5;
 
     /** The orbit view of one zone: its system translated around the body, or the feature itself. */
     public static CompoundTag scene(Galaxy galaxy, String zone)
@@ -517,6 +517,7 @@ public final class StarSystems
             {
                 volumes.add(new SpaceDefinition.Volume(id + ":cloud", new Vec3(0, -600, 6000), new Vec3(5200, 2600, 5200), Vec3.ZERO, f.type().color, .35, .02, .35, .1, f.seed(), 0));
                 volumes.add(new SpaceDefinition.Volume(id + ":wisp", new Vec3(-4200, 900, 2600), new Vec3(2600, 1400, 2400), Vec3.ZERO, 0xffd07a9a, .25, .02, .25, -.1, f.seed() + 1, 0));
+                mineable(id, f.seed(), 0xff8d7f8f, 0xff74687a, fields);
             }
             case ASTEROID_FIELD ->
             {
@@ -530,6 +531,7 @@ public final class StarSystems
             {
                 bodies.add(new SpaceDefinition.Body(id, 1, VIEW, Vec3.ZERO, 1400, f.type().color, 0, 0, f.seed(), 0));
                 names.put(id, f.name());
+                mineable(id, f.seed(), 0xff4a4643, 0xff3b3836, fields);
             }
             case PULSAR ->
             {
@@ -558,6 +560,16 @@ public final class StarSystems
         String rock = id + ":rock";
         bodies.add(new SpaceDefinition.Body(rock, 3, new Vec3(-320, 60, 520), Vec3.ZERO, 10, 0xff817267, 0, .15, rng.nextLong(), 0));
         names.put(rock, "Asteroid");
+    }
+
+    /**
+     * The rock field a nebula or a rogue planet has to mine (docs/design/planet-farms.md#asteroid-mining): as large as an asteroid field's, a wide belt and a
+     * dense cluster near the arrival point, drawn from the feature's seed and not the scene's random, so every other body of the scene stays as it was.
+     */
+    private static void mineable(String id, long seed, int belt, int near, List<SpaceDefinition.Field> fields)
+    {
+        fields.add(new SpaceDefinition.Field(id + ":field", new Vec3(0, 0, 1000), new Vec3(900, 200, 900), 64, .18, 6, 25, seed + 11, belt));
+        fields.add(new SpaceDefinition.Field(id + ":near", new Vec3(-120, 10, 220), new Vec3(240, 60, 240), 30, .3, 2, 12, seed + 12, near));
     }
 
     private StarSystems()

@@ -28,6 +28,7 @@
         "nullspace:door_panel",
         "nullspace:charcoal_block",
         "nullspace:mining_laser",
-        "nullspace:tree_farm"
+        "nullspace:tree_farm",
+        "nullspace:cargo_scoop"
     ]
 }

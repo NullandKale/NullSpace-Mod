@@ -113,16 +113,21 @@ final class SceneGeometry
             o.starSeed = scene.getLongOr("seed", 79419843);
         }
         output.addAll(o.stars);
-        var catalog = scene.getCompoundOrEmpty("catalog").getListOrEmpty("bodies");
-        int hash = catalog.hashCode();
+        var definition = scene.getCompoundOrEmpty("catalog");
+        var catalog = definition.getListOrEmpty("bodies");
+        int[] broken = com.nullandkale.nullspace.model.space.BrokenRocks.broken(definition);
+        int hash = catalog.hashCode() * 31 + java.util.Arrays.hashCode(broken);
         if (o.bodies.isEmpty() || o.bodyHash != hash)
         {
             var sun = catalog.stream().map(t -> (CompoundTag) t).filter(t -> t.getBooleanOr("emissive", false)).findFirst().orElse(new CompoundTag());
             var light = new Vec3(sun.getDoubleOr("x", -12000), sun.getDoubleOr("y", 6000), sun.getDoubleOr("z", -18000));
             var built = new ArrayList<BodyMesh>();
-            for (Tag t : catalog)
+            for (int index = 0; index < catalog.size(); index++)
             {
-                var b = (CompoundTag) t;
+                // A broken loose rock is left out, as the compute renderer leaves it out.
+                if (com.nullandkale.nullspace.model.space.BrokenRocks.isBroken(definition, index))
+                    continue;
+                var b = (CompoundTag) catalog.get(index);
                 var center = new Vec3(b.getDoubleOr("x", 0), b.getDoubleOr("y", 0), b.getDoubleOr("z", 0));
                 var quads = new ArrayList<Quad>();
                 SceneMeshes.sphere(Vec3.ZERO, b.getDoubleOr("radius", 1), Vec3.ZERO, quads, b.getIntOr("color", 0xffaaaaaa), b.getBooleanOr("emissive", false), b.getStringOr("kind", "").equals("planet"), light.subtract(center));

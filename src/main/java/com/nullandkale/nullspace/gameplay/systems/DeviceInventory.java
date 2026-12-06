@@ -22,7 +22,8 @@ final class DeviceInventory
 {
     static boolean device(Block block)
     {
-        return block instanceof DoorBlock || block instanceof TrapDoorBlock || block instanceof ModBlocks.Machine && ContentCatalog.equipment(BuiltInRegistries.BLOCK.getKey(block).getPath()).map(d -> d.has("device")).orElse(false);
+        // The Cargo Scoop is a farm block but ship equipment: it draws power as a weapon does.
+        return block instanceof DoorBlock || block instanceof TrapDoorBlock || block == com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP || block instanceof ModBlocks.Machine && ContentCatalog.equipment(BuiltInRegistries.BLOCK.getKey(block).getPath()).map(d -> d.has("device")).orElse(false);
     }
 
     static void rebuild(ServerLevel level, CompoundTag ship, ShipRuntime r)

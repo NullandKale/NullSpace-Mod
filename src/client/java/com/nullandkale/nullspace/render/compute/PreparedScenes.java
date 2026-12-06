@@ -54,7 +54,8 @@ public final class PreparedScenes
         if (old != null && old.source.equals(catalog))
             return old;
         var definition = SpaceDefinitionCodec.decode(catalog);
-        var next = new Prepared(catalog.copy(), definition, definition.instances());
+        // Broken rocks are left out until they come back; the server raises the revision when the list changes (docs/design/planet-farms.md#rock-regrowth).
+        var next = new Prepared(catalog.copy(), definition, com.nullandkale.nullspace.model.space.BrokenRocks.standing(catalog, definition.instances()));
         DEFINITIONS.put(key, next);
         while (DEFINITIONS.size() > 4)
             DEFINITIONS.remove(DEFINITIONS.keySet().iterator().next());

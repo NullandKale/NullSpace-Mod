@@ -39,7 +39,8 @@ final class PowerSystem
             return MachinePower.Kind.ENGINES;
         if (state.is(ModBlocks.CAMERA) || state.is(ModBlocks.MONITOR) || state.is(ModBlocks.LOCAL_SCANNER))
             return MachinePower.Kind.CAMERAS;
-        if (state.is(ModBlocks.WEAPON))
+        // A Cargo Scoop counts as a weapon (docs/design/planet-farms.md#asteroid-mining): no new kind of power for it.
+        if (state.is(ModBlocks.WEAPON) || state.is(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP))
             return MachinePower.Kind.WEAPONS;
         return null;
     }

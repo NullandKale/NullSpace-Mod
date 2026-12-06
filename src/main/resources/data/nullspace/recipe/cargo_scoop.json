@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IHI",
+    "CGC",
+    "CCC"
+  ],
+  "key": {
+    "G": "nullspace:green_gem",
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:copper_ingot",
+    "H": "minecraft:hopper"
+  },
+  "result": {
+    "id": "nullspace:cargo_scoop",
+    "count": 1
+  }
+}

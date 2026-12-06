@@ -1,4 +1,4 @@
-"""Writes the resources of the farm blocks and the drone: textures, models, blockstates, items, loot, recipes, recipe unlocks, the pickaxe tag and lang entries.
+"""Writes the resources of the farm blocks, the Cargo Scoop and the drone: textures, models, blockstates, items, loot, recipes, recipe unlocks and lang entries.
 
 The blocks are in src/main/java/com/nullandkale/nullspace/gameplay/farms/FarmBlocks.java and the design in docs/design/planet-farms.md. The farm recipes
 unlock when the player first picks up a green gem (a charcoal block's when they pick up charcoal), as vanilla recipes appear with an ingredient. Run from the
@@ -19,6 +19,7 @@ STEEL, STEEL_DARK, STEEL_LIGHT, PLATE = (112, 118, 128), (72, 77, 86), (156, 162
 WARN, WARN_DARK = (214, 168, 42), (36, 34, 30)
 BEAM, BEAM_LIGHT, BEAM_DARK = (255, 92, 60), (255, 196, 150), (150, 32, 24)
 LEAF, LEAF_DARK, LEAF_LIGHT, BARK = (86, 160, 62), (46, 98, 40), (150, 210, 110), (104, 76, 46)
+ROCK, ROCK_DARK, COPPER = (138, 122, 108), (82, 72, 64), (196, 112, 72)
 
 
 def write_json(path, value):
@@ -137,6 +138,32 @@ def tree_farm_top():
     return image
 
 
+def scoop_side():
+    """The housing: plate with a copper band, the colour of its hopper, and a gauge of the hold's fill above it."""
+    image = plated(79)
+    for y in range(9, 12):
+        for x in range(16):
+            put(image, x, y, COPPER if (x + y) % 4 < 2 else ROCK_DARK)
+    for x in range(3, 13):
+        put(image, x, 4, PLATE)
+        put(image, x, 6, PLATE)
+        put(image, x, 5, ROCK if x < 9 else STEEL_DARK)
+    return image
+
+
+def scoop_top():
+    """The mouth: a funnel of rings narrowing to a dark throat, a rock fragment falling in."""
+    image = plated(83)
+    for y in range(16):
+        for x in range(16):
+            d = max(abs(x - 7.5), abs(y - 7.5))
+            if d <= 6:
+                put(image, x, y, PLATE if d > 5 else STEEL_DARK if d > 3.5 else COPPER if d > 2.5 else (24, 24, 28))
+    for x, y in ((6, 6), (7, 6), (6, 7), (8, 8)):
+        put(image, x, y, ROCK)
+    return image
+
+
 def drone_item():
     """The drone as an item: the repair bot's boxy hull and antenna, white and green, with its green eye."""
     image = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
@@ -210,17 +237,16 @@ def main():
     save(tree_farm_top(), 'tree_farm_top')
     write_json(ASSETS / 'models/block/tree_farm.json', {'parent': 'minecraft:block/cube_bottom_top', 'textures': {
         'top': 'nullspace:block/tree_farm_top', 'bottom': 'nullspace:block/mining_laser_top', 'side': 'nullspace:block/tree_farm_side'}})
-    for name in ('charcoal_block', 'mining_laser', 'tree_farm'):
+    save(scoop_side(), 'cargo_scoop_side')
+    save(scoop_top(), 'cargo_scoop_top')
+    write_json(ASSETS / 'models/block/cargo_scoop.json', {'parent': 'minecraft:block/cube_bottom_top', 'textures': {
+        'top': 'nullspace:block/cargo_scoop_top', 'bottom': 'nullspace:block/mining_laser_top', 'side': 'nullspace:block/cargo_scoop_side'}})
+    for name in ('charcoal_block', 'mining_laser', 'tree_farm', 'cargo_scoop'):
         write_json(ASSETS / f'blockstates/{name}.json', {'variants': {'': {'model': f'nullspace:block/{name}'}}})
         write_json(ASSETS / f'items/{name}.json', {'model': {'type': 'minecraft:model', 'model': f'nullspace:block/{name}'}})
         loot(name)
 
-    pickaxe_path = DATA / 'minecraft/tags/block/mineable/pickaxe.json'
-    pickaxe = json.loads(pickaxe_path.read_text(encoding='utf-8'))
-    for name in ('charcoal_block', 'mining_laser', 'tree_farm'):
-        if f'nullspace:{name}' not in pickaxe['values']:
-            pickaxe['values'].append(f'nullspace:{name}')
-    pickaxe_path.write_text(json.dumps(pickaxe, indent=4) + '\n', encoding='utf-8', newline='\n')
+    # Their pickaxe tag entries are generated with the rest of the tag (gradle/content-assets.gradle).
 
     item_path = ASSETS / 'textures/item/drone.png'
     drone_item().save(item_path)
@@ -234,6 +260,7 @@ def main():
         'block.nullspace.charcoal_block': 'Block of Charcoal',
         'block.nullspace.mining_laser': 'Mining Laser',
         'block.nullspace.tree_farm': 'Tree Farm',
+        'block.nullspace.cargo_scoop': 'Cargo Scoop',
         'item.nullspace.drone': 'Drone',
         'entity.nullspace.drone': 'Drone',
         'gamerule.nullspace.chunk_loaded_machines': 'Chunk-loaded farm machines per player',
@@ -260,6 +287,12 @@ def main():
         'key': {'G': 'nullspace:green_gem', 'I': 'minecraft:iron_ingot', 'C': 'minecraft:copper_ingot', 'H': 'minecraft:hopper'},
         'result': {'id': 'nullspace:tree_farm', 'count': 1}})
     unlock('tree_farm', 'nullspace:green_gem')
+    # A scoop takes one gem, under the hopper its mouth is, in a copper body.
+    write_json(DATA / 'nullspace/recipe/cargo_scoop.json', {
+        'type': 'minecraft:crafting_shaped', 'category': 'misc', 'pattern': ['IHI', 'CGC', 'CCC'],
+        'key': {'G': 'nullspace:green_gem', 'I': 'minecraft:iron_ingot', 'C': 'minecraft:copper_ingot', 'H': 'minecraft:hopper'},
+        'result': {'id': 'nullspace:cargo_scoop', 'count': 1}})
+    unlock('cargo_scoop', 'nullspace:green_gem')
     # A drone takes no gem: copper round a glass eye, with redstone for its mind.
     write_json(DATA / 'nullspace/recipe/drone.json', {
         'type': 'minecraft:crafting_shaped', 'category': 'misc', 'pattern': ['CGC', 'CRC'],

@@ -114,14 +114,38 @@ public final class OreSurvey
         return lines;
     }
 
-    /** What sneak-using a Scanner does: the survey of the ground under it, if it has power and stands on a surface. */
+    /** In space, the survey names the rocks of the ship's region: what they give, how many stand and how fast they come back (docs/design/planet-farms.md#asteroid-mining). */
+    private static void rocks(ServerPlayer player, BlockPos scanner)
+    {
+        var level = player.level();
+        var ship = WorldStore.get(level.getServer()).at(level, scanner);
+        if (ship == null)
+        {
+            player.sendSystemMessage(Component.literal("Survey: build the Scanner into a ship to read the rocks around it, or land and read the ground"));
+            return;
+        }
+        if (ShipSystems.enabled(ship) && ShipSystems.power(level, ship, PowerBus.System.CAMERAS) < 1)
+        {
+            player.sendSystemMessage(Component.literal("Survey: the Scanner has no power"));
+            return;
+        }
+        for (var line : com.nullandkale.nullspace.gameplay.rocks.Rocks.report(level.getServer(), com.nullandkale.nullspace.model.galaxy.LocalSpaces.address(ship)))
+            player.sendSystemMessage(Component.literal("Survey: " + line));
+    }
+
+    /** What sneak-using a Scanner does: the survey of the ground under it, if it has power and stands on a surface; in space, the rocks round its ship. */
     public static void use(ServerPlayer player, BlockPos scanner)
     {
         var level = player.level();
         var entity = level.getBlockEntity(scanner);
         if (!(entity instanceof MachineBlockEntity machine))
             return;
-        if (PlanetSurfaces.address(level) == null || PlanetSurfaces.vacuum(level) && level.dimension().equals(com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE))
+        if (level.dimension().equals(com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE))
+        {
+            rocks(player, scanner);
+            return;
+        }
+        if (PlanetSurfaces.address(level) == null)
         {
             player.sendSystemMessage(Component.literal("Survey: land on a planet and use the Scanner there"));
             return;

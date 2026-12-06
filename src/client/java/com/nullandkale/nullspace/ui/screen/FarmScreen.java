@@ -11,7 +11,7 @@ import net.minecraft.world.entity.player.Inventory;
 
 /**
  * A farm machine's own screen (docs/design/player-stories.md#d-outposts-and-farms): its slot, what it is doing or why it stopped, its two readings (a
- * laser's shots of fuel left and depth, a tree farm's minutes of fuel and drones out), and its chunk loading switch. Drawn in the machine screen's flat panels.
+ * laser's shots of fuel left and depth, a tree farm's minutes of fuel and drones out, a scoop's drones and room left), and its chunk loading switch. Drawn in the machine screen's flat panels.
  */
 public final class FarmScreen extends AbstractContainerScreen<FarmMenu>
 {
@@ -73,11 +73,20 @@ public final class FarmScreen extends AbstractContainerScreen<FarmMenu>
             g.text(font, line, 8, y, color, false);
             y += 10;
         }
-        boolean trees = menu.data(FarmMenu.KIND) == FarmMenu.TREE_FARM;
-        int fuel = menu.data(FarmMenu.FIRST);
-        g.text(font, fuel < 0 ? "No generator" : "Fuel: " + fuel + (trees ? " min" : " shots"), 8, 40, 0xffdddddd, false);
-        g.text(font, trees ? "Drones out: " + menu.data(FarmMenu.SECOND) : "Depth: " + menu.data(FarmMenu.SECOND) * 3 + " blocks", 92, 40, 0xffdddddd, false);
-        g.text(font, trees ? "Drones" : "TNT", 28, 57, 0xffaaaaaa, false);
+        int kind = menu.data(FarmMenu.KIND), first = menu.data(FarmMenu.FIRST), second = menu.data(FarmMenu.SECOND);
+        if (kind == FarmMenu.SCOOP)
+        {
+            // The scoop draws ship power, so its readings are its drones and the room left for what the rocks hold.
+            g.text(font, "Drones: " + first, 8, 40, 0xffdddddd, false);
+            g.text(font, "Room: " + second + (second == 1 ? " slot" : " slots"), 92, 40, 0xffdddddd, false);
+        }
+        else
+        {
+            boolean trees = kind == FarmMenu.TREE_FARM;
+            g.text(font, first < 0 ? "No generator" : "Fuel: " + first + (trees ? " min" : " shots"), 8, 40, 0xffdddddd, false);
+            g.text(font, trees ? "Drones out: " + second : "Depth: " + second * 3 + " blocks", 92, 40, 0xffdddddd, false);
+        }
+        g.text(font, kind == FarmMenu.LASER ? "TNT" : "Drones", 28, 57, 0xffaaaaaa, false);
         g.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0xffaaaaaa, false);
     }
 }

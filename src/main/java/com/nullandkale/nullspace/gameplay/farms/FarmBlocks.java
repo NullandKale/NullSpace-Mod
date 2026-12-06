@@ -34,7 +34,7 @@ import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * The farm blocks (docs/design/planet-farms.md): the charcoal block, compact fuel that burns like a coal block, the Mining Laser, the Tree Farm and its drone
- * (an item at home, an entity out working). Their resources are written by {@code scripts/art/build-farm-art.py}; the farm system runs the machines
+ * (an item at home, an entity out working), and the Cargo Scoop that gathers broken rocks aboard a ship. Their resources are written by {@code scripts/art/build-farm-art.py}; the farm system runs the machines
  * ({@link FarmMachines}).
  */
 public final class FarmBlocks
@@ -49,6 +49,11 @@ public final class FarmBlocks
     public static final Block TREE_FARM = block("tree_farm", properties -> new MachineBlock(properties, TreeFarmBlockEntity::new), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F, 6.0F).requiresCorrectToolForDrops().sound(SoundType.METAL), new Item.Properties());
 
     public static final BlockEntityType<TreeFarmBlockEntity> TREE_FARM_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:tree_farm"), new BlockEntityType<>(TreeFarmBlockEntity::new, Set.of(TREE_FARM)));
+
+    /** A ship block that gathers what broken rocks held, and holds drones that mine them (docs/design/planet-farms.md#asteroid-mining). */
+    public static final Block CARGO_SCOOP = block("cargo_scoop", properties -> new MachineBlock(properties, com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity::new), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F, 6.0F).requiresCorrectToolForDrops().sound(SoundType.METAL), new Item.Properties());
+
+    public static final BlockEntityType<com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity> CARGO_SCOOP_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:cargo_scoop"), new BlockEntityType<>(com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity::new, Set.of(CARGO_SCOOP)));
 
     /** A drone at home: it stacks to the eight a Tree Farm's slot holds. */
     public static final Item DRONE_ITEM = item("drone", new Item.Properties().stacksTo(TreeFarmBlockEntity.DRONES));
