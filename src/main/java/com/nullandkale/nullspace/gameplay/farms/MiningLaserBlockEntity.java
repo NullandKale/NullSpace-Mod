@@ -133,6 +133,13 @@ public final class MiningLaserBlockEntity extends BaseContainerBlockEntity imple
     }
 
     @Override
+    public int[] readings(ServerLevel level)
+    {
+        var generator = FarmMachines.generator(level, worldPosition, SHOT_FUEL);
+        return new int[]{generator == null ? -1 : Math.min(9999, generator.available() / SHOT_FUEL), shots};
+    }
+
+    @Override
     public FarmStop status()
     {
         return status;

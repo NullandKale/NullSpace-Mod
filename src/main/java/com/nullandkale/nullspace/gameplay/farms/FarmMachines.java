@@ -56,6 +56,12 @@ public final class FarmMachines
     /** Loading only: the chunks stay in memory for a laser's shots, but nothing in them ticks and they keep no dimension active. */
     public static final TicketType LOADING = Registry.register(BuiltInRegistries.TICKET_TYPE, Identifier.parse("nullspace:farm_loading"), new TicketType(TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING));
 
+    /**
+     * Loading and simulation: a tree farm's saplings grow by random ticks, which run in a block-ticking chunk whether or not a player is near. It keeps no
+     * dimension active, so entities and block entities there stop with nobody near; the farm system moves the drones itself.
+     */
+    public static final TicketType SIMULATION = Registry.register(BuiltInRegistries.TICKET_TYPE, Identifier.parse("nullspace:farm_simulation"), new TicketType(TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION));
+
     /** The system's state on one server: the chunks each machine's ticket holds now. Tickets are never saved; the records retake them at a start. */
     private static final class State
     {
@@ -67,8 +73,8 @@ public final class FarmMachines
 
     private static final ServerSystem<State> KEY = ServerSystems.register(ServerSystem.holding("farm-machines", server -> new State()));
 
-    /** How many machines' work may go on in one tick: a shot is one machine's turn. */
-    private static final int TURNS = 8;
+    /** How many machines' work may go on in one tick: a shot, or a tick of a tree farm's drones, is one machine's turn. Enough for every farm on a server to fly its drones each tick. */
+    private static final int TURNS = 64;
 
     /** A farm machine at work, from when it can work until it stops (docs/design/operations.md). Its subject is the machine's key; done says why it stopped. */
     public static final OperationKind<String> RUN = new OperationKind<>("farm-machine", ServerContext.Phase.TERRAIN, TURNS)
@@ -147,15 +153,17 @@ public final class FarmMachines
         var records = records(level.getServer());
         String key = key(level, pos);
         var record = records.getCompoundOrEmpty(key);
-        boolean fresh = !records.contains(key);
+        // A tree farm's reach is its ring, found after it loads and changed when the ring is rebuilt; what changed is saved.
+        boolean changed = !records.contains(key) || !Arrays.equals(record.getIntArray("reach").orElse(null), machine.reach()) || !record.getStringOr("ownerName", "").equals(machine.ownerName());
+        if (!changed)
+            return;
         record.putString("dimension", level.dimension().identifier().toString());
         record.putLong("pos", pos.asLong());
         record.putString("kind", machine.kind());
         record.putIntArray("reach", machine.reach());
         record.putString("ownerName", machine.ownerName());
         records.put(key, record);
-        if (fresh)
-            WorldStore.get(level.getServer()).requestSave();
+        WorldStore.get(level.getServer()).requestSave();
     }
 
     /** A player placed a machine: it is theirs, which in single player keeps the host's machines loaded. */
@@ -226,8 +234,14 @@ public final class FarmMachines
                 removed(level, pos);
                 continue;
             }
-            if (Operations.current(server, RUN, key).isEmpty() && machine.problem(level) == null && loaded(level, machine.reach()))
-                begin(server, key);
+            if (Operations.current(server, RUN, key).isEmpty())
+            {
+                boolean ready = machine.problem(level) == null;
+                // What it found (a tree farm's ring) goes into its record, which the pad computer reads to refuse a farm's ring.
+                known(level, pos, machine);
+                if (ready && loaded(level, machine.reach()))
+                    begin(server, key);
+            }
         }
     }
 
@@ -236,8 +250,10 @@ public final class FarmMachines
         var record = records(server).getCompoundOrEmpty(key);
         var level = level(server, record);
         if (level == null)
-            return stop(server, operation, key, null, null, "its dimension is gone");
+            return stop(server, operation, key, null, null, null, "its dimension is gone");
         var pos = BlockPos.of(record.getLongOr("pos", 0));
+        if (level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof FarmMachine present)
+            known(level, pos, present);
         int[] reach = record.getIntArray("reach").orElse(new int[]{pos.getX(), pos.getZ(), pos.getX(), pos.getZ()});
         boolean kept = keptLoaded(server, record);
         if (kept)
@@ -247,7 +263,7 @@ public final class FarmMachines
         if (!loaded(level, reach))
         {
             if (!kept)
-                return stop(server, operation, key, level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof FarmMachine idle ? idle : null, FarmStop.NOBODY_NEAR, FarmStop.NOBODY_NEAR.text());
+                return stop(server, operation, key, level, level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof FarmMachine idle ? idle : null, FarmStop.NOBODY_NEAR, FarmStop.NOBODY_NEAR.text());
             operation.waiting("its chunks loading");
             return OperationKind.Step.WAITING;
         }
@@ -258,24 +274,31 @@ public final class FarmMachines
             return OperationKind.Step.FINISHED;
         }
         var problem = machine.problem(level);
+        known(level, pos, machine);
         if (problem != null)
-            return stop(server, operation, key, machine, problem, problem.text());
+            return stop(server, operation, key, level, machine, problem, problem.text());
         if (!machine.due(level.getGameTime()))
         {
-            machine.status(FarmStop.WORKING);
-            operation.waiting("its next shot");
+            if (machine.status() != FarmStop.GROWING)
+                machine.status(FarmStop.WORKING);
+            operation.waiting("its next piece of work");
             return OperationKind.Step.WAITING;
         }
         problem = machine.work(level);
+        if (problem != null && problem.stops())
+            return stop(server, operation, key, level, machine, problem, problem.text());
+        machine.status(problem == null ? FarmStop.WORKING : problem);
         if (problem != null)
-            return stop(server, operation, key, machine, problem, problem.text());
-        machine.status(FarmStop.WORKING);
+        {
+            operation.waiting(problem.text());
+            return OperationKind.Step.WAITING;
+        }
         operation.running("working");
         return OperationKind.Step.PROGRESSED;
     }
 
-    /** Ends a machine's work: its ticket goes, it is no longer working, and its screen and the operation say why. */
-    private static OperationKind.Step stop(MinecraftServer server, Operation operation, String key, FarmMachine machine, FarmStop reason, String why)
+    /** Ends a machine's work: its ticket goes, it is no longer working, what it had out comes home, and its screen and the operation say why. */
+    private static OperationKind.Step stop(MinecraftServer server, Operation operation, String key, ServerLevel level, FarmMachine machine, FarmStop reason, String why)
     {
         release(server, key);
         var record = records(server).getCompoundOrEmpty(key);
@@ -284,15 +307,24 @@ public final class FarmMachines
             record.putBoolean("working", false);
             WorldStore.get(server).requestSave();
         }
+        if (machine != null)
+            machine.stopped(level);
         if (machine != null && reason != null)
             machine.status(reason);
         operation.done(why);
         return OperationKind.Step.FINISHED;
     }
 
+    /** The ticket a machine's kind holds, read from its record so it is known while the machine's own chunk is not loaded. */
     private static TicketType ticketOf(CompoundTag record)
     {
-        return LOADING;
+        return record.getStringOr("kind", "").equals(TreeFarmBlockEntity.KIND) ? SIMULATION : LOADING;
+    }
+
+    /** A loading ticket at the full chunk level is enough to keep a chunk; random ticks need one level more, so a simulation ticket reaches a block further. */
+    private static int radius(TicketType type)
+    {
+        return type.doesSimulate() ? 1 : 0;
     }
 
     private static ServerLevel level(MinecraftServer server, CompoundTag record)
@@ -328,7 +360,7 @@ public final class FarmMachines
             return;
         release(server, key);
         for (var chunk : chunks)
-            level.getChunkSource().addTicketWithRadius(type, chunk, 0);
+            level.getChunkSource().addTicketWithRadius(type, chunk, radius(type));
         state.held.put(key, new Held(level, type, chunks));
     }
 
@@ -340,7 +372,7 @@ public final class FarmMachines
         var held = state.held.remove(key);
         if (held != null)
             for (var chunk : held.chunks)
-                held.level.getChunkSource().removeTicketWithRadius(held.type, chunk, 0);
+                held.level.getChunkSource().removeTicketWithRadius(held.type, chunk, radius(held.type));
     }
 
     /** The chunks the machine at a place holds a ticket on now, and the ticket's type; empty when it holds none. For the farm tests. */
@@ -449,8 +481,32 @@ public final class FarmMachines
         var pos = BlockPos.of(record.getLongOr("pos", 0));
         var level = level(server, record);
         String place = level == null ? record.getStringOr("dimension", "?") : Objects.requireNonNullElse(PlanetSurfaces.address(level), record.getStringOr("dimension", "?"));
-        String kind = record.getStringOr("kind", "machine").equals("mining_laser") ? "Mining Laser" : record.getStringOr("kind", "machine");
+        String kind = switch (record.getStringOr("kind", "machine"))
+        {
+            case "mining_laser" -> "Mining Laser";
+            case TreeFarmBlockEntity.KIND -> "Tree Farm";
+            default -> record.getStringOr("kind", "machine");
+        };
         return kind + " at " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " on " + place;
+    }
+
+    /** Whether a pad's ring is a Tree Farm's: the pad computer refuses to register it, as a farm refuses a registered pad's ring. */
+    public static boolean farmRing(ServerLevel level, com.nullandkale.nullspace.gameplay.pads.PadScanner.Pad pad)
+    {
+        String dimension = level.dimension().identifier().toString();
+        var records = records(level.getServer());
+        for (var key : records.keySet())
+        {
+            var record = records.getCompoundOrEmpty(key);
+            if (!record.getStringOr("kind", "").equals(TreeFarmBlockEntity.KIND) || !record.getStringOr("dimension", "").equals(dimension))
+                continue;
+            int[] reach = record.getIntArray("reach").orElse(new int[0]);
+            int y = BlockPos.of(record.getLongOr("pos", 0)).getY() - 1;
+            // The farm's reach is its ring and floor; a pad's bounds are its floor, so the pad ring is the bounds and one block round them.
+            if (reach.length == 4 && y == pad.y() && reach[0] <= pad.maxX() + 1 && reach[2] >= pad.minX() - 1 && reach[1] <= pad.maxZ() + 1 && reach[3] >= pad.minZ() - 1)
+                return true;
+        }
+        return false;
     }
 
     /** Whether a place is aboard a ship or station (a hab is ground for a farm). */

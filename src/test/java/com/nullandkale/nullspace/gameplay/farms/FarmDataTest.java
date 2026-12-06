@@ -29,6 +29,24 @@ class FarmDataTest
     }
 
     @Test
+    void aTreeFarmCostsOneGemADroneNoneAndBothAppearWithTheFirstGem()
+    {
+        assertTrue(read("/data/nullspace/recipe/tree_farm.json").getAsJsonObject("key").toString().contains("\"nullspace:green_gem\""), "a tree farm takes one gem (owner, December 5)");
+        assertFalse(read("/data/nullspace/recipe/drone.json").toString().contains("green_gem"), "a drone takes none");
+        for (var name : new String[]{"tree_farm", "drone"})
+        {
+            var unlock = read("/data/nullspace/advancement/recipes/farm/" + name + ".json");
+            assertTrue(unlock.getAsJsonObject("criteria").toString().contains("\"nullspace:green_gem\""), name + " appears with the first green gem");
+            assertEquals("nullspace:" + name, unlock.getAsJsonObject("rewards").getAsJsonArray("recipes").get(0).getAsString());
+        }
+        read("/assets/nullspace/items/drone.json");
+        read("/assets/nullspace/models/item/drone.json");
+        var lang = read("/assets/nullspace/lang/en_us.json");
+        assertTrue(lang.has("item.nullspace.drone") && lang.has("entity.nullspace.drone"), "the drone has its names");
+        assertNotNull(FarmDataTest.class.getResourceAsStream("/assets/nullspace/textures/entity/drone.png"), "and its own skin");
+    }
+
+    @Test
     void nineCharcoalMakeABlockAndABlockMakesNine()
     {
         var block = read("/data/nullspace/recipe/charcoal_block.json");
@@ -44,7 +62,7 @@ class FarmDataTest
     {
         var lang = read("/assets/nullspace/lang/en_us.json");
         var pickaxe = read("/data/minecraft/tags/block/mineable/pickaxe.json").getAsJsonArray("values").toString();
-        for (var name : new String[]{"charcoal_block", "mining_laser"})
+        for (var name : new String[]{"charcoal_block", "mining_laser", "tree_farm"})
         {
             read("/assets/nullspace/blockstates/" + name + ".json");
             read("/assets/nullspace/models/block/" + name + ".json");

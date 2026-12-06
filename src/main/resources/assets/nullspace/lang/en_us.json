@@ -78,5 +78,8 @@
   "block.nullspace.charcoal_block": "Block of Charcoal",
   "block.nullspace.mining_laser": "Mining Laser",
   "gamerule.nullspace.chunk_loaded_machines": "Chunk-loaded farm machines per player",
-  "gamerule.nullspace.chunk_loaded_machines.description": "How many farm machines each player may keep running with nobody near, on a server. 0 turns machine chunk loading off."
+  "gamerule.nullspace.chunk_loaded_machines.description": "How many farm machines each player may keep running with nobody near, on a server. 0 turns machine chunk loading off.",
+  "block.nullspace.tree_farm": "Tree Farm",
+  "item.nullspace.drone": "Drone",
+  "entity.nullspace.drone": "Drone"
 }

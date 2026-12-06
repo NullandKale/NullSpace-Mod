@@ -8,6 +8,7 @@
   ],
   "fabric-client-gametest": [
     "com.nullandkale.nullspace.content.SpaceMaterialsClientGameTest",
+    "com.nullandkale.nullspace.gameplay.farms.FarmGalleryClientGameTest",
     "com.nullandkale.nullspace.gameplay.navigation.PlanetApproachReviewClientGameTest",
     "com.nullandkale.nullspace.gameplay.shipyard.DerelictGalleryClientGameTest",
     "com.nullandkale.nullspace.gameplay.shipyard.EnemyGalleryClientGameTest",

@@ -6,7 +6,7 @@ package com.nullandkale.nullspace.gameplay.farms;
  */
 public enum FarmStop
 {
-    READY, WORKING, NO_TNT, NO_OUTPUT, OUTPUT_FULL, NO_GENERATOR, NO_FUEL, BEDROCK, IN_THE_WAY, ABOARD, NOBODY_NEAR;
+    READY, WORKING, NO_TNT, NO_OUTPUT, OUTPUT_FULL, NO_GENERATOR, NO_FUEL, BEDROCK, IN_THE_WAY, ABOARD, NOBODY_NEAR, RING_BROKEN, PAD_RING, NO_AIR, NO_DRONES, NO_SAPLINGS, NO_CONTAINER, GROWING;
 
     /** The words the screen shows, and the outcome of the machine's operation when it stops for this. */
     public String text()
@@ -17,14 +17,27 @@ public enum FarmStop
             case WORKING -> "Working";
             case NO_TNT -> "Load TNT: each shot uses one";
             case NO_OUTPUT -> "Put a chest on top: the ore goes into it";
-            case OUTPUT_FULL -> "The chest on top is full";
+            case OUTPUT_FULL -> "Its chest is full: empty it and it goes on";
             case NO_GENERATOR -> "Place a generator touching it";
             case NO_FUEL -> "The generator touching it has no fuel";
             case BEDROCK -> "Reached bedrock: the shaft is finished";
             case IN_THE_WAY -> "A ship or station is in the way below";
             case ABOARD -> "Farm machines work on the ground, not aboard a ship or station";
             case NOBODY_NEAR -> "Stopped: nobody is near, and its chunk loading is off";
+            case RING_BROKEN -> "Place it on a cobblestone ring round a dirt or grass floor, and keep the ring whole";
+            case PAD_RING -> "This ring is a registered landing pad: build the farm its own ring";
+            case NO_AIR -> "Nothing grows here: plants need air";
+            case NO_DRONES -> "Load drones: they plant and fell the trees";
+            case NO_SAPLINGS -> "Nothing to plant: put saplings in a chest touching it (dark and pale oak need four)";
+            case NO_CONTAINER -> "Put a chest touching it: saplings come from it and the wood goes into it";
+            case GROWING -> "Waiting for its saplings to grow";
         };
+    }
+
+    /** Whether the machine stops for this; a machine that is ready, working or waiting for its saplings goes on. */
+    public boolean stops()
+    {
+        return this != READY && this != WORKING && this != GROWING;
     }
 
     /** The reason for an ordinal sent to the screen; READY for one it does not know. */

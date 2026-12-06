@@ -1,4 +1,4 @@
-"""Writes the resources of the farm blocks: textures, models, blockstates, items, loot, recipes, recipe unlocks, the pickaxe tag and lang entries.
+"""Writes the resources of the farm blocks and the drone: textures, models, blockstates, items, loot, recipes, recipe unlocks, the pickaxe tag and lang entries.
 
 The blocks are in src/main/java/com/nullandkale/nullspace/gameplay/farms/FarmBlocks.java and the design in docs/design/planet-farms.md. The farm recipes
 unlock when the player first picks up a green gem (a charcoal block's when they pick up charcoal), as vanilla recipes appear with an ingredient. Run from the
@@ -18,6 +18,7 @@ DATA = RES / 'data'
 STEEL, STEEL_DARK, STEEL_LIGHT, PLATE = (112, 118, 128), (72, 77, 86), (156, 162, 172), (46, 50, 58)
 WARN, WARN_DARK = (214, 168, 42), (36, 34, 30)
 BEAM, BEAM_LIGHT, BEAM_DARK = (255, 92, 60), (255, 196, 150), (150, 32, 24)
+LEAF, LEAF_DARK, LEAF_LIGHT, BARK = (86, 160, 62), (46, 98, 40), (150, 210, 110), (104, 76, 46)
 
 
 def write_json(path, value):
@@ -110,6 +111,76 @@ def laser_bottom():
     return image
 
 
+def tree_farm_side():
+    """The housing: the laser's plate with a green band where the laser has its warning stripes, and a hatch the drones leave by."""
+    image = plated(71)
+    for y in range(9, 12):
+        for x in range(16):
+            put(image, x, y, LEAF if (x + y) % 4 < 2 else LEAF_DARK)
+    for y in range(3, 8):
+        for x in range(5, 11):
+            put(image, x, y, PLATE if x in (5, 10) or y in (3, 7) else STEEL_DARK)
+    return image
+
+
+def tree_farm_top():
+    """The top: a sapling under glass, the farm's mark, framed by plate."""
+    image = plated(73)
+    for y in range(3, 13):
+        for x in range(3, 13):
+            put(image, x, y, PLATE if x in (3, 12) or y in (3, 12) else (40, 62, 52))
+    for y in range(8, 12):
+        put(image, 7, y, BARK)
+        put(image, 8, y, BARK)
+    for x, y in ((6, 5), (7, 4), (8, 4), (9, 5), (5, 6), (6, 6), (7, 5), (8, 5), (9, 6), (10, 6), (6, 7), (7, 6), (8, 6), (9, 7), (7, 7), (8, 7)):
+        put(image, x, y, LEAF_LIGHT if y < 6 else LEAF)
+    return image
+
+
+def drone_item():
+    """The drone as an item: the repair bot's boxy hull and antenna, white and green, with its green eye."""
+    image = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+    hull, hull_dark, hull_light = (214, 220, 206), (150, 158, 146), (240, 244, 234)
+    for y in range(5, 13):
+        for x in range(4, 12):
+            put(image, x, y, hull_light if y == 5 or x == 4 else hull_dark if y == 12 or x == 11 else hull)
+    for x in range(5, 11):
+        put(image, x, 10, LEAF_DARK if x in (5, 10) else LEAF)
+    for x in range(6, 10):
+        put(image, x, 8, (28, 30, 32))
+    put(image, 7, 8, LEAF_LIGHT)
+    put(image, 8, 8, LEAF_LIGHT)
+    for y in range(2, 5):
+        put(image, 8, y, hull_dark)
+    put(image, 8, 1, LEAF_LIGHT)
+    for y in (8, 9):
+        put(image, 2, y, hull_dark)
+        put(image, 3, y, hull)
+        put(image, 12, y, hull)
+        put(image, 13, y, hull_dark)
+    return image
+
+
+def drone_entity():
+    """The drone's skin: the repair bot's texture with its grey hull whitened and its orange tools, lamp and blue lens turned the farm's green."""
+    source = Image.open(ASSETS / 'textures/entity/repair_bot.png').convert('RGBA')
+    image = Image.new('RGBA', source.size, (0, 0, 0, 0))
+    for y in range(source.height):
+        for x in range(source.width):
+            r, g, b, a = source.getpixel((x, y))
+            if a == 0:
+                continue
+            light = (r + g + b) / 3
+            if r > g + 50 or b > r + 40:
+                t = min(1, light / 160)
+                color = tuple(int(LEAF_DARK[i] + (LEAF_LIGHT[i] - LEAF_DARK[i]) * t) for i in range(3))
+            else:
+                t = light / 255
+                color = (int(60 + 180 * t), int(64 + 184 * t), int(58 + 170 * t))
+            image.putpixel((x, y), color + (a,))
+    return image
+
+
 def loot(name):
     write_json(DATA / f'nullspace/loot_table/blocks/{name}.json', {
         'type': 'minecraft:block',
@@ -135,23 +206,36 @@ def main():
     save(laser_bottom(), 'mining_laser_bottom')
     write_json(ASSETS / 'models/block/mining_laser.json', {'parent': 'minecraft:block/cube_bottom_top', 'textures': {
         'top': 'nullspace:block/mining_laser_top', 'bottom': 'nullspace:block/mining_laser_bottom', 'side': 'nullspace:block/mining_laser_side'}})
-    for name in ('charcoal_block', 'mining_laser'):
+    save(tree_farm_side(), 'tree_farm_side')
+    save(tree_farm_top(), 'tree_farm_top')
+    write_json(ASSETS / 'models/block/tree_farm.json', {'parent': 'minecraft:block/cube_bottom_top', 'textures': {
+        'top': 'nullspace:block/tree_farm_top', 'bottom': 'nullspace:block/mining_laser_top', 'side': 'nullspace:block/tree_farm_side'}})
+    for name in ('charcoal_block', 'mining_laser', 'tree_farm'):
         write_json(ASSETS / f'blockstates/{name}.json', {'variants': {'': {'model': f'nullspace:block/{name}'}}})
         write_json(ASSETS / f'items/{name}.json', {'model': {'type': 'minecraft:model', 'model': f'nullspace:block/{name}'}})
         loot(name)
 
     pickaxe_path = DATA / 'minecraft/tags/block/mineable/pickaxe.json'
     pickaxe = json.loads(pickaxe_path.read_text(encoding='utf-8'))
-    for name in ('charcoal_block', 'mining_laser'):
+    for name in ('charcoal_block', 'mining_laser', 'tree_farm'):
         if f'nullspace:{name}' not in pickaxe['values']:
             pickaxe['values'].append(f'nullspace:{name}')
     pickaxe_path.write_text(json.dumps(pickaxe, indent=4) + '\n', encoding='utf-8', newline='\n')
+
+    item_path = ASSETS / 'textures/item/drone.png'
+    drone_item().save(item_path)
+    drone_entity().save(ASSETS / 'textures/entity/drone.png')
+    write_json(ASSETS / 'models/item/drone.json', {'parent': 'minecraft:item/generated', 'textures': {'layer0': 'nullspace:item/drone'}})
+    write_json(ASSETS / 'items/drone.json', {'model': {'type': 'minecraft:model', 'model': 'nullspace:item/drone'}})
 
     lang_path = ASSETS / 'lang/en_us.json'
     lang = json.loads(lang_path.read_text(encoding='utf-8'))
     lang.update({
         'block.nullspace.charcoal_block': 'Block of Charcoal',
         'block.nullspace.mining_laser': 'Mining Laser',
+        'block.nullspace.tree_farm': 'Tree Farm',
+        'item.nullspace.drone': 'Drone',
+        'entity.nullspace.drone': 'Drone',
         'gamerule.nullspace.chunk_loaded_machines': 'Chunk-loaded farm machines per player',
         'gamerule.nullspace.chunk_loaded_machines.description': 'How many farm machines each player may keep running with nobody near, on a server. 0 turns machine chunk loading off.'})
     lang_path.write_text(json.dumps(lang, indent=2) + '\n', encoding='utf-8', newline='\n')
@@ -170,6 +254,18 @@ def main():
         'key': {'G': 'nullspace:green_gem_block', 'I': 'minecraft:iron_block', 'D': 'minecraft:dispenser', 'R': 'minecraft:redstone', 'C': 'nullspace:circuit_board'},
         'result': {'id': 'nullspace:mining_laser', 'count': 1}})
     unlock('mining_laser', 'nullspace:green_gem')
+    # A tree farm takes one gem, in a housing of iron and copper over the hopper its drones unload through.
+    write_json(DATA / 'nullspace/recipe/tree_farm.json', {
+        'type': 'minecraft:crafting_shaped', 'category': 'misc', 'pattern': ['ICI', 'CGC', 'IHI'],
+        'key': {'G': 'nullspace:green_gem', 'I': 'minecraft:iron_ingot', 'C': 'minecraft:copper_ingot', 'H': 'minecraft:hopper'},
+        'result': {'id': 'nullspace:tree_farm', 'count': 1}})
+    unlock('tree_farm', 'nullspace:green_gem')
+    # A drone takes no gem: copper round a glass eye, with redstone for its mind.
+    write_json(DATA / 'nullspace/recipe/drone.json', {
+        'type': 'minecraft:crafting_shaped', 'category': 'misc', 'pattern': ['CGC', 'CRC'],
+        'key': {'G': 'minecraft:glass', 'C': 'minecraft:copper_ingot', 'R': 'minecraft:redstone'},
+        'result': {'id': 'nullspace:drone', 'count': 1}})
+    unlock('drone', 'nullspace:green_gem')
     print('farm resources written')
 
 

@@ -10,8 +10,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 /**
- * A farm machine's own screen (docs/design/player-stories.md#d-outposts-and-farms): its slot, what it is doing or why it stopped, how deep it has gone and
- * the shots of fuel left, and its chunk loading switch. Drawn in the machine screen's flat panels.
+ * A farm machine's own screen (docs/design/player-stories.md#d-outposts-and-farms): its slot, what it is doing or why it stopped, its two readings (a
+ * laser's shots of fuel left and depth, a tree farm's minutes of fuel and drones out), and its chunk loading switch. Drawn in the machine screen's flat panels.
  */
 public final class FarmScreen extends AbstractContainerScreen<FarmMenu>
 {
@@ -27,7 +27,7 @@ public final class FarmScreen extends AbstractContainerScreen<FarmMenu>
     protected void init()
     {
         super.init();
-        keep = addRenderableWidget(Button.builder(Component.empty(), b -> minecraft.gameMode.handleInventoryButtonClick(menu.containerId, FarmMenu.SWITCH_BUTTON)).bounds(leftPos + 60, topPos + 50, 108, 18).build());
+        keep = addRenderableWidget(Button.builder(Component.empty(), b -> minecraft.gameMode.handleInventoryButtonClick(menu.containerId, FarmMenu.SWITCH_BUTTON)).bounds(leftPos + 64, topPos + 50, 104, 18).build());
     }
 
     /** The switch's label: whether it keeps running with nobody near, and for single player that it always does. */
@@ -66,17 +66,18 @@ public final class FarmScreen extends AbstractContainerScreen<FarmMenu>
     {
         g.text(font, title, 8, 4, 0xffe0e0e0, false);
         var status = FarmStop.of(menu.data(FarmMenu.STATUS));
-        int color = status == FarmStop.WORKING || status == FarmStop.READY ? 0xff9fdc8a : 0xffdbad55;
+        int color = status.stops() ? 0xffdbad55 : 0xff9fdc8a;
         int y = 18;
         for (var line : font.split(Component.literal(status.text()), imageWidth - 16))
         {
             g.text(font, line, 8, y, color, false);
             y += 10;
         }
-        int fuel = menu.data(FarmMenu.FUEL);
-        g.text(font, fuel < 0 ? "No generator" : "Fuel: " + fuel + " shots", 8, 40, 0xffdddddd, false);
-        g.text(font, "Depth: " + menu.data(FarmMenu.SHOTS) * 3 + " blocks", 92, 40, 0xffdddddd, false);
-        g.text(font, "TNT", 8, 57, 0xffaaaaaa, false);
+        boolean trees = menu.data(FarmMenu.KIND) == FarmMenu.TREE_FARM;
+        int fuel = menu.data(FarmMenu.FIRST);
+        g.text(font, fuel < 0 ? "No generator" : "Fuel: " + fuel + (trees ? " min" : " shots"), 8, 40, 0xffdddddd, false);
+        g.text(font, trees ? "Drones out: " + menu.data(FarmMenu.SECOND) : "Depth: " + menu.data(FarmMenu.SECOND) * 3 + " blocks", 92, 40, 0xffdddddd, false);
+        g.text(font, trees ? "Drones" : "TNT", 28, 57, 0xffaaaaaa, false);
         g.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0xffaaaaaa, false);
     }
 }

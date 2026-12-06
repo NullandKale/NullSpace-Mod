@@ -58,7 +58,7 @@ public final class RepairBotRenderer extends MobRenderer<RepairBot, LivingEntity
         private final ModelPart left;
         private final ModelPart right;
 
-        Model(ModelPart root)
+        public Model(ModelPart root)
         {
             super(root);
             body = root.getChild("body");

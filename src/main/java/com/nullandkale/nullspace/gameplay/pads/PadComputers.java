@@ -171,6 +171,8 @@ public final class PadComputers
         name = name.strip();
         if (!name.matches("[A-Za-z0-9 _-]{1,32}"))
             return "Use 1-32 letters, numbers, spaces, underscores or hyphens";
+        if (com.nullandkale.nullspace.gameplay.farms.FarmMachines.farmRing(level, pad))
+            return "This ring belongs to a Tree Farm. Build the pad its own cobblestone ring.";
         var repository = PadRepository.get(level.getServer());
         var pads = new ArrayList<>(repository.all());
         PadRegistry.Pad existing = null;

@@ -27,6 +27,7 @@
         "nullspace:repair_bay",
         "nullspace:door_panel",
         "nullspace:charcoal_block",
-        "nullspace:mining_laser"
+        "nullspace:mining_laser",
+        "nullspace:tree_farm"
     ]
 }

@@ -14,15 +14,22 @@ import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 
 /**
- * A farm machine's screen (docs/design/player-stories.md#d-outposts-and-farms): its slot, why it stopped in plain words, and its chunk loading switch. The
- * screen reads plain numbers ({@link #STATUS} and the rest), and its switch is a menu button ({@link #SWITCH_BUTTON}), so the menu needs no packets of its own.
+ * A farm machine's screen (docs/design/player-stories.md#d-outposts-and-farms): its slot (TNT for a laser, drones for a tree farm), why it stopped in plain
+ * words, and its chunk loading switch. The screen reads plain numbers ({@link #STATUS} and the rest), and its switch is a menu button ({@link #SWITCH_BUTTON}),
+ * so the menu needs no packets of its own.
  */
 public final class FarmMenu extends AbstractContainerMenu
 {
-    /** What the screen is sent: the status ({@link FarmStop} ordinal), the switch ({@link FarmMachines#switchState}), the viewer's loaded machines and the limit, the shots made, and the shots of fuel left (-1 with no generator). */
-    public static final int STATUS = 0, SWITCH = 1, MINE = 2, LIMIT = 3, SHOTS = 4, FUEL = 5, DATA = 6;
+    /**
+     * What the screen is sent: the status ({@link FarmStop} ordinal), the switch ({@link FarmMachines#switchState}), the viewer's loaded machines and the limit,
+     * the machine's two readings ({@link FarmMachine#readings}), and which machine it is ({@link #LASER} or {@link #TREE_FARM}).
+     */
+    public static final int STATUS = 0, SWITCH = 1, MINE = 2, LIMIT = 3, FIRST = 4, SECOND = 5, KIND = 6, DATA = 7;
+
+    public static final int LASER = 0, TREE_FARM = 1;
 
     public static final int SWITCH_BUTTON = 0;
 
@@ -35,9 +42,9 @@ public final class FarmMenu extends AbstractContainerMenu
         this(id, inventory, new SimpleContainer(1), new SimpleContainerData(DATA));
     }
 
-    public FarmMenu(int id, Inventory inventory, MiningLaserBlockEntity laser)
+    public FarmMenu(int id, Inventory inventory, BaseContainerBlockEntity machine)
     {
-        this(id, inventory, laser, reading(laser, inventory.player));
+        this(id, inventory, machine, reading(machine, inventory.player));
     }
 
     private FarmMenu(int id, Inventory inventory, Container machine, ContainerData data)
@@ -45,12 +52,18 @@ public final class FarmMenu extends AbstractContainerMenu
         super(FarmBlocks.MENU, id);
         this.machine = machine;
         this.data = data;
-        addSlot(new Slot(machine, 0, 26, 52)
+        addSlot(new Slot(machine, 0, 8, 52)
         {
             @Override
             public boolean mayPlace(ItemStack stack)
             {
-                return stack.is(Items.TNT);
+                return machine instanceof FarmMachine ? machine.canPlaceItem(0, stack) : stack.is(data.get(KIND) == TREE_FARM ? FarmBlocks.DRONE_ITEM : Items.TNT);
+            }
+
+            @Override
+            public int getMaxStackSize()
+            {
+                return data.get(KIND) == TREE_FARM ? TreeFarmBlockEntity.DRONES : super.getMaxStackSize();
             }
         });
         addStandardInventorySlots(inventory, 8, 84);
@@ -58,35 +71,33 @@ public final class FarmMenu extends AbstractContainerMenu
     }
 
     /** What the server sends, read fresh each time the menu checks for changes. */
-    private static ContainerData reading(MiningLaserBlockEntity laser, Player player)
+    private static ContainerData reading(BaseContainerBlockEntity entity, Player player)
     {
+        var machine = (FarmMachine) entity;
         return new ContainerData()
         {
             @Override
             public int get(int index)
             {
-                if (!(laser.getLevel() instanceof ServerLevel level))
+                if (!(entity.getLevel() instanceof ServerLevel level))
                     return 0;
                 var server = level.getServer();
-                var record = FarmMachines.record(level, laser.getBlockPos());
+                var record = FarmMachines.record(level, entity.getBlockPos());
                 return switch (index)
                 {
                     case STATUS ->
                     {
-                        if (FarmMachines.running(level, laser.getBlockPos()).isPresent())
-                            yield laser.status().ordinal();
-                        var problem = laser.problem(level);
-                        yield (problem == null ? laser.status() == FarmStop.WORKING ? FarmStop.READY : laser.status() : problem).ordinal();
+                        if (FarmMachines.running(level, entity.getBlockPos()).isPresent())
+                            yield machine.status().ordinal();
+                        var problem = machine.problem(level);
+                        yield (problem == null ? machine.status().stops() ? machine.status() : FarmStop.READY : problem).ordinal();
                     }
                     case SWITCH -> FarmMachines.switchState(server, record);
                     case MINE -> FarmMachines.loadedCount(server, player.getUUID());
                     case LIMIT -> FarmMachines.limit(server);
-                    case SHOTS -> laser.shots();
-                    case FUEL ->
-                    {
-                        var generator = FarmMachines.generator(level, laser.getBlockPos(), MiningLaserBlockEntity.SHOT_FUEL);
-                        yield generator == null ? -1 : Math.min(9999, generator.available() / MiningLaserBlockEntity.SHOT_FUEL);
-                    }
+                    case FIRST -> machine.readings(level)[0];
+                    case SECOND -> machine.readings(level)[1];
+                    case KIND -> machine instanceof TreeFarmBlockEntity ? TREE_FARM : LASER;
                     default -> 0;
                 };
             }
@@ -112,22 +123,22 @@ public final class FarmMenu extends AbstractContainerMenu
     @Override
     public boolean clickMenuButton(Player player, int button)
     {
-        if (button != SWITCH_BUTTON || !(player instanceof ServerPlayer serverPlayer) || !(machine instanceof MiningLaserBlockEntity laser) || !(laser.getLevel() instanceof ServerLevel level))
+        if (button != SWITCH_BUTTON || !(player instanceof ServerPlayer serverPlayer) || !(machine instanceof BaseContainerBlockEntity entity) || !(entity.getLevel() instanceof ServerLevel level))
             return false;
-        serverPlayer.sendSystemMessage(Component.literal(FarmMachines.toggle(level, laser.getBlockPos(), serverPlayer.getUUID(), serverPlayer.getPlainTextName())));
+        serverPlayer.sendSystemMessage(Component.literal(FarmMachines.toggle(level, entity.getBlockPos(), serverPlayer.getUUID(), serverPlayer.getPlainTextName())));
         return true;
     }
 
     @Override
     public boolean stillValid(Player player)
     {
-        return machine instanceof MiningLaserBlockEntity laser ? Container.stillValidBlockEntity(laser, player) : true;
+        return machine instanceof BaseContainerBlockEntity entity ? Container.stillValidBlockEntity(entity, player) : true;
     }
 
     /** The machine's place, on the server; the client's menu has none. */
     public BlockPos at()
     {
-        return machine instanceof MiningLaserBlockEntity laser ? laser.getBlockPos() : BlockPos.ZERO;
+        return machine instanceof BaseContainerBlockEntity entity ? entity.getBlockPos() : BlockPos.ZERO;
     }
 
     @Override

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ICI",
+    "CGC",
+    "IHI"
+  ],
+  "key": {
+    "G": "nullspace:green_gem",
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:copper_ingot",
+    "H": "minecraft:hopper"
+  },
+  "result": {
+    "id": "nullspace:tree_farm",
+    "count": 1
+  }
+}

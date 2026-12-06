@@ -1,6 +1,6 @@
 # Planet farms: tree farms, mining lasers and asteroid mining
 
-**Status (December 6): the foundation and the Mining Laser are built (0.10.0 commit 1); the Tree Farm, asteroid mining and pads are not yet.** The decisions below are the owner's, from the December 5 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Numbers are placeholders to tune in playtests.
+**Status (December 6): the foundation, the Mining Laser (0.10.0 commit 1) and the Tree Farm with its drones (commit 2) are built; asteroid mining and pads are not yet.** The decisions below are the owner's, from the December 5 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Numbers are placeholders to tune in playtests.
 
 Farms are how a planet keeps paying after the first visit: the player builds one where the planet is good for it, leaves, and comes back for what it made. They follow the rule of [planet resources](planet-resources.md): NullSpace adds the places and Minecraft supplies the things, so a farm makes vanilla items. They are modelled on MineFactory Reloaded's machines, and add as little as possible: **no pipes and no power network**. A machine takes from and gives to the containers touching it, and is powered by a generator touching it.
 
@@ -37,7 +37,7 @@ The owner's loop: **venture out far to explore, come back to resupply, then send
 
 **The area.** Placed like the [pad computer](pad-previews-and-hatches.md): inside a cobblestone ring with grass or dirt floor, found by the same scan ([`PadScanner`](../../src/main/java/com/nullandkale/nullspace/gameplay/pads/PadScanner.java), up to 32 blocks of floor each way). A ring registered as a landing pad cannot also be a farm, and the reverse.
 
-**Drones.** The farm has one drone slot. *Proposed:* drones stack to 8 in it, and each drone in the slot is a worker; with none, the farm does nothing. A drone is a craftable item and, while working, a friendly entity with the [`RepairBot`](../../src/main/java/com/nullandkale/nullspace/content/entity/RepairBot.java)'s body: it flies, needs no air and cannot pass through walls. Drones exist as entities only while they are out working, so an idle farm has none. **A drone can be destroyed (owner, December 6):** while working it takes damage like any mob (*proposed:* the repair bot's 16 health), and one that dies is lost, so a farm can lose workers and need restocking; its screen shows how many it has.
+**Drones.** The farm has one drone slot. *Proposed:* drones stack to 8 in it, and each drone in the slot is a worker; with none, the farm does nothing. A drone is a craftable item and, while working, a friendly entity with the [`RepairBot`](../../src/main/java/com/nullandkale/nullspace/content/entity/RepairBot.java)'s body: it flies, needs no air, and passes through the canopy it is cutting. Drones exist as entities only while they are out working, so an idle farm has none. **A drone can be destroyed (owner, December 6):** while working it takes damage like any mob (*proposed:* the repair bot's 16 health), and one that dies is lost, so a farm can lose workers and need restocking; its screen shows how many it has.
 
 **Work.**
 
@@ -47,6 +47,15 @@ The owner's loop: **venture out far to explore, come back to resupply, then send
 - Plants still need air ([`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java)): a farm grows on breathable planets or in a hab with air. On airless ground its screen says why nothing grows.
 
 **Power.** *Proposed:* it draws from its generator only while drones are out.
+
+**Built (December 6)** as [`TreeFarmBlockEntity`](../../src/main/java/com/nullandkale/nullspace/gameplay/farms/TreeFarmBlockEntity.java), its grid and flood fill in [`TreeGrid`](../../src/main/java/com/nullandkale/nullspace/gameplay/farms/TreeGrid.java) and the drone in [`Drone`](../../src/main/java/com/nullandkale/nullspace/gameplay/farms/Drone.java). Claude's choices, to tune in playtest:
+
+- **Floor.** The ring is found as the pad computer finds a pad; the floor is grass or dirt as a pad's is ([`PadFloor`](../../src/main/java/com/nullandkale/nullspace/gameplay/pads/PadFloor.java)), plus anything in the dirt tag a tree turns it into (podzol, rooted dirt). A farm standing on a ring makes it the farm's: the pad computer refuses to register it.
+- **Grid.** Sites every 6 blocks each way, centred on the floor: a 2×2 trunk and four blocks of room, so neighbouring trunks never touch. A full 32×32 floor has 36 sites. Four saplings of a giant kind (jungle, spruce, dark oak, pale oak) go in as a 2×2 where one fits; dark and pale oak only that way. Any sapling block counts, other mods' included, except a mangrove propagule, whose roots the farm could not fell.
+- **Felling.** A tree is its logs connected through any of their 26 neighbours, and the leaves nearer its logs than any other tree's (a leaf's distance counts to the nearest log, so overlapping canopies split between their trees), at most 2,048 blocks. A drone takes one block a tick from the top down, coming at each from outside the tree, so it works in the air it has cleared. Drops are as from bare hands, so leaves give saplings, sticks and apples at vanilla's rates, and the saplings come back round.
+- **Drones.** A drone flies straight at half a block a tick and passes through the canopy it is cutting; it is never saved, so a save or restart counts every drone at home with what it carried in the farm. A killed drone is lost and its load falls where it died. One out burns 8 generator units a tick, a furnace's rate: a coal flies a drone for 80 seconds, about a giant tree's worth of felling.
+- **Full.** What comes home with nowhere to go waits in the farm, which stops until the chest has room; nothing is lost.
+- **Recipes.** Tree Farm: a green gem between copper and iron over a hopper. Drone: copper round glass and redstone, no gem. Both appear with the first green gem.
 
 **Charcoal.** Made by vanilla furnaces: the farm's output chest feeds a row of furnaces by hopper, and a hopper under them can feed the generator, so a farm fuels itself with vanilla blocks. A furnace burns one log in 10 seconds and a giant jungle tree is about 100 logs, so a large ring needs a row of furnaces; how many is the player's to build. One giant tree's charcoal runs a small ship for about 12 hours ([fuel](planet-resources.md#fuel)): after tier 1, fuel is no longer scarce, and that is the reward that buys the range for tier 2.
 
@@ -120,7 +129,7 @@ Landing needs a free registered pad, and pads have no owner ([`PadRegistry`](../
 
 **Which flags.**
 
-- A **Tree Farm** holds simulation on its ring's chunks (up to 5×5 for the largest ring): its saplings grow by vanilla's random ticks and its drones are entities.
+- A **Tree Farm** holds simulation on its ring's chunks (up to 3×3 for the largest ring, 4×4 where it straddles chunk edges): its saplings grow by vanilla's random ticks. Random ticks need one ticket level more than loading, so the ring's neighbouring chunks are loaded too, but nothing ticks in them. It keeps no dimension active, so its drones, which the farm system moves itself, need no entity ticking.
 - A **Mining Laser** needs no simulation: each shot is a direct block edit made by the farm system, so it holds a loading-only ticket on the one to four chunks its shaft covers, and its planet can go idle between shots.
 
 **The farm system** is a managed server system ([lifecycle](lifecycle.md)) that owns every machine's ticket and saved state, and re-takes the tickets of loaded machines when the server starts. A machine's work across ticks is an operation ([operations](operations.md)).
