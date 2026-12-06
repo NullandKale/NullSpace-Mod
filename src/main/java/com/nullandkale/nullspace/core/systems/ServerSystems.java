@@ -96,6 +96,16 @@ public final class ServerSystems
         return time == null ? 0 : time[1];
     }
 
+    /** The time the system named {@code name} has spent in its ticks on this server, in nanoseconds: what the systems command averages, for the performance test. */
+    public static long nanos(MinecraftServer server, String name)
+    {
+        if (!ServerContext.isActive(server))
+            return 0;
+        var system = SYSTEMS.stream().filter(s -> s.name().equals(name)).findFirst().orElseThrow(() -> new IllegalArgumentException("No server system named " + name));
+        var time = run(server).timing.get(system);
+        return time == null ? 0 : time[0];
+    }
+
     /** Where a server is in its life. */
     public static Life life(MinecraftServer server)
     {

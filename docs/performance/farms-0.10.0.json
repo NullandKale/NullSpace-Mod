@@ -1,0 +1,701 @@
+{
+  "schemaVersion": 1,
+  "scenario": "farms",
+  "recorded": "2026-12-06",
+  "commit": "06ed89d with the farms scenario (uncommitted at the time)",
+  "machine": "AMD Ryzen 9 5900HS, 16 threads, NVMe SSD, Java 25.0.2",
+  "notes": [
+    "Loaded chunks are inflated by the setup: the test server generated each planet's machine areas and does not unload idle chunks; simulated chunks and levels kept active are the figures that matter.",
+    "Lasers fire as fast as TNT allows and reach bedrock through their 120-block columns in about two minutes; then they stop, release their ticket and read as 'unloaded'. Windows 1 and 2 have every machine working; windows 3 and 4 measure the tree farms with the lasers done. A laser that drops out takes its shot count out of the sum, which is why later shot deltas are negative.",
+    "Single long ticks (65-230 ms) appear at every size, the 5-machine run included; they are evidence, not attributed to the farm system, whose own time stays near 3 ms a tick at 50 machines."
+  ],
+  "runs": [
+    {
+      "schemaVersion": 1,
+      "scenario": "farms",
+      "machines": 5,
+      "accounting": "paced 50 ms ticks; farm time is the operations-terrain and farm-machines systems; upkeep (chests emptied, supplies and instant regrowth) apart",
+      "seconds": 180.0350711,
+      "steps": [
+        {
+          "scenario": "farms",
+          "machines": 5,
+          "planets": 1,
+          "step": "window 1",
+          "seconds": 30.0066769,
+          "tickMs": {
+            "count": 1953,
+            "median": 12.717,
+            "p95": 14.3923,
+            "max": 18.6249
+          },
+          "ticksOver50ms": 0,
+          "farmMsPerTick": 0.39528612391193035,
+          "upkeepMsPerTick": 0.07143968253968254,
+          "treesFelled": 56,
+          "shots": 40,
+          "itemsMade": 6753,
+          "loadedChunks": 1497,
+          "simulatedChunks": 27,
+          "levelsKeptActive": 0,
+          "entities": 117,
+          "drones": 22,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 1497,
+              "simulatedChunks": 27,
+              "keptActive": false,
+              "entities": 117,
+              "drones": 22
+            }
+          },
+          "statuses": {
+            "laser working": 2,
+            "tree farm working": 3
+          },
+          "heapUsedMb": 1437
+        },
+        {
+          "scenario": "farms",
+          "machines": 5,
+          "planets": 1,
+          "step": "window 2",
+          "seconds": 30.0092983,
+          "tickMs": {
+            "count": 2068,
+            "median": 12.3774,
+            "p95": 14.6749,
+            "max": 153.7222
+          },
+          "ticksOver50ms": 1,
+          "farmMsPerTick": 0.40437340425531915,
+          "upkeepMsPerTick": 0.08468293036750484,
+          "treesFelled": 52,
+          "shots": 40,
+          "itemsMade": 6301,
+          "loadedChunks": 1497,
+          "simulatedChunks": 27,
+          "levelsKeptActive": 0,
+          "entities": 119,
+          "drones": 24,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 1497,
+              "simulatedChunks": 27,
+              "keptActive": false,
+              "entities": 119,
+              "drones": 24
+            }
+          },
+          "statuses": {
+            "laser working": 2,
+            "tree farm working": 3
+          },
+          "heapUsedMb": 1037
+        },
+        {
+          "scenario": "farms",
+          "machines": 5,
+          "planets": 1,
+          "step": "window 3",
+          "seconds": 30.0076817,
+          "tickMs": {
+            "count": 2072,
+            "median": 12.2778,
+            "p95": 13.6116,
+            "max": 22.6333
+          },
+          "ticksOver50ms": 0,
+          "farmMsPerTick": 0.36148484555984556,
+          "upkeepMsPerTick": 0.09628590733590733,
+          "treesFelled": 60,
+          "shots": -158,
+          "itemsMade": 5556,
+          "loadedChunks": 1377,
+          "simulatedChunks": 27,
+          "levelsKeptActive": 0,
+          "entities": 99,
+          "drones": 22,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 1377,
+              "simulatedChunks": 27,
+              "keptActive": false,
+              "entities": 99,
+              "drones": 22
+            }
+          },
+          "statuses": {
+            "laser unloaded": 2,
+            "tree farm working": 3
+          },
+          "heapUsedMb": 2890
+        },
+        {
+          "scenario": "farms",
+          "machines": 5,
+          "planets": 1,
+          "step": "window 4",
+          "seconds": 30.0003189,
+          "tickMs": {
+            "count": 1983,
+            "median": 12.0651,
+            "p95": 13.4237,
+            "max": 30.568
+          },
+          "ticksOver50ms": 0,
+          "farmMsPerTick": 0.3205607160867373,
+          "upkeepMsPerTick": 0.09403227433182047,
+          "treesFelled": 58,
+          "shots": 0,
+          "itemsMade": 4764,
+          "loadedChunks": 1377,
+          "simulatedChunks": 27,
+          "levelsKeptActive": 0,
+          "entities": 98,
+          "drones": 21,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 1377,
+              "simulatedChunks": 27,
+              "keptActive": false,
+              "entities": 98,
+              "drones": 21
+            }
+          },
+          "statuses": {
+            "laser unloaded": 2,
+            "tree farm working": 3
+          },
+          "heapUsedMb": 2797
+        }
+      ],
+      "javaVersion": "25.0.2",
+      "processors": 16
+    },
+    {
+      "schemaVersion": 1,
+      "scenario": "farms",
+      "machines": 25,
+      "accounting": "paced 50 ms ticks; farm time is the operations-terrain and farm-machines systems; upkeep (chests emptied, supplies and instant regrowth) apart",
+      "seconds": 180.0446494,
+      "steps": [
+        {
+          "scenario": "farms",
+          "machines": 25,
+          "planets": 3,
+          "step": "window 1",
+          "seconds": 30.0097167,
+          "tickMs": {
+            "count": 2030,
+            "median": 13.9074,
+            "p95": 17.1601,
+            "max": 229.9843
+          },
+          "ticksOver50ms": 1,
+          "farmMsPerTick": 1.3860963054187192,
+          "upkeepMsPerTick": 0.34156226600985223,
+          "treesFelled": 230,
+          "shots": 240,
+          "itemsMade": 34245,
+          "loadedChunks": 5250,
+          "simulatedChunks": 117,
+          "levelsKeptActive": 0,
+          "entities": 505,
+          "drones": 103,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 2081,
+              "simulatedChunks": 63,
+              "keptActive": false,
+              "entities": 366,
+              "drones": 55
+            },
+            "nullspace:planet/sys_d_5": {
+              "loadedChunks": 2017,
+              "simulatedChunks": 54,
+              "keptActive": false,
+              "entities": 139,
+              "drones": 48
+            },
+            "nullspace:planet/sol_3_a": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            }
+          },
+          "statuses": {
+            "laser working": 12,
+            "tree farm working": 13
+          },
+          "heapUsedMb": 2726
+        },
+        {
+          "scenario": "farms",
+          "machines": 25,
+          "planets": 3,
+          "step": "window 2",
+          "seconds": 30.0042206,
+          "tickMs": {
+            "count": 2082,
+            "median": 13.5318,
+            "p95": 17.1141,
+            "max": 69.4775
+          },
+          "ticksOver50ms": 1,
+          "farmMsPerTick": 1.4161951969260327,
+          "upkeepMsPerTick": 0.3597750720461095,
+          "treesFelled": 261,
+          "shots": -72,
+          "itemsMade": 33586,
+          "loadedChunks": 4098,
+          "simulatedChunks": 117,
+          "levelsKeptActive": 0,
+          "entities": 505,
+          "drones": 103,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 2081,
+              "simulatedChunks": 63,
+              "keptActive": false,
+              "entities": 367,
+              "drones": 56
+            },
+            "nullspace:planet/sys_d_5": {
+              "loadedChunks": 2017,
+              "simulatedChunks": 54,
+              "keptActive": false,
+              "entities": 138,
+              "drones": 47
+            },
+            "nullspace:planet/sol_3_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            }
+          },
+          "statuses": {
+            "laser unloaded": 4,
+            "laser working": 8,
+            "tree farm working": 13
+          },
+          "heapUsedMb": 1985
+        },
+        {
+          "scenario": "farms",
+          "machines": 25,
+          "planets": 3,
+          "step": "window 3",
+          "seconds": 30.0118348,
+          "tickMs": {
+            "count": 2133,
+            "median": 13.3591,
+            "p95": 16.4645,
+            "max": 25.1581
+          },
+          "ticksOver50ms": 0,
+          "farmMsPerTick": 1.2343504453820908,
+          "upkeepMsPerTick": 0.39824486638537276,
+          "treesFelled": 259,
+          "shots": -648,
+          "itemsMade": 24996,
+          "loadedChunks": 3938,
+          "simulatedChunks": 117,
+          "levelsKeptActive": 0,
+          "entities": 477,
+          "drones": 101,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 2001,
+              "simulatedChunks": 63,
+              "keptActive": false,
+              "entities": 340,
+              "drones": 55
+            },
+            "nullspace:planet/sys_d_5": {
+              "loadedChunks": 1937,
+              "simulatedChunks": 54,
+              "keptActive": false,
+              "entities": 137,
+              "drones": 46
+            },
+            "nullspace:planet/sol_3_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            }
+          },
+          "statuses": {
+            "laser unloaded": 12,
+            "tree farm working": 13
+          },
+          "heapUsedMb": 1904
+        },
+        {
+          "scenario": "farms",
+          "machines": 25,
+          "planets": 3,
+          "step": "window 4",
+          "seconds": 30.0042164,
+          "tickMs": {
+            "count": 2098,
+            "median": 13.4826,
+            "p95": 16.5961,
+            "max": 103.3891
+          },
+          "ticksOver50ms": 1,
+          "farmMsPerTick": 1.2104510962821735,
+          "upkeepMsPerTick": 0.4316813155386082,
+          "treesFelled": 260,
+          "shots": 0,
+          "itemsMade": 22178,
+          "loadedChunks": 3938,
+          "simulatedChunks": 117,
+          "levelsKeptActive": 0,
+          "entities": 473,
+          "drones": 97,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 2001,
+              "simulatedChunks": 63,
+              "keptActive": false,
+              "entities": 337,
+              "drones": 52
+            },
+            "nullspace:planet/sys_d_5": {
+              "loadedChunks": 1937,
+              "simulatedChunks": 54,
+              "keptActive": false,
+              "entities": 136,
+              "drones": 45
+            },
+            "nullspace:planet/sol_3_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            }
+          },
+          "statuses": {
+            "laser unloaded": 12,
+            "tree farm working": 13
+          },
+          "heapUsedMb": 764
+        }
+      ],
+      "javaVersion": "25.0.2",
+      "processors": 16
+    },
+    {
+      "schemaVersion": 1,
+      "scenario": "farms",
+      "machines": 50,
+      "accounting": "paced 50 ms ticks; farm time is the operations-terrain and farm-machines systems; upkeep (chests emptied, supplies and instant regrowth) apart",
+      "seconds": 180.0225902,
+      "steps": [
+        {
+          "scenario": "farms",
+          "machines": 50,
+          "planets": 6,
+          "step": "window 1",
+          "seconds": 30.0052882,
+          "tickMs": {
+            "count": 1704,
+            "median": 16.3175,
+            "p95": 20.5659,
+            "max": 65.6791
+          },
+          "ticksOver50ms": 3,
+          "farmMsPerTick": 3.0401565727699533,
+          "upkeepMsPerTick": 0.5987475352112677,
+          "treesFelled": 374,
+          "shots": 425,
+          "itemsMade": 54086,
+          "loadedChunks": 10051,
+          "simulatedChunks": 225,
+          "levelsKeptActive": 0,
+          "entities": 767,
+          "drones": 194,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 2842,
+              "simulatedChunks": 117,
+              "keptActive": false,
+              "entities": 590,
+              "drones": 104
+            },
+            "nullspace:planet/sys_d_5": {
+              "loadedChunks": 2601,
+              "simulatedChunks": 108,
+              "keptActive": false,
+              "entities": 177,
+              "drones": 90
+            },
+            "nullspace:planet/sol_3_a": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sol_4_a": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sys_a_1": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sys_a_2_a": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            }
+          },
+          "statuses": {
+            "laser working": 25,
+            "tree farm working": 25
+          },
+          "heapUsedMb": 2659
+        },
+        {
+          "scenario": "farms",
+          "machines": 50,
+          "planets": 6,
+          "step": "window 2",
+          "seconds": 30.0002715,
+          "tickMs": {
+            "count": 1732,
+            "median": 15.8199,
+            "p95": 20.9387,
+            "max": 210.2352
+          },
+          "ticksOver50ms": 3,
+          "farmMsPerTick": 3.006922863741339,
+          "upkeepMsPerTick": 0.6751544457274827,
+          "treesFelled": 402,
+          "shots": 425,
+          "itemsMade": 57711,
+          "loadedChunks": 10051,
+          "simulatedChunks": 225,
+          "levelsKeptActive": 0,
+          "entities": 768,
+          "drones": 195,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 2842,
+              "simulatedChunks": 117,
+              "keptActive": false,
+              "entities": 586,
+              "drones": 100
+            },
+            "nullspace:planet/sys_d_5": {
+              "loadedChunks": 2601,
+              "simulatedChunks": 108,
+              "keptActive": false,
+              "entities": 182,
+              "drones": 95
+            },
+            "nullspace:planet/sol_3_a": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sol_4_a": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sys_a_1": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sys_a_2_a": {
+              "loadedChunks": 1152,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            }
+          },
+          "statuses": {
+            "laser working": 25,
+            "tree farm working": 25
+          },
+          "heapUsedMb": 1054
+        },
+        {
+          "scenario": "farms",
+          "machines": 50,
+          "planets": 6,
+          "step": "window 3",
+          "seconds": 30.0004032,
+          "tickMs": {
+            "count": 1763,
+            "median": 15.6493,
+            "p95": 20.5305,
+            "max": 76.8899
+          },
+          "ticksOver50ms": 3,
+          "farmMsPerTick": 2.7719179239931937,
+          "upkeepMsPerTick": 0.7275569483834373,
+          "treesFelled": 401,
+          "shots": -1250,
+          "itemsMade": 48703,
+          "loadedChunks": 5443,
+          "simulatedChunks": 225,
+          "levelsKeptActive": 0,
+          "entities": 743,
+          "drones": 196,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 2842,
+              "simulatedChunks": 117,
+              "keptActive": false,
+              "entities": 562,
+              "drones": 102
+            },
+            "nullspace:planet/sys_d_5": {
+              "loadedChunks": 2601,
+              "simulatedChunks": 108,
+              "keptActive": false,
+              "entities": 181,
+              "drones": 94
+            },
+            "nullspace:planet/sol_3_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sol_4_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sys_a_1": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sys_a_2_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            }
+          },
+          "statuses": {
+            "laser unloaded": 20,
+            "laser working": 5,
+            "tree farm working": 25
+          },
+          "heapUsedMb": 1572
+        },
+        {
+          "scenario": "farms",
+          "machines": 50,
+          "planets": 6,
+          "step": "window 4",
+          "seconds": 30.0020541,
+          "tickMs": {
+            "count": 1821,
+            "median": 15.3748,
+            "p95": 19.7454,
+            "max": 30.4237
+          },
+          "ticksOver50ms": 0,
+          "farmMsPerTick": 2.4798962657880286,
+          "upkeepMsPerTick": 0.7634169686985173,
+          "treesFelled": 430,
+          "shots": -425,
+          "itemsMade": 39621,
+          "loadedChunks": 5418,
+          "simulatedChunks": 225,
+          "levelsKeptActive": 0,
+          "entities": 739,
+          "drones": 195,
+          "dimensions": {
+            "nullspace:planet/sys_d_4": {
+              "loadedChunks": 2817,
+              "simulatedChunks": 117,
+              "keptActive": false,
+              "entities": 561,
+              "drones": 104
+            },
+            "nullspace:planet/sys_d_5": {
+              "loadedChunks": 2601,
+              "simulatedChunks": 108,
+              "keptActive": false,
+              "entities": 178,
+              "drones": 91
+            },
+            "nullspace:planet/sol_3_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sol_4_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sys_a_1": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            },
+            "nullspace:planet/sys_a_2_a": {
+              "loadedChunks": 0,
+              "simulatedChunks": 0,
+              "keptActive": false,
+              "entities": 0,
+              "drones": 0
+            }
+          },
+          "statuses": {
+            "laser unloaded": 25,
+            "tree farm working": 25
+          },
+          "heapUsedMb": 1352
+        }
+      ],
+      "javaVersion": "25.0.2",
+      "processors": 16
+    }
+  ]
+}

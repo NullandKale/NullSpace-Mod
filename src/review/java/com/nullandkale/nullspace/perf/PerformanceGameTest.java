@@ -31,6 +31,11 @@ public final class PerformanceGameTest
             PerfStartup.run(ctx, scenario, output);
             return;
         }
+        if (scenario.equals("farms"))
+        {
+            PerfFarms.run(ctx, Integer.getInteger("nullspace.perf.machines", 5), output);
+            return;
+        }
         int count = Integer.getInteger("nullspace.perf.ships", 40);
         if (count < 8 || count > 300)
             throw new IllegalArgumentException("Performance fixtures need 8..300 ships and stations");

@@ -1,6 +1,7 @@
 param(
     [ValidateRange(8, 300)][int[]] $Ships = @(40),
-    [ValidateSet('idle','store-save','world-save','move','move-burst','build','record','startup')][string[]] $Scenarios = @('idle','store-save','world-save','move','move-burst','build','record','startup'),
+    [ValidateSet('idle','store-save','world-save','move','move-burst','build','record','startup','farms')][string[]] $Scenarios = @('idle','store-save','world-save','move','move-burst','build','record','startup'),
+    [ValidateRange(1, 200)][int[]] $Machines = @(5, 25, 50),
     [ValidateRange(1, 10)][int] $Repeat = 3,
     [int[]] $StartupJournals = @(0, 100, 1000),
     [ValidateRange(1, 120)][int] $WarmupSeconds = 60,
@@ -12,7 +13,7 @@ param(
     [string] $ArtifactRoot = '',
     [switch] $KeepWorlds
 )
-# Opt-in save and journal performance test (docs/development/performance-test.md). Never part of build, check or CI.
+# Opt-in save and journal performance test (docs/development/performance-test.md), and the farm machines' (-Scenarios farms -Machines 5,25,50; docs/development/0.10.0-build-plan.md#measurements). Never part of build, check or CI.
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ErrorActionPreference = 'Stop'
 if ($Compare.Count) {
@@ -40,7 +41,7 @@ $receipt = [ordered]@{ status='running'; label=$Label; commit=$commit; uncommitt
 Write-VerificationJson (Join-Path $runRoot 'result.json') $receipt
 function Invoke-PerformanceProcess([string] $Work, [string] $Scenario, [int] $Count, [string] $Output, [int] $JournalCount, [int] $ExpectedExit = 0, [string] $Phase = 'run') {
     $arguments = @($spec.jvmArgs | Where-Object { -not $_.StartsWith('@') })
-    $arguments += @('-Xms4G', '-Xmx4G', "-Dnullspace.perf.scenario=$Scenario", "-Dnullspace.perf.ships=$Count", "-Dnullspace.perf.out=$Output", "-Dnullspace.perf.journals=$JournalCount", "-Dnullspace.perf.processStartedMillis=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())", "-Dnullspace.perf.warmupSeconds=$WarmupSeconds", "-Dnullspace.perf.stepSeconds=$StepSeconds", "-Dnullspace.perf.flatSeconds=$FlatSeconds", "-Dnullspace.perf.idleSeconds=$IdleSeconds", '-Dfabric-api.gametest.filter=nullspace-test:performance_game_test_run', '-cp', $spec.classpath, $spec.mainClass)
+    $arguments += @('-Xms4G', '-Xmx4G', "-Dnullspace.perf.scenario=$Scenario", "-Dnullspace.perf.ships=$Count", "-Dnullspace.perf.machines=$Count", "-Dnullspace.perf.out=$Output", "-Dnullspace.perf.journals=$JournalCount", "-Dnullspace.perf.processStartedMillis=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())", "-Dnullspace.perf.warmupSeconds=$WarmupSeconds", "-Dnullspace.perf.stepSeconds=$StepSeconds", "-Dnullspace.perf.flatSeconds=$FlatSeconds", "-Dnullspace.perf.idleSeconds=$IdleSeconds", '-Dfabric-api.gametest.filter=nullspace-test:performance_game_test_run', '-cp', $spec.classpath, $spec.mainClass)
     $arguments += @($spec.args) + @('--universe', $Work)
     $argFile = Join-Path $Work "$Phase.args"
     Write-JavaArguments $argFile $arguments
@@ -59,8 +60,8 @@ function Invoke-PerformanceProcess([string] $Work, [string] $Scenario, [int] $Co
 }
 
 try {
-foreach ($count in $Ships) {
 foreach ($scenario in $Scenarios) {
+foreach ($count in $(if ($scenario -eq 'farms') { $Machines } else { $Ships })) {
 for ($attempt = 1; $attempt -le $Repeat; $attempt++) {
 foreach ($journalCount in $(if ($scenario -eq 'startup') { $StartupJournals } else { @(-1) })) {
     $variant = if ($scenario -eq 'startup') { "startup-journals$journalCount" } else { $scenario }
@@ -98,6 +99,23 @@ $lines = @("# Performance run $Label", "", "Commit $commit$(if ($dirty) { ' (unc
 foreach ($scenario in @($cases | ForEach-Object { $_ -replace '-\d+-run\d+$', '' } | Select-Object -Unique)) {
     $lines += "## $scenario"
     $lines += ""
+    if ($scenario -eq 'farms') {
+        # One row per measured window of each size: tick times, the farm system's share, the upkeep's, and what the machines kept loaded.
+        $lines += "| Machines | Window | Tick ms (median / p95 / max) | Ticks over 50 ms | Farm ms a tick | Upkeep ms a tick | Loaded / simulated chunks | Levels kept active | Entities (drones) | Felled / shots | Heap MB | Statuses |"
+        $lines += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+        foreach ($count in $Machines) {
+            foreach ($case in @($cases | Where-Object { $_ -like "farms-$count-run*" })) {
+                $run = Get-Content (Join-Path $runRoot "$case/result.json") -Raw | ConvertFrom-Json
+                foreach ($row in $run.steps) {
+                    $f = { param($v) '{0:N1}' -f $v }
+                    $statuses = ($row.statuses.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value)" }) -join ', '
+                    $lines += "| $count | $($row.step) | $(& $f $row.tickMs.median) / $(& $f $row.tickMs.p95) / $(& $f $row.tickMs.max) | $($row.ticksOver50ms) | $('{0:N2}' -f $row.farmMsPerTick) | $('{0:N2}' -f $row.upkeepMsPerTick) | $($row.loadedChunks) / $($row.simulatedChunks) | $($row.levelsKeptActive) | $($row.entities) ($($row.drones)) | $($row.treesFelled) / $($row.shots) | $($row.heapUsedMb) | $statuses |"
+                }
+            }
+        }
+        $lines += ""
+        continue
+    }
     $lines += "| Ships | Step | Ops/s | Op ms (median / p95 / max) | Tick ms (median / p95 / max) | Ticks over 50 ms | Refused |"
     $lines += "| --- | --- | --- | --- | --- | --- | --- |"
     foreach ($count in $Ships) {
