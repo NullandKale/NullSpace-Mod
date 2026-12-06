@@ -82,5 +82,6 @@
   "block.nullspace.tree_farm": "Tree Farm",
   "item.nullspace.drone": "Drone",
   "entity.nullspace.drone": "Drone",
-  "block.nullspace.cargo_scoop": "Cargo Scoop"
+  "block.nullspace.cargo_scoop": "Cargo Scoop",
+  "item.nullspace.pad_package": "Pad Package"
 }

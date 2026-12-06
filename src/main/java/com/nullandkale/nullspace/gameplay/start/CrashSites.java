@@ -187,7 +187,6 @@ public final class CrashSites
         for (int cx = (site.minX() - 2) >> 4; cx <= (site.minX() + SIDE + 1) >> 4; cx++)
             for (int cz = (site.minZ() - 2) >> 4; cz <= (site.minZ() + SIDE + 1) >> 4; cz++)
                 level.getChunk(cx, cz);
-        var random = new Random(seed ^ site.minX() * 31L ^ site.minZ() * 17L);
         if (!site.existing())
             for (int x = -1; x <= SIDE; x++)
                 for (int z = -1; z <= SIDE; z++)
@@ -207,16 +206,6 @@ public final class CrashSites
                     boolean ring = x < 0 || x > SIDE - 1 || z < 0 || z > SIDE - 1;
                     level.setBlock(column, (ring ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), Block.UPDATE_CLIENTS);
                 }
-        // A third of the ring is gone. The block under the computer stays.
-        for (int x = -1; x <= SIDE; x++)
-            for (int z = -1; z <= SIDE; z++)
-            {
-                boolean ring = x < 0 || x > SIDE - 1 || z < 0 || z > SIDE - 1;
-                if (!ring || x == -1 && z == 16)
-                    continue;
-                if (random.nextDouble() < RING_BROKEN)
-                    level.setBlock(new BlockPos(site.minX() + x, site.y(), site.minZ() + z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-            }
         var computer = site.computer();
         if (site.existing())
         {
@@ -224,6 +213,26 @@ public final class CrashSites
             if (terra.isPresent())
                 computer = terra.get().computer();
         }
+        wreckRing(level, site, computer, seed);
+    }
+
+    /**
+     * A third of a pad's ring blown away and its Pad Computer at {@code computer} broken: the crash start's pad damage, which a landing on a hab's pad does too
+     * (docs/design/procedural-generation.md#pad-package). The block under the computer stays.
+     */
+    public static void wreckRing(ServerLevel level, Site site, BlockPos computer, long seed)
+    {
+        var random = new Random(seed ^ site.minX() * 31L ^ site.minZ() * 17L);
+        for (int x = -1; x <= SIDE; x++)
+            for (int z = -1; z <= SIDE; z++)
+            {
+                boolean ring = x < 0 || x > SIDE - 1 || z < 0 || z > SIDE - 1;
+                var at = new BlockPos(site.minX() + x, site.y(), site.minZ() + z);
+                if (!ring || at.equals(computer.below()))
+                    continue;
+                if (random.nextDouble() < RING_BROKEN)
+                    level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
         level.removeBlockEntity(computer);
         level.setBlock(computer, BrokenMachines.PAD_COMPUTER.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.WEST), Block.UPDATE_CLIENTS);
     }
@@ -234,8 +243,14 @@ public final class CrashSites
      */
     public static void explode(ServerLevel level, Site site, long seed)
     {
+        explode(level, site, seed, null);
+    }
+
+    /** The blasts, sparing {@code spared} as well as the pad (a hab beside a hab's pad); null spares the pad alone. */
+    public static void explode(ServerLevel level, Site site, long seed, AABB spared)
+    {
         for (int i = 0; i < BLASTS; i++)
-            blast(level, site, i, seed);
+            blast(level, site, i, seed, spared);
         // The blasts throw loose blocks as items: sweep them up, so the site is a scar and not a litter of drops.
         var area = new AABB(site.minX() - 1, site.y(), site.minZ() - 1, site.minX() + SIDE + 1, site.y() + 40, site.minZ() + SIDE + 1).inflate(14, 10, 14);
         for (var item : level.getEntitiesOfClass(ItemEntity.class, area))
@@ -248,6 +263,11 @@ public final class CrashSites
     /** One of the blasts, alone, so a video can set them off one at a time. Items it throws are left where they fall. */
     public static void blast(ServerLevel level, Site site, int index, long seed)
     {
+        blast(level, site, index, seed, null);
+    }
+
+    private static void blast(ServerLevel level, Site site, int index, long seed, AABB spared)
+    {
         var random = new Random(seed ^ 0xC2A5L ^ site.minX() ^ index * 0x9E3779B9L);
         var footprint = new AABB(site.minX() - 1, site.y(), site.minZ() - 1, site.minX() + SIDE + 1, site.y() + 40, site.minZ() + SIDE + 1);
         var shield = new ExplosionDamageCalculator()
@@ -255,7 +275,8 @@ public final class CrashSites
             @Override
             public Optional<Float> getBlockExplosionResistance(net.minecraft.world.level.Explosion explosion, net.minecraft.world.level.BlockGetter getter, BlockPos pos, net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.material.FluidState fluid)
             {
-                return footprint.contains(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) ? Optional.of(100000f) : super.getBlockExplosionResistance(explosion, getter, pos, state, fluid);
+                var middle = new net.minecraft.world.phys.Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
+                return footprint.contains(middle) || spared != null && spared.contains(middle) ? Optional.of(100000f) : super.getBlockExplosionResistance(explosion, getter, pos, state, fluid);
             }
         };
         double angle = index * Math.PI / 3 + random.nextDouble() * .8;

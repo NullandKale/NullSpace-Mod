@@ -43,6 +43,28 @@ class GalaxyGrowthTest
     }
 
     @Test
+    void aCrowdedChartWithAThinArcLeftAlwaysFindsIt()
+    {
+        // Sol and three systems 19 from it, at 0, 114 and 228 degrees: the only room for a system 18 from all of them and at most 20 from Sol is an arc of
+        // about 19 degrees between 228 and 360. Random tries missed it about one seed in forty.
+        var systems = new java.util.ArrayList<GalaxyPlan.StarSystem>();
+        systems.add(new GalaxyPlan.StarSystem("sol", "Sol", 50, 50, "G", 0, 1, 0, java.util.List.of()));
+        for (int i = 0; i < 3; i++)
+        {
+            double angle = Math.toRadians(114 * i);
+            systems.add(new GalaxyPlan.StarSystem("sys_" + (char) ('a' + i), "Star " + i, 50 + 19 * Math.cos(angle), 50 + 19 * Math.sin(angle), "G", 0, 1, i, java.util.List.of()));
+        }
+        var crowded = new GalaxyPlan.Galaxy(5, systems, java.util.List.of());
+        for (long seed = 0; seed < 100; seed++)
+        {
+            var added = GalaxyPlan.withSystem(crowded, "sol", seed).systems().getLast();
+            for (var other : crowded.systems())
+                assertTrue(GalaxyPlan.distance(added, other) >= 18 - 1e-9, "Seed " + seed + " keeps its spacing from " + other.id());
+            assertTrue(GalaxyPlan.distance(added, crowded.place("sol")) <= 20 + 1e-9, "Seed " + seed + " is a hop from Sol");
+        }
+    }
+
+    @Test
     void theChartHoldsAtMostTwentySixSystems()
     {
         var systems = new java.util.ArrayList<GalaxyPlan.StarSystem>();

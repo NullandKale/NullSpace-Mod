@@ -687,8 +687,9 @@ public final class EntityTravelGameTest
             for (var type : BuiltInRegistries.ENTITY_TYPE)
             {
                 String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
-                // Hanging decorations need a wall, which the decoration case below gives them; the rest of the exclusions cannot fit or cannot exist here.
-                if (TRANSIENT.contains(id) || type == EntityTypes.PAINTING || type == EntityTypes.ITEM_FRAME || type == EntityTypes.GLOW_ITEM_FRAME || type.getWidth() > 2.0F || type.getHeight() > 2.8F)
+                // Hanging decorations need a wall, which the decoration case below gives them; the rest of the exclusions cannot fit or cannot exist here, or
+                // are never saved (a farm's drone, which its farm counts home when it is gone), so nothing could carry them.
+                if (TRANSIENT.contains(id) || !type.canSerialize() || type == EntityTypes.PAINTING || type == EntityTypes.ITEM_FRAME || type == EntityTypes.GLOW_ITEM_FRAME || type.getWidth() > 2.0F || type.getHeight() > 2.8F)
                 {
                     skipped.add(id);
                     continue;

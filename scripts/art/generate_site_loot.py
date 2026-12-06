@@ -49,6 +49,13 @@ def table(*pools):
 
 FUEL = [item("coal", 6, 1, 3), item("charcoal", 2, 1, 2)]
 
+
+def pad_package(one_in):
+    """The Pad Package (procedural generation design, "Pad Package"): found, never crafted; one chest in {one_in} holds one."""
+    found = pool([item("nullspace:pad_package", 1)], 1, 1)
+    found["conditions"] = [{"condition": "minecraft:random_chance", "chance": round(1 / one_in, 4)}]
+    return found
+
 ROOMS = {
     "engineering": table(pool(FUEL, 1, 1), pool([item("redstone", 3, 2, 8),
                                                  item("nullspace:circuit_board", 1, 1, 2),
@@ -59,7 +66,7 @@ ROOMS = {
     "cargo": table(pool(FUEL, 1, 1), pool([item("copper_ingot", 3, 2, 8),
                                             item("iron_ingot", 2, 1, 4), item("glass", 2, 2, 6),
                                             item("string", 1, 2, 6), item("paper", 1, 2, 6)],
-                                           2, 3)),
+                                           2, 3), pad_package(16)),
     "workshop": table(pool([item("iron_ingot", 3, 2, 6), item("redstone", 3, 2, 10),
                             item("nullspace:circuit_board", 2, 1, 2),
                             item("nullspace:air_canister", 1)], 2, 3)),
@@ -103,6 +110,7 @@ def treasure(danger):
     if danger >= 1:
         pools.append(pool(GOOD[danger], 1, 2 if danger == 3 else danger))
         pools.append(pool(TOP[danger], 1, 1))
+        pools.append(pad_package(6))
     return table(*pools)
 
 

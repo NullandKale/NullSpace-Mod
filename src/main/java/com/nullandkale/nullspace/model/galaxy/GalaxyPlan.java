@@ -470,16 +470,23 @@ public final class GalaxyPlan
     /** A free spot on the chart 8 to 20 light years from {@code origin}, at least {@code spacing} from every place. */
     private static double[] spot(Galaxy galaxy, Place origin, Random random, double spacing)
     {
-        for (int attempt = 0; attempt < 400; attempt++)
-        {
-            double angle = random.nextDouble() * Math.PI * 2, radius = 8 + random.nextDouble() * 12;
-            double x = origin.x() + Math.cos(angle) * radius, y = origin.y() + Math.sin(angle) * radius;
-            if (x < 4 || y < 4 || x > SIZE - 4 || y > SIZE - 4)
-                continue;
-            if (galaxy.places().stream().allMatch(p -> Math.hypot(p.x() - x, p.y() - y) >= spacing))
-                return new double[]{x, y};
-        }
-        throw new IllegalArgumentException("There is no clear space on the chart near " + origin.name());
+        // Every point of a fine grid over the ring is looked at, and one clear of every place is chosen at random. A new system must be 18 from Sol and
+        // at most 20, so on a full chart the room left is a thin arc, and a few hundred random tries missed it one time in twenty though it was there.
+        var places = galaxy.places();
+        var clear = new ArrayList<double[]>();
+        for (int ring = 0; ring <= 48; ring++)
+            for (int step = 0; step < 720; step++)
+            {
+                double radius = 8 + ring * 0.25, angle = step * Math.PI / 360;
+                double x = origin.x() + Math.cos(angle) * radius, y = origin.y() + Math.sin(angle) * radius;
+                if (x < 4 || y < 4 || x > SIZE - 4 || y > SIZE - 4)
+                    continue;
+                if (places.stream().allMatch(p -> Math.hypot(p.x() - x, p.y() - y) >= spacing))
+                    clear.add(new double[]{x, y});
+            }
+        if (clear.isEmpty())
+            throw new IllegalArgumentException("There is no clear space on the chart near " + origin.name());
+        return clear.get(random.nextInt(clear.size()));
     }
 
     private static String freshName(Galaxy galaxy, Random random)

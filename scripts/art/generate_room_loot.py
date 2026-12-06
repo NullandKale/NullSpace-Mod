@@ -17,7 +17,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from generate_site_loot import OUT, item, pool, table  # noqa: E402
+from generate_site_loot import OUT, item, pad_package, pool, table  # noqa: E402
 
 DAMAGE = {"type": "minecraft:set_damage", "damage": {"type": "minecraft:uniform", "min": 0.3, "max": 0.8}}
 
@@ -277,6 +277,9 @@ def finds(spec, tier, dead):
     return out
 
 
+PACKAGE_ROOMS = ("bridge", "cargo_hold")
+
+
 def scale(tier):
     return 1.0 + 0.25 * tier
 
@@ -309,6 +312,9 @@ def derelict_table(key, spec, tier, dead):
     pools.append(pool(blocks, 1, 2))
     options = finds(spec, tier, dead)
     low, high = FIND_ROLLS[tier]
+    # Command and cargo rooms of a found vessel may hold a Pad Package, from the second tier. The finds stay the last pool.
+    if key in PACKAGE_ROOMS and tier >= 1:
+        pools.append(pad_package(16))
     if options and high > 0:
         pools.append(pool(options, low, high))
     return table(*pools)

@@ -64,6 +64,7 @@ public final class NaturalHabGameTest
                 return;
             }
             var built = assertDungeon(ctx, level, record, vessel);
+            ctx.assertTrue(com.nullandkale.nullspace.core.save.PadRepository.get(server).id(record.getStringOr("pad", "")) != null, "The hab's pad is built and registered with it");
             var core = built.core();
             var inventories = built.inventories();
             inventories.forEach(p ->

@@ -73,6 +73,7 @@ public final class NullSpace implements ModInitializer
         com.nullandkale.nullspace.content.SpaceMaterials.initialize();
         com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.initialize();
         com.nullandkale.nullspace.gameplay.farms.FarmBlocks.initialize();
+        com.nullandkale.nullspace.gameplay.pads.PadPackages.initialize();
         com.nullandkale.nullspace.gameplay.boss.SpaceBoss.initialize();
         com.nullandkale.nullspace.gameplay.trees.GoldenTrees.initialize();
         com.nullandkale.nullspace.gameplay.habs.HabDoors.initialize();

@@ -300,6 +300,8 @@ public final class NaturalHabs
         HabStructure.Build build;
         BlockPos origin;
         HullScan.Bounds bounds;
+        /** The hab's landing pad beside its entrance, built with it (see HabPads). */
+        HabPads.Place pad;
         String id;
         List<Map.Entry<ChunkPos, LinkedHashMap<BlockPos, BlockState>>> chunks;
         int checked;
@@ -317,9 +319,9 @@ public final class NaturalHabs
         List<UUID> finishIds;
         final int[] finishIndex = {0};
 
-        record Prepared(boolean ok, BlockPos origin, HullScan.Bounds bounds, List<Map.Entry<ChunkPos, LinkedHashMap<BlockPos, BlockState>>> chunks, String id)
+        record Prepared(boolean ok, BlockPos origin, HullScan.Bounds bounds, HabPads.Place pad, List<Map.Entry<ChunkPos, LinkedHashMap<BlockPos, BlockState>>> chunks, String id)
         {
-            static final Prepared FAILED = new Prepared(false, null, null, null, null);
+            static final Prepared FAILED = new Prepared(false, null, null, null, null, null);
         }
 
         Active(MinecraftServer server, String key, CompoundTag record)
@@ -425,13 +427,30 @@ public final class NaturalHabs
                         for (int y = ground + 1; y <= ground + 3; y++)
                             all.putIfAbsent(new BlockPos(x + dx, y, z + dz), Blocks.AIR.defaultBlockState());
                 }
-            var min = new BlockPos(all.keySet().stream().mapToInt(BlockPos::getX).min().orElseThrow(), all.keySet().stream().mapToInt(BlockPos::getY).min().orElseThrow(), all.keySet().stream().mapToInt(BlockPos::getZ).min().orElseThrow());
-            var max = new BlockPos(all.keySet().stream().mapToInt(BlockPos::getX).max().orElseThrow(), all.keySet().stream().mapToInt(BlockPos::getY).max().orElseThrow(), all.keySet().stream().mapToInt(BlockPos::getZ).max().orElseThrow());
+            // The pad beside the hab, on the side nearest its entrance: its blocks are the hab's, so the site's checks (inhabited ground, other vessels and pads,
+            // the world's border) cover it too.
+            var pad = HabPads.place(corner(all, true), corner(all, false), x + (entrance.x0() + entrance.x1()) / 2, z + (entrance.z0() + entrance.z1()) / 2, (px, pz) -> height(px, pz, Heightmap.Types.WORLD_SURFACE_WG));
+            HabPads.blocks(pad, (px, pz) -> height(px, pz, Heightmap.Types.OCEAN_FLOOR_WG), all);
+            var min = corner(all, true);
+            var max = corner(all, false);
             if (min.getY() < level.getMinY() || max.getY() > level.getMaxY() || !level.getWorldBorder().isWithinBounds(min) || !level.getWorldBorder().isWithinBounds(max))
                 return Prepared.FAILED;
             var byChunk = new TreeMap<ChunkPos, LinkedHashMap<BlockPos, BlockState>>(Comparator.comparingInt(ChunkPos::x).thenComparingInt(ChunkPos::z));
             all.forEach((at, block) -> byChunk.computeIfAbsent(ChunkPos.containing(at), ignored -> new LinkedHashMap<>()).put(at, block));
-            return new Prepared(true, origin, new HullScan.Bounds(min, max), new ArrayList<>(byChunk.entrySet()), HabVessels.idAt(level, origin));
+            return new Prepared(true, origin, new HullScan.Bounds(min, max), pad, new ArrayList<>(byChunk.entrySet()), HabVessels.idAt(level, origin));
+        }
+
+        /** The least or greatest corner of a set of blocks. */
+        static BlockPos corner(Map<BlockPos, BlockState> blocks, boolean least)
+        {
+            int x = least ? Integer.MAX_VALUE : Integer.MIN_VALUE, y = x, z = x;
+            for (var at : blocks.keySet())
+            {
+                x = least ? Math.min(x, at.getX()) : Math.max(x, at.getX());
+                y = least ? Math.min(y, at.getY()) : Math.max(y, at.getY());
+                z = least ? Math.min(z, at.getZ()) : Math.max(z, at.getZ());
+            }
+            return new BlockPos(x, y, z);
         }
 
         /** Takes the worker's result: the hab's place, and what it will set, chunk by chunk. False when the site does not suit it. */
@@ -442,6 +461,7 @@ public final class NaturalHabs
                 return false;
             origin = prepared.origin();
             bounds = prepared.bounds();
+            pad = prepared.pad();
             chunks = prepared.chunks();
             id = prepared.id();
             var record = record();
@@ -557,7 +577,7 @@ public final class NaturalHabs
                 for (var at : piece.getValue().keySet())
                 {
                     int dx = at.getX() - origin.getX(), dz = at.getZ() - origin.getZ();
-                    if (dx >= entrance.x0() - 2 && dx <= entrance.x1() + 2 && dz >= entrance.z0() - 2 && dz <= entrance.z1() + 2)
+                    if (dx >= entrance.x0() - 2 && dx <= entrance.x1() + 2 && dz >= entrance.z0() - 2 && dz <= entrance.z1() + 2 || HabPads.column(pad, at.getX(), at.getZ()))
                         continue;
                     long column = new BlockPos(at.getX(), 0, at.getZ()).asLong();
                     ceilings.merge(column, at, (a, b) -> a.getY() > b.getY() ? a : b);
@@ -691,6 +711,7 @@ public final class NaturalHabs
                     // Built only once the hab's block list is on disk: a built hab that lost it could not find its blocks again after a restart.
                     if (HabVessels.saved(server, id))
                     {
+                        HabPads.register(level, record(), pad);
                         record().putString("state", "built");
                         WorldStore.get(server).requestSave();
                         NullSpace.LOGGER.info("Natural hab placed in {} at {} ({})", level.dimension().identifier(), origin, spec.description());

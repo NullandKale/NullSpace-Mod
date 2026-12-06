@@ -89,7 +89,7 @@ Travel works like this today: click a place on the controller's Trip tab (or set
 
 ## D. Outposts and farms
 
-*Designed December 5, not built* ([planet farms](planet-farms.md)). These come after the starts converge, so the player knows how to fly, land and keep the ship running, but has not read the guide and knows nothing about farms. The owner's loop: **venture out far to explore, come back to resupply, then send out smaller missions to set up farms at places found on the first trip.** Each story names the screens it needs, for the menu audit ([comparison](space-game-comparison.md#menus-what-the-player-stories-show)), where the aim is a machine's own screen and nothing more; and how it is balanced: the lever, and the number a playtest checks ([balancing](planet-farms.md#balancing)).
+*Designed December 5, built in 0.10.0* ([planet farms](planet-farms.md), [the Pad Package](procedural-generation.md#pad-package)); not yet playtested. These come after the starts converge, so the player knows how to fly, land and keep the ship running, but has not read the guide and knows nothing about farms. The owner's loop: **venture out far to explore, come back to resupply, then send out smaller missions to set up farms at places found on the first trip.** Each story names the screens it needs, for the menu audit ([comparison](space-game-comparison.md#menus-what-the-player-stories-show)), where the aim is a machine's own screen and nothing more; and how it is balanced: the lever, and the number a playtest checks ([balancing](planet-farms.md#balancing)).
 
 **D1. A long trip finds places worth coming back to.**
 *What I know:* the chart shows each place's contents; harder places are richer.
@@ -153,7 +153,8 @@ A player's public station allows ordinary door use and crafting but protects sto
 ## Where the build falls short
 
 - The whole opening has not been playtested with a new player without timer acceleration or knowledge of the controls.
-- Every planet type has the same ores, and richness depends only on distance; airless planets grow plants. The fixes are designed in [planet resources](planet-resources.md), not built. Surface sites are not built either ([procedural generation](procedural-generation.md#status)).
+- Planet types have their own signature ores, richness grows with a planet's score, and nothing grows without air ([planet resources](planet-resources.md)). Surface sites other than habs and their pads are not built ([procedural generation](procedural-generation.md#status)).
+- The farms, asteroid mining and the Pad Package (the D stories) have not been playtested, so their numbers are Claude's guesses.
 - Starting supplies are handed out, not placed in the ship, and each start sends two messages ([the first hour](first-hour.md)).
 - Dev worlds supply equipment and builds, and testing with those shortcuts does not prove the normal starts work ([World 5 Horizon playtest](../development/dev-world5-story.md)).
 - Free ship delivery is implemented, and its place in normal progression is unresolved.

@@ -24,6 +24,7 @@
       "com.nullandkale.nullspace.gameplay.farms.MiningLaserGameTest",
       "com.nullandkale.nullspace.gameplay.farms.TreeFarmGameTest",
       "com.nullandkale.nullspace.gameplay.rocks.RockMiningGameTest",
+      "com.nullandkale.nullspace.gameplay.pads.PadPackageGameTest",
       "com.nullandkale.nullspace.gameplay.boss.SpaceBossGameTest",
       "com.nullandkale.nullspace.gameplay.navigation.OreSurveyGameTest",
       "com.nullandkale.nullspace.gameplay.systems.EngineEffectsGameTest",

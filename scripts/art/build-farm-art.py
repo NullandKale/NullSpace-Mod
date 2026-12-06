@@ -1,4 +1,4 @@
-"""Writes the resources of the farm blocks, the Cargo Scoop and the drone: textures, models, blockstates, items, loot, recipes, recipe unlocks and lang entries.
+"""Writes the resources of the farm blocks, the Cargo Scoop, the drone and the Pad Package: textures, models, blockstates, items, loot, recipes, recipe unlocks and lang entries.
 
 The blocks are in src/main/java/com/nullandkale/nullspace/gameplay/farms/FarmBlocks.java and the design in docs/design/planet-farms.md. The farm recipes
 unlock when the player first picks up a green gem (a charcoal block's when they pick up charcoal), as vanilla recipes appear with an ingredient. Run from the
@@ -188,6 +188,27 @@ def drone_item():
     return image
 
 
+def pad_package_item():
+    """The Pad Package: a crate of steel plate with warning-striped corners and a landing pad's ring, cobblestone grey round a dirt floor, on its face."""
+    image = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+    for y in range(3, 15):
+        for x in range(1, 15):
+            put(image, x, y, STEEL_LIGHT if y == 3 or x == 1 else PLATE if y == 14 or x == 14 else STEEL)
+    for x, y in ((1, 3), (2, 3), (1, 4), (14, 3), (13, 3), (14, 4), (1, 14), (2, 14), (1, 13), (14, 14), (13, 14), (14, 13)):
+        put(image, x, y, WARN if (x + y) % 2 == 0 else WARN_DARK)
+    for y in range(5, 13):
+        for x in range(4, 12):
+            ring = x in (4, 11) or y in (5, 12)
+            put(image, x, y, (128, 128, 128) if ring else (134, 96, 67))
+    put(image, 4, 8, (52, 54, 60))
+    for x in range(5, 11):
+        put(image, x, 1, STEEL_DARK)
+        put(image, x, 2, STEEL)
+    put(image, 4, 2, STEEL_DARK)
+    put(image, 11, 2, STEEL_DARK)
+    return image
+
+
 def drone_entity():
     """The drone's skin: the repair bot's texture with its grey hull whitened and its orange tools, lamp and blue lens turned the farm's green."""
     source = Image.open(ASSETS / 'textures/entity/repair_bot.png').convert('RGBA')
@@ -253,6 +274,9 @@ def main():
     drone_entity().save(ASSETS / 'textures/entity/drone.png')
     write_json(ASSETS / 'models/item/drone.json', {'parent': 'minecraft:item/generated', 'textures': {'layer0': 'nullspace:item/drone'}})
     write_json(ASSETS / 'items/drone.json', {'model': {'type': 'minecraft:model', 'model': 'nullspace:item/drone'}})
+    pad_package_item().save(ASSETS / 'textures/item/pad_package.png')
+    write_json(ASSETS / 'models/item/pad_package.json', {'parent': 'minecraft:item/generated', 'textures': {'layer0': 'nullspace:item/pad_package'}})
+    write_json(ASSETS / 'items/pad_package.json', {'model': {'type': 'minecraft:model', 'model': 'nullspace:item/pad_package'}})
 
     lang_path = ASSETS / 'lang/en_us.json'
     lang = json.loads(lang_path.read_text(encoding='utf-8'))
@@ -263,6 +287,7 @@ def main():
         'block.nullspace.cargo_scoop': 'Cargo Scoop',
         'item.nullspace.drone': 'Drone',
         'entity.nullspace.drone': 'Drone',
+        'item.nullspace.pad_package': 'Pad Package',
         'gamerule.nullspace.chunk_loaded_machines': 'Chunk-loaded farm machines per player',
         'gamerule.nullspace.chunk_loaded_machines.description': 'How many farm machines each player may keep running with nobody near, on a server. 0 turns machine chunk loading off.'})
     lang_path.write_text(json.dumps(lang, indent=2) + '\n', encoding='utf-8', newline='\n')

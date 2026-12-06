@@ -149,7 +149,30 @@ public final class RockMiningGameTest
     private static String fire(ServerPlayer player, CompoundTag ship)
     {
         ship.putLong("weaponReadyAt", 0);
-        return ShipCombat.fire(player, WorldStore.pos(ship, "controller"));
+        var controller = WorldStore.pos(ship, "controller");
+        try
+        {
+            return ShipCombat.fire(player, controller);
+        }
+        catch (IllegalArgumentException refused)
+        {
+            // What the refusal saw: the ship the controller resolves to, and its power, against the test's own record.
+            var level = (ServerLevel) player.level();
+            var owner = com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology.find(level, controller).ship();
+            throw new IllegalStateException(refused.getMessage() + " on tick " + level.getGameTime() + ": the test's ship " + power(level, ship) + "; the controller's " + (owner == ship ? "is the same record" : power(level, owner)), refused);
+        }
+    }
+
+    private static String power(ServerLevel level, CompoundTag ship)
+    {
+        if (ship == null)
+            return "none";
+        var machines = new TreeMap<String, Integer>();
+        for (var at : ShipSystems.equipment(level, ship))
+            machines.merge(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()).getPath(), 1, Integer::sum);
+        // The battery the fixture places, beside the generator.
+        int stored = ShipSystems.enabled(ship) ? ShipSystems.deviceEnergy(ship, WorldStore.pos(ship, "base").offset(15, 5, 21)) : 0;
+        return ship.getStringOr("id", "") + " (systems " + ShipSystems.enabled(ship) + ", controls " + ShipSystems.power(level, ship, PowerBus.System.CONTROLS) + ", air " + ShipSystems.power(level, ship, PowerBus.System.AIR) + ", weapons " + ShipSystems.power(level, ship, PowerBus.System.WEAPONS) + ", machines " + machines + ", fuel " + FuelSystem.available(level, ship) + ", battery " + stored + ", requests " + Arrays.toString(ship.getCompoundOrEmpty("systems").getIntArray("requests").orElse(new int[0])) + ")";
     }
 
     private static Map<Item, Integer> contents(Container container)

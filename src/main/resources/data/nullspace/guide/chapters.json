@@ -22,7 +22,8 @@
       "title": "Landing pads",
       "pages": [
         "Make a flat dirt/grass rectangle inside a complete cobblestone ring, at most 32 x 32. Put the Pad Computer on the ring and choose Register pad.",
-        "Show pad area marks what stays on the ground. Keep the ship within 32 blocks above the floor and leave clear sky. Registering a pad does not build a ship."
+        "Show pad area marks what stays on the ground. Keep the ship within 32 blocks above the floor and leave clear sky. Registering a pad does not build a ship.",
+        "Habs have a pad by their door; the first landing wrecks it. A Pad Package, found in derelicts, used in orbit sets a course to the nearest free hab pad or Terra village port."
       ]
     },
     {
@@ -152,6 +153,21 @@
       "title": "Damage and cannon",
       "pages": [
         "The cannon needs connected hardware and Weapons power. F fires while piloting. Damage breaks real hull blocks and can vent a cabin; repair leaks before travelling."
+      ]
+    },
+    {
+      "id": "farms",
+      "title": "Planet farms",
+      "pages": [
+        "A Mining Laser digs a shaft below it. Give it TNT and generator fuel; stone and ore fill the chest on top, with the ore within 8 blocks of the shaft. Its screen says why it stops.",
+        "A Tree Farm sits in a cobblestone ring with a dirt floor. Give it drones and a chest of saplings: it plants, fells and stores logs. On a server, turn on chunk loading to keep it going."
+      ]
+    },
+    {
+      "id": "rocks",
+      "title": "Asteroid mining",
+      "pages": [
+        "Shoot rocks with the cannon; a powered Cargo Scoop catches their loot within 64 blocks. Nebulae give gunpowder and sand, fields metals, rogue planets coal. Drones in a scoop mine slowly."
       ]
     },
     {

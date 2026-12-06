@@ -1,6 +1,6 @@
 # Planet farms: tree farms, mining lasers and asteroid mining
 
-**Status (December 6): the foundation, the Mining Laser (0.10.0 commit 1), the Tree Farm with its drones (commit 2) and asteroid mining (commit 3) are built; pads are not yet.** The decisions below are the owner's, from the December 5 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Numbers are placeholders to tune in playtests.
+**Status (December 6): the foundation, the Mining Laser (0.10.0 commit 1), the Tree Farm with its drones (commit 2), asteroid mining (commit 3) and the Pad Package with hab pads (commit 4) are built.** The decisions below are the owner's, from the December 5 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Numbers are placeholders to tune in playtests.
 
 Farms are how a planet keeps paying after the first visit: the player builds one where the planet is good for it, leaves, and comes back for what it made. They follow the rule of [planet resources](planet-resources.md): NullSpace adds the places and Minecraft supplies the things, so a farm makes vanilla items. They are modelled on MineFactory Reloaded's machines, and add as little as possible: **no pipes and no power network**. A machine takes from and gives to the containers touching it, and is powered by a generator touching it.
 
@@ -114,7 +114,7 @@ Farms make some places worth much more than others, and on a server everyone sha
 Landing needs a free registered pad, and pads have no owner ([`PadRegistry`](../../src/main/java/com/nullandkale/nullspace/gameplay/pads/PadRegistry.java)). A ship parked on a pad blocks it for as long as its owner or any crew member is online; only after all of them have been offline for an in-game day may anyone store it away ([abandoned ships](ship-recall.md)). A group can therefore hold a pad indefinitely by lifting off only when a friend is ready to land, whose request reserves the pad as it frees. Each planet's first pad is the starter pad near its origin, and any other pad must be built on the surface, so **holding a planet's only pad closes the planet**: nobody else can land to build another.
 
 - **No eviction (owner, December 5).** Pads stay unowned; a parked ship leaves when its crew lifts off or when it is abandoned. Holding a pad is a real way to hold a place, at an outpost or anywhere else.
-- **The way past a held pad is a found Pad Package (owner, December 5)**, which lands the ship at the nearest generated pad instead of the starter pad: a village port on Terra, or a hab's pad on any planet. It is not craftable; it is found in station loot. See [the Pad Package](procedural-generation.md#pad-package-not-built). Holding a planet's pads then costs the holders something only as long as nobody has found a package.
+- **The way past a held pad is a found Pad Package (owner, December 5)**, which lands the ship at the nearest generated pad instead of the starter pad: a village port on Terra, or a hab's pad on any planet. It is not craftable; it is found in station loot. See [the Pad Package](procedural-generation.md#pad-package), built in 0.10.0. Holding a planet's pads then costs the holders something only as long as nobody has found a package.
 
 ## Rock regrowth
 
@@ -176,7 +176,7 @@ Every number in this design is a placeholder; this is how they get set. Each lev
 | Drone mining rate | a quarter of flying, in the same time | D8 |
 | Field size, regrowth | about 1,300 rocks; back in about a week of in-game days | D9 |
 | Chunk-loaded machines | 5 per player on a server | D3 |
-| Pad Package rarity | rare, in command and cargo rooms | D9 |
+| Pad Package rarity | one chest in 16 of a found vessel's bridge and cargo hold, one treasure chest in 6 | D9 |
 
 ## Not in this design
 

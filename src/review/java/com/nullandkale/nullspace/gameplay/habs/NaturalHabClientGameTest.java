@@ -118,6 +118,15 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
             var origin = WorldStore.pos(found[0], "origin");
             var door = origin.offset(build.entrance());
             shoot(c, world, surface[0], door.relative(build.outside(), 24).above(7), build.outside().getOpposite().toYRot(), 18, "nullspace-natural-hab-surface");
+            // The hab's pad beside its entrance (docs/design/procedural-generation.md#pad-package), from above its far side, looking back at the door.
+            var pad = world.getServer().computeOnServer(server -> com.nullandkale.nullspace.core.save.PadRepository.get(server).id(found[0].getStringOr("pad", "")));
+            if (pad == null)
+                throw new AssertionError("The hab has no registered pad: " + found[0]);
+            var padMiddle = new BlockPos(pad.bounds().minX() + 16, pad.bounds().y(), pad.bounds().minZ() + 16);
+            double awayX = padMiddle.getX() - door.getX(), awayZ = padMiddle.getZ() - door.getZ(), away = Math.max(1, Math.hypot(awayX, awayZ));
+            var eye = padMiddle.offset((int) Math.round(awayX / away * 30), 30, (int) Math.round(awayZ / away * 30));
+            float yaw = (float) Math.toDegrees(Math.atan2(-(door.getX() - eye.getX()), door.getZ() - eye.getZ()));
+            shoot(c, world, surface[0], eye, yaw, 35, "nullspace-natural-hab-pad");
             shoot(c, world, surface[0], door.relative(build.outside().getOpposite(), 2), build.outside().getOpposite().toYRot(), 15, "nullspace-natural-hab-entry");
             var room = build.hab().groveRoom();
             var interior = room.interior();

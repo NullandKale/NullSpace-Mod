@@ -71,7 +71,7 @@ Both stay reachable by portal exactly as in vanilla. **The End by ship:** once s
 
 For surfaces the intended density is one guaranteed site within about 200 blocks of each landing pad, and further sites on a coarse grid of roughly one per 300 to 500 blocks.
 
-### Pad Package (not built)
+### Pad Package
 
 **Redesigned December 5 (owner)**, as the way down when a planet's pads are held ([pad holding](planet-farms.md#pad-holding)). It finds a generated pad instead of making a new one, and is found instead of crafted.
 
@@ -81,6 +81,13 @@ For surfaces the intended density is one guaranteed site within about 200 blocks
 - *Proposed:* "nearest" is measured from the planet's starter pad, so each package opens the next site outward. A site not built yet is built by the package's use, as an operation, and the landing goes ahead when it is ready.
 - **Not craftable.** Found in station loot. *Proposed:* in command and cargo rooms, rare enough that a held planet stays held for a while.
 - It is consumed when the destination is set, and fails without being consumed if no free generated pad can be found.
+
+**Built (December 6, 0.10.0).** Claude's choices, to tune in playtest:
+
+- **Hab pads** ([`HabPads`](../../src/main/java/com/nullandkale/nullspace/gameplay/habs/HabPads.java), built by [`NaturalHabs`](../../src/main/java/com/nullandkale/nullspace/gameplay/habs/NaturalHabs.java)). A 32 by 32 dirt floor in a cobblestone ring, three blocks outside the hab's box on the side nearest its entrance and lined up with the entrance, with the Pad Computer on its west ring. **Not beside the door (owner, December 6):** a hab is a station whose box covers its whole underground footprint and rises through the entrance pavilion, and a ship landed inside that box would share the hab's air and systems. The entrance hall is in the middle of the footprint, so the pad is 50 to 250 blocks from the door, depending on the hab's size. The floor is level with the highest ground or water under the ring, with stone filled below and 40 blocks of air cleared above, so the pad stands on a plinth on a slope instead of sinking into a pit (seen in the first screenshot). Its blocks are part of the hab's build, so the checks that refuse a site (inhabited chunks, another vessel or pad, the world's border) cover the pad too, and the terrain cover that hides the rooms leaves its columns alone. It is registered as "Hab X Z" when the hab is built, and its id is kept in the hab's record. Habs built before 0.10.0 have none.
+- **The wreck** ([`HabPads.landed`](../../src/main/java/com/nullandkale/nullspace/gameplay/habs/HabPads.java), called by [`TravelService`](../../src/main/java/com/nullandkale/nullspace/gameplay/travel/TravelService.java) once a landing has moved the ship). The crash start's damage, shared through [`CrashSites.wreckRing`](../../src/main/java/com/nullandkale/nullspace/gameplay/start/CrashSites.java) and its blasts, which now spare the hab's box as well as the pad. Landing on any other pad changes nothing.
+- **The package** ([`PadPackages`](../../src/main/java/com/nullandkale/nullspace/gameplay/pads/PadPackages.java)). Used aboard a ship in space whose zone has a surface, and not while cruising. "Nearest" is measured from where the starter pad is made: Terra's spawn, a planet's middle, so pads players build do not move it. The search looks at hab cells within 4 cells (about 3,000 blocks) and, on Terra, village regions within 4 regions, nearest first. A hab not planned yet is planned and built, and the search waits for it. A village region chosen for a port whose chunk has not loaded is checked for a village from its structure starts, and the port is built if there is one. The first pad that is free and big enough for the ship becomes its destination; village ports are 16 by 16, so a larger ship passes them. The package is taken when the search starts and given back if nothing is found, or if the ship leaves orbit, to the player or else beside the helm. The search is saved on the ship and taken up again after a restart.
+- **Where it is found** ([`generate_site_loot.py`](../../scripts/art/generate_site_loot.py), [`generate_room_loot.py`](../../scripts/art/generate_room_loot.py)). One chest in 16 of a found vessel's bridge and cargo hold from danger 1, a journey site's cargo, and one treasure chest in 6 from danger 1.
 
 *Superseded:* the earlier design placed a new pad at a random clear spot at least 1,000 blocks from every other pad, crafted from a Pad Computer and a diamond.
 
@@ -98,7 +105,7 @@ For surfaces the intended density is one guaranteed site within about 200 blocks
 | 2 | Foundations: cheap palette, chart-based danger, loot tables by room and danger, site reset, End pads, upgrade materials | Built |
 | 3 | Shipyard exteriors | Superseded: ships are generated. Further exterior variety is open |
 | 4 | Orbit sites from manufacturer kits, with condition | Infrastructure built (kits, assembler, condition), content not written. Station tiles and derelicts are generated meanwhile |
-| 5 | Planet sites, resources by planet type, the Pad Package | Not built |
+| 5 | Planet sites, resources by planet type, the Pad Package | The Pad Package and hab pads are built (0.10.0); planet sites are not |
 | 6 | Journey sites with ambushes | Built |
 
 Later ideas: ship weapons using copper, iron, gold and diamond as ammunition (each stronger and costlier), a friendly repair bot on the player's own ship, and hostile ships with an AI pilot.

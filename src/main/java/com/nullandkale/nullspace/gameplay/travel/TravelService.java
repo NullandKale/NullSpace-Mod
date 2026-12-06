@@ -156,6 +156,8 @@ public final class TravelService
         /** Whether the last step only waited (for clients to get ready, for passengers to load). */
         boolean waited;
         String targetDimension = "";
+        /** The id of the pad a landing goes to, or null for any other move. */
+        String landingPad;
         /** A docking join or separation, or null for launch, landing and the rest. */
         final DockMove dock;
 
@@ -264,6 +266,7 @@ public final class TravelService
                 throw new IllegalArgumentException("Jump to " + (pad.dimension().equals("minecraft:overworld") ? "Sol / Terra" : "the destination planet") + " before landing at this pad");
             pending.targetBase = new BlockPos(pad.bounds().minX(), pad.bounds().y() + 1, pad.bounds().minZ());
             pending.targetDimension = pad.dimension();
+            pending.landingPad = pad.id();
             pending.targetBounds = new HullScan.Bounds(pending.targetBase, pending.targetBase.offset(pad.bounds().width() - 1, 31, pad.bounds().depth() - 1));
             var target = WorldStore.level(server, pad.dimension());
             if (TransferLocks.areaBusy(target, pending.targetBounds))
@@ -523,6 +526,17 @@ public final class TravelService
                 pending.moved = true;
                 pending.ticks = 0;
                 pending.targetDimension = actor.level().dimension().identifier().toString();
+                // A hab's pad is wrecked by the first ship to land on it (docs/design/procedural-generation.md#pad-package). The ship has moved: a wreck
+                // that fails is logged, never taken for a failed move.
+                if (pending.landingPad != null)
+                    try
+                    {
+                        com.nullandkale.nullspace.gameplay.habs.HabPads.landed(server, pending.landingPad);
+                    }
+                    catch (RuntimeException wreck)
+                    {
+                        NullSpace.LOGGER.error("Wrecking hab pad {} after a landing failed", pending.landingPad, wreck);
+                    }
                 var vessel = WorldStore.get(server).at(actor.level(), actor.blockPosition());
                 if (vessel != null)
                     pending.ship = vessel.getStringOr("id", pending.ship);
