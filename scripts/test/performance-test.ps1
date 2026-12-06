@@ -1,6 +1,6 @@
 param(
     [ValidateRange(8, 300)][int[]] $Ships = @(40),
-    [ValidateSet('idle','store-save','world-save','move','move-burst','build','record','startup','farms')][string[]] $Scenarios = @('idle','store-save','world-save','move','move-burst','build','record','startup'),
+    [ValidateSet('idle','store-save','world-save','move','move-burst','build','record','startup','farms','rocks')][string[]] $Scenarios = @('idle','store-save','world-save','move','move-burst','build','record','startup'),
     [ValidateRange(1, 200)][int[]] $Machines = @(5, 25, 50),
     [ValidateRange(1, 10)][int] $Repeat = 3,
     [int[]] $StartupJournals = @(0, 100, 1000),
@@ -13,7 +13,7 @@ param(
     [string] $ArtifactRoot = '',
     [switch] $KeepWorlds
 )
-# Opt-in save and journal performance test (docs/development/performance-test.md), and the farm machines' (-Scenarios farms -Machines 5,25,50; docs/development/0.10.0-build-plan.md#measurements). Never part of build, check or CI.
+# Opt-in save and journal performance test (docs/development/performance-test.md), and the farm machines' (-Scenarios farms -Machines 5,25,50) and asteroid mining's (-Scenarios rocks; both docs/development/0.10.0-build-plan.md#measurements). Never part of build, check or CI.
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ErrorActionPreference = 'Stop'
 if ($Compare.Count) {
@@ -61,7 +61,7 @@ function Invoke-PerformanceProcess([string] $Work, [string] $Scenario, [int] $Co
 
 try {
 foreach ($scenario in $Scenarios) {
-foreach ($count in $(if ($scenario -eq 'farms') { $Machines } else { $Ships })) {
+foreach ($count in $(if ($scenario -eq 'farms') { $Machines } elseif ($scenario -eq 'rocks') { @(1) } else { $Ships })) {
 for ($attempt = 1; $attempt -le $Repeat; $attempt++) {
 foreach ($journalCount in $(if ($scenario -eq 'startup') { $StartupJournals } else { @(-1) })) {
     $variant = if ($scenario -eq 'startup') { "startup-journals$journalCount" } else { $scenario }
@@ -99,6 +99,20 @@ $lines = @("# Performance run $Label", "", "Commit $commit$(if ($dirty) { ' (unc
 foreach ($scenario in @($cases | ForEach-Object { $_ -replace '-\d+-run\d+$', '' } | Select-Object -Unique)) {
     $lines += "## $scenario"
     $lines += ""
+    if ($scenario -eq 'rocks') {
+        # One row per window: the break rate asked, what the breaks cost, the revisions they caused and what each viewer is sent per revision.
+        $lines += "| Window | Breaks/s asked | Tick ms (median / p95 / max) | Ticks over 50 ms | Cannon breaks | Shot ms (median / p95 / max) | Scoop breaks | Scoop ms (median / max) | Revisions/s | Definition bytes | Rocks standing / broken |"
+        $lines += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+        foreach ($case in @($cases | Where-Object { $_ -like "rocks-*-run*" })) {
+            $run = Get-Content (Join-Path $runRoot "$case/result.json") -Raw | ConvertFrom-Json
+            foreach ($row in $run.steps) {
+                $f = { param($v) '{0:N2}' -f $v }
+                $lines += "| $($row.step) | $(& $f $row.breaksPerSecondAsked) | $(& $f $row.tickMs.median) / $(& $f $row.tickMs.p95) / $(& $f $row.tickMs.max) | $($row.ticksOver50ms) | $($row.cannonBreaks) | $(& $f $row.shotMs.median) / $(& $f $row.shotMs.p95) / $(& $f $row.shotMs.max) | $($row.scoopBreaks) | $(& $f $row.scoopMs.median) / $(& $f $row.scoopMs.max) | $(& $f $row.revisionsPerSecond) | $($row.definitionBytes) | $($row.rocksStanding) / $($row.rocksBroken) |"
+            }
+        }
+        $lines += ""
+        continue
+    }
     if ($scenario -eq 'farms') {
         # One row per measured window of each size: tick times, the farm system's share, the upkeep's, and what the machines kept loaded.
         $lines += "| Machines | Window | Tick ms (median / p95 / max) | Ticks over 50 ms | Farm ms a tick | Upkeep ms a tick | Loaded / simulated chunks | Levels kept active | Entities (drones) | Felled / shots | Heap MB | Statuses |"

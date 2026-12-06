@@ -25,6 +25,7 @@
     "com.nullandkale.nullspace.worldgen.ships.ManufacturerRoleClientGameTest",
     "com.nullandkale.nullspace.worldgen.sites.VillagePortClientGameTest",
     "com.nullandkale.nullspace.gameplay.habs.NaturalHabClientGameTest",
-    "com.nullandkale.nullspace.render.compute.GroundHorizonClientGameTest"
+    "com.nullandkale.nullspace.render.compute.GroundHorizonClientGameTest",
+    "com.nullandkale.nullspace.render.compute.RockBreakFramesClientGameTest"
   ]
 }

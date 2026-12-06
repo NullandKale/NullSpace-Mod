@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "scenario": "rocks",
+  "recorded": "2026-12-06",
+  "commit": "8b86deb with the rocks scenario (uncommitted at the time)",
+  "machine": "AMD Ryzen 9 5900HS, 16 threads, NVMe SSD, NVIDIA GeForce RTX 3070 Laptop GPU, Java 25.0.2",
+  "notes": [
+    "A cannon break's time is almost all the server's rock tree being built again for the new revision (the region's ~1,300 rocks decoded and put in a tree); the trace and hits themselves are small. Evidence for later tuning, not a fault: four breaks a second keep the p95 tick at 5 ms.",
+    "The eight simulated scoops broke the rocks in their reach in the first window and then had none left: a broken rock rests a day before it comes back.",
+    "Definition bytes are what each viewer is sent per revision: the region's fields and bodies and the broken list (12 bytes a rock), not the rocks themselves; a region with all 2,048 rocks broken would still be about 27 KB, under the 64 KiB limit.",
+    "Client: frames a second through a ship's camera in the nebula cluster, 15 seconds still and 15 seconds with four rocks breaking a second near the camera; the still minimum is the first second after the view opened."
+  ],
+  "server": {
+    "schemaVersion": 1,
+    "scenario": "rocks",
+    "accounting": "paced 50 ms ticks; a cannon break is the trace and every hit until it breaks, a scoop break the nearest rock, what it holds and the break; each break raises the region's revision, which sends the definition to every viewer",
+    "seconds": 180.1239374,
+    "steps": [
+      {
+        "scenario": "rocks",
+        "zone": "feature_a",
+        "step": "window 1",
+        "breaksPerSecondAsked": 0.016666666666666666,
+        "seconds": 30.0429331,
+        "tickMs": {
+          "count": 605,
+          "median": 0.6441,
+          "p95": 1.1403,
+          "max": 26.5237
+        },
+        "ticksOver50ms": 0,
+        "cannonBreaks": 0,
+        "shotMs": {
+          "count": 0
+        },
+        "scoopBreaks": 17,
+        "scoopMs": {
+          "count": 49,
+          "median": 0.4948,
+          "p95": 6.0219,
+          "max": 26.0223
+        },
+        "revisionsPerSecond": 0.5658568670180876,
+        "rocksStanding": 1301,
+        "rocksBroken": 17,
+        "definitionBytes": 2031,
+        "heapUsedMb": 1589
+      },
+      {
+        "scenario": "rocks",
+        "zone": "feature_a",
+        "step": "window 2",
+        "breaksPerSecondAsked": 0.25,
+        "seconds": 30.0048126,
+        "tickMs": {
+          "count": 603,
+          "median": 0.692,
+          "p95": 0.9428,
+          "max": 7.6585
+        },
+        "ticksOver50ms": 0,
+        "cannonBreaks": 8,
+        "shotMs": {
+          "count": 8,
+          "median": 4.6977,
+          "p95": 7.1501,
+          "max": 7.1501
+        },
+        "scoopBreaks": 0,
+        "scoopMs": {
+          "count": 48,
+          "median": 0.2327,
+          "p95": 0.2798,
+          "max": 0.3719
+        },
+        "revisionsPerSecond": 0.266623894861453,
+        "rocksStanding": 1293,
+        "rocksBroken": 25,
+        "definitionBytes": 2127,
+        "heapUsedMb": 1684
+      },
+      {
+        "scenario": "rocks",
+        "zone": "feature_a",
+        "step": "window 3",
+        "breaksPerSecondAsked": 1.0,
+        "seconds": 30.0090601,
+        "tickMs": {
+          "count": 603,
+          "median": 0.6922,
+          "p95": 1.1864,
+          "max": 5.7825
+        },
+        "ticksOver50ms": 0,
+        "cannonBreaks": 30,
+        "shotMs": {
+          "count": 30,
+          "median": 4.3937,
+          "p95": 5.0362,
+          "max": 5.1424
+        },
+        "scoopBreaks": 0,
+        "scoopMs": {
+          "count": 48,
+          "median": 0.1076,
+          "p95": 0.1343,
+          "max": 0.1511
+        },
+        "revisionsPerSecond": 0.9996980878451438,
+        "rocksStanding": 1263,
+        "rocksBroken": 55,
+        "definitionBytes": 2487,
+        "heapUsedMb": 1869
+      },
+      {
+        "scenario": "rocks",
+        "zone": "feature_a",
+        "step": "window 4",
+        "breaksPerSecondAsked": 4.0,
+        "seconds": 30.0171835,
+        "tickMs": {
+          "count": 604,
+          "median": 0.688,
+          "p95": 5.0209,
+          "max": 6.1262
+        },
+        "ticksOver50ms": 0,
+        "cannonBreaks": 120,
+        "shotMs": {
+          "count": 120,
+          "median": 4.2117,
+          "p95": 4.8908,
+          "max": 5.4687
+        },
+        "scoopBreaks": 0,
+        "scoopMs": {
+          "count": 48,
+          "median": 0.0937,
+          "p95": 0.1071,
+          "max": 0.1743
+        },
+        "revisionsPerSecond": 3.9977101782384077,
+        "rocksStanding": 1143,
+        "rocksBroken": 175,
+        "definitionBytes": 3927,
+        "heapUsedMb": 2405
+      }
+    ],
+    "javaVersion": "25.0.2",
+    "processors": 16
+  },
+  "client": {
+    "zone": "feature_a",
+    "seconds": 15,
+    "fpsStill": {
+      "median": 84.0,
+      "min": 12.0,
+      "max": 88.0
+    },
+    "fpsBreaking": {
+      "median": 89.0,
+      "min": 74.0,
+      "max": 98.0
+    },
+    "breaksAsked": 60,
+    "revisionsReceived": 60,
+    "rocksInDefinition": 1259,
+    "rebuildMs": {
+      "median": 2.5782,
+      "min": 2.4868,
+      "max": 2.6476
+    },
+    "gpu": "NVIDIA GeForce RTX 3070 Laptop GPU/PCIe/SSE2"
+  }
+}

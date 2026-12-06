@@ -31,6 +31,11 @@ public final class PerformanceGameTest
             PerfStartup.run(ctx, scenario, output);
             return;
         }
+        if (scenario.equals("rocks"))
+        {
+            PerfRocks.run(ctx, output);
+            return;
+        }
         if (scenario.equals("farms"))
         {
             PerfFarms.run(ctx, Integer.getInteger("nullspace.perf.machines", 5), output);
