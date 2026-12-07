@@ -216,16 +216,31 @@ public final class LandingRotationGameTest
             TransferRecovery.setAside(server, pending, new IllegalStateException("operator restore fixture"));
             var entry = UnresolvedJournals.get(server, journal.getStringOr("id", ""));
             ctx.assertTrue(UnresolvedJournals.areaBusy(bed.level(), ShipTransform.destinationBounds(journal)), "The exact rotated destination is reserved in quarantine");
-            JournalRestore.restore(server, entry, "space");
-            var restored = bed.ship();
-            ctx.assertTrue(bed.space().getBlockState(WorldStore.pos(restored, "controller")).is(ModBlocks.COMPUTER), "Operator restore establishes one authoritative source-oriented hull");
-            ctx.assertTrue(bed.level().getBlockState(moved).isAir(), "The rotated staged copy is removed");
-            ctx.assertTrue(UnresolvedJournals.get(server, entry.id()) == null, "Successful rescue releases the original quarantine");
+            // The rescue goes to a free space slot outside the test's area: while that slot's creatures and items load, the restore refuses, keeps the
+            // quarantine, and runs again once they have loaded.
+            TestWaits.whenReady(ctx, () -> rescue(ctx, bed, entry.id(), moved));
         }
         catch (java.io.IOException failure)
         {
             throw new java.io.UncheckedIOException(failure);
         }
+    }
+
+    private static void rescue(GameTestHelper ctx, EntityTravelGameTest.Bed bed, String entryId, BlockPos moved)
+    {
+        var server = bed.level().getServer();
+        try
+        {
+            JournalRestore.restore(server, UnresolvedJournals.get(server, entryId), "space");
+        }
+        catch (java.io.IOException failure)
+        {
+            throw new java.io.UncheckedIOException(failure);
+        }
+        var restored = bed.ship();
+        ctx.assertTrue(bed.space().getBlockState(WorldStore.pos(restored, "controller")).is(ModBlocks.COMPUTER), "Operator restore establishes one authoritative source-oriented hull");
+        ctx.assertTrue(bed.level().getBlockState(moved).isAir(), "The rotated staged copy is removed");
+        ctx.assertTrue(UnresolvedJournals.get(server, entryId) == null, "Successful rescue releases the original quarantine");
         ctx.succeed();
     }
 

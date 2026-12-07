@@ -313,6 +313,31 @@ public final class TestWaits
     }
 
     /**
+     * Runs {@code work} now, as a player's request does ({@link com.nullandkale.nullspace.core.operations.Requests#whenReady}): if it refuses with
+     * {@link com.nullandkale.nullspace.core.operations.NotReady} (an area outside the test's own, such as a fresh space slot, still loading), it runs again
+     * once what it named has finished. A refusal that names nothing is a failure and is thrown.
+     */
+    public static void whenReady(GameTestHelper ctx, Runnable work)
+    {
+        List<Operation> needed;
+        try (var needs = Operations.collect())
+        {
+            try
+            {
+                work.run();
+                return;
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady notReady)
+            {
+                needed = needs.needed();
+                if (needed.isEmpty())
+                    throw notReady;
+            }
+        }
+        onAll(ctx, needed, () -> whenReady(ctx, work));
+    }
+
+    /**
      * Runs {@code then} in the test once every one of the operations has finished, done or failed: for work that runs side by side (the loads of many areas),
      * which waited for one after another would take a tick or two each. A timeout names those still unfinished.
      */
