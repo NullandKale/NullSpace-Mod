@@ -912,7 +912,8 @@ public final class LocalMultiplayerTest
         signal("crew-system-snapshot");
         await(ctx, "systems-edited");
         ctx.runOnClient(c -> ClientPlayNetworking.send(stale[0]));
-        waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Systems changed"));
+        // The Ship Systems page shows a refused edit on its notice line, where the player reads it.
+        waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, com.nullandkale.nullspace.ui.terminal.TerminalBuffer.ROWS).anyMatch(row -> t.buffer().row(row).contains("Systems changed")));
         signal("crew-stale-rejected");
         await(ctx, "independent-pages");
         waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("DEVICES"));
