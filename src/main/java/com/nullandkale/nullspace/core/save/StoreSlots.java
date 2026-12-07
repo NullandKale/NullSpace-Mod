@@ -145,13 +145,26 @@ public final class StoreSlots
         return new Loaded(best.root(), best.number(), best.slot(), other.ok() ? other.number() : -1, List.copyOf(damaged), false);
     }
 
-    /** Writes the store as the given save number into the slot that does not hold the newest copy. */
+    /**
+     * Writes the store as the given save number into the slot that does not hold the newest copy. The number is put in the given store while it is
+     * written and its own value put back after, rather than writing a copy of a store that can be hundreds of megabytes.
+     */
     public static Slot write(Path directory, Slot current, CompoundTag root, long number)
     {
         var target = next(current);
-        var copy = root.copy();
-        copy.putLong(NUMBER, number);
-        WorldStore.write(file(directory, target), copy);
+        var previous = root.get(NUMBER);
+        root.putLong(NUMBER, number);
+        try
+        {
+            WorldStore.write(file(directory, target), root);
+        }
+        finally
+        {
+            if (previous == null)
+                root.remove(NUMBER);
+            else
+                root.put(NUMBER, previous);
+        }
         return target;
     }
 

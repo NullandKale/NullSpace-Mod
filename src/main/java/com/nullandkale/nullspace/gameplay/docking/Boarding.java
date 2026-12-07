@@ -371,7 +371,9 @@ public final class Boarding
                 {
                     crew(p, source, target, construction);
                     t.putBoolean("committed", true);
-                    var root = store.snapshot();
+                    // Only the arrival targets are copied to be changed, not the whole store.
+                    var root = new CompoundTag();
+                    root.put("targets", store.list("targets").copy());
                     WorldStore.target(root, p.getUUID(), TravelService.SPACE.identifier().toString(), at.getX() + .5, at.getY(), at.getZ() + .5, view.yaw(), view.pitch());
                     store.document("targets", root.getListOrEmpty("targets"));
                     return null;

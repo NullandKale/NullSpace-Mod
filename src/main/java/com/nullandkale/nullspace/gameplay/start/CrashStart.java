@@ -63,7 +63,7 @@ public final class CrashStart
         var galaxy = StarSystems.galaxy(server);
         if (existing.isEmpty())
         {
-            var before = store.snapshot();
+            var before = store.before();
             var record = new CompoundTag();
             record.putBoolean("crash", true);
             record.putString("preset", settings.ship());
@@ -124,7 +124,7 @@ public final class CrashStart
             report = CrashDamage.apply(level, ship, seed, vacuum);
             NullSpace.LOGGER.info("Crash start for ship {} on {}: {}", shipId, planet, report);
             hangBuckets(level, ship);
-            var before = store.snapshot();
+            var before = store.before();
             world(store).putBoolean("damaged:" + shipId, true);
             store.requestSave();
             RecordJournal.commit(server, "crash-start-damaged", before);
@@ -147,7 +147,7 @@ public final class CrashStart
         unlockRecipes(player);
         player.setAirSupply(player.getMaxAirSupply());
         server.getPlayerList().saveAll();
-        var beforeCompletion = store.snapshot();
+        var beforeCompletion = store.before();
         record(store, key).putBoolean("completed", true);
         store.requestSave();
         RecordJournal.commit(server, "complete-crash-start", beforeCompletion);
@@ -393,7 +393,7 @@ public final class CrashStart
         if (!PlanetSurfaces.breathable(level))
             player.getInventory().add(new ItemStack(ModBlocks.AIR_CANISTER));
         unlockRecipes(player);
-        var before = store.snapshot();
+        var before = store.before();
         record.putBoolean("completed", true);
         record.putBoolean("degraded", true);
         store.requestSave();

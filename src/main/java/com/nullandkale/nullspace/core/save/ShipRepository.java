@@ -62,6 +62,18 @@ public final class ShipRepository
         return root.copy();
     }
 
+    /** The store as it is before an edit, to find what the edit changed (StoreRecords.before): not a whole copy. */
+    public CompoundTag before()
+    {
+        return StoreRecords.before(root);
+    }
+
+    /** What the record journal compares an edit's {@link #before} with: the live store, read and not changed. */
+    public CompoundTag current()
+    {
+        return root;
+    }
+
     public long generation()
     {
         return generation;

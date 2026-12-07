@@ -63,6 +63,21 @@ class StoreSlotsTest
     }
 
     @Test
+    void writingPutsTheSaveNumberInTheFileAndLeavesTheGivenStoreAsItWas() throws IOException
+    {
+        var fresh = store("one");
+        StoreSlots.write(directory, null, fresh, 7);
+        assertEquals(store("one"), fresh, "A store that had no save number is given back without one");
+        var numbered = store("two");
+        numbered.putLong(StoreSlots.NUMBER, 7);
+        StoreSlots.write(directory, StoreSlots.Slot.A, numbered, 8);
+        assertEquals(7, numbered.getLongOr(StoreSlots.NUMBER, -1), "A store's own save number is put back");
+        var loaded = StoreSlots.load(directory);
+        assertEquals(8, loaded.saveNumber());
+        assertEquals("two", loaded.root().getStringOr("marker", ""));
+    }
+
+    @Test
     void savesAlternateSlotsAndTheHighestNumberWins() throws IOException
     {
         var slot = StoreSlots.write(directory, null, store("one"), 1);

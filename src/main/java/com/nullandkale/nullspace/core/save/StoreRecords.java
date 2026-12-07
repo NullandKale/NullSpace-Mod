@@ -112,6 +112,44 @@ public final class StoreRecords
         return tag == null ? null : tag.copy();
     }
 
+    /** The length from which an array in the store is a vessel's cells (its air, seals or block list) and is shared by {@link #before}. */
+    static final int CELLS = 4096;
+
+    /**
+     * A copy of the store to find what an edit changes ({@link #diff}): its records and values are copied, and its long arrays (a vessel's air, seals
+     * or block list, a number for each cell) are the store's own. An edit that changes one puts a new array in its place, which the diff sees; the air's
+     * steps change the array in place and are not edits. A whole copy of a store with many vessels is hundreds of megabytes, taken for every edit.
+     */
+    public static CompoundTag before(CompoundTag root)
+    {
+        return (CompoundTag) shared(root);
+    }
+
+    private static Tag shared(Tag tag)
+    {
+        return switch (tag)
+        {
+            case CompoundTag compound ->
+            {
+                var out = new CompoundTag();
+                for (var key : compound.keySet())
+                    out.put(key, shared(compound.get(key)));
+                yield out;
+            }
+            case ListTag list ->
+            {
+                var out = new ListTag();
+                for (var element : list)
+                    out.add(shared(element));
+                yield out;
+            }
+            case IntArrayTag array when array.size() >= CELLS -> array;
+            case LongArrayTag array when array.size() >= CELLS -> array;
+            case ByteArrayTag array when array.size() >= CELLS -> array;
+            default -> tag.copy();
+        };
+    }
+
     /** Writes one side of every entry into the store. {@code forward} chooses {@code after}; otherwise {@code before}. */
     public static void apply(CompoundTag root, List<Entry> entries, boolean forward)
     {

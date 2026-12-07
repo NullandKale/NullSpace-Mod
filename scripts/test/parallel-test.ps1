@@ -174,8 +174,8 @@ try {
         [IO.File]::WriteAllText($launchConfig,$config,[Text.UTF8Encoding]::new($false))
         $arguments = @($spec.jvmArgs | Where-Object { -not $_.StartsWith('@') -and -not $_.StartsWith('-Dfabric.dli.config=') })
         # The world is thrown away afterwards, so a server that is done stops without saving it (GameTestServerStopMixin).
-        # Servers 5 GB: two of them ran out of 4 GB beside the large hab gallery. Clients 4 GB.
-        # A server world keeps every ship, station and hab its tests leave (they share it): a third of the classes needs more than 5 GB.
+        # Servers 6 GB, clients 4 GB. With the gallery's habs letting go of their air the servers still hold up to 3.9 GB of live data and stalled dozens of
+        # times at 4 GB (December 6; docs/development/local-verification.md).
         $heap = if ($slot.kind -eq 'server') { '-Xmx6G' } else { '-Xmx4G' }
         $arguments += @($heap,(Get-GcLogArgument $work),"-Dfabric.dli.config=$launchConfig","-Dnullspace.test.queue=$queueRoot","-Dnullspace.test.worker=$partName",'-Dnullspace.test.discardWorld=true')
         if ($Coverage) {

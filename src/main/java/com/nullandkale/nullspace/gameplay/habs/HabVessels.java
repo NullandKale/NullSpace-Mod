@@ -301,6 +301,15 @@ public final class HabVessels
         SYSTEM.state(server).own().remove(id);
     }
 
+    /** Lets go of a hab's block list while its vessel is asleep (ShipSystems): it is read from its file again when it is next needed. Kept while that file is still being written. */
+    public static void release(MinecraftServer server, String id)
+    {
+        var state = SYSTEM.state(server);
+        var saving = state.saving().get(id);
+        if (saving == null || saving.isDone())
+            state.own().remove(id);
+    }
+
     private static Path file(MinecraftServer server, String id)
     {
         return server.getWorldPath(LevelResource.ROOT).resolve("nullspace").resolve("habs").resolve(id + ".bin");

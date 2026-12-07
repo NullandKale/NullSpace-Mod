@@ -32,7 +32,8 @@ public final class WorldStore
     public static final com.nullandkale.nullspace.core.systems.ServerSystem<WorldStore> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("world-store", WorldStore::new));
     private final ShipRepository repository;
     private final long loadNanos;
-    private CompoundTag lastSaved;
+    /** What the store last written held, as a digest of its NBT: a save of the same store is skipped. Not a copy, which is the size of the store. */
+    private byte[] lastSaved;
     private boolean requested;
     private StoreSlots.Slot slot;
     private long newest, older;
@@ -77,7 +78,7 @@ public final class WorldStore
         if (repository.encoded().getIntOr("version", 1) != 1)
             throw new IllegalStateException("Unsupported NullSpace save version");
         repository.encoded().putInt("version", 1);
-        lastSaved = staleOnDisk ? null : repository.snapshot();
+        lastSaved = staleOnDisk ? null : digest(repository.encoded());
         repository.onChange(change ->
         {
             ShipSystems.edited(server, change);
@@ -145,7 +146,7 @@ public final class WorldStore
             newest = loaded.saveNumber();
             older = loaded.olderNumber();
             repository.replace(loaded.root(), ShipRepository.Mutation.RECOVERY);
-            lastSaved = repository.snapshot();
+            lastSaved = digest(repository.encoded());
         }
         catch (Exception e)
         {
@@ -161,6 +162,12 @@ public final class WorldStore
     public CompoundTag snapshot()
     {
         return repository.snapshot();
+    }
+
+    /** The store as it is before an edit the record journal commits (ShipRepository.before). */
+    public CompoundTag before()
+    {
+        return repository.before();
     }
 
     public CompoundTag section(String name)
@@ -288,17 +295,17 @@ public final class WorldStore
         // integrated client's shared payloads while IO is in progress.
         var encoded = repository.snapshot();
         saveCapture.accept(encoded);
-        if (lastSaved != null && lastSaved.equals(encoded) && slot != null && !Journals.needsRotation(directory, older, newest))
+        var contents = digest(encoded);
+        if (lastSaved != null && java.util.Arrays.equals(lastSaved, contents) && slot != null && !Journals.needsRotation(directory, older, newest))
         {
             requested = false;
             return;
         }
         long number = newest + 1;
-        var written = StoreSlots.write(directory, slot, encoded, number);
+        slot = StoreSlots.write(directory, slot, encoded, number);
         older = newest;
         newest = number;
-        slot = written;
-        lastSaved = encoded;
+        lastSaved = contents;
         requested = !repository.encoded().equals(encoded);
         if (migrated)
         {
@@ -313,6 +320,27 @@ public final class WorldStore
             }
         }
         Journals.prune(directory, older);
+    }
+
+    /**
+     * A digest of a store's NBT. Two equal stores can be written in a different order (a compound's keys are hashed), so a differing digest may only
+     * mean a save that was not needed; an equal one means the same store.
+     */
+    private static byte[] digest(CompoundTag root)
+    {
+        try
+        {
+            var sha = java.security.MessageDigest.getInstance("SHA-256");
+            try (var out = new java.io.DataOutputStream(new java.security.DigestOutputStream(java.io.OutputStream.nullOutputStream(), sha)))
+            {
+                NbtIo.write(root, out);
+            }
+            return sha.digest();
+        }
+        catch (java.io.IOException | java.security.NoSuchAlgorithmException failure)
+        {
+            throw new IllegalStateException("Cannot digest the ship store", failure);
+        }
     }
 
     public static CompoundTag read(Path file) throws java.io.IOException

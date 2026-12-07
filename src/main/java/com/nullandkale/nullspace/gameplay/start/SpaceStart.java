@@ -182,7 +182,7 @@ public final class SpaceStart
             throw new IllegalStateException("The space dimension is unavailable");
         if (record.isEmpty())
         {
-            var before = store.snapshot();
+            var before = store.before();
             record.putString("ship", UUID.randomUUID().toString());
             record.putString("preset", settings.ship());
             record.putString("planet", orbitPlanet(server, player.getUUID(), settings));
@@ -265,7 +265,7 @@ public final class SpaceStart
         com.nullandkale.nullspace.gameplay.crew.ShipRespawns.bindStart(player, ship);
         player.setAirSupply(player.getMaxAirSupply());
         server.getPlayerList().saveAll();
-        var beforeCompletion = store.snapshot();
+        var beforeCompletion = store.before();
         record.putBoolean("completed", true);
         store.requestSave();
         com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(server, "complete-space-start", beforeCompletion);

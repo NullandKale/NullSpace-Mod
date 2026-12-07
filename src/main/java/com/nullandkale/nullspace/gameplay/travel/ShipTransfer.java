@@ -465,7 +465,7 @@ final class ShipTransfer
             journal.put("regions", regions);
         }
         ShipRespawns.captureSurface(source, id, sourceBase, scan.blocks());
-        beforeStore = store.snapshot();
+        beforeStore = store.before();
     }
 
     /**

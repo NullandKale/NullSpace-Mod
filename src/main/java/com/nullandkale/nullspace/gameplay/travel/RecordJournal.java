@@ -41,7 +41,7 @@ public final class RecordJournal
         if (active[0])
             return edit.get();
         var store = WorldStore.get(server);
-        var before = store.snapshot();
+        var before = store.before();
         active[0] = true;
         try
         {
@@ -59,7 +59,7 @@ public final class RecordJournal
         }
     }
 
-    /** A caller with a narrowly scoped existing snapshot can commit it without nesting another snapshot. */
+    /** A caller that took the store as it was before its edit ({@link WorldStore#before}) commits the edit with it, without nesting another. */
     public static void commit(MinecraftServer server, String operation, CompoundTag before)
     {
         if (ACTIVE.state(server)[0])
@@ -76,7 +76,7 @@ public final class RecordJournal
 
     private static void write(WorldStore store, String operation, CompoundTag before) throws java.io.IOException
     {
-        var entries = StoreRecords.diff(before, store.snapshot());
+        var entries = StoreRecords.diff(before, store.repository().current());
         if (entries.isEmpty())
             return;
         Path file = null;

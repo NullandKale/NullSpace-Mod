@@ -74,7 +74,7 @@ public final class ShipTopology
                 long helms = connected.stream().filter(p -> ModBlocks.navigation(level.getBlockState(p))).count();
                 if (!connected.contains(controller) || helms != 1)
                     return new Resolution(null, "Resolve competing or disconnected helms before claiming this ship");
-                var beforeController = store.snapshot();
+                var beforeController = store.before();
                 existing.putLong("controller", controller.asLong());
                 store.requestSave();
                 com.nullandkale.nullspace.gameplay.ship.ShipIntegrity.stamp(level, controller, existing.getStringOr("id", ""));
@@ -128,7 +128,7 @@ public final class ShipTopology
             tag.putInt("width", b.width());
             tag.putInt("depth", b.depth());
             tag.putInt("height", PadRegistry.buildHeight(level, b));
-            var beforeRegistration = store.snapshot();
+            var beforeRegistration = store.before();
             store.ships().add(tag);
             store.requestSave();
             com.nullandkale.nullspace.gameplay.ship.ShipIntegrity.stamp(level, controller, tag.getStringOr("id", ""));

@@ -62,6 +62,60 @@ public final class HabVesselGameTest
         server.getPlayerList().remove(player);
     }
 
+    /**
+     * A large hab with nobody near lets go of what it holds for its air (a few numbers for each of its millions of cells, about a hundred megabytes for
+     * the largest) once its chunks have unloaded, and keeps it in its record. Asking about its air reads it back as it was, after which it is let go again;
+     * a player coming near wakes it. The test starts with the hab's chunks held, and {@code chunks} holds or lets them go.
+     */
+    public static void checkSleep(GameTestHelper ctx, HabGallery.Placed placed, java.util.function.Consumer<Boolean> chunks, Runnable then)
+    {
+        var server = ctx.getLevel().getServer();
+        var level = server.overworld();
+        // Always the store's current record: another test in this JVM may replace the store's records, and a runtime is kept per record.
+        String id = HabVessels.idAt(level, placed.origin());
+        java.util.function.Supplier<net.minecraft.nbt.CompoundTag> vessel = () -> WorldStore.get(server).repository().find(id);
+        var core = WorldStore.pos(vessel.get(), "controller");
+        var visitor = ctx.makeMockServerPlayerInLevel();
+        visitor.teleportTo(level, core.getX() + 0.5, core.getY() + 1, core.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
+        TestWaits.describing(ctx, () -> "the hab holding its air with a player in it");
+        TestWaits.until(ctx, () -> ShipSystems.holdsAir(server, vessel.get()), () ->
+        {
+            long held = air(level, vessel.get());
+            ctx.assertTrue(held > 0, "The hab has air while a player is in it: " + held);
+            server.getPlayerList().remove(visitor);
+            chunks.accept(false);
+            TestWaits.describing(ctx, () -> "the hab letting go of its air with nobody near and its chunks unloaded");
+            TestWaits.until(ctx, () -> !ShipSystems.holdsAir(server, vessel.get()), () ->
+            {
+                var systems = vessel.get().getCompoundOrEmpty("systems");
+                ctx.assertTrue(systems.getIntArray("airz").isPresent() && systems.getIntArray("sealz").isPresent() && systems.getLongArray("candidates").isPresent(), "The hab's air, seals and devices are in its record while it sleeps");
+                // Read back from the record: as it was, but for the air of the cells the block change of checkAirUpdates sealed, if its rooms were not
+                // worked out again before the hab slept.
+                long read = air(level, vessel.get());
+                ctx.assertTrue(ShipSystems.holdsAir(server, vessel.get()), "Asking about a sleeping hab's air reads it back");
+                ctx.assertTrue(Math.abs(read - held) <= held / 100, "The hab's air is what it had before it slept: " + read + " now, " + held + " then");
+                TestWaits.describing(ctx, () -> "the hab letting go again of the air that was read back, with nobody near");
+                TestWaits.until(ctx, () -> !ShipSystems.holdsAir(server, vessel.get()), () ->
+                {
+                    var returning = ctx.makeMockServerPlayerInLevel();
+                    returning.teleportTo(level, core.getX() + 0.5, core.getY() + 1, core.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
+                    TestWaits.describing(ctx, () -> "the hab waking for a player who came back");
+                    TestWaits.until(ctx, () -> ShipSystems.holdsAir(server, vessel.get()), () ->
+                    {
+                        ctx.assertTrue(Math.abs(air(level, vessel.get()) - held) <= held / 100, "The hab woke with the air it had: " + air(level, vessel.get()) + " now, " + held + " then");
+                        server.getPlayerList().remove(returning);
+                        then.run();
+                    });
+                });
+            });
+        });
+    }
+
+    private static long air(net.minecraft.server.level.ServerLevel level, net.minecraft.nbt.CompoundTag vessel)
+    {
+        return com.nullandkale.nullspace.gameplay.systems.ShipAir.rooms(level, vessel).stream().mapToLong(com.nullandkale.nullspace.gameplay.systems.ShipAir.RoomReading::quantity).sum();
+    }
+
     /** What a large hab costs the server tick while it runs, and what one block change costs: measured, since a player in one noticed lag. */
     public static void checkAirUpdates(GameTestHelper ctx, HabGallery.Placed placed, Runnable then)
     {

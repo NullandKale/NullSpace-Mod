@@ -70,11 +70,7 @@ public final class HabGalleryGameTest
                     {
                         chunks(ctx, level, hab, false);
                         chunks(ctx, level, large[0], true);
-                        com.nullandkale.nullspace.gameplay.habs.HabVesselGameTest.checkAirUpdates(ctx, large[0], () ->
-                        {
-                            chunks(ctx, level, large[0], false);
-                            ctx.succeed();
-                        });
+                        com.nullandkale.nullspace.gameplay.habs.HabVesselGameTest.checkAirUpdates(ctx, large[0], () -> com.nullandkale.nullspace.gameplay.habs.HabVesselGameTest.checkSleep(ctx, large[0], hold -> chunks(ctx, level, large[0], hold), ctx::succeed));
                     });
                 });
             });

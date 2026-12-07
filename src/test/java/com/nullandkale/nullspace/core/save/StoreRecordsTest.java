@@ -180,6 +180,31 @@ class StoreRecordsTest
         return store.getListOrEmpty("ships").stream().map(t -> ((CompoundTag) t).getStringOr("id", "")).sorted().toList();
     }
 
+    @Test
+    void theStoreBeforeAnEditSharesAVesselsCellsAndCopiesItsRecord()
+    {
+        var a = ship("a", "A", 1);
+        var cells = new int[StoreRecords.CELLS];
+        a.putIntArray("air", cells);
+        a.putIntArray("requests", new int[]{1, 2, 3});
+        var live = store(a);
+        var before = StoreRecords.before(live);
+        assertEquals(live, before);
+        assertSame(a.get("air"), find(before, "a").get("air"), "A vessel's cells are the store's own, not copied");
+        assertNotSame(a.get("requests"), find(before, "a").get("requests"), "A short array is copied");
+        assertNotSame(a, find(before, "a"), "A record is copied");
+        // An edit to the record and a new array for its cells are found; the air stepping in place is not an edit.
+        a.putString("name", "Renamed");
+        cells[0] = 500;
+        var entries = StoreRecords.diff(before, live);
+        assertEquals(1, entries.size());
+        assertEquals("A", ((CompoundTag) entries.getFirst().before()).getStringOr("name", ""));
+        assertEquals("Renamed", ((CompoundTag) entries.getFirst().after()).getStringOr("name", ""));
+        var replaced = StoreRecords.before(live);
+        a.putIntArray("air", new int[StoreRecords.CELLS]);
+        assertEquals(1, StoreRecords.diff(replaced, live).size(), "A new array for the cells is an edit");
+    }
+
     private static CompoundTag find(CompoundTag store, String id)
     {
         return store.getListOrEmpty("ships").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(id)).findFirst().orElseThrow();

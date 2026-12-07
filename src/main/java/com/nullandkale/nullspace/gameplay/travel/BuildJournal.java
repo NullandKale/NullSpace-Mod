@@ -478,13 +478,13 @@ public final class BuildJournal
             var state = SYSTEM.state(server);
             var parent = state.current;
             state.current = this;
-            var before = store.snapshot();
+            var before = store.before();
             var touched = new HashSet<Address>();
             UnresolvedJournals.remove(server, journal.getStringOr("id", ""));
             try (var capture = store.captureSaves(snapshot -> capture(before, snapshot, touched)))
             {
                 T result = RecordJournal.withinOperation(server, build);
-                capture(before, store.snapshot(), touched);
+                capture(before, store.repository().current(), touched);
                 if (parent != this)
                     lock();
                 return result;
@@ -493,7 +493,7 @@ public final class BuildJournal
             {
                 if (parent == this)
                     throw failure;
-                capture(before, store.snapshot(), touched);
+                capture(before, store.repository().current(), touched);
                 SYSTEM.state(server).active.remove(file);
                 TransferRecovery.recover(server);
                 throw failure;

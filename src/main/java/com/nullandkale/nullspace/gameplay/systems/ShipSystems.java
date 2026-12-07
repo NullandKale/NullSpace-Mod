@@ -169,14 +169,81 @@ public final class ShipSystems
         if (runtimes == null)
             return;
         for (var r : runtimes.values())
-            if (r.air != null && r.source != null && enabled(r.source) && AirStore.large(grid(r.source)))
-            {
-                AirStore.write(state(r.source), r.air, grid(r.source));
-                if (r.seals != null)
-                    AirStore.writeSeals(state(r.source), r.seals);
-                if (r.candidates != null)
-                    state(r.source).putLongArray("candidates", r.candidates.toLongArray());
-            }
+            flush(r);
+    }
+
+    /** Writes a live large vessel's air, seals and candidates into its saved systems. */
+    private static void flush(ShipRuntime r)
+    {
+        if (r.air == null || r.source == null || !enabled(r.source) || !AirStore.large(grid(r.source)))
+            return;
+        AirStore.write(state(r.source), r.air, grid(r.source));
+        if (r.seals != null)
+            AirStore.writeSeals(state(r.source), r.seals);
+        if (r.candidates != null)
+            state(r.source).putLongArray("candidates", r.candidates.toLongArray());
+    }
+
+    /** How near a player must be for a large vessel to keep what it holds for its air; the systems step it only with one within 80 blocks. */
+    static final int ASLEEP = 128;
+
+    /**
+     * A large vessel with nobody near is not stepped (see the systems tick), and what it holds for its air, a few numbers for each of its millions of
+     * cells, is let go: written to its record as at a save, and read back when a player comes near or something asks about it (each reader rebuilds a
+     * dirty runtime). It is let go only with no player within {@link #ASLEEP} blocks, so one walking at the edge of the 80 that step it does not load it
+     * again and again; with none of its chunks loaded, since a block changes only in a loaded chunk; and with no door batch running.
+     */
+    private static void sleep(ServerLevel level, CompoundTag ship, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds bounds)
+    {
+        var runtimes = KEY.existing(level.getServer());
+        var r = runtimes == null ? null : runtimes.get(ship.getStringOr("id", ""));
+        if (r == null || r.air == null && r.seals == null && r.members == null && r.atmosphere == null || !r.doors.isEmpty())
+            return;
+        var near = bounds.box().inflate(ASLEEP);
+        if (level.players().stream().anyMatch(p -> near.contains(p.position())))
+            return;
+        for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
+            for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
+                if (level.hasChunk(x, z))
+                    return;
+        // A runtime kept for a record the store has since replaced is let go without writing it: the replacement starts from the new record, as a runtime
+        // made for it would.
+        if (r.source == ship)
+            flush(r);
+        if (r.pending != null)
+        {
+            r.pending.cancel(false);
+            r.pending = null;
+        }
+        r.air = null;
+        r.seals = null;
+        r.atmosphere = null;
+        r.rooms = List.of();
+        r.members = null;
+        r.candidates = null;
+        r.blocks = Set.of();
+        r.equipment = List.of();
+        r.turrets = List.of();
+        r.bays = List.of();
+        r.trees = List.of();
+        r.devices.clear();
+        r.batteryDevices = List.of();
+        r.flows = List.of();
+        r.roomPercents = null;
+        r.roomPercentsRooms = null;
+        r.airDirty = false;
+        r.power = null;
+        r.dirty = true;
+        r.revision++;
+        com.nullandkale.nullspace.gameplay.habs.HabVessels.release(level.getServer(), ship.getStringOr("id", ""));
+    }
+
+    /** Whether a vessel's systems hold its air now: a large one lets it go while nobody is near (see {@link #sleep}). */
+    public static boolean holdsAir(MinecraftServer server, CompoundTag ship)
+    {
+        var runtimes = KEY.existing(server);
+        var r = runtimes == null ? null : runtimes.get(ship.getStringOr("id", ""));
+        return r != null && r.source == ship && r.air != null;
     }
 
     static CompoundTag state(CompoundTag ship)
@@ -241,6 +308,9 @@ public final class ShipSystems
             if (!enabled(ship) || !ship.getStringOr("dimension", "").equals(level.dimension().identifier().toString()) || !WorldStore.bounds(ship).contains(p))
                 continue;
             var r = runtime(level, ship);
+            // A large vessel that is asleep (or not read since the server started) is read before the change, so that the change reaches its saved seals.
+            if (large(ship) && r.seals == null && state(ship).getIntArray("sealz").isPresent() && !TravelService.worldMutation())
+                rebuild(level, ship, r, false);
             if (r.seals != null && r.members != null && large(ship))
             {
                 // A large vessel works out only what the change touches: its seals, and its devices if one came or went.
@@ -441,7 +511,11 @@ public final class ShipSystems
                 var level = WorldStore.level(server, ship.getStringOr("dimension", ""));
                 var bounds = WorldStore.bounds(ship);
                 if (level.players().stream().noneMatch(p -> bounds.box().inflate(80).contains(p.position())) && !DockingService.engaged(ship))
+                {
+                    if (large(ship))
+                        sleep(level, ship, bounds);
                     continue;
+                }
                 boolean loaded = true;
                 if (large(ship))
                     // A large vessel runs with its controller's chunk and the chunks round the player; the rest of it is its records.
