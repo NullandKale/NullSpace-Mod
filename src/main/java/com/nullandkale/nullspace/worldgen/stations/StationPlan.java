@@ -30,7 +30,9 @@ public record StationPlan(StationSpec spec, int width, int depth, int height, Li
         /** The rooms of the endgame testbed ship: a food farm, an animal pen, a lava farm for fuel and a vault of crafting and loot. */
         FARM_BAY, PEN, LAVA_FARM, VAULT,
         /** A ship's helm room: the docking door is in its nose wall. */
-        BRIDGE
+        BRIDGE,
+        /** A large ship's mining bay: the Cargo Scoop that gathers what broken rocks held, the chests it fills and its drones. */
+        MINING_BAY
     }
 
     /** An inclusive block box. */

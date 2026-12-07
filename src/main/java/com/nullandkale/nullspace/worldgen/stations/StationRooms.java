@@ -95,6 +95,7 @@ public final class StationRooms
             case ENGINEERING -> RoomsWork.engineering(kit);
             case WORKSHOP -> RoomsWork.workshop(kit);
             case FOUNDRY -> RoomsWork.foundry(kit);
+            case MINING_BAY -> RoomsWork.miningBay(kit);
             case CARGO_HOLD ->
             {
                 if (kit.variant == 1)

@@ -91,4 +91,23 @@ class ShipPlannerTest
         assertEquals(20, cargo, "a freighter always carries a hold");
         assertEquals(20, lab, "an explorer always has a lab");
     }
+
+    @Test
+    void onlyLargeShipsHaveAMiningBayAndLargeFreightersOftenDo()
+    {
+        int freighters = 0, bays = 0;
+        for (var spec : specs(8))
+        {
+            boolean bay = !ShipPlanner.generate(spec).rooms(Use.MINING_BAY).isEmpty();
+            if (spec.size() != ShipSpec.Size.LARGE)
+                assertFalse(bay, spec.description() + " is not large but has a mining bay");
+            else if (spec.role() == Role.FREIGHTER)
+            {
+                freighters++;
+                if (bay)
+                    bays++;
+            }
+        }
+        assertTrue(bays * 3 >= freighters, "a third of large freighters or more carry a mining bay: " + bays + " of " + freighters);
+    }
 }

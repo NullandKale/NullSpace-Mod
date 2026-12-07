@@ -2,9 +2,7 @@ package com.nullandkale.nullspace.gameplay.shipyard;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.SpaceMaterials;
-import com.nullandkale.nullspace.gameplay.boss.SpaceBoss;
-import com.nullandkale.nullspace.gameplay.defence.DefenceBlocks;
-import com.nullandkale.nullspace.gameplay.trees.GoldenTrees;
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
 import com.nullandkale.nullspace.worldgen.encounters.SiteLoot;
 
 import java.util.ArrayList;
@@ -20,12 +18,29 @@ import net.minecraft.world.item.Items;
 /**
  * What the endgame testbed ship's chests hold (see {@code docs/design/endgame-testbed.md}). The ship's rooms mark each chest as a {@code stock}
  * point with a kind, and the room entities pass fills it when the ship is delivered: netherite gear and totems, the late game's magic,
- * materials, food, this mod's own space items, seeds and fuel, and a chest of treasure from the vessel loot tables.
+ * materials, food, every item of this mod (three chests, in the order the items were registered), seeds, saplings and fuel for the farm machines,
+ * and a chest of treasure from the vessel loot tables.
  */
 public final class TestbedStock
 {
     /** The kinds of chest the ship has. */
-    public static final List<String> KINDS = List.of("gear", "magic", "materials", "food", "space", "seeds", "fuel", "treasure");
+    public static final List<String> KINDS = List.of("gear", "magic", "materials", "food", "space1", "space2", "space3", "seeds", "fuel", "treasure");
+
+    /** The chests that hold every item of this mod: {@code space1} to {@code space3}. */
+    public static final int SPACE_CHESTS = 3;
+
+    /** How many of each of this mod's items its chests hold: a stack, or this many of a thing that stacks higher. */
+    private static final int EACH = 16;
+
+    /** Every item of this mod, in the order it was registered: what the space chests hold, a stack of each. */
+    public static List<ItemStack> everything()
+    {
+        var out = new ArrayList<ItemStack>();
+        for (var item : net.minecraft.core.registries.BuiltInRegistries.ITEM)
+            if (net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).getNamespace().equals("nullspace"))
+                add(out, item, item == ModBlocks.CREATIVE_UPGRADE ? 1 : item == SpaceMaterials.GREEN_GEM ? 64 : EACH);
+        return out;
+    }
 
     private static void add(List<ItemStack> out, Item item, int count)
     {
@@ -95,6 +110,8 @@ public final class TestbedStock
                 add(out, Items.HOPPER, 8);
                 add(out, Items.DISPENSER, 4);
                 add(out, Items.ENCHANTING_TABLE, 1);
+                // The Mining Laser fires TNT.
+                add(out, Items.TNT, 64);
             }
             case "food" ->
             {
@@ -106,32 +123,11 @@ public final class TestbedStock
                 add(out, Items.HONEY_BOTTLE, 16);
                 add(out, Items.APPLE, 32);
             }
-            case "space" ->
+            case "space1", "space2", "space3" ->
             {
-                add(out, ModBlocks.SYSTEM_UPGRADE, 16);
-                add(out, ModBlocks.ADVANCED_UPGRADE, 16);
-                add(out, ModBlocks.EXOTIC_UPGRADE, 16);
-                add(out, ModBlocks.CREATIVE_UPGRADE, 1);
-                add(out, ModBlocks.AIR_CANISTER, 16);
-                add(out, ModBlocks.ARMORED_HELMET, 1);
-                add(out, ModBlocks.ARMORED_CHEST, 1);
-                add(out, ModBlocks.ARMORED_LEGS, 1);
-                add(out, ModBlocks.ARMORED_BOOTS, 1);
-                add(out, ModBlocks.MACHINE_CASING, 32);
-                add(out, ModBlocks.CIRCUIT_BOARD, 32);
-                add(out, ModBlocks.GENERATOR.asItem(), 4);
-                add(out, ModBlocks.BATTERY.asItem(), 4);
-                add(out, ModBlocks.AIR_SUPPLY.asItem(), 4);
-                add(out, ModBlocks.ENGINE.asItem(), 2);
-                add(out, ModBlocks.LOCAL_SCANNER.asItem(), 2);
-                add(out, DefenceBlocks.SALVAGE_TURRET.asItem(), 4);
-                add(out, DefenceBlocks.REPAIR_BAY.asItem(), 2);
-                add(out, SpaceMaterials.GREEN_GEM, 64);
-                add(out, SpaceMaterials.GREEN_GEM_BLOCK.asItem(), 8);
-                add(out, SpaceBoss.BLACK_HOLE, 1);
-                add(out, SpaceBoss.BEACON_HELMET, 1);
-                add(out, GoldenTrees.SAPLING.asItem(), 9);
-                add(out, GoldenTrees.ENCHANTED_SAPLING.asItem(), 1);
+                var all = everything();
+                int page = kind.charAt(5) - '1';
+                out.addAll(all.subList(Math.min(all.size(), page * 27), Math.min(all.size(), page * 27 + 27)));
             }
             case "seeds" ->
             {
@@ -146,6 +142,11 @@ public final class TestbedStock
                 add(out, Items.NETHER_WART, 32);
                 add(out, Items.BONE_MEAL, 64);
                 add(out, Items.WATER_BUCKET, 4);
+                // Saplings for a Tree Farm's ring: four jungle saplings grow one giant.
+                add(out, Items.OAK_SAPLING, 16);
+                add(out, Items.BIRCH_SAPLING, 16);
+                add(out, Items.SPRUCE_SAPLING, 16);
+                add(out, Items.JUNGLE_SAPLING, 16);
             }
             case "fuel" ->
             {
@@ -154,6 +155,7 @@ public final class TestbedStock
                 add(out, Items.COAL_BLOCK, 64);
                 add(out, Items.COAL_BLOCK, 64);
                 add(out, Items.COAL, 64);
+                add(out, FarmBlocks.CHARCOAL_BLOCK.asItem(), 64);
             }
             default ->
                 {

@@ -18,7 +18,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Places the entities a room's marked points describe: item frames holding one handy item, armor
- * stands wearing space suits, paintings and animals. The generator writes only points, since
+ * stands wearing space suits, paintings and animals, and fills what a point names (a testbed chest's stock, a mining bay scoop's drones). The generator writes only points, since
  * entities are not blocks; this is the one place that turns them into creatures and frames.
  */
 public final class RoomEntities
@@ -46,12 +46,23 @@ public final class RoomEntities
                 case "animal" -> animal(level, at, arguments[0], prepare);
                 case "log" -> com.nullandkale.nullspace.gameplay.habs.HabLogs.place(level, at, point.argument());
                 case "stock" -> TestbedStock.fill(level, at, point.argument());
+                case "drones" -> drones(level, at, Integer.parseInt(arguments[0]));
                 default -> false;
             };
             if (ok)
                 placed++;
         }
         return placed;
+    }
+
+    /** Puts {@code count} drones in the slot of the Cargo Scoop at {@code at} (a mining bay's); false when there is no scoop there. */
+    private static boolean drones(ServerLevel level, BlockPos at, int count)
+    {
+        if (!(level.getBlockEntity(at) instanceof com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity scoop))
+            return false;
+        scoop.setItem(0, new ItemStack(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.DRONE_ITEM, Math.min(count, com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.DRONES)));
+        scoop.setChanged();
+        return true;
     }
 
     private static boolean frame(ServerLevel level, BlockPos at, String[] arguments, java.util.function.Consumer<Entity> prepare)

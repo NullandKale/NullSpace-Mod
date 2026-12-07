@@ -1,14 +1,19 @@
 package com.nullandkale.nullspace.worldgen.ships;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
 import com.nullandkale.nullspace.gameplay.shipyard.TestbedStock;
 
+import java.util.HashSet;
 import java.util.function.Predicate;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.Container;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -54,9 +59,47 @@ public final class EndgameTestbedGameTest
         ctx.setBlock(at, Blocks.CHEST);
         var abs = ctx.absolutePos(at);
         ctx.assertTrue(TestbedStock.fill(level, abs, "gear") && contains((Container) level.getBlockEntity(abs), Items.NETHERITE_SWORD) && contains((Container) level.getBlockEntity(abs), Items.ELYTRA) && contains((Container) level.getBlockEntity(abs), Items.TOTEM_OF_UNDYING), "The gear chest holds netherite, an elytra and totems");
-        ctx.assertTrue(TestbedStock.fill(level, abs, "space") && contains((Container) level.getBlockEntity(abs), com.nullandkale.nullspace.content.SpaceMaterials.GREEN_GEM) && contains((Container) level.getBlockEntity(abs), com.nullandkale.nullspace.gameplay.boss.SpaceBoss.BLACK_HOLE), "The space chest holds green gems and a black hole");
-        ctx.assertTrue(TestbedStock.fill(level, abs, "fuel") && contains((Container) level.getBlockEntity(abs), Items.LAVA_BUCKET) && contains((Container) level.getBlockEntity(abs), Items.COAL_BLOCK), "The fuel chest holds lava and coal");
+        boolean gems = false;
+        for (int page = 1; page <= TestbedStock.SPACE_CHESTS; page++)
+        {
+            ctx.assertTrue(TestbedStock.fill(level, abs, "space" + page), "Space chest " + page + " is filled");
+            gems |= contains((Container) level.getBlockEntity(abs), com.nullandkale.nullspace.content.SpaceMaterials.GREEN_GEM);
+        }
+        ctx.assertTrue(gems, "A space chest holds green gems");
+        ctx.assertTrue(TestbedStock.fill(level, abs, "fuel") && contains((Container) level.getBlockEntity(abs), Items.LAVA_BUCKET) && contains((Container) level.getBlockEntity(abs), Items.COAL_BLOCK) && contains((Container) level.getBlockEntity(abs), FarmBlocks.CHARCOAL_BLOCK.asItem()), "The fuel chest holds lava, coal and charcoal blocks for the Tree Farm");
+        ctx.assertTrue(TestbedStock.fill(level, abs, "materials") && contains((Container) level.getBlockEntity(abs), Items.TNT), "The materials chest holds TNT for the Mining Laser");
+        ctx.assertTrue(TestbedStock.fill(level, abs, "seeds") && contains((Container) level.getBlockEntity(abs), Items.JUNGLE_SAPLING) && contains((Container) level.getBlockEntity(abs), Items.OAK_SAPLING), "The seeds chest holds saplings for the Tree Farm");
         ctx.assertTrue(TestbedStock.fill(level, abs, "treasure"), "The treasure chest takes the vessel treasure table");
+        ctx.succeed();
+    }
+
+    @GameTest(maxTicks = 100)
+    public void theSpaceChestsHoldEveryItemOfThisMod(GameTestHelper ctx)
+    {
+        var all = TestbedStock.everything();
+        ctx.assertTrue(all.size() <= 27 * TestbedStock.SPACE_CHESTS, "Every item of this mod fits the space chests: " + all.size() + " items for " + 27 * TestbedStock.SPACE_CHESTS + " slots");
+        var held = new HashSet<Item>();
+        for (int page = 1; page <= TestbedStock.SPACE_CHESTS; page++)
+            TestbedStock.items("space" + page).forEach(stack -> held.add(stack.getItem()));
+        for (var item : BuiltInRegistries.ITEM)
+            if (BuiltInRegistries.ITEM.getKey(item).getNamespace().equals("nullspace"))
+                ctx.assertTrue(held.contains(item), "The space chests hold " + BuiltInRegistries.ITEM.getKey(item));
+        ctx.assertTrue(held.contains(FarmBlocks.CARGO_SCOOP.asItem()) && held.contains(FarmBlocks.TREE_FARM.asItem()) && held.contains(FarmBlocks.MINING_LASER.asItem()) && held.contains(FarmBlocks.DRONE_ITEM), "The farm machines and drones are among them");
+        ctx.succeed();
+    }
+
+    @GameTest(maxTicks = 100)
+    public void theVaultHasTheCargoScoopWithDronesAndAChestOnEitherSide(GameTestHelper ctx)
+    {
+        var preset = ShipBlueprints.get("endgame_testbed");
+        var blocks = ShipBlueprints.blocks(preset);
+        var scoops = blocks.entrySet().stream().filter(e -> e.getValue().is(FarmBlocks.CARGO_SCOOP)).map(java.util.Map.Entry::getKey).toList();
+        ctx.assertTrue(scoops.size() == 1, "One Cargo Scoop: " + scoops.size());
+        var scoop = scoops.getFirst();
+        long chests = Direction.Plane.HORIZONTAL.stream().filter(side -> blocks.getOrDefault(scoop.relative(side), Blocks.AIR.defaultBlockState()).is(Blocks.CHEST)).count();
+        ctx.assertTrue(chests == 2, "Two chests touch the scoop to take what it gathers: " + chests);
+        var points = ShipBlueprints.points(preset);
+        ctx.assertTrue(points.stream().anyMatch(p -> p.name().equals("drones") && p.pos().equals(scoop)), "The scoop's drones are marked on it");
         ctx.succeed();
     }
 

@@ -73,7 +73,7 @@ Operators can run **`/nullspace shipyard`**. It builds a lit platform with three
 
 Generation reserves its site in `nullspace-shipyard-v3.nbt` before writing any block. Returning reads that marker and preserves edits, delivered ships and emptied display pads. A new version of the gallery reserves a fresh site, leaving older ones unchanged. An incomplete marker refuses automatic rebuilding, since it never clears a site to start over. The search is bounded and does not promise a site in a heavily built or height-limited world, and a large build can briefly stall the server.
 
-Three more operator commands build review galleries: `shipyard random [seed]`, `shipyard rooms` and `shipyard stations`, described in [the ship generator](ship-generator.md#random-gallery).
+Three more operator commands build review galleries: `shipyard random [seed]`, `shipyard rooms` and `shipyard stations`, described in [the ship generator](ship-generator.md#random-gallery). `shipyard farms` and `shipyard pads` show the farm machines and the hab pads of 0.10.0 ([planet farms](planet-farms.md#review-galleries)).
 
 ## Where this is tested
 

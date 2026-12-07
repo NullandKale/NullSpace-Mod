@@ -19,6 +19,7 @@ import net.minecraft.core.Direction;
  * of side rooms off its own hall, alternating large and small down the ship, a room at the nose above the bridge
  * and a room at the stern above engineering.</li>
  * </ul>
+ * Only large ships may draw a mining bay for a large room: a freighter most often, then an explorer, then a scout.
  */
 public final class ShipPlanner
 {
@@ -55,14 +56,23 @@ public final class ShipPlanner
     private record Pool(Use use, int weight)
     {}
 
-    private static List<Pool> large(Role role)
+    private static List<Pool> large(Role role, ShipSpec.Size size)
     {
-        return switch (role)
+        var pool = new ArrayList<>(switch (role)
         {
             case FREIGHTER -> List.of(new Pool(Use.CARGO_HOLD, 6), new Pool(Use.WORKSHOP, 3), new Pool(Use.FOUNDRY, 3), new Pool(Use.RECEIVING_BAY, 2), new Pool(Use.COMMONS, 1));
             case EXPLORER -> List.of(new Pool(Use.LAB, 4), new Pool(Use.OBSERVATION, 3), new Pool(Use.GROWING_BAY, 3), new Pool(Use.ARCHIVE, 2), new Pool(Use.COMMONS, 2), new Pool(Use.WORKSHOP, 1));
             case SCOUT -> List.of(new Pool(Use.COMMONS, 3), new Pool(Use.OBSERVATION, 2), new Pool(Use.WORKSHOP, 2), new Pool(Use.BUNK_ROOM, 3), new Pool(Use.LAB, 1));
-        };
+        });
+        // The mining bay is a large ship's: the scoop and its drones are worth a room only on a hull that spends its time in the fields.
+        if (size == ShipSpec.Size.LARGE)
+            pool.add(new Pool(Use.MINING_BAY, switch (role)
+            {
+                case FREIGHTER -> 3;
+                case EXPLORER -> 2;
+                case SCOUT -> 1;
+            }));
+        return pool;
     }
 
     private static List<Pool> small(Role role)
@@ -163,8 +173,8 @@ public final class ShipPlanner
         {
             // Two pairs of rooms in mirrored places, one large and one small; the pairs share a wall.
             int alongA = largeFirst ? 9 : scale.hall() - 9 + 1, alongB = scale.hall() - alongA + 1;
-            pair(b, scale, draw, hall, ship.role(), largeFirst, hall.z(), alongA, 0, signature);
-            pair(b, scale, draw, hall, ship.role(), !largeFirst, hall.z() + alongA - 1, alongB, 0, null);
+            pair(b, scale, draw, hall, ship, largeFirst, hall.z(), alongA, 0, signature);
+            pair(b, scale, draw, hall, ship, !largeFirst, hall.z() + alongA - 1, alongB, 0, null);
         }
         require(b.attachCentered(hall, Direction.SOUTH, Use.ENGINEERING, scale.center(), NOSE, 1, 0, null), "engineering");
         b.berths.add(berth(bridge));
@@ -182,7 +192,7 @@ public final class ShipPlanner
             require(hall, "hall on deck " + level);
             // The ground deck's pair is large; the decks above alternate, so every ship has both sizes.
             boolean large = (level % 2 == 0) == largeFirst;
-            pair(b, scale, draw, hall, ship.role(), large, hall.z(), scale.hall(), y, level == 0 ? signature : null);
+            pair(b, scale, draw, hall, ship, large, hall.z(), scale.hall(), y, level == 0 ? signature : null);
             if (level == 0)
                 require(b.attachCentered(hall, Direction.SOUTH, Use.ENGINEERING, scale.center(), NOSE, 1, 0, null), "engineering");
             else
@@ -196,10 +206,10 @@ public final class ShipPlanner
     }
 
     /** A mirrored pair of rooms against a hall: the same size either side, each its own use. */
-    private static void pair(StationBuilder b, Scale scale, Draw draw, Room hall, Role role, boolean large, int z, int along, int y, Use first)
+    private static void pair(StationBuilder b, Scale scale, Draw draw, Room hall, ShipSpec ship, boolean large, int z, int along, int y, Use first)
     {
         int depth = large ? scale.largeDepth() : scale.smallDepth();
-        var pool = large ? large(role) : small(role);
+        var pool = large ? large(ship.role(), ship.size()) : small(ship.role());
         for (var side : List.of(Direction.EAST, Direction.WEST))
             require(b.attachAt(hall, side, draw.next(pool, side == Direction.EAST ? first : null), along, depth, 1, y, null, z), (large ? "large" : "small") + " room " + side);
     }

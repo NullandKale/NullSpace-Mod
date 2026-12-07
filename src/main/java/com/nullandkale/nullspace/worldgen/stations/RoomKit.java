@@ -367,12 +367,13 @@ final class RoomKit
         return Blocks.LANTERN.defaultBlockState();
     }
 
-    /** The room's air supply, in a back corner, never in the way. */
+    /** The room's air supply, in the first corner (back ones first) whose outlet is clear, never in the way. */
     void air()
     {
         int[][] corners = {{0, d - 1}, {w - 1, d - 1}, {0, 2}, {w - 1, 2}};
+        // A corner counts only when the cell it would breathe into is free as well: a chest beside the corner would block its outlet.
         for (var c : corners)
-            if (free(c[0], c[1], 0))
+            if (free(c[0], c[1], 0) && free(c[0] == 0 ? 1 : w - 2, c[1], 0))
             {
                 put(c[0], c[1], 0, ModBlocks.AIR_SUPPLY.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, c[0] == 0 ? right : left));
                 // It breathes out into the cell it faces: nothing else may stand there.

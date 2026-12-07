@@ -96,6 +96,7 @@ The laser eats TNT, and a stack of TNT is 320 gunpowder and 256 sand. Creepers a
 - **The new fields.** A nebula or rogue planet gets the same two fields an asteroid field has: a wide belt of large rocks and a dense cluster of small ones near where ships arrive. They are drawn from the feature's seed, not from the random numbers the rest of the view uses, so every other body is generated exactly as before. Saved views from older versions are rebuilt the first time they are read (layout version 5). Ships and stations are not part of the view, so the rebuild does not touch them.
 - **The cannon.** A shot is traced against the standing rocks as well as hulls and bodies, and the nearest thing it meets takes the hit. It reports the hits a rock still needs, what it held and where that went: into the scoops, or lost because the rock broke out of reach (64 blocks from the muzzle), there was no powered scoop, or there was no room. When a ship has more than one scoop, they fill in turn.
 - **The scoop.** It is crafted from a green gem, a hopper, iron and copper, and appears in the recipe book with the first gem. It counts as a weapon for power. Up to 8 drones share the work: one drone breaks a rock in 40 seconds, so a full slot breaks one every 5 seconds. Each time, the drones take the rock nearest the ship's middle, and they leave a rock whose contents would not fit in the containers, so nothing is lost. They stop when no rock is in reach or there is no room left. A ship needs someone aboard; a station does not. The screen shows the drones, the free slots in the containers and why it stopped.
+- **Where scoops are found.** Large ships may have a **mining bay**, the scoop's room: the scoop in the middle of the back wall with two drones, a double chest each side and a scanner ([ship rooms](tiny-ships-and-stations.md)). Freighters have one most often. The endgame testbed has a scoop with four drones in its vault ([endgame testbed](endgame-testbed.md)).
 - **The scanner.** In space, the Ore Survey reports what the zone's rocks give, how many are standing and how often one comes back. It needs the ship's cameras powered.
 - **Not changed.** Field rocks still do not block piloting, as before. The single loose rocks in star systems do, until they are broken.
 
@@ -177,6 +178,15 @@ Every number in this design is a placeholder; this is how they get set. Each lev
 | Field size, regrowth | about 1,300 rocks; back in about a week of in-game days | D9 |
 | Chunk-loaded machines | 5 per player on a server | D3 |
 | Pad Package rarity | one chest in 16 of a found vessel's bridge and cargo hold, one treasure chest in 6 | D9 |
+
+## Review galleries
+
+Operators build two galleries for review, each on a grass field in the Overworld, rebuilt in the same place on each visit:
+
+- **`/nullspace shipyard farms`** ([`FarmGallery`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/FarmGallery.java)), going east: a Tree Farm on its ring with a giant jungle tree, a birch, a spruce and a sapling, four drones out and a generator; a Mining Laser on a mound of stone and ore with TNT and a generator, firing into the chest on top; and a Cargo Scoop between two double chests with drones in its slot, a stack of charcoal blocks, and the six new items in frames on the wall behind. Both farm machines belong to the player who ran the command and are started. The scoop stands idle, since it works only aboard a ship among rocks.
+- **`/nullspace shipyard pads`** ([`PadGallery`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/PadGallery.java)): a hab's pad as the hab builds it, the same pad wrecked as a landing wrecks it, and a Pad Package in a frame between them. Neither pad is registered.
+
+The mining bay is in `/nullspace shipyard rooms` with the other station and ship rooms. [`FarmGalleryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/shipyard/FarmGalleryGameTest.java) and [`PadGalleryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/shipyard/PadGalleryGameTest.java) check what each builds and that a second build replaces the first.
 
 ## Not in this design
 

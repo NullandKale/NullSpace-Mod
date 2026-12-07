@@ -230,7 +230,7 @@ public final class ShipBlueprints
         {
             case BRIDGE -> ShipRooms.Use.BRIDGE;
             case ENGINEERING -> ShipRooms.Use.ENGINEERING;
-            case CARGO_HOLD, STORES, RECEIVING_BAY, MAINTENANCE, EVA_PREP -> ShipRooms.Use.CARGO;
+            case CARGO_HOLD, STORES, RECEIVING_BAY, MAINTENANCE, EVA_PREP, MINING_BAY -> ShipRooms.Use.CARGO;
             case WORKSHOP, FOUNDRY, ARMORY, VAULT, LAVA_FARM -> ShipRooms.Use.WORKSHOP;
             case KITCHEN, GROWING_BAY, GARDEN, FARM_BAY, PEN -> ShipRooms.Use.GALLEY;
             case LAB, OBSERVATION, ARCHIVE, LOOKOUT, OPERATIONS -> ShipRooms.Use.LAB;

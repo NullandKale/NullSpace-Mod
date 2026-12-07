@@ -853,6 +853,12 @@ public final class DerelictDamage
                         else
                             out.add(point);
                     }
+                    case "drones" ->
+                    {
+                        // A wrecked mining bay's drones were lost with it.
+                        if (!hit)
+                            out.add(point);
+                    }
                     case "animal" ->
                     {
                         // Animals in a wrecked room have no air, or no keeper.

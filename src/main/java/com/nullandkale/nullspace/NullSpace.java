@@ -134,6 +134,8 @@ public final class NullSpace implements ModInitializer
         StationGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.EnemyGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.MaterialsGallery.initialize();
+        com.nullandkale.nullspace.gameplay.shipyard.FarmGallery.initialize();
+        com.nullandkale.nullspace.gameplay.shipyard.PadGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.SoundGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.HabGallery.initialize();
         SpaceStart.initialize();

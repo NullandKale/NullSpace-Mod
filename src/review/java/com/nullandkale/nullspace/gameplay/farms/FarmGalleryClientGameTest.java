@@ -1,7 +1,5 @@
 package com.nullandkale.nullspace.gameplay.farms;
 
-import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
@@ -12,12 +10,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.grower.TreeGrower;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
@@ -28,7 +21,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 public final class FarmGalleryClientGameTest implements FabricClientGameTest
 {
     /** The ring's floor is this square; the farm stands on its west side. */
-    private static final int SIZE = 13;
+    private static final int SIZE = com.nullandkale.nullspace.gameplay.shipyard.FarmGallery.SIZE;
 
     @Override
     public void runTest(ClientGameTestContext c)
@@ -48,7 +41,9 @@ public final class FarmGalleryClientGameTest implements FabricClientGameTest
                 var level = (ServerLevel) p.level();
                 var ground = level.getHeightmapPos(Heightmap.Types.WORLD_SURFACE, p.blockPosition().offset(12, 0, -6)).below();
                 corner[0] = ground;
-                laser[0] = treeFarm(level, ground, p);
+                // The same farm and laser as the shipyard's farm gallery, south of the ring here so the pictures frame them.
+                com.nullandkale.nullspace.gameplay.shipyard.FarmGallery.treeFarm(level, ground, p);
+                laser[0] = com.nullandkale.nullspace.gameplay.shipyard.FarmGallery.laser(level, ground.offset(SIZE / 2 + 1, 0, SIZE + 10), p);
             });
             // Read on the server's thread: the level the player is in.
             var level = (java.util.function.Supplier<ServerLevel>) () -> (ServerLevel) world.getConnection().getServerPlayer().level();
@@ -107,58 +102,6 @@ public final class FarmGalleryClientGameTest implements FabricClientGameTest
     private static MiningLaserBlockEntity laser(ServerLevel level, BlockPos at)
     {
         return (MiningLaserBlockEntity) level.getBlockEntity(at);
-    }
-
-    /** Builds the ring, its trees and its farm with four drones, and a laser on a mound of stone beside it; starts both; returns the laser's place. */
-    private static BlockPos treeFarm(ServerLevel level, BlockPos corner, net.minecraft.server.level.ServerPlayer player)
-    {
-        int y = corner.getY();
-        for (int x = -8; x <= SIZE + 9; x++)
-            for (int z = -8; z <= SIZE + 9; z++)
-            {
-                var floor = corner.offset(x, 0, z);
-                boolean ring = (x == 0 || x == SIZE + 1) && z >= 0 && z <= SIZE + 1 || (z == 0 || z == SIZE + 1) && x >= 0 && x <= SIZE + 1;
-                if (ring)
-                    level.setBlock(floor, Blocks.COBBLESTONE.defaultBlockState(), Block.UPDATE_ALL);
-                for (int up = 1; up < 40; up++)
-                    level.setBlock(floor.above(up), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-            }
-        var pad = new com.nullandkale.nullspace.gameplay.pads.PadScanner.Pad(corner.getX() + 1, corner.getX() + SIZE, y, corner.getZ() + 1, corner.getZ() + SIZE);
-        var sites = TreeGrid.sites(pad);
-        // A giant jungle tree from four saplings, a birch, a spruce, and a sapling still growing.
-        var giant = sites.getFirst();
-        for (var cell : giant.cells(true))
-            level.setBlock(cell, Blocks.JUNGLE_SAPLING.defaultBlockState(), Block.UPDATE_ALL);
-        TreeGrower.JUNGLE.growTree(level, level.getChunkSource().getGenerator(), giant.at(), level.getBlockState(giant.at()), level.getRandom());
-        level.setBlock(sites.get(1).at(), Blocks.BIRCH_SAPLING.defaultBlockState(), Block.UPDATE_ALL);
-        TreeGrower.BIRCH.growTree(level, level.getChunkSource().getGenerator(), sites.get(1).at(), level.getBlockState(sites.get(1).at()), level.getRandom());
-        level.setBlock(sites.get(2).at(), Blocks.SPRUCE_SAPLING.defaultBlockState(), Block.UPDATE_ALL);
-        TreeGrower.SPRUCE.growTree(level, level.getChunkSource().getGenerator(), sites.get(2).at(), level.getBlockState(sites.get(2).at()), level.getRandom());
-        level.setBlock(sites.get(3).at(), Blocks.OAK_SAPLING.defaultBlockState(), Block.UPDATE_ALL);
-        var farm = new BlockPos(corner.getX(), y + 1, corner.getZ() + 1 + SIZE / 2);
-        level.setBlock(farm, FarmBlocks.TREE_FARM.defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(farm.west(), Blocks.CHEST.defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(farm.north(), ModBlocks.GENERATOR.defaultBlockState(), Block.UPDATE_ALL);
-        ((MachineBlockEntity) level.getBlockEntity(farm.north())).setItem(3, new ItemStack(Items.COAL, 32));
-        ((net.minecraft.world.Container) level.getBlockEntity(farm.west())).setItem(0, new ItemStack(Items.OAK_SAPLING, 8));
-        farm(level, farm).setItem(0, new ItemStack(FarmBlocks.DRONE_ITEM, 4));
-        FarmMachines.placed(level, farm, player.getUUID(), player.getPlainTextName());
-        FarmMachines.start(level, farm);
-
-        // The laser on a mound of stone with ore in it, south of the ring, so its shaft goes down through the mound.
-        var laser = corner.offset(SIZE / 2 + 1, 16, SIZE + 10);
-        for (int x = -8; x <= 8; x++)
-            for (int z = -8; z <= 8; z++)
-                for (int up = 1; up <= 15; up++)
-                    level.setBlock(corner.offset(SIZE / 2 + 1 + x, up, SIZE + 10 + z), (Math.floorMod(x * 7 + z * 13 + up * 5, 23) == 0 ? Blocks.IRON_ORE : Blocks.STONE).defaultBlockState(), Block.UPDATE_CLIENTS);
-        level.setBlock(laser, FarmBlocks.MINING_LASER.defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(laser.above(), Blocks.CHEST.defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(laser.east(), ModBlocks.GENERATOR.defaultBlockState(), Block.UPDATE_ALL);
-        ((MachineBlockEntity) level.getBlockEntity(laser.east())).setItem(3, new ItemStack(Items.COAL, 16));
-        laser(level, laser).setItem(0, new ItemStack(Items.TNT, 16));
-        FarmMachines.placed(level, laser, player.getUUID(), player.getPlainTextName());
-        FarmMachines.start(level, laser);
-        return laser;
     }
 
     /** Puts the player at a spot, looking the given way, lets the picture settle, and takes it. */

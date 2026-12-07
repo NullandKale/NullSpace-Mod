@@ -99,6 +99,8 @@
       "com.nullandkale.nullspace.gameplay.shipyard.RoomGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.EnemyGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.MaterialsGalleryGameTest",
+      "com.nullandkale.nullspace.gameplay.shipyard.FarmGalleryGameTest",
+      "com.nullandkale.nullspace.gameplay.shipyard.PadGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.SoundGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.HabGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.trees.GoldenTreeGameTest",

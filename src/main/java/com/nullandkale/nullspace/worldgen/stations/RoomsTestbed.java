@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.worldgen.stations.RoomKit.Side;
+import com.nullandkale.nullspace.worldgen.stations.RoomKit.Spec;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
@@ -13,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
 
 /**
- * The rooms of the endgame testbed ship (see {@code docs/design/endgame-testbed.md}): a farm, a pen, a lava farm and a vault. Each is built for
+ * The rooms of the endgame testbed ship (see {@code docs/design/endgame-testbed.md}): a farm, a pen, a lava farm and a vault with the ship's Cargo Scoop. Each is built for
  * a small ship's side room (about 7 across and 11 deep), and each marks its chests as {@code stock} points, which the shipyard fills with
  * endgame items when the ship is delivered ({@code TestbedStock}).
  */
@@ -132,39 +133,45 @@ final class RoomsTestbed
     }
 
     /**
-     * The vault: an enchanting table with a bank of bookshelves two cells away on two sides (the table has power from fifteen), smithing, anvil,
-     * grindstone, stonecutter and two brewing stands down the right wall, and a row of chests down the left that the shipyard fills with gear,
-     * magic, materials and food; a chest of this mod's own space items and one of treasure from the loot tables are on the right.
+     * The vault, the testbed's store of everything: down the left wall a chest of materials and three of every item of this mod, then gear and magic,
+     * and behind them a bank of bookshelves; an enchanting table two cells from the shelves on two sides (sixteen shelves, so the table has its full
+     * power); down the right wall the treasure chest by the door, the air supply, then smithing, anvil, grindstone, stonecutter and two brewing stands.
+     * In the back right corner the ship's Cargo Scoop with four drones in its slot and a chest on either side of it, which take what the scoop gathers
+     * from rocks. The shipyard fills the marked chests when the ship is delivered ({@code TestbedStock}); the scoop's chests stay empty for the rocks.
      */
     static void vault(RoomKit k)
     {
-        int c = k.doorU;
+        int c = k.doorU, right = k.w - 1, back = k.d - 1;
         k.floorFill(k.planks);
-        // The air supply first, so that the cell it breathes into is kept clear of the bookshelves.
-        k.air();
-        k.put(2, k.d - 3, 0, Blocks.ENCHANTING_TABLE.defaultBlockState());
+        // The scoop and its two chests first, so nothing else takes the corner.
+        if (k.put(right, back, 0, com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP.defaultBlockState()))
+            k.mark(right, back, 0, "drones", "4");
+        k.put(right, back - 1, 0, Fx.CHEST.get(k.left));
+        k.put(right - 1, back, 0, Fx.CHEST.get(k.back));
+        // The air supply by the door, breathing into the room.
+        k.put(right, 1, 0, com.nullandkale.nullspace.content.ModBlocks.AIR_SUPPLY.defaultBlockState().setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, k.left));
+        k.keep(right - 1, 1, 0);
+        // The table two cells in from the shelves: the cells between stay clear, or the shelves give it no power.
+        int tableU = 2, tableV = back - 2;
+        k.put(tableU, tableV, 0, Blocks.ENCHANTING_TABLE.defaultBlockState());
+        for (int[] between : new int[][]{{1, tableV - 1}, {1, tableV}, {1, tableV + 1}, {2, tableV + 1}, {3, tableV + 1}})
+            k.keep(between[0], between[1], 0);
         for (int row = 0; row <= 1; row++)
         {
-            for (int v = k.d - 5; v <= k.d - 1; v++)
+            for (int v = back - 4; v <= back; v++)
                 k.put(0, v, row, Blocks.BOOKSHELF.defaultBlockState());
-            for (int u = 1; u <= 4; u++)
-                k.put(u, k.d - 1, row, Blocks.BOOKSHELF.defaultBlockState());
+            for (int u = 1; u <= 3; u++)
+                k.put(u, back, row, Blocks.BOOKSHELF.defaultBlockState());
         }
-        int right = k.w - 1;
-        k.put(right, 3, 0, Fx.SMITH.get(k.left));
-        k.put(right, 4, 0, Fx.ANVIL.get(k.left));
-        k.put(right, 5, 0, Fx.GRIND.get(k.left));
-        k.put(right, 6, 0, Fx.CUTTER.get(k.left));
-        k.put(right, 7, 0, Fx.BREW.get(k.left));
-        k.put(right, 8, 0, Fx.BREW.get(k.left));
-        String[] left = {"gear", "magic", "materials", "food"};
+        Spec[] benches = {Fx.SMITH, Fx.ANVIL, Fx.GRIND, Fx.CUTTER, Fx.BREW, Fx.BREW};
+        for (int i = 0; i < benches.length; i++)
+            k.put(right, 2 + i, 0, benches[i].get(k.left));
+        if (k.put(right, 0, 0, Fx.CHEST.get(k.left)))
+            k.mark(right, 0, 0, "stock", "treasure");
+        String[] left = {"materials", "space1", "space2", "space3", "gear", "magic"};
         for (int i = 0; i < left.length; i++)
-            if (k.put(0, 2 + i, 0, Fx.CHEST.get(k.right)))
-                k.mark(0, 2 + i, 0, "stock", left[i]);
-        if (k.put(right, 9, 0, Fx.CHEST.get(k.left)))
-            k.mark(right, 9, 0, "stock", "space");
-        if (k.put(right, 2, 0, Fx.CHEST.get(k.left)))
-            k.mark(right, 2, 0, "stock", "treasure");
+            if (k.put(0, i, 0, Fx.CHEST.get(k.right)))
+                k.mark(0, i, 0, "stock", left[i]);
         k.frame(Side.DOOR, c + 2, 1, "minecraft:enchanted_book");
     }
 
