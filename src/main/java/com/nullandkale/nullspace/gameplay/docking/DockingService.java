@@ -55,6 +55,55 @@ public final class DockingService
         return s.contains("dock") || !s.getCompoundOrEmpty("dockLinks").isEmpty();
     }
 
+    /** How near a player keeps a berth that is set up watched (see {@link #unattended}): the distance a player sees, as for a hab's air. */
+    static final int ATTENDED = 128;
+
+    /**
+     * Whether a berth that is set up is left alone: clamped with its setup done and nothing leaving, no station commissioned through it, neither hull
+     * moving, nobody boarding anywhere, and no player within {@link #ATTENDED} blocks of either vessel. It is not watched then and holds none of its
+     * chunks: it stays docked in its records and is watched again (its port read, its arm made good) when a player comes near. The source is the ship
+     * whose dock record it is.
+     */
+    static boolean idle(MinecraftServer server, CompoundTag source)
+    {
+        var d = source.getCompoundOrEmpty("dock");
+        String id = id(source);
+        if (!d.getStringOr("state", "").equals("CLAMPED") || !d.getStringOr("source", "").equals(id) || d.getBooleanOr("construction", false))
+            return false;
+        if (com.nullandkale.nullspace.core.operations.Operations.current(server, DockingManeuver.DOCKING, id).isPresent() || com.nullandkale.nullspace.core.operations.Operations.current(server, DockingManeuver.UNDOCKING, id).isPresent())
+            return false;
+        // A gone target is released by the watch.
+        var target = find(server, d.getStringOr("target", ""));
+        if (target == null || !WorldStore.get(server).list("stationBoarding").isEmpty())
+            return false;
+        for (var vessel : List.of(source, target))
+        {
+            if (com.nullandkale.nullspace.gameplay.travel.TransferLocks.inTransit(server, vessel))
+                return false;
+            var near = WorldStore.bounds(vessel).box().inflate(ATTENDED);
+            if (WorldStore.level(server, vessel.getStringOr("dimension", "")).players().stream().anyMatch(p -> near.contains(p.position())))
+                return false;
+        }
+        return true;
+    }
+
+    /** Whether every berth a vessel is in, as the docking ship or as the one docked at, is left alone (see {@link #idle}); true for one in none. */
+    public static boolean unattended(MinecraftServer server, CompoundTag vessel)
+    {
+        var sources = new ArrayList<String>();
+        if (vessel.contains("dock"))
+            sources.add(vessel.getCompoundOrEmpty("dock").getStringOr("source", ""));
+        for (var key : vessel.getCompoundOrEmpty("dockLinks").keySet())
+            sources.add(vessel.getCompoundOrEmpty("dockLinks").getCompoundOrEmpty(key).getStringOr("source", ""));
+        for (var id : sources)
+        {
+            var source = find(server, id);
+            if (source == null || !idle(server, source))
+                return false;
+        }
+        return true;
+    }
+
     static void chunks(ServerLevel level, CompoundTag s)
     {
         StationSpace.chunks(level, s);
@@ -301,14 +350,14 @@ public final class DockingService
         SYSTEM.ticking(ServerContext.Phase.NAVIGATION, server ->
         {
             // A dock that moves, or a berth still being set up, is an operation of its own, started here for any writer of a dock record that did not start
-            // it; a berth that is set up is watched here each tick (a damaged port, a separation asked for).
+            // it; a berth that is set up is watched here each tick (a damaged port, a separation asked for) unless it is left alone (idle).
             for (var tag : List.copyOf(WorldStore.get(server).ships()))
             {
                 var s = (CompoundTag) tag;
                 if (!s.contains("dock"))
                     continue;
                 var working = DockingManeuver.begin(server, s);
-                if (working.isEmpty() && s.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED") && !DockingManeuver.steppedNow(server, DockingService.id(s)))
+                if (working.isEmpty() && s.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED") && !DockingManeuver.steppedNow(server, DockingService.id(s)) && !idle(server, s))
                     DockingManeuver.tickMotion(server, s);
             }
             DockingPorts.walkThrough(server);

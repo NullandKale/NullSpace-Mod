@@ -329,7 +329,7 @@ final class ShipTransfer
         }
         for (int x = targetMin.getX() >> 4; x <= targetMax.getX() >> 4; x++)
             for (int z = targetMin.getZ() >> 4; z <= targetMax.getZ() >> 4; z++)
-                target.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new ChunkPos(x, z), 2);
+                com.nullandkale.nullspace.core.ChunkHolds.hold(target, x, z);
         if (!HullEntities.ready(target, new HullScan.Bounds(targetMin, targetMax)))
             return Result.waiting();
         var found = HullEntities.inBounds(target, new HullScan.Bounds(targetMin, targetMax));

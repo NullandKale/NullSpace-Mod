@@ -29,7 +29,6 @@ import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
-import net.minecraft.world.level.ChunkPos;
 
 /** Uncrewed recovery uses the same durable transfer journal as normal flight. */
 public final class ShipStorage
@@ -261,7 +260,7 @@ public final class ShipStorage
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
             {
                 source.getChunk(x, z);
-                source.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new ChunkPos(x, z), 2);
+                com.nullandkale.nullspace.core.ChunkHolds.hold(source, x, z);
             }
         if (!HullEntities.ready(source, bounds))
             return TravelService.Result.waiting();

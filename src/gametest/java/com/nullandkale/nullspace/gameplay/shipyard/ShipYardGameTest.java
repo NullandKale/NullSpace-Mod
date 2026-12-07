@@ -225,7 +225,7 @@ public final class ShipYardGameTest
         }
         for (int x = (base.getX() - 1) >> 4; x <= (base.getX() + width) >> 4; x++)
             for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + depth) >> 4; z++)
-                level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new net.minecraft.world.level.ChunkPos(x, z), 2);
+                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
         var beacon = base.offset(-1, 1, 1);
         level.setBlock(beacon, ModBlocks.SHIP_BEACON.defaultBlockState(), 18);
         var player = ctx.makeMockServerPlayerInLevel();

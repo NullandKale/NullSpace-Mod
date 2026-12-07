@@ -522,7 +522,7 @@ public final class TransferRecovery
     {
         for (int x = (bounds.min().getX() - 2) >> 4; x <= (bounds.max().getX() + 2) >> 4; x++)
             for (int z = (bounds.min().getZ() - 2) >> 4; z <= (bounds.max().getZ() + 2) >> 4; z++)
-                level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, new ChunkPos(x, z), 2);
+                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
         return HullEntities.ready(level, bounds);
     }
 

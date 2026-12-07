@@ -9,7 +9,6 @@ import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
-import net.minecraft.world.level.ChunkPos;
 
 /** One station identity, a bounded build envelope, and independently cached render sections. */
 public final class StationSpace
@@ -48,7 +47,7 @@ public final class StationSpace
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
             {
-                level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, new ChunkPos(x, z), 2);
+                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
                 level.getChunk(x, z);
             }
     }

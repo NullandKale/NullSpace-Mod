@@ -265,7 +265,7 @@ public final class ShipYardService
         var bounds = new HullScan.Bounds(origin, origin.offset(preset.width() - 1, preset.height() - 1, preset.depth() - 1));
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
-                level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new net.minecraft.world.level.ChunkPos(x, z), 2);
+                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
         if (!HullEntities.ready(level, bounds))
             return LOADING;
         var volume = bounds.box();
@@ -303,7 +303,7 @@ public final class ShipYardService
             return assigned;
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
-                level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, new net.minecraft.world.level.ChunkPos(x, z), 2);
+                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
         if (!HullEntities.ready(level, bounds))
             return LOADING;
         for (var pos : BlockPos.betweenClosed(bounds.min(), bounds.max()))

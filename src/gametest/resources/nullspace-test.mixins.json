@@ -8,7 +8,11 @@
     "GameTestHelperAccessor",
     "GameTestPlayerCleanupMixin",
     "GameTestClockMixin",
-    "TeleportAwaitAccessor"
+    "TeleportAwaitAccessor",
+    "TicketStorageAccessor",
+    "ServerChunkCacheAccessor",
+    "ChunkMapAccessor",
+    "TicketAccessor"
   ],
   "client": [
     "ClientGameTestQueueMixin",

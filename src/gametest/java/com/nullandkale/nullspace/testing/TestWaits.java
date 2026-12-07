@@ -90,6 +90,59 @@ public final class TestWaits
             release(ctx, level, chunkX, chunkZ);
     }
 
+    /** The chunks of each placed test's structure, kept from when it was first asked for: a finished test's block entity may be gone. */
+    private static final Map<net.minecraft.gametest.framework.GameTestInfo, long[]> STRUCTURES = new WeakHashMap<>();
+
+    private static long[] structure(net.minecraft.gametest.framework.GameTestInfo info)
+    {
+        return STRUCTURES.computeIfAbsent(info, test ->
+        {
+            try
+            {
+                var entity = test.getTestInstanceBlockEntity();
+                return entity == null ? null : entity.getStructureBoundingBox().intersectingChunks().mapToLong(ChunkPos::pack).toArray();
+            }
+            catch (IllegalStateException unplaced)
+            {
+                // A test that never got a position has no structure.
+                return null;
+            }
+        });
+    }
+
+    /**
+     * Lets go of the chunks vanilla forced for a finished test's structure, except those a running test's structure or a test's hold still needs (called
+     * by the test queue as each test finishes). Vanilla forces them when it places the structure (TestInstanceBlockEntity) and lets go of every forced
+     * chunk only when a batch ends, and the queue runs no batches: every finished test's plot stayed loaded, each with the ring of partly generated
+     * chunks round it, about 400 islands and 150,000 chunks by the end of a server's run, most of its heap (December 6).
+     */
+    public static void releaseStructure(net.minecraft.gametest.framework.GameTestInfo done, java.util.Collection<net.minecraft.gametest.framework.GameTestInfo> running)
+    {
+        var chunks = structure(done);
+        if (chunks == null)
+            return;
+        var level = done.getLevel();
+        var needed = new java.util.HashSet<Long>();
+        for (var other : running)
+            if (other != done && !other.isDone() && other.getLevel() == level)
+            {
+                var theirs = structure(other);
+                if (theirs != null)
+                    for (long chunk : theirs)
+                        needed.add(chunk);
+            }
+        synchronized (HELD)
+        {
+            for (var held : HELD.values())
+                for (var chunk : held)
+                    if (chunk.level() == level)
+                        needed.add(chunk.chunk());
+        }
+        for (long chunk : chunks)
+            if (!needed.contains(chunk))
+                level.setChunkForced(ChunkPos.getX(chunk), ChunkPos.getZ(chunk), false);
+    }
+
     /** Lets go of every chunk held by a test that is done, except those another running test also holds (called by the test queue each tick). */
     public static void releaseFinished()
     {

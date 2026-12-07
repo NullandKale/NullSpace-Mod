@@ -61,6 +61,8 @@ Everything that runs each tick but never finishes is a continuous [server system
 | `rescue` | [`PlayerRescue`](../../src/main/java/com/nullandkale/nullspace/gameplay/crew/PlayerRescue.java) | player id | | at Terra Harbor |
 | `area-load` | [`HullEntities`](../../src/main/java/com/nullandkale/nullspace/gameplay/ship/structure/HullEntities.java) | level and bounds | | chunks and entities loaded. It holds its chunks with a ticket that does not expire, shared with other loads, and sleeps until the level takes up loaded entities |
 
+Work that holds a vessel's or an area's chunks only while it works (a dock, a station's build, a ship being moved or delivered) renews a short hold each tick it works, [`ChunkHolds`](../../src/main/java/com/nullandkale/nullspace/core/ChunkHolds.java): a ticket that makes the chunks whole with a ring of two round them and lapses 300 ticks after it was last renewed. It is the mod's own ticket, not vanilla's portal ticket, which counts down only on ticks when its chunk has no generation or save waiting: on a busy server that is hardly ever, and portal tickets kept tens of thousands of chunks loaded for minutes. The hold is not saved with the world; what works on the chunks after a restart holds them again.
+
 Each record-backed kind has a `begin` that starts its operation from the record, and returns the running one or none. Where a record can be written by more than one path, the owning system's tick calls `begin` for each record that holds the work, so no writer can bypass the operation: docks, signal sites, population, habs.
 
 ## The rules

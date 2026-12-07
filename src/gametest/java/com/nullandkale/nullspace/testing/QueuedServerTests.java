@@ -50,6 +50,8 @@ public final class QueuedServerTests
     private final Map<String, List<Holder.Reference<GameTestInstance>>> byClass = new LinkedHashMap<>();
     private final Map<String, List<GameTestInfo>> running = new LinkedHashMap<>();
     private final Set<String> failedToStart = new HashSet<>();
+    /** The finished tests whose structure chunks were let go (TestWaits.releaseStructure). */
+    private final Set<GameTestInfo> released = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean drained;
 
     private QueuedServerTests(MinecraftServer server, ServerLevel level)
@@ -106,14 +108,22 @@ public final class QueuedServerTests
         // Clean before reporting a class or reusing its lane. Cleanup failures fail
         // that class's queue receipt while the remaining selected checks still run.
         TestWaits.releaseFinished();
+        var all = running.values().stream().flatMap(List::stream).toList();
+        for (var info : all)
+            if (info.isDone() && released.add(info))
+                TestWaits.releaseStructure(info, all);
         for (var iterator = running.entrySet().iterator(); iterator.hasNext();)
         {
             var entry = iterator.next();
             if (!entry.getValue().stream().allMatch(GameTestInfo::isDone))
                 continue;
             iterator.remove();
+            entry.getValue().forEach(released::remove);
             if (entry.getKey() != null)
+            {
                 queue.finish(entry.getKey(), !failedToStart.contains(entry.getKey()) && entry.getValue().stream().noneMatch(info -> info.hasFailed() || TestWaits.cleanupFailed(info)));
+                ChunkCensus.log(level.getServer(), entry.getKey());
+            }
         }
         freeLanes();
         refill();

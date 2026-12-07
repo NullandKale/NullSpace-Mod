@@ -510,7 +510,7 @@ public final class ShipSystems
                     continue;
                 var level = WorldStore.level(server, ship.getStringOr("dimension", ""));
                 var bounds = WorldStore.bounds(ship);
-                if (level.players().stream().noneMatch(p -> bounds.box().inflate(80).contains(p.position())) && !DockingService.engaged(ship))
+                if (level.players().stream().noneMatch(p -> bounds.box().inflate(80).contains(p.position())) && (!DockingService.engaged(ship) || DockingService.unattended(server, ship)))
                 {
                     if (large(ship))
                         sleep(level, ship, bounds);
