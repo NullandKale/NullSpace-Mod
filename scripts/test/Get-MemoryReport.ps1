@@ -5,7 +5,8 @@
   Reads the release check's memory.csv (each JVM's private bytes and working set every five seconds, and every other process together) and the GC log
   of every test JVM under the run and its parallel run (Get-GcLogArgument): a line per collection, "before->after(committed)". The heap after a
   collection is what the JVM's live data needed then; the committed heap is what it kept for it; private bytes are heap plus everything else the process
-  holds (code, threads, native and graphics buffers). Writes memory-report.txt in the run and prints it.
+  holds (code, threads, native and graphics buffers). With Watch-HeapHistograms.ps1 beside the run, it also lists what held each server's heap at its most
+  live. Writes memory-report.txt in the run and prints it.
 #>
 param([Parameter(Mandatory)] [string] $RunRoot)
 $ErrorActionPreference = 'Stop'
@@ -66,6 +67,16 @@ if ($logs.Count) {
         [pscustomobject]@{name = $log.Directory.Name; live = $live; kept = $kept; full = $full; count = $count}
     }
     foreach ($row in $rows | Sort-Object kept -Descending) { $lines.Add(('{0,-28} {1,10} {2,10} {3,6} {4,12}' -f $row.name, $row.live, $row.kept, $row.full, $row.count)) }
+}
+$histograms = @($roots | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -Filter 'histogram-*MB.txt' -File -ErrorAction SilentlyContinue })
+foreach ($group in $histograms | Group-Object { $_.Directory.FullName }) {
+    # Each server's histogram at its most live (Watch-HeapHistograms.ps1): what held its heap then, the largest classes first.
+    $largest = $group.Group | Sort-Object { [int]($_.Name -replace '^histogram-\d+-(\d+)MB\.txt$', '$1') } | Select-Object -Last 1
+    $content = [IO.File]::ReadAllLines($largest.FullName)
+    $lines.Add('')
+    $lines.Add(('{0}, {1}:' -f (Split-Path -Leaf $group.Name), $largest.Name))
+    foreach ($line in $content | Select-Object -First 2) { $lines.Add('  ' + $line) }
+    foreach ($line in $content | Where-Object { $_ -match '^\s*\d+:' } | Select-Object -First 25) { $lines.Add('  ' + $line.Trim()) }
 }
 if (-not $lines.Count) { $lines.Add('No memory samples or GC logs in ' + $RunRoot) }
 $lines | Set-Content -LiteralPath (Join-Path $RunRoot 'memory-report.txt')
