@@ -780,6 +780,81 @@ class GameTestHygieneTest
     }
 
     @Test
+    void graphicalTestsWaitForTheControllerAfterClosingAView() throws IOException
+    {
+        none(sources().stream().flatMap(s -> unawaitedViewCloses(s).stream()).collect(Collectors.toList()));
+    }
+
+    /**
+     * A graphical test that closes a pilot or camera view and goes on before the server has reopened the ship controller, which it does by itself. A test that
+     * opened the controller itself there raced the reopening, and the late one replaced the camera view it opened next (NavigationClientGameTest, December 6).
+     * Close with {@code ClientWaits.viewClosed}, or wait with {@code ClientWaits.returnedToControls}. A close is taken for a view's when a pilot screen is
+     * named in the 30 lines before it. The local multiplayer test waits for each terminal by its session instead.
+     */
+    static List<String> unawaitedViewCloses(Source source)
+    {
+        if (!source.text().contains("ClientGameTestContext") || source.name().equals("LocalMultiplayerTest") || source.name().equals("ClientWaits"))
+            return List.of();
+        var out = new ArrayList<String>();
+        var lines = source.text().split("\n", -1);
+        for (int i = 0; i < lines.length; i++)
+        {
+            if (!lines[i].contains(".onClose()"))
+                continue;
+            boolean view = false;
+            for (int j = Math.max(0, i - 30); j < i && !view; j++)
+                view = lines[j].contains("ShipPilotScreen");
+            if (!view)
+                continue;
+            boolean waited = false;
+            for (int j = i + 1; j < Math.min(i + 20, lines.length); j++)
+            {
+                if (lines[j].contains("ClientWaits.returnedToControls("))
+                {
+                    waited = true;
+                    break;
+                }
+                if (CLIENT_STEP.matcher(lines[j]).find())
+                    break;
+            }
+            if (!waited)
+                out.add(source.name() + ":" + (i + 1) + ": closes a pilot or camera view and goes on before the server has reopened the controller; use ClientWaits.viewClosed or returnedToControls");
+        }
+        return out;
+    }
+
+    @Test
+    void testsThatHoldChunksWaitForTheirEntitiesBeforeAddingAny() throws IOException
+    {
+        none(sources().stream().flatMap(s -> entitiesBeforeLoading(s).stream()).collect(Collectors.toList()));
+    }
+
+    /**
+     * A test that holds chunks of its own (TestWaits.hold, or a fixture that holds them) and adds a creature or item there before {@code TestWaits.loaded}. The
+     * chunks' entities load on other threads: an item added before that did not move, and SpaceMovementGameTest ran out of its ticks waiting for it to fall
+     * (the release check of December 6). {@code loaded} stops the test's clock while the area loads. A test that makes its entities before it holds any
+     * chunks and checks them once loading is done (ShipGameTests' round trip) is not this.
+     */
+    static List<String> entitiesBeforeLoading(Source source)
+    {
+        var out = new ArrayList<String>();
+        for (var test : tests(source.text()))
+        {
+            String body = test.body();
+            int hold = body.indexOf("hold("), fixture = body.indexOf("Fixture(");
+            int held = hold < 0 ? fixture : fixture < 0 ? hold : Math.min(hold, fixture);
+            int added = held < 0 ? -1 : body.indexOf("addFreshEntity(", held);
+            if (added < 0)
+                continue;
+            int loaded = body.indexOf("loaded(", held);
+            int slot = body.indexOf("launchSlot(", held);
+            if ((loaded < 0 || loaded > added) && (slot < 0 || slot > added))
+                out.add(source.name() + "." + test.name() + ": adds an entity to chunks it holds before they have loaded; wait with TestWaits.loaded first");
+        }
+        return out;
+    }
+
+    @Test
     void testsReachStatesThroughTheSystems() throws IOException
     {
         none(sources().stream().flatMap(s -> bypassedSystems(s).stream()).collect(Collectors.toList()));
@@ -821,7 +896,7 @@ class GameTestHygieneTest
     private record Owned(Pattern use, Set<String> owners, String instead)
     {}
 
-    private static final List<Owned> OWNED = List.of(new Owned(Pattern.compile("putDouble\\(\"sim[XYZ]\""), Set.of("TestPlaces"), "place it with TestPlaces.scene, sceneAt or sceneXZ (SceneService.setPose)"), new Owned(Pattern.compile("putString\\(\"state\",\\s*\"(CLAMPED|CONNECTING|UNDOCKING|SEPARATING|APPROACHING|ALIGNING|WAITING_CONSENT|EMERGENCY_BACKOFF)\""), Set.of("DockingFixtures"), "reach it through a request (DockingFixtures.atBerth) or say it is a starting stage with DockingFixtures.stage"), new Owned(Pattern.compile("\\.setChunkForced\\("), Set.of("TestWaits", "LocalMultiplayerTest"), "hold it with TestWaits.hold or forced, which the queue lets go when the test is done"), new Owned(Pattern.compile("\\.ships\\(\\)\\s*\\.(add|remove|removeIf)\\("), Set.of("TestVessels"), "add or remove the record with TestVessels, which tells the store it changed"), new Owned(Pattern.compile("ShipSystems\\.tick\\(|\\btickMotion\\("), Set.of(), "step it with ShipSystems.stepNow or DockingManeuver.stepNow, which the system's own tick then passes over"));
+    private static final List<Owned> OWNED = List.of(new Owned(Pattern.compile("putDouble\\(\"sim[XYZ]\""), Set.of("TestPlaces"), "place it with TestPlaces.scene, sceneAt or sceneXZ (SceneService.setPose)"), new Owned(Pattern.compile("putString\\(\"state\",\\s*\"(CLAMPED|CONNECTING|UNDOCKING|SEPARATING|APPROACHING|ALIGNING|WAITING_CONSENT|EMERGENCY_BACKOFF)\""), Set.of("DockingFixtures"), "reach it through a request (DockingFixtures.atBerth) or say it is a starting stage with DockingFixtures.stage"), new Owned(Pattern.compile("\\.setChunkForced\\("), Set.of("TestWaits", "LocalMultiplayerTest"), "hold it with TestWaits.hold or forced, which the queue lets go when the test is done"), new Owned(Pattern.compile("\\.ships\\(\\)\\s*\\.(add|remove|removeIf)\\("), Set.of("TestVessels"), "add or remove the record with TestVessels, which tells the store it changed"), new Owned(Pattern.compile("ShipSystems\\.tick\\(|\\btickMotion\\("), Set.of(), "step it with ShipSystems.stepNow or DockingManeuver.stepNow, which the system's own tick then passes over"), new Owned(Pattern.compile("putString\\(\"state\",\\s*\"(skipped|planned|building|built|no_site|none)\""), Set.of(), "a hab's or a village port's state is the game's: reach it through NaturalHabs (consider, begin and the build it starts) or VillagePorts.consider, never by writing the record (a hab site one test marked skipped was skipped for every test on that planet)"));
 
     /**
      * A test doing the work of a system itself: writing a vessel's scene position, a dock's stage, a forced chunk or a record list by hand, or stepping a
@@ -842,6 +917,40 @@ class GameTestHygieneTest
                     out.add(source.name() + ":" + (i + 1) + ": " + lines[i].strip() + "; " + owned.instead());
         }
         return out;
+    }
+
+    private static final Path GAME = Path.of("src/main/java");
+    /**
+     * Game code that rolls without a seed, and why the roll cannot decide whether something works. A creative system spawn once tried a few hundred random
+     * spots and gave up, so it failed one run in twenty though there was room (December 6): luck that decides an outcome makes a test fail at random and
+     * cannot be run again the same way.
+     */
+    private static final Map<String, String> UNSEEDED = Map.of("CreativeSpawns", "a creative spawn's seed picks which system or encounter is made; where a system goes is found by looking at every clear spot", "JourneyService", "a journey signal's nonce only names the signal", "ShipSounds", "a sound's id only names the sound to the clients");
+    private static final Pattern UNSEEDED_ROLL = Pattern.compile("new Random\\(\\)|Math\\.random\\(|ThreadLocalRandom");
+
+    /** A roll without a seed in game code that is not listed with the reason luck cannot decide anything there. */
+    static List<String> unseededRolls(Source source)
+    {
+        if (UNSEEDED.containsKey(source.name()))
+            return List.of();
+        var out = new ArrayList<String>();
+        var lines = source.text().split("\n", -1);
+        for (int i = 0; i < lines.length; i++)
+            if (UNSEEDED_ROLL.matcher(lines[i]).find())
+                out.add(source.name() + ":" + (i + 1) + ": " + lines[i].strip() + "; roll from a seed the world or the record keeps, or list the class in UNSEEDED with why the roll decides nothing");
+        return out;
+    }
+
+    @Test
+    void gameCodeRollsOnlyWhereLuckDecidesNothing() throws IOException
+    {
+        try (var files = Files.walk(GAME))
+        {
+            var out = new ArrayList<String>();
+            for (var file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
+                out.addAll(unseededRolls(new Source(file.getFileName().toString().replace(".java", ""), withoutComments(Files.readString(file)))));
+            none(out);
+        }
     }
 
     // The rules above are only worth their name while they find what they are for.
@@ -989,6 +1098,21 @@ class GameTestHygieneTest
         assertEquals(1, bypassedSystems(new Source("AGameTest", "WorldStore.get(server).ships().add(s);")).size());
         assertEquals(1, bypassedSystems(new Source("AGameTest", "ShipSystems.tick(level, ship);")).size());
         assertEquals(0, bypassedSystems(new Source("DockingFixtures", "dock.putString(\"state\", \"CLAMPED\");")).size());
+        assertEquals(1, bypassedSystems(new Source("AGameTest", "record.putString(\"state\", \"skipped\");")).size());
+        assertEquals(0, bypassedSystems(new Source("AGameTest", "dock.putString(\"state\", \"IDLE\");")).size());
+        String piloted = "void f(ClientGameTestContext c) {\n    ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen);\n    c.runOnClient(mc -> mc.gui.screen().onClose());\n";
+        assertEquals(1, unawaitedViewCloses(new Source("SomeClientGameTest", withoutComments(piloted + "    world.getServer().runOnServer(server -> ShipService.open(p, helm, \"Ready\"));\n    ClientWaits.terminal(c);\n}"))).size());
+        assertEquals(0, unawaitedViewCloses(new Source("SomeClientGameTest", withoutComments(piloted + "    ClientWaits.returnedToControls(c);\n}"))).size());
+        assertEquals(0, unawaitedViewCloses(new Source("SomeClientGameTest", withoutComments("void f(ClientGameTestContext c) {\n    c.runOnClient(mc -> mc.gui.screen().onClose());\n    ClientWaits.terminal(c);\n}"))).size());
+        String holding = "@GameTest(maxTicks = 400)\npublic void drops(GameTestHelper ctx)\n{\n    var f = new ShipStorageGameTest.Fixture(ctx, 1);\n";
+        assertEquals(1, entitiesBeforeLoading(new Source("SomeGameTest", withoutComments(holding + "    space.addFreshEntity(item);\n}"))).size());
+        assertEquals(0, entitiesBeforeLoading(new Source("SomeGameTest", withoutComments(holding + "    TestWaits.loaded(ctx, () -> space.addFreshEntity(item));\n}"))).size());
+        assertEquals(0, entitiesBeforeLoading(new Source("SomeGameTest", withoutComments("@GameTest\npublic void plot(GameTestHelper ctx)\n{\n    ctx.getLevel().addFreshEntity(item);\n}"))).size());
+        assertEquals(0, entitiesBeforeLoading(new Source("SomeGameTest", withoutComments("@GameTest\npublic void first(GameTestHelper ctx)\n{\n    level.addFreshEntity(cow);\n    TestWaits.hold(ctx, level, 0, 0);\n    TestWaits.launchSlot(ctx, slot -> {});\n}"))).size());
+        assertEquals(1, unseededRolls(new Source("SomeService", "long seed = new Random().nextLong();")).size());
+        assertEquals(1, unseededRolls(new Source("SomeService", "int pick = ThreadLocalRandom.current().nextInt(4);")).size());
+        assertEquals(0, unseededRolls(new Source("SomeService", "var random = new Random(seed ^ 7);")).size());
+        assertEquals(0, unseededRolls(new Source("ShipSounds", "long id = ThreadLocalRandom.current().nextLong();")).size());
         assertEquals(0, bypassedSystems(new Source("AGameTest", "ShipSystems.stepNow(level, ship);")).size());
         assertEquals(0, unpacedTickLoops(new Source("SomeGameTest", withoutComments("void f() {\n    TestWaits.eachTick(ctx, () -> step());\n}"))).size());
     }

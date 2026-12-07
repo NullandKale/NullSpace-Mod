@@ -29,14 +29,29 @@ $fingerprint = Get-VerificationFingerprint $RepoRoot
 $commit = (& git -C $RepoRoot rev-parse HEAD).Trim()
 $receipt = [ordered]@{status = 'running'; startedUtc = [DateTime]::UtcNow.ToString('o'); commit = $commit; inputsSha256 = $fingerprint; parts = @()}
 function Save-Receipt { Write-VerificationJson (Join-Path $runRoot 'result.json') $receipt }
-# The machine's load and free memory every five seconds, so that "is the CPU saturated?" is answered by the run's own numbers (cpu.csv here).
-$sampler = Start-Job -ArgumentList (Join-Path $runRoot 'cpu.csv') -ScriptBlock {
-    param($file)
+# The machine's load and free memory every five seconds, so that "is the CPU saturated?" is answered by the run's own numbers (cpu.csv here), and what
+# each JVM holds beside them (memory.csv: its private bytes and working set, named by its work folder; "others" is every other process together).
+# processes-at-start.txt lists what held the memory before the run began. Get-MemoryReport.ps1 reads them back with the JVMs' GC logs.
+Get-CimInstance Win32_Process | Sort-Object PrivatePageCount -Descending | Select-Object -First 20 | ForEach-Object { '{0,8:N2} GB  {1} ({2})' -f ($_.PrivatePageCount / 1GB), $_.Name, $_.ProcessId } | Set-Content -LiteralPath (Join-Path $runRoot 'processes-at-start.txt')
+$sampler = Start-Job -ArgumentList (Join-Path $runRoot 'cpu.csv'), (Join-Path $runRoot 'memory.csv') -ScriptBlock {
+    param($file, $memoryFile)
     'time,cpuPercent,freeGB' | Set-Content -LiteralPath $file
+    'time,pid,process,privateGB,workingSetGB' | Set-Content -LiteralPath $memoryFile
     while ($true) {
+        $now = Get-Date -Format 'HH:mm:ss'
         $cpu = (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
         $free = [Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
-        ('{0},{1},{2}' -f (Get-Date -Format 'HH:mm:ss'), $cpu, $free) | Add-Content -LiteralPath $file
+        ('{0},{1},{2}' -f $now, $cpu, $free) | Add-Content -LiteralPath $file
+        $rows = @()
+        $others = 0.0
+        foreach ($process in Get-CimInstance Win32_Process) {
+            if ($process.Name -notin @('java.exe', 'javaw.exe')) { $others += $process.PrivatePageCount; continue }
+            # A test JVM is started from launch.args or launch.cfg in its work folder; anything else is a build tool's.
+            $name = if ($process.CommandLine -match '([^"\s@]+)[\\/]launch\.(args|cfg)') { Split-Path -Leaf $Matches[1] } elseif ($process.CommandLine -match 'Gradle') { 'gradle' } else { 'java' }
+            $rows += ('{0},{1},{2},{3},{4}' -f $now, $process.ProcessId, $name, [Math]::Round($process.PrivatePageCount / 1GB, 2), [Math]::Round($process.WorkingSetSize / 1GB, 2))
+        }
+        $rows += ('{0},0,others,{1},' -f $now, [Math]::Round($others / 1GB, 2))
+        $rows | Add-Content -LiteralPath $memoryFile
         Start-Sleep -Seconds 5
     }
 }
@@ -147,6 +162,7 @@ try {
             Write-Host ('Machine during the run: CPU average {0}%, peak {1}%, {2} of {3} samples at 90% or more; least free memory {4} GB' -f $receipt.machine.cpuAveragePercent, $receipt.machine.cpuPeakPercent, $receipt.machine.samplesAbove90Percent, $receipt.machine.samples, $receipt.machine.minFreeGB)
         }
     } catch { }
+    try { & (Join-Path $scripts 'Get-MemoryReport.ps1') -RunRoot $runRoot } catch { Write-Host "Memory report failed: $($_.Exception.Message)" }
     $receipt.finishedUtc = [DateTime]::UtcNow.ToString('o')
     $receipt.elapsedSeconds = [Math]::Round(([DateTime]::UtcNow - [DateTime]::Parse($receipt.startedUtc).ToUniversalTime()).TotalSeconds)
     Save-Receipt

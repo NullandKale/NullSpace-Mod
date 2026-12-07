@@ -251,6 +251,29 @@ public final class ClientWaits
         servedTerminal(context, true);
     }
 
+    /**
+     * After a pilot or camera view is closed: waits for the ship controller the server reopens on its own ("Returned to ship controls"). A test that opened
+     * the controller itself straight after closing a view raced that reopening, and the late one replaced the camera view the test opened next
+     * (NavigationClientGameTest in the release check of December 6). Every close of a view in a graphical test is followed by this (GameTestHygieneTest).
+     */
+    public static void returnedToControls(ClientGameTestContext context)
+    {
+        controller(context);
+        waitFor(context, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TerminalScreen t && t.status().startsWith("Returned to ship controls"));
+    }
+
+    /** Closes the pilot or camera view on screen and waits for the controller the server reopens ({@link #returnedToControls}). */
+    public static void viewClosed(ClientGameTestContext context)
+    {
+        context.runOnClient(mc ->
+        {
+            if (!(mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.ShipPilotScreen view))
+                throw new AssertionError("No pilot or camera view is open to close: " + mc.gui.screen());
+            view.onClose();
+        });
+        returnedToControls(context);
+    }
+
     private static void servedTerminal(ClientGameTestContext context, boolean controller)
     {
         var server = context.computeOnClient(Minecraft::getSingleplayerServer);

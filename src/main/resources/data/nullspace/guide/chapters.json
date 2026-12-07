@@ -23,7 +23,7 @@
       "pages": [
         "Make a flat dirt/grass rectangle inside a complete cobblestone ring, at most 32 x 32. Put the Pad Computer on the ring and choose Register pad.",
         "Show pad area marks what stays on the ground. Keep the ship within 32 blocks above the floor and leave clear sky. Registering a pad does not build a ship.",
-        "Habs have a pad by their door; the first landing wrecks it. A Pad Package, found in derelicts, used in orbit sets a course to the nearest free hab pad or Terra village port."
+        "Habs have a pad outside, facing their entrance; the first landing wrecks it. A Pad Package, found in derelicts, used in orbit sets a course to the nearest free hab pad or Terra village port."
       ]
     },
     {

@@ -60,7 +60,7 @@ if ($ExtraClasspath.Count) { $classpath += [IO.Path]::PathSeparator + ($ExtraCla
 $launchConfig = Join-Path $work 'launch.cfg'
 [IO.File]::WriteAllText($launchConfig, $config, [Text.UTF8Encoding]::new($false))
 $arguments = @($spec.jvmArgs | Where-Object { -not $_.StartsWith('@') -and -not $_.StartsWith('-Dfabric.dli.config=') })
-$arguments += @('-Xmx12G', "-Dfabric.dli.config=$launchConfig", "-Dfabric-api.gametest.report-file=$work/native-tests.xml")
+$arguments += @('-Xmx12G', (Get-GcLogArgument $work), "-Dfabric.dli.config=$launchConfig", "-Dfabric-api.gametest.report-file=$work/native-tests.xml")
 $arguments += @($JvmProperties)
 if (-not $Client) { $arguments += '-Dnullspace.test.explicitSelection=true' }
 if ($Jitter -gt 0) {

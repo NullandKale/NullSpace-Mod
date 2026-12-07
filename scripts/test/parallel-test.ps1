@@ -177,7 +177,7 @@ try {
         # Servers 5 GB: two of them ran out of 4 GB beside the large hab gallery. Clients 4 GB.
         # A server world keeps every ship, station and hab its tests leave (they share it): a third of the classes needs more than 5 GB.
         $heap = if ($slot.kind -eq 'server') { '-Xmx6G' } else { '-Xmx4G' }
-        $arguments += @($heap,"-Dfabric.dli.config=$launchConfig","-Dnullspace.test.queue=$queueRoot","-Dnullspace.test.worker=$partName",'-Dnullspace.test.discardWorld=true')
+        $arguments += @($heap,(Get-GcLogArgument $work),"-Dfabric.dli.config=$launchConfig","-Dnullspace.test.queue=$queueRoot","-Dnullspace.test.worker=$partName",'-Dnullspace.test.discardWorld=true')
         if ($Coverage) {
             $agent = Join-Path $root 'build/coverage-agent/jacocoagent.jar'
             if (-not (Test-Path -LiteralPath $agent)) { throw 'Missing exported coverage agent' }

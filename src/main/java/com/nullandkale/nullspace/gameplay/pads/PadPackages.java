@@ -140,12 +140,14 @@ public final class PadPackages
         var start = starter(level);
         var out = new ArrayList<Site>();
         int cellX = Math.floorDiv(start.getX(), HabSites.SPACING), cellZ = Math.floorDiv(start.getZ(), HabSites.SPACING);
-        for (int dx = -REACH; dx <= REACH; dx++)
-            for (int dz = -REACH; dz <= REACH; dz++)
-            {
-                var site = HabSites.site(level.getSeed(), cellX + dx, cellZ + dz);
-                out.add(new Site(true, cellX + dx, cellZ + dz, Math.hypot(site.x() - start.getX(), site.z() - start.getZ())));
-            }
+        // Hab sites on a generated planet surface; a flat world has none.
+        if (NaturalHabs.surface(level))
+            for (int dx = -REACH; dx <= REACH; dx++)
+                for (int dz = -REACH; dz <= REACH; dz++)
+                {
+                    var site = HabSites.site(level.getSeed(), cellX + dx, cellZ + dz);
+                    out.add(new Site(true, cellX + dx, cellZ + dz, Math.hypot(site.x() - start.getX(), site.z() - start.getZ())));
+                }
         if (level.dimension().equals(Level.OVERWORLD))
         {
             var villages = level.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET).get(BuiltinStructureSets.VILLAGES);
@@ -216,11 +218,12 @@ public final class PadPackages
     /** Returned by a site's look when the search waits for it to be built. */
     private static final PadRegistry.Pad WAIT = new PadRegistry.Pad("", "", "", BlockPos.ZERO, new PadScanner.Pad(0, 0, 0, 0, 0));
 
-    /** A hab cell's pad: the hab planned and built if it is not yet, then its pad if it has one. */
+    /** A hab cell's pad: the hab (or, in a world without habs, only its pad) planned and built if it is not yet, then the pad if it has one. */
     private static PadRegistry.Pad hab(ServerLevel level, Operation operation, Site site)
     {
         var server = level.getServer();
-        var record = NaturalHabs.consider(level, site.x(), site.z());
+        // Where the world builds no habs (structures turned off), the site gets only its pad (owner, December 6).
+        var record = NaturalHabs.consider(level, site.x(), site.z(), !NaturalHabs.builds(level));
         var build = NaturalHabs.begin(server, NaturalHabs.key(level, site.x(), site.z()));
         if (build.isPresent())
         {

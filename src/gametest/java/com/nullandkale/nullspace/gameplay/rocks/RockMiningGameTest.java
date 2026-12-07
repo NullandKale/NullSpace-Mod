@@ -341,9 +341,24 @@ public final class RockMiningGameTest
             var at = scoop(base);
             var scoop = (CargoScoopBlockEntity) level.getBlockEntity(at);
             ctx.assertTrue(scoop.problem(level) == FarmStop.NOBODY_ABOARD, "A ship's drones need someone aboard: " + scoop.problem(level));
-            ship.putString("kind", "station");
-            ctx.assertTrue(scoop.problem(level) != FarmStop.NOBODY_ABOARD, "A station's mine with nobody aboard: " + scoop.problem(level));
-            ship.remove("kind");
+            // A station of the test's own, in the same zone with nobody aboard: its scoop does not wait for a crew.
+            var stationBase = TestPlaces.ground(ctx, 96);
+            var station = new CompoundTag();
+            station.putString("id", UUID.randomUUID().toString());
+            station.putString("kind", "station");
+            station.putString("dimension", TravelService.SPACE.identifier().toString());
+            station.putLong("base", stationBase.asLong());
+            station.putInt("width", 8);
+            station.putInt("height", 8);
+            station.putInt("depth", 8);
+            station.putString("localSpace", zone);
+            TestVessels.add(server, station);
+            var stationScoop = stationBase.offset(2, 1, 2);
+            level.setBlock(stationScoop, FarmBlocks.CARGO_SCOOP.defaultBlockState(), Block.UPDATE_ALL);
+            var stationProblem = ((CargoScoopBlockEntity) level.getBlockEntity(stationScoop)).problem(level);
+            ctx.assertTrue(stationProblem != FarmStop.NOBODY_ABOARD && stationProblem != FarmStop.NOT_ABOARD, "A station's scoop mines with nobody aboard: " + stationProblem);
+            level.setBlock(stationScoop, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            TestVessels.remove(server, station);
             aboard(ctx, level, base);
             ctx.assertTrue(scoop.problem(level) == FarmStop.NO_MINERS, "With nobody missing, it needs drones: " + scoop.problem(level));
             scoop.setItem(0, new ItemStack(FarmBlocks.DRONE_ITEM, CargoScoopBlockEntity.DRONES));

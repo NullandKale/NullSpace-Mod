@@ -138,9 +138,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
             ClientWaits.controller(c);
             ShipControlTestUi.action(c, ShipControl.Action.CAMERA);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen);
-            c.runOnClient(mc -> mc.gui.screen().onClose());
-            // Closing a pilot or camera view hands the player back to the ship controller: wait for the server to have reopened it.
-            ClientWaits.controller(c);
+            ClientWaits.viewClosed(c);
             c.runOnClient(mc ->
             {
                 if (!((TerminalScreen) mc.gui.screen()).buffer().row(14).contains("Home"))

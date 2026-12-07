@@ -1,25 +1,22 @@
 package com.nullandkale.nullspace.gameplay.pads;
 
 import com.nullandkale.nullspace.content.BrokenMachines;
-import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.operations.Operation;
 import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.PadRepository;
+import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.habs.HabPads;
 import com.nullandkale.nullspace.gameplay.habs.NaturalHabs;
-import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.navigation.ShipDestination;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
-import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
-import com.nullandkale.nullspace.worldgen.sites.VillagePorts;
 
 import java.util.*;
 
@@ -29,28 +26,33 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
- * Hab pads and the Pad Package (docs/design/procedural-generation.md#pad-package, docs/development/0.10.0-build-plan.md#commit-4-pads-the-pad-package-and-the-release):
- * used in orbit, a package builds the nearest hab that is not built yet and sets the ship's course to its pad, and is taken; refused off a ship or where
- * there is nothing to land on, it is kept; a search that finds no free pad gives it back; on Terra a village port is found as well. Landing on a hab's pad
- * wrecks it as a crash wrecks its pad and unregisters it, sparing the hab.
+ * The Pad Package (docs/design/procedural-generation.md#pad-package, docs/development/0.10.0-build-plan.md#commit-4-pads-the-pad-package-and-the-release)
+ * in the test server's world, which generates no structures and so builds no habs: used in orbit, a package gives the nearest hab site only its pad, where
+ * the hab's would stand, sets the ship's course to it and is taken; refused off a ship, aboard a station or where there is nothing to land on, it is kept; a
+ * ship that leaves orbit gets it back. Landing on the pad wrecks it as a crash wrecks its pad and unregisters it, and the pad mended is the player's. A hab
+ * built with its pad, and the landing that spares the hab, are in NaturalHabGameTest; the package in a world with habs and villages is in
+ * PadPackageClientGameTest.
  */
 public final class PadPackageGameTest
 {
     /** A reference ship in orbit of a region, its record's fields as a real ship's. */
-    private static CompoundTag ship(MinecraftServer server, String region)
+    public static CompoundTag ship(MinecraftServer server, String region)
+    {
+        return ship(server, region, "ship");
+    }
+
+    /** A reference vessel of a kind ("ship" or "station") in orbit of a region, its record's fields as a real one's. */
+    public static CompoundTag ship(MinecraftServer server, String region, String kind)
     {
         var level = server.getLevel(TravelService.SPACE);
         var base = TestPlaces.space(server);
         var helm = ShipTestFixture.build(level, base);
         var ship = new CompoundTag();
         ship.putString("id", UUID.randomUUID().toString());
-        ship.putString("kind", "ship");
+        ship.putString("kind", kind);
         ship.putString("dimension", level.dimension().identifier().toString());
         ship.putString("localSpace", region);
         ship.putLong("base", base.above().asLong());
@@ -61,7 +63,8 @@ public final class PadPackageGameTest
         return TestVessels.add(server, ship);
     }
 
-    private static BlockPos aboard(CompoundTag ship)
+    /** A place aboard a reference ship, where a player would use a package. */
+    public static BlockPos aboard(CompoundTag ship)
     {
         return WorldStore.pos(ship, "base").offset(3, 2, 3);
     }
@@ -72,7 +75,7 @@ public final class PadPackageGameTest
     }
 
     @GameTest(maxTicks = 600000)
-    public void aPackageBuildsTheNearestHabAndLandsOnItsPadWhichTheLandingWrecks(GameTestHelper ctx)
+    public void inAWorldWithoutHabsAPackageGivesTheNearestHabSiteOnlyItsPadWhichTheLandingWrecks(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var space = server.getLevel(TravelService.SPACE);
@@ -100,10 +103,12 @@ public final class PadPackageGameTest
             ctx.assertTrue(!after.contains(PadPackages.TAG) && destination != null && destination.kind() == ShipDestination.Kind.PAD && destination.region().equals(region), "The search ends by setting a course to a pad over " + region);
             var pad = PadRepository.get(server).id(destination.reference());
             ctx.assertTrue(pad != null, "The course is to a registered pad");
-            var record = HabPads.hab(server, pad.id()).orElseThrow(() -> new IllegalStateException("The pad is a hab's"));
-            ctx.assertTrue(record.getStringOr("state", "").equals("built"), "Its hab is built");
+            var record = HabPads.hab(server, pad.id()).orElseThrow(() -> new IllegalStateException("The pad is a hab site's"));
             var surface = WorldStore.level(server, pad.dimension());
-            // The nearest hab with a pad: every site before it was found unsuitable.
+            ctx.assertTrue(!NaturalHabs.builds(surface), "The test server's world builds no habs");
+            ctx.assertTrue(record.getStringOr("state", "").equals("built") && record.getBooleanOr("padOnly", false) && !record.contains("id"), "The site is given only its pad, and no hab is registered there");
+            ctx.assertTrue(pad.name().startsWith("Landing "), "A pad with no hab is not named after one: " + pad.name());
+            // The nearest hab site that suits: every site before it was found unsuitable.
             var sites = PadPackages.sites(surface);
             int index = 0;
             while (sites.get(index).x() != record.getIntOr("cellX", 0) || sites.get(index).z() != record.getIntOr("cellZ", 0))
@@ -111,17 +116,16 @@ public final class PadPackageGameTest
                 ctx.assertTrue(NaturalHabs.consider(surface, sites.get(index).x(), sites.get(index).z()).getStringOr("state", "").equals("skipped"), "Every nearer hab site was found unsuitable");
                 index++;
             }
-            var vessel = WorldStore.get(server).repository().find(record.getStringOr("id", ""));
-            var hab = WorldStore.bounds(vessel);
             var b = pad.bounds();
-            ctx.assertTrue(b.width() == HabPads.SIDE && b.depth() == HabPads.SIDE, "A hab's pad takes the largest ship");
-            ctx.assertTrue(b.minX() - 1 > hab.max().getX() || b.maxX() + 1 < hab.min().getX() || b.minZ() - 1 > hab.max().getZ() || b.maxZ() + 1 < hab.min().getZ(), "The pad and its ring lie outside the hab");
+            ctx.assertTrue(b.width() == HabPads.SIDE && b.depth() == HabPads.SIDE, "A hab site's pad takes the largest ship");
+            var min = WorldStore.pos(record, "min");
+            var max = WorldStore.pos(record, "max");
+            ctx.assertTrue(min.getX() == b.minX() - 1 && max.getX() == b.maxX() + 1 && min.getZ() == b.minZ() - 1 && max.getZ() == b.maxZ() + 1, "Nothing but the pad and its ring was built");
             ctx.assertTrue(surface.getBlockState(pad.computer()).is(PadComputers.BLOCK), "The pad has its Pad Computer");
             ctx.assertTrue(surface.getBlockState(new BlockPos(b.minX() + 16, b.y(), b.minZ() + 16)).is(Blocks.DIRT) && surface.getBlockState(new BlockPos(b.minX() - 1, b.y(), b.minZ() + 3)).is(Blocks.COBBLESTONE), "It is a dirt floor in a cobblestone ring");
             for (int y = 1; y <= 32; y++)
                 ctx.assertTrue(surface.getBlockState(new BlockPos(b.minX() + 16, b.y() + y, b.minZ() + 16)).isAir(), "The sky over the pad is clear");
 
-            var core = WorldStore.pos(vessel, "controller");
             HabPads.landed(server, pad.id());
             ctx.assertTrue(surface.getBlockState(pad.computer()).is(BrokenMachines.PAD_COMPUTER), "The landing breaks the Pad Computer");
             ctx.assertTrue(PadRepository.get(server).id(pad.id()) == null && record.getBooleanOr("padWrecked", false), "The wrecked pad is registered no more");
@@ -132,79 +136,62 @@ public final class PadPackageGameTest
                         gone++;
             ctx.assertTrue(gone > 0, "Part of the ring is blown away");
             ctx.assertTrue(surface.getBlockState(new BlockPos(b.minX() + 16, b.y(), b.minZ() + 16)).is(Blocks.DIRT), "The floor under the ship is unharmed");
-            ctx.assertTrue(surface.getBlockState(core).is(ModBlocks.STATION_CORE), "The hab beside the pad is spared");
+
+            // Mended and given a new computer, it is the player's pad: registered again as any pad is, and a landing leaves it alone.
+            for (int x = b.minX() - 1; x <= b.maxX() + 1; x++)
+                for (int z = b.minZ() - 1; z <= b.maxZ() + 1; z++)
+                {
+                    boolean ring = x < b.minX() || x > b.maxX() || z < b.minZ() || z > b.maxZ();
+                    var at = new BlockPos(x, b.y(), z);
+                    if (ring && !surface.getBlockState(at).is(Blocks.COBBLESTONE))
+                        surface.setBlock(at, Blocks.COBBLESTONE.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
+                }
+            surface.setBlock(pad.computer(), PadComputers.BLOCK.defaultBlockState().setValue(com.nullandkale.nullspace.content.machine.PadComputerBlock.FACING, net.minecraft.core.Direction.WEST), net.minecraft.world.level.block.Block.UPDATE_ALL);
+            var scan = PadComputers.inspect(surface, pad.computer());
+            ctx.assertTrue(scan.valid() && scan.pad().equals(b), "The mended ring is a pad again: " + scan.message());
+            String registered;
+            try
+            {
+                registered = PadComputers.register(surface, pad.computer(), scan.pad(), "Mended " + pad.name());
+            }
+            catch (java.io.IOException error)
+            {
+                throw new java.io.UncheckedIOException(error);
+            }
+            ctx.assertTrue(registered.startsWith("Registered"), "It registers: " + registered);
+            var mended = PadRegistry.read(server).stream().filter(p -> p.dimension().equals(pad.dimension()) && p.computer().equals(pad.computer())).findFirst().orElseThrow();
+            ctx.assertTrue(!mended.id().equals(pad.id()) && HabPads.hab(server, mended.id()).isEmpty(), "The mended pad is the player's, not the site's");
+            HabPads.landed(server, mended.id());
+            ctx.assertTrue(surface.getBlockState(pad.computer()).is(PadComputers.BLOCK) && PadRepository.get(server).id(mended.id()) != null, "A landing on the mended pad leaves it as it is");
             ctx.succeed();
         });
     }
 
     @GameTest(maxTicks = 12000)
-    public void aSearchThatFindsNoFreePadGivesThePackageBack(GameTestHelper ctx)
+    public void aShipThatLeavesOrbitGetsItsPackageBackAndAStationIsRefused(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
+        var space = server.getLevel(TravelService.SPACE);
         var player = ctx.makeMockServerPlayerInLevel();
         String region = TestZones.landable(server);
-        var surface = server.getLevel(PlanetSurfaces.dimension(server, region));
-        // Every hab site in reach has been found unsuitable for a hab.
-        for (var site : PadPackages.sites(surface))
-        {
-            var record = NaturalHabs.consider(surface, site.x(), site.z());
-            if (!record.getStringOr("state", "").equals("built"))
-                record.putString("state", "skipped");
-        }
-        var ship = ship(server, region);
         var stack = new ItemStack(PadPackages.ITEM, 1);
-        PadPackages.use(server.getLevel(TravelService.SPACE), aboard(ship), player.getUUID(), stack);
+        var station = ship(server, region, "station");
+        String refused = PadPackages.use(space, aboard(station), player.getUUID(), stack);
+        ctx.assertTrue(refused.startsWith("Use the Pad Package aboard a ship") && stack.getCount() == 1, "A station is no ship to bring down, and the package is kept: " + refused);
+        var ship = ship(server, region, "ship");
+        String id = ship.getStringOr("id", "");
+        PadPackages.use(space, aboard(ship), player.getUUID(), stack);
         ctx.assertTrue(stack.isEmpty(), "The package is taken while it searches");
         var operation = search(server, ship);
+        // The ship leaves for a nebula before the search has looked at a site: it is no longer in orbit of the body it was used over.
+        String nebula = StarSystems.galaxy(server).features().stream().filter(f -> f.type() == GalaxyPlan.FeatureType.NEBULA).findFirst().orElseThrow().id();
+        WorldStore.get(server).repository().mutate(new ShipRepository.ShipId(id), ShipRepository.Mutation.CONFIGURATION, candidate -> candidate.putString("localSpace", nebula));
         TestWaits.on(ctx, operation, () ->
         {
-            ctx.assertTrue(operation.state() == Operation.State.FAILED, "With no free pad in reach the search fails: " + operation);
-            ctx.assertTrue(!WorldStore.get(server).repository().find(ship.getStringOr("id", "")).contains(PadPackages.TAG), "The ship's search is over");
+            ctx.assertTrue(operation.state() == Operation.State.FAILED, "A ship that left orbit stops the search: " + operation);
+            var after = WorldStore.get(server).repository().find(id);
+            ctx.assertTrue(!after.contains(PadPackages.TAG) && ShipDestination.selected(after) == null, "The search is over and set no course");
             ctx.assertTrue(player.getInventory().countItem(PadPackages.ITEM) == 1, "The package is given back");
-            ctx.succeed();
-        });
-    }
-
-    @GameTest(maxTicks = 12000)
-    public void onTerraAPackageFindsAVillagePort(GameTestHelper ctx)
-    {
-        var server = ctx.getLevel().getServer();
-        var level = server.overworld();
-        var player = ctx.makeMockServerPlayerInLevel();
-        // The first village region chosen for a port; the hab sites nearer the spawn have been found unsuitable.
-        var sites = PadPackages.sites(level);
-        var target = sites.stream().filter(s -> !s.hab() && VillagePorts.chosen(level.getSeed(), new ChunkPos(s.x(), s.z()))).findFirst().orElseThrow();
-        for (var site : sites.subList(0, sites.indexOf(target)))
-            if (site.hab())
-            {
-                var record = NaturalHabs.consider(level, site.x(), site.z());
-                ctx.assertTrue(!record.getStringOr("state", "").equals("built"), "No hab near Terra's spawn is built in the test world");
-                record.putString("state", "skipped");
-            }
-        var ports = WorldStore.get(server).section("villagePorts");
-        String key = Long.toString(new ChunkPos(target.x(), target.z()).pack());
-        if (!ports.getCompoundOrEmpty(key).getStringOr("state", "").equals("built"))
-        {
-            // The village's port, built as the village's first load builds it, beside a square of test ground.
-            var square = TestPlaces.ground(server, 0);
-            var computer = VillagePorts.build(level, new BoundingBox(square.getX() + 100, 0, square.getZ() + 100, square.getX() + 160, 40, square.getZ() + 160), 42);
-            ctx.assertTrue(computer != null, "A flat site takes the port");
-            var record = new CompoundTag();
-            record.putString("state", "built");
-            record.putLong("computer", computer.asLong());
-            ports.put(key, record);
-        }
-        var computer = BlockPos.of(ports.getCompoundOrEmpty(key).getLongOr("computer", 0));
-        var ship = ship(server, LocalSpaces.HOME);
-        var stack = new ItemStack(PadPackages.ITEM, 1);
-        PadPackages.use(server.getLevel(TravelService.SPACE), aboard(ship), player.getUUID(), stack);
-        var operation = search(server, ship);
-        TestWaits.onDone(ctx, operation, () ->
-        {
-            var destination = ShipDestination.selected(WorldStore.get(server).repository().find(ship.getStringOr("id", "")));
-            var pad = destination == null ? null : PadRepository.get(server).id(destination.reference());
-            ctx.assertTrue(pad != null && pad.dimension().equals(Level.OVERWORLD.identifier().toString()) && pad.computer().equals(computer), "The course is to the village's port");
-            ctx.assertTrue(stack.isEmpty() && player.getInventory().countItem(PadPackages.ITEM) == 0, "The package was used");
             ctx.succeed();
         });
     }

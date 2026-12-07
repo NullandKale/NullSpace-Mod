@@ -158,6 +158,7 @@
       "com.nullandkale.nullspace.content.RecipeClientGameTest",
       "com.nullandkale.nullspace.gameplay.navigation.NavigationClientGameTest",
       "com.nullandkale.nullspace.gameplay.pads.PadPreviewClientGameTest",
+      "com.nullandkale.nullspace.gameplay.pads.PadPackageClientGameTest",
       "com.nullandkale.nullspace.gameplay.scene.ExpansionClientGameTest",
       "com.nullandkale.nullspace.content.guide.GuideClientGameTest",
       "com.nullandkale.nullspace.gameplay.ship.FirstTripClientGameTest",

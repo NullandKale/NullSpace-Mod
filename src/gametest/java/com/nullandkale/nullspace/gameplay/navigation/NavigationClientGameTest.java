@@ -149,20 +149,16 @@ public final class NavigationClientGameTest implements FabricClientGameTest
             c.runOnClient(mc -> mc.gui.screen().onClose());
             world.getServer().runOnServer(server ->
             {
-                var p = world.getConnection().getServerPlayer();
-                var s = SceneService.observer(p);
+                var s = SceneService.observer(world.getConnection().getServerPlayer());
                 if (s.getDoubleOr("simVX", 0) == 0 && s.getDoubleOr("simVY", 0) == 0 && s.getDoubleOr("simVZ", 0) == 0)
                     throw new AssertionError("Releasing the helm must leave the ship's momentum; the computer brakes it over time");
-                ShipService.open(p, WorldStore.pos(s, "controller"), "Ready");
             });
-            ClientWaits.terminal(c);
+            // The server reopens the controller itself; opening it here as well raced that, and the late one replaced the camera view opened next.
+            ClientWaits.returnedToControls(c);
             ShipControlTestUi.action(c, ShipControl.Action.CAMERA);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen s && !s.canPilot());
-            c.runOnClient(mc -> mc.gui.screen().onClose());
-            // Closing a pilot or camera view hands the player back to the ship controller: wait for the server to have reopened it.
-            ClientWaits.controller(c);
-            // Closing the camera hands the player back to the ship controller (Piloting): wait for it, or it opens over the Scanner the next step opens.
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Returned to ship controls"));
+            // Wait for the controller again, or it opens over the Scanner the next step opens.
+            ClientWaits.viewClosed(c);
             ShipControlTestUi.ensureScanner(world);
             ShipControlTestUi.starMap(c, world);
             // P9: a local jump, a jump to another chart place in starting range, back to land on
@@ -362,9 +358,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
             });
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-third-person-orbit");
-            c.runOnClient(mc -> mc.gui.screen().onClose());
-            // Closing a pilot or camera view hands the player back to the ship controller: wait for the server to have reopened it.
-            ClientWaits.controller(c);
+            ClientWaits.viewClosed(c);
         }
         ClientTestEvidence.passed(getClass());
     }

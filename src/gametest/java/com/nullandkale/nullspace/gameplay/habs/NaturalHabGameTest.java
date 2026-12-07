@@ -64,8 +64,23 @@ public final class NaturalHabGameTest
                 return;
             }
             var built = assertDungeon(ctx, level, record, vessel);
-            ctx.assertTrue(com.nullandkale.nullspace.core.save.PadRepository.get(server).id(record.getStringOr("pad", "")) != null, "The hab's pad is built and registered with it");
+            var pad = com.nullandkale.nullspace.core.save.PadRepository.get(server).id(record.getStringOr("pad", ""));
+            ctx.assertTrue(pad != null && pad.name().startsWith("Hab "), "The hab's pad is built and registered with it");
+            var b = pad.bounds();
+            ctx.assertTrue(b.minX() - 1 > bounds.max().getX() || b.maxX() + 1 < bounds.min().getX() || b.minZ() - 1 > bounds.max().getZ() || b.maxZ() + 1 < bounds.min().getZ(), "The pad and its ring lie outside the hab");
             var core = built.core();
+            // The first landing wrecks the pad as a crash wrecks its pad, and spares the hab beside it.
+            HabPads.landed(server, pad.id());
+            ctx.assertTrue(level.getBlockState(pad.computer()).is(com.nullandkale.nullspace.content.BrokenMachines.PAD_COMPUTER), "The landing breaks the Pad Computer");
+            ctx.assertTrue(com.nullandkale.nullspace.core.save.PadRepository.get(server).id(pad.id()) == null && record.getBooleanOr("padWrecked", false), "The wrecked pad is registered no more");
+            int gone = 0;
+            for (int x = b.minX() - 1; x <= b.maxX() + 1; x++)
+                for (int z : new int[]{b.minZ() - 1, b.maxZ() + 1})
+                    if (level.getBlockState(new BlockPos(x, b.y(), z)).isAir())
+                        gone++;
+            ctx.assertTrue(gone > 0, "Part of the ring is blown away");
+            ctx.assertTrue(level.getBlockState(new BlockPos(b.minX() + 16, b.y(), b.minZ() + 16)).is(Blocks.DIRT), "The floor under the ship is unharmed");
+            ctx.assertTrue(level.getBlockState(core).is(ModBlocks.STATION_CORE), "The hab beside the pad is spared");
             var inventories = built.inventories();
             inventories.forEach(p ->
             {

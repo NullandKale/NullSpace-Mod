@@ -123,9 +123,11 @@ public final class HabPads
             return;
         var pad = place.pad();
         var taken = PadRegistry.read(level.getServer()).stream().map(p -> p.name().toLowerCase(Locale.ROOT)).toList();
-        String name = "Hab " + (pad.minX() + SIDE / 2) + " " + (pad.minZ() + SIDE / 2);
+        // A site given only its pad has no hab to name it after.
+        String prefix = record.getBooleanOr("padOnly", false) ? "Landing " : "Hab ";
+        String name = prefix + (pad.minX() + SIDE / 2) + " " + (pad.minZ() + SIDE / 2);
         for (int suffix = 2; taken.contains(name.toLowerCase(Locale.ROOT)); suffix++)
-            name = "Hab " + (pad.minX() + SIDE / 2) + " " + (pad.minZ() + SIDE / 2) + " " + suffix;
+            name = prefix + (pad.minX() + SIDE / 2) + " " + (pad.minZ() + SIDE / 2) + " " + suffix;
         try
         {
             String result = PadComputers.register(level, place.computer(), pad, name, false);
@@ -160,7 +162,7 @@ public final class HabPads
 
     /**
      * A ship has landed on a pad: a hab's pad is wrecked as a crash wrecks its pad, with the ship on its floor and the hab beside it spared, and is registered
-     * no more. Any other pad is left alone.
+     * no more. A hab site's pad built without its hab (NaturalHabs.consider) is wrecked the same way. Any other pad is left alone.
      */
     public static void landed(MinecraftServer server, String padId)
     {
@@ -176,7 +178,7 @@ public final class HabPads
         long seed = level.getSeed() ^ pad.computer().asLong();
         CrashSites.wreckRing(level, site, pad.computer(), seed);
         AABB hab = null;
-        if (record.get().contains("min"))
+        if (record.get().contains("min") && !record.get().getBooleanOr("padOnly", false))
         {
             var min = WorldStore.pos(record.get(), "min");
             var max = WorldStore.pos(record.get(), "max");

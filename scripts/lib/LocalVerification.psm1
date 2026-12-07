@@ -218,4 +218,11 @@ function Assert-VerificationNativeRegistration([string] $Workspace) {
     $mod = Read-VerificationJson (Join-Path $Workspace 'src/gametest/resources/fabric.mod.json')
     Assert-VerificationInventory $declared @($mod.entrypoints.'fabric-gametest')
 }
-Export-ModuleMember -Function Quote-JavaArgument,Write-JavaArguments,Read-SharedText,Read-VerificationJson,Write-VerificationJson,Assert-VerificationMarker,Get-VerificationFingerprint,Assert-VerificationFingerprint,Assert-VerificationInventory,Get-VerificationShards,Get-VerificationDurations,Get-VerificationNativeDurations,Invoke-VerificationScriptShards,Get-VerificationNativeInventory,Assert-VerificationNativeRegistration,Assert-VerificationDiskSpace,Get-VerificationLogSize,Wait-VerificationProcess
+# A GC log in a test JVM's folder: a line per collection with the heap before and after it and what the JVM holds for it, so what a run needs is read from
+# its own numbers (Get-MemoryReport.ps1). -Xlog separates its parts with ':', so the path goes without its drive letter (the drive the run is on).
+function Get-GcLogArgument([string] $Work) {
+    $full = [IO.Path]::GetFullPath($Work)
+    $path = $full.Substring([IO.Path]::GetPathRoot($full).Length - 1).Replace('\', '/').TrimEnd('/') + '/gc.log'
+    return ('-Xlog:gc:file={0}:uptime' -f $path)
+}
+Export-ModuleMember -Function Get-GcLogArgument,Quote-JavaArgument,Write-JavaArguments,Read-SharedText,Read-VerificationJson,Write-VerificationJson,Assert-VerificationMarker,Get-VerificationFingerprint,Assert-VerificationFingerprint,Assert-VerificationInventory,Get-VerificationShards,Get-VerificationDurations,Get-VerificationNativeDurations,Invoke-VerificationScriptShards,Get-VerificationNativeInventory,Assert-VerificationNativeRegistration,Assert-VerificationDiskSpace,Get-VerificationLogSize,Wait-VerificationProcess

@@ -73,6 +73,15 @@ public final class NaturalHabs
     /** Records one exploration candidate. The ordinary terrain tick does the planning and construction. */
     public static CompoundTag consider(ServerLevel level, int cellX, int cellZ)
     {
+        return consider(level, cellX, cellZ, false);
+    }
+
+    /**
+     * Records a candidate; with {@code padOnly}, only its pad is built, where the hab's pad would stand, and no hab (a Pad Package's site in a world that
+     * builds no habs, owner, December 6). A cell already recorded keeps its record.
+     */
+    public static CompoundTag consider(ServerLevel level, int cellX, int cellZ, boolean padOnly)
+    {
         var map = records(level.getServer());
         String key = key(level, cellX, cellZ);
         if (!map.contains(key))
@@ -88,6 +97,8 @@ public final class NaturalHabs
             record.putInt("x", site.x());
             record.putInt("z", site.z());
             record.put("spec", site.spec().save());
+            if (padOnly)
+                record.putBoolean("padOnly", true);
             map.put(key, record);
             WorldStore.get(level.getServer()).requestSave();
         }
@@ -105,19 +116,29 @@ public final class NaturalHabs
         }
     }
 
-    private static boolean surface(ServerLevel level)
+    /** Whether this level has hab sites at all: a generated planet surface, not a flat world. */
+    public static boolean surface(ServerLevel level)
     {
         return PlanetSurfaces.address(level) != null && !(level.getChunkSource().getGenerator() instanceof FlatLevelSource);
     }
 
+    /**
+     * Whether this level has habs: a generated planet surface in a world that generates structures. A Pad Package builds them here even where the
+     * test servers turn off finding them around players ({@code nullspace.habs.enabled}).
+     */
+    public static boolean builds(ServerLevel level)
+    {
+        return level.getServer().getWorldGenSettings().options().generateStructures() && surface(level);
+    }
+
     private static void discover(MinecraftServer server)
     {
-        if (!Boolean.parseBoolean(System.getProperty("nullspace.habs.enabled", "true")) || !server.getWorldGenSettings().options().generateStructures())
+        if (!Boolean.parseBoolean(System.getProperty("nullspace.habs.enabled", "true")))
             return;
         for (var player : server.getPlayerList().getPlayers())
         {
             var level = player.level();
-            if (!surface(level))
+            if (!builds(level))
                 continue;
             int cx = Math.floorDiv(player.blockPosition().getX(), HabSites.SPACING), cz = Math.floorDiv(player.blockPosition().getZ(), HabSites.SPACING);
             for (int dx = -1; dx <= 1; dx++)
@@ -295,6 +316,8 @@ public final class NaturalHabs
         final ServerLevel level;
         final String key;
         final StationSpec spec;
+        /** Only the pad is built, where the hab's would stand: no rooms, vessel or crew (see consider). */
+        final boolean padOnly;
         final CompletableFuture<HabStructure.Build> planning;
         final Set<ChunkPos> held = new LinkedHashSet<>();
         HabStructure.Build build;
@@ -330,6 +353,7 @@ public final class NaturalHabs
             this.key = key;
             level = WorldStore.level(server, record.getStringOr("dimension", ""));
             spec = StationSpec.read(record.getCompoundOrEmpty("spec"));
+            padOnly = record.getBooleanOr("padOnly", false);
             planning = KEY.async(server, () -> HabStructure.build(HabPlanner.generate(spec)));
         }
 
@@ -430,6 +454,9 @@ public final class NaturalHabs
             // The pad beside the hab, on the side nearest its entrance: its blocks are the hab's, so the site's checks (inhabited ground, other vessels and pads,
             // the world's border) cover it too.
             var pad = HabPads.place(corner(all, true), corner(all, false), x + (entrance.x0() + entrance.x1()) / 2, z + (entrance.z0() + entrance.z1()) / 2, (px, pz) -> height(px, pz, Heightmap.Types.WORLD_SURFACE_WG));
+            // A site that gets only its pad keeps the place the hab's blocks gave the pad and sets nothing else.
+            if (padOnly)
+                all.clear();
             HabPads.blocks(pad, (px, pz) -> height(px, pz, Heightmap.Types.OCEAN_FLOOR_WG), all);
             var min = corner(all, true);
             var max = corner(all, false);
@@ -468,7 +495,8 @@ public final class NaturalHabs
             record.putLong("origin", origin.asLong());
             record.putLong("min", bounds.min().asLong());
             record.putLong("max", bounds.max().asLong());
-            record.putString("id", id);
+            if (!padOnly)
+                record.putString("id", id);
             return true;
         }
 
@@ -511,7 +539,7 @@ public final class NaturalHabs
                 }
                 if (com.nullandkale.nullspace.gameplay.travel.TransferLocks.areaBusy(level, bounds))
                     return skip("Another construction or transfer reserves this site");
-                String emerges = cover(0, true);
+                String emerges = padOnly ? null : cover(0, true);
                 if (emerges != null)
                     return skip(emerges);
                 covered = true;
@@ -520,7 +548,7 @@ public final class NaturalHabs
                 record().putString("state", "building");
                 WorldStore.get(server).requestSave();
             }
-            else if (!covered)
+            else if (!covered && !padOnly)
             {
                 // A build taken up after a restart: the stone that grounds the rooms in the terrain is not saved, so it is worked out again for the chunks
                 // still to build, over terrain that is as it was. Chunks already built keep theirs, since setting their blocks again never touches it.
@@ -530,6 +558,14 @@ public final class NaturalHabs
             if (finishing)
                 return true;
             int next = record().getIntOr("next", 0);
+            if (next >= chunks.size() && padOnly)
+            {
+                HabPads.register(level, record(), pad);
+                record().putString("state", "built");
+                WorldStore.get(server).requestSave();
+                NullSpace.LOGGER.info("Natural hab site {} given only its pad at {}", key, pad.computer());
+                return true;
+            }
             if (next >= chunks.size())
             {
                 // The dungeon's air is found a few milliseconds a tick, before it is registered: registering a large one used to stop the server for ten seconds.

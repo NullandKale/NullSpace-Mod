@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.pads.PadPackages;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 
@@ -16,7 +17,7 @@ import net.minecraft.world.level.block.Blocks;
 /** Opt-in fresh-process persistence check driven by planet-restart-test.ps1. */
 public final class PlanetRestartGameTest
 {
-    @GameTest(manualOnly = true, maxTicks = 1200)
+    @GameTest(manualOnly = true, maxTicks = 600000)
     public void restart(GameTestHelper ctx) throws Exception
     {
         String mode = System.getProperty("nullspace.planet.restart.mode", "");
@@ -47,6 +48,14 @@ public final class PlanetRestartGameTest
                 manifest.add(entry);
             }
             store.document("planetRestartProbe", manifest);
+            // A Pad Package searching over Luna when the process dies: the search is saved on the ship and must be taken up again.
+            var searching = com.nullandkale.nullspace.gameplay.pads.PadPackageGameTest.ship(server, "sol_luna");
+            var stack = new net.minecraft.world.item.ItemStack(PadPackages.ITEM, 1);
+            String started = PadPackages.use(server.getLevel(com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE), com.nullandkale.nullspace.gameplay.pads.PadPackageGameTest.aboard(searching), UUID.randomUUID(), stack);
+            ctx.assertTrue(stack.isEmpty() && store.repository().find(searching.getStringOr("id", "")).contains(PadPackages.TAG), "The package's search started before the restart: " + started);
+            var probe = new CompoundTag();
+            probe.putString("ship", searching.getStringOr("id", ""));
+            store.document("planetRestartPackage", probe);
             server.saveEverything(true, true, true);
             Runtime.getRuntime().halt(86);
         }
@@ -67,8 +76,26 @@ public final class PlanetRestartGameTest
                 ctx.assertTrue(PadRegistry.read(server).stream().anyMatch(p -> p.id().equals(entry.getStringOr("pad", "")) && p.dimension().equals(key.identifier().toString())), "Landing registration is retained without rebuilding");
                 ctx.assertTrue(level.getBlockState(marker).is(i == 0 ? Blocks.GOLD_BLOCK : Blocks.DIAMOND_BLOCK), "Revisiting preserves player construction");
             }
-            Files.writeString(Path.of(System.getProperty("nullspace.planet.restart.result")), "passed");
-            ctx.succeed();
+            // The package's search, saved on the ship, was started again with the server and goes on to set a course to a pad over Luna.
+            String ship = store.section("planetRestartPackage").getStringOr("ship", "");
+            ctx.assertTrue(store.repository().find(ship) != null, "The searching ship survived the restart");
+            var search = com.nullandkale.nullspace.core.operations.Operations.current(server, PadPackages.SEARCH, ship);
+            ctx.assertTrue(search.isPresent(), "The restart took the package's search up again");
+            com.nullandkale.nullspace.testing.TestWaits.onDone(ctx, search.get(), () ->
+            {
+                var after = store.repository().find(ship);
+                var destination = ShipDestination.selected(after);
+                ctx.assertTrue(!after.contains(PadPackages.TAG) && destination != null && destination.kind() == ShipDestination.Kind.PAD && destination.region().equals("sol_luna"), "The resumed search set a course to a pad over Luna");
+                try
+                {
+                    Files.writeString(Path.of(System.getProperty("nullspace.planet.restart.result")), "passed");
+                }
+                catch (java.io.IOException error)
+                {
+                    throw new java.io.UncheckedIOException(error);
+                }
+                ctx.succeed();
+            });
         }
         else
             throw new IllegalArgumentException("Unknown planet restart phase");
