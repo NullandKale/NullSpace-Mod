@@ -247,7 +247,7 @@ final class ControllerPanels
             o.statusScroll = 0;
             o.notice = "";
         }, true);
-        o.button(2, 11, 28, "Advanced", ShipControl.Action.ADVANCED);
+        o.button(2, 11, 28, "Ship systems", ShipControl.Action.ADVANCED);
     }
 
     private ControllerPanels()

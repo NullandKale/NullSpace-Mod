@@ -7,7 +7,7 @@ public record ShipCommand(Kind kind, List<String> words)
 {
     public enum Kind
     {
-        HELP(true), PROFILES(true), ROOMS(true), ROOM_HERE(true), AIR_AUDIT(true), DEVICES(true), DOOR_LIST(true), GROUPS(true), PROFILE(false), POWER(false), ORDER(false), SUPPLY(false), DEVICE(false), GROUP_DELETE(false), GROUP_EDIT(false), DOORS(false);
+        HELP(true), ROOMS(true), ROOM_HERE(true), AIR_AUDIT(true), DEVICES(true), DOOR_LIST(true), GROUPS(true), SUPPLY(false), DEVICE(false), LEVEL(false), GROUP_DELETE(false), GROUP_EDIT(false), DOORS(false);
 
         final boolean query;
 
@@ -37,15 +37,12 @@ public record ShipCommand(Kind kind, List<String> words)
         Kind kind = switch (verb)
         {
             case "help" -> n == 1 ? Kind.HELP : null;
-            case "profiles" -> n == 1 ? Kind.PROFILES : null;
             case "rooms" -> n <= 2 ? Kind.ROOMS : null;
             case "room" -> n == 2 && w.get(1).equals("here") ? Kind.ROOM_HERE : null;
             case "air" -> n == 2 && w.get(1).equals("audit") ? Kind.AIR_AUDIT : null;
             case "devices" -> n <= 2 ? Kind.DEVICES : null;
             case "groups" -> n == 1 ? Kind.GROUPS : null;
-            case "profile" -> n == 2 ? Kind.PROFILE : null;
-            case "power" -> n == 3 ? Kind.POWER : null;
-            case "order" -> n == 7 ? Kind.ORDER : null;
+            case "level" -> n == 3 && w.get(2).matches("[0-8]") ? Kind.LEVEL : null;
             case "supply" -> n == 2 && Set.of("on", "off").contains(w.get(1)) ? Kind.SUPPLY : null;
             case "device" -> n == 3 && Set.of("on", "off").contains(w.get(2)) ? Kind.DEVICE : null;
             case "group" -> n == 3 && w.get(2).equals("delete") ? Kind.GROUP_DELETE : n == 4 && w.get(1).matches("[a-z0-9_-]{1,12}") && Set.of("add", "remove").contains(w.get(2)) ? Kind.GROUP_EDIT : null;

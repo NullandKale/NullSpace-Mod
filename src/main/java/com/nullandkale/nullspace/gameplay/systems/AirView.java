@@ -19,7 +19,9 @@ import net.minecraft.server.level.ServerPlayer;
  * The air view (docs/design/ship-systems-and-viewports.md, seeing the air): a player who switches it on is sent the air of the vessel they stand in,
  * a ship, station or hab, twice a second, as one level from 0 (none) to 15 (full) per cell in a window around them, and the faces air leaks through.
  * The client draws each cell as grey fog and each leak as a red mark. A room's air is even throughout (the simulation spreads it at once), so the fog
- * shows how full a room is and the marks show where it is losing air. Only a copy for the eye: the simulation never reads it back.
+ * shows how full a room is and the marks show where it is losing air. It also sends each machine in the window with its power: powered, short (the
+ * ship's pool gives its kind less than it draws) or off (switched off or at level 0), which the client draws as a green, amber or red shell (playtest,
+ * December 6: power works like air, so it is seen like air). Only a copy for the eye: the simulation never reads it back.
  */
 public final class AirView
 {
@@ -47,11 +49,18 @@ public final class AirView
     /** The most leaking faces sent, the worst first. */
     public static final int MAX_LEAKS = 64;
 
+    /** The most machines sent, the nearest first. */
+    public static final int MAX_MACHINES = 128;
+
+    /** A machine's power in the view: it gets all it draws, its kind is short, or it is switched off or at level 0. */
+    public static final byte POWERED = 0, SHORT = 1, OFF = 2;
+
     /**
      * A window of cells from {@code origin} (world position), {@code sx} by {@code sy} by {@code sz}, two 4-bit levels a byte (x fastest, then z, then y);
-     * and the leaking faces in it, each a cell's world position ({@code leaks}) and the side of it the air passes through ({@code sides}, a direction's index).
+     * the leaking faces in it, each a cell's world position ({@code leaks}) and the side of it the air passes through ({@code sides}, a direction's index);
+     * and the machines in it, each a world position ({@code machines}) and its power ({@code power}: {@link #POWERED}, {@link #SHORT} or {@link #OFF}).
      */
-    public record Field(BlockPos origin, int sx, int sy, int sz, byte[] levels, long[] leaks, byte[] sides) implements CustomPacketPayload
+    public record Field(BlockPos origin, int sx, int sy, int sz, byte[] levels, long[] leaks, byte[] sides, long[] machines, byte[] power) implements CustomPacketPayload
     {
 
         public static final Type<Field> TYPE = new Type<>(Identifier.parse("nullspace:air_view_field"));
@@ -67,6 +76,12 @@ public final class AirView
             {
                 b.writeLong(p.leaks[i]);
                 b.writeByte(p.sides[i]);
+            }
+            b.writeVarInt(p.machines.length);
+            for (int i = 0; i < p.machines.length; i++)
+            {
+                b.writeLong(p.machines[i]);
+                b.writeByte(p.power[i]);
             }
         }, b ->
         {
@@ -85,10 +100,20 @@ public final class AirView
                 leaks[i] = b.readLong();
                 sides[i] = (byte) Math.floorMod(b.readByte(), 6);
             }
-            return new Field(origin, sx, sy, sz, levels, leaks, sides);
+            int machineCount = b.readVarInt();
+            if (machineCount < 0 || machineCount > MAX_MACHINES)
+                throw new IllegalArgumentException("Invalid air view machines");
+            var machines = new long[machineCount];
+            var power = new byte[machineCount];
+            for (int i = 0; i < machineCount; i++)
+            {
+                machines[i] = b.readLong();
+                power[i] = (byte) Math.clamp(b.readByte(), POWERED, OFF);
+            }
+            return new Field(origin, sx, sy, sz, levels, leaks, sides, machines, power);
         });
 
-        public static final Field EMPTY = new Field(BlockPos.ZERO, 0, 0, 0, new byte[0], new long[0], new byte[0]);
+        public static final Field EMPTY = new Field(BlockPos.ZERO, 0, 0, 0, new byte[0], new long[0], new byte[0], new long[0], new byte[0]);
 
         /** The level, 0 to 15, of the cell at window coordinates. */
         public int level(int x, int y, int z)
@@ -196,7 +221,35 @@ public final class AirView
             leakArray[i] = leaks.get(i);
             sideArray[i] = sides.get(i);
         }
-        return new Field(base.offset(x0, y0, z0), sx, sy, sz, levels, leakArray, sideArray);
+        var window = new net.minecraft.world.level.levelgen.structure.BoundingBox(base.getX() + x0, base.getY() + y0, base.getZ() + z0, base.getX() + x1, base.getY() + y1, base.getZ() + z1);
+        var shown = machines(level, vessel, r, window, eye);
+        var machineArray = new long[shown.size()];
+        var powerArray = new byte[shown.size()];
+        for (int i = 0; i < machineArray.length; i++)
+        {
+            machineArray[i] = shown.get(i).getKey().asLong();
+            powerArray[i] = shown.get(i).getValue();
+        }
+        return new Field(base.offset(x0, y0, z0), sx, sy, sz, levels, leakArray, sideArray, machineArray, powerArray);
+    }
+
+    /** The machines in the window that draw power (doors aside), the nearest first, each with its power for the view. */
+    static List<Map.Entry<BlockPos, Byte>> machines(net.minecraft.server.level.ServerLevel level, net.minecraft.nbt.CompoundTag vessel, ShipRuntime r, net.minecraft.world.level.levelgen.structure.BoundingBox window, BlockPos eye)
+    {
+        ShipSystems.power(level, vessel, com.nullandkale.nullspace.model.power.PowerBus.System.CONTROLS);
+        var out = new ArrayList<Map.Entry<BlockPos, Byte>>();
+        for (var p : r.equipment)
+        {
+            if (!window.isInside(p))
+                continue;
+            var kind = PowerSystem.kind(level.getBlockState(p));
+            if (kind == null || kind == com.nullandkale.nullspace.model.power.MachinePower.Kind.DOORS)
+                continue;
+            byte power = !ShipSystems.active(r, p) || PowerSystem.level(r, p, kind) == 0 ? OFF : ShipSystems.shortOf(r, kind.system()) ? SHORT : POWERED;
+            out.add(Map.entry(p.immutable(), power));
+        }
+        out.sort(Comparator.comparingDouble(e -> e.getKey().distSqr(eye)));
+        return out.size() > MAX_MACHINES ? List.copyOf(out.subList(0, MAX_MACHINES)) : out;
     }
 
     /**

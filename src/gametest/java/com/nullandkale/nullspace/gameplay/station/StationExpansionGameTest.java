@@ -53,7 +53,6 @@ public final class StationExpansionGameTest
         for (var at : plan.blocks().keySet())
             FuelSystem.provision(level, base.offset(at), 64);
         SystemsUpgrade.upgrade(level, s);
-        s.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 4, 1, 0, 2, 0});
         ShipSystems.stepNow(level, s);
         return s;
     }

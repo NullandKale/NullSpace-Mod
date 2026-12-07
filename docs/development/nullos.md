@@ -43,7 +43,7 @@ while True:
     oxygen = ship.pressure(5, 4, 5)
     if oxygen < 250:
         print(ship.doors("all", "close"))
-        print(ship.power("air", 4))
+        print(ship.supply("on"))
     print(ship.rooms())
     sleep(1)
 ```
@@ -59,8 +59,8 @@ Shell calls use `ship <action> <arguments>`; Python-style calls use `ship.action
 | `status()` | Systems summary |
 | `rooms()` | Structured room oxygen, volume and leak readings |
 | `pressure(x,y,z)` | Gas quantity in a local 0..31 cell; nominal full is 1000 |
-| `power(system, amount)` | Allocation request, 0..8 |
-| `profile(name)`, `order(...)`, `supply(state)` | Shared engineering commands |
+| `level(id, amount)` | One machine's own power level, 0..8, as its screen sets it; doors have none |
+| `supply(state)`, `air(...)` | Shared engineering commands: the supply on or off, the air audit |
 | `doors(group, state)`, `groups()`, `group(...)` | Door groups and open/close commands |
 | `devices()`, `device(id, state)` | Equipment discovery and enablement |
 | `targets()`, `contacts()` | Structured jump targets and local ship contacts |

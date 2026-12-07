@@ -202,7 +202,7 @@
     "name": "Endgame Testbed",
     "manufacturer": "Rivet Works",
     "role": "Testbed",
-    "description": "One deck, self-sufficient, for testing the late game: a farm of wheat, carrots, cocoa and sugar cane, a pen of chickens, cows, sheep and pigs, a lava farm for fuel, and a vault with an enchanting table, brewing, an anvil, a Cargo Scoop with drones, and chests of endgame gear, every NullSpace item and treasure.",
+    "description": "One deck, self-sufficient, for testing the late game: a farm of wheat, carrots, cocoa and sugar cane, a pen of chickens, cows, sheep and pigs, a lava farm for fuel, and a vault with an enchanting table, brewing, an anvil, a Drone Bay with drones, and chests of endgame gear, every NullSpace item and treasure.",
     "color": "orange",
     "armed": false,
     "cargo": false,

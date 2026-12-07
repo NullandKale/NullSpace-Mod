@@ -115,15 +115,16 @@ public final class FarmMachines
                 for (var key : new ArrayList<>(state.held.keySet()))
                     release(server, key);
         });
+        // The event fires while the chunk is still being finished (its block entities are set before it is full), so the record waits for a task of its own:
+        // asking for the machine's block entity then, from inside the load, waited for the very chunk being loaded and hung the server (playtest, December 6).
+        // schedule, not execute: execute runs at once on the server thread.
         ServerBlockEntityEvents.BLOCK_ENTITY_LOAD.register((entity, level) ->
         {
             if (entity instanceof FarmMachine machine)
             {
                 var server = level.getServer();
-                if (server.isSameThread())
-                    known(level, entity.getBlockPos(), machine);
-                else
-                    server.execute(() -> known(level, entity.getBlockPos(), machine));
+                var pos = entity.getBlockPos().immutable();
+                server.schedule(new net.minecraft.server.TickTask(server.getTickCount(), () -> known(level, pos, machine)));
             }
         });
     }
@@ -148,7 +149,9 @@ public final class FarmMachines
     /** Makes sure a machine that has loaded has its record, as its block entity has it (a machine placed by a command or a test included). */
     static void known(ServerLevel level, BlockPos pos, FarmMachine machine)
     {
-        if (!(level.getBlockEntity(pos) instanceof FarmMachine present) || present != machine)
+        // Only a chunk that is loaded and full: this never loads or waits for one (a chunk that unloaded again loads the machine again later).
+        var chunk = level.getChunkSource().getChunkNow(net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()), net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()));
+        if (chunk == null || !(chunk.getBlockEntity(pos) instanceof FarmMachine present) || present != machine)
             return;
         var records = records(level.getServer());
         String key = key(level, pos);
@@ -485,7 +488,7 @@ public final class FarmMachines
         {
             case "mining_laser" -> "Mining Laser";
             case TreeFarmBlockEntity.KIND -> "Tree Farm";
-            case com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.KIND -> "Cargo Scoop";
+            case com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.KIND -> "Drone Bay";
             default -> record.getStringOr("kind", "machine");
         };
         return kind + " at " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " on " + place;

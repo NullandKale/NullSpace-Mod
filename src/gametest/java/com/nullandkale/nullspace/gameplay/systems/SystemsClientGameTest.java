@@ -67,14 +67,20 @@ public final class SystemsClientGameTest implements FabricClientGameTest
                 FuelSystem.provision(level, base.offset(14, 6, 21), 64);
                 var ship = ShipTopology.resolve(level, SphereLab.controller(base));
                 SystemsUpgrade.upgrade(level, ship);
-                ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 2, 1, 1, 2, 0});
                 var p = world.getConnection().getServerPlayer();
                 p.teleportTo(level, base.getX() + 16.5, base.getY() + 16, base.getZ() + 23.5, java.util.Set.of(), 0, 0, true);
             });
             ClientWaits.teleported(world);
             ClientWaits.chunksRendered(world.getConnection());
             world.getServer().runOnServer(server -> SystemsConsole.action(world.getConnection().getServerPlayer(), SphereLab.controller(base), ComputerTerminal.Action.SYSTEMS));
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generation 16"));
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generators can give 16"));
+            // The Ship Systems page opens on how long the ship lasts while nothing is wrong, with each room's air.
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.buffer().row(5).contains("at this draw") && t.buffer().row(8).contains("air"));
+            context.takeScreenshot("nullspace-systems-endurance");
+            // Its Machines and power tab: every machine by kind, with its draw, level and switch.
+            context.runOnClient(c -> com.nullandkale.nullspace.testing.ShipControlTestUi.click((TerminalScreen) c.gui.screen(), 51, 3));
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(5, 18).anyMatch(row -> t.buffer().row(row).contains("Engines: drawing")) && java.util.stream.IntStream.range(5, 18).anyMatch(row -> t.buffer().row(row).contains("[+]")));
+            context.takeScreenshot("nullspace-systems-machines");
             world.getServer().runOnServer(server -> SystemsConsole.action(world.getConnection().getServerPlayer(), SphereLab.controller(base), ComputerTerminal.Action.CONFIGURE, "rooms"));
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("ROOMS"));
             // The next automatic reading must keep the room page.
@@ -87,11 +93,11 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             });
             context.takeScreenshot("nullspace-room-telemetry");
             world.getServer().runOnServer(server -> SystemsConsole.action(world.getConnection().getServerPlayer(), SphereLab.controller(base), ComputerTerminal.Action.SYSTEMS));
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generation 16"));
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generators can give 16"));
             world.getServer().runOnServer(server -> ShipTopology.resolve(server.overworld(), SphereLab.controller(base)).getCompoundOrEmpty("systems").putBoolean("supplyDisabled", true));
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generation 0"));
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generators can give 0"));
             world.getServer().runOnServer(server -> ShipTopology.resolve(server.overworld(), SphereLab.controller(base)).getCompoundOrEmpty("systems").putBoolean("supplyDisabled", false));
-            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generation 16"));
+            ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Generators can give 16"));
             context.takeScreenshot("nullspace-systems-controller");
             context.runOnClient(c -> c.gui.setScreen(null));
             ClientWaits.waitFor(context, c -> c.gui.screen() == null);

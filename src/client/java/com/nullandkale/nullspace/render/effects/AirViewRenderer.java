@@ -28,7 +28,9 @@ import com.mojang.blaze3d.platform.InputConstants;
  * stands in as grey fog, cell by cell, from the field the server sends twice a second ({@link AirView}). Each level of air from thin to full is a shade
  * from dark grey to white, about a third opaque at full air, drawn just inside the cells as the faces where the level changes or meets a wall, so a full room is
  * an even haze and an emptier one a darker, fainter haze. A room's air is the same throughout, so the fog cannot show where it goes: each face air leaks
- * through is marked in red over the fog. The faces are depth-tested like any world gizmo, so walls in front hide the fog behind them.
+ * through is marked in red over the fog. Each machine that draws power gets a thin shell just outside its block: green while it has all it draws, amber
+ * while its kind is short of power, red while it is switched off or at level 0. The faces are depth-tested like any world gizmo, so walls in front hide
+ * the fog behind them.
  */
 public final class AirViewRenderer
 {
@@ -88,6 +90,12 @@ public final class AirViewRenderer
     /** A leak's mark: red, and plainer than the fog so it is seen through it. */
     static final int LEAK = 0xb0ff3020;
 
+    /** A machine's shell by its power: powered, short, off. */
+    static final int[] POWER = {0x7040e060, 0x90f0b020, 0x90ff3020};
+
+    /** How far a machine's shell sits outside its block, so the block's own faces do not hide it. */
+    static final double SHELL = -.03;
+
     /** How far a leak's mark sits inside its cell, in front of the fog face on the same side. */
     static final double LEAK_INSET = .04;
 
@@ -123,6 +131,9 @@ public final class AirViewRenderer
                 }
         for (int i = 0; i < field.leaks().length; i++)
             out.add(face(BlockPos.of(field.leaks()[i]), Direction.values()[field.sides()[i]], LEAK, LEAK_INSET));
+        for (int i = 0; i < field.machines().length; i++)
+            for (var side : Direction.values())
+                out.add(face(BlockPos.of(field.machines()[i]), side, POWER[field.power()[i]], SHELL));
         faces = List.copyOf(out);
     }
 

@@ -58,7 +58,7 @@ public final class ShipService
 
     public static int act(ServerPlayer player, BlockPos pos, String action, String destination)
     {
-        boolean systemAction = java.util.Set.of("systems", "upgrade", "close_doors", "open_doors", "power_air", "power_engines", "power_weapons", "priority", "configure").contains(action);
+        boolean systemAction = java.util.Set.of("systems", "upgrade", "close_doors", "open_doors", "systems_locate", "configure").contains(action);
         if (!player.level().hasChunkAt(pos) || !ModBlocks.navigation(player.level().getBlockState(pos)) || player.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) > 64 || !player.mayInteract(player.level(), pos))
         {
             feedback(player, pos, "Cannot use this controller. Move within 8 blocks and check it still exists and is" + " accessible.", systemAction);

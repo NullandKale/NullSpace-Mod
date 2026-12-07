@@ -346,7 +346,6 @@ public final class SpaceStart
             }
         }
         SystemsUpgrade.upgrade(level, ship);
-        ship.getCompoundOrEmpty("systems").putIntArray("requests", com.nullandkale.nullspace.gameplay.systems.ShipSystems.defaultRequests());
         var controller = WorldStore.pos(ship, "controller");
         var facing = level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING);
         var at = controller.relative(facing);

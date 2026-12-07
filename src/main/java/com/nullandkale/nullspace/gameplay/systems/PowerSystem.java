@@ -39,9 +39,11 @@ final class PowerSystem
             return MachinePower.Kind.ENGINES;
         if (state.is(ModBlocks.CAMERA) || state.is(ModBlocks.MONITOR) || state.is(ModBlocks.LOCAL_SCANNER))
             return MachinePower.Kind.CAMERAS;
-        // A Cargo Scoop counts as a weapon (docs/design/planet-farms.md#asteroid-mining): no new kind of power for it.
-        if (state.is(ModBlocks.WEAPON) || state.is(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP))
+        if (state.is(ModBlocks.WEAPON))
             return MachinePower.Kind.WEAPONS;
+        // A Drone Bay is its own kind: it draws only while its drones are out (playtest, December 6).
+        if (state.is(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP))
+            return MachinePower.Kind.DRONES;
         return null;
     }
 
@@ -86,6 +88,20 @@ final class PowerSystem
         return false;
     }
 
+    /** True while a machine is in use and draws its level rather than its idle draw (the machine power model). */
+    static boolean inUse(ServerLevel level, CompoundTag ship, ShipRuntime r, BlockPos p, BlockState state, MachinePower.Kind kind, boolean flying, boolean thrusting)
+    {
+        return switch (kind)
+        {
+            case CONTROLS -> flying && state.is(ModBlocks.COMPUTER);
+            case AIR -> filling(level, ship, r, p);
+            case ENGINES -> thrusting;
+            case CAMERAS -> viewed(level, p);
+            case DRONES -> level.getBlockEntity(p) instanceof com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity bay && bay.dronesOut() > 0;
+            default -> false;
+        };
+    }
+
     /**
      * The engines' thrust at their levels: each engine (1 + its tier) x 2 at its normal level, more when overclocked ({@code MachinePower.output}). Read
      * live, so installing an upgrade module shows at once.
@@ -93,23 +109,19 @@ final class PowerSystem
     static double engineThrust(ServerLevel level, CompoundTag ship, ShipRuntime r)
     {
         var engines = MachinePower.Kind.ENGINES;
-        int ceiling = state(ship).getIntArray("requests").filter(a -> a.length == 6).orElse(ShipSystems.defaultRequests())[engines.ordinal()];
         double thrust = 0;
         for (var p : r.equipment)
             if (active(r, p) && kind(level.getBlockState(p)) == engines)
-                thrust += (1 + FuelSystem.tier(level, p)) * 2 * MachinePower.output(MachinePower.effective(engines, level(r, p, engines), ceiling), engines.normal) / engines.normal;
+                thrust += (1 + FuelSystem.tier(level, p)) * 2 * MachinePower.output(MachinePower.effective(engines, level(r, p, engines)), engines.normal) / engines.normal;
         return thrust;
     }
 
     static Allocation allocate(ServerLevel level, CompoundTag ship, ShipRuntime r)
     {
         var s = state(ship);
-        int[] requests = s.getIntArray("requests").orElse(ShipSystems.defaultRequests());
-        if (requests.length != 6)
-            throw new IllegalStateException("Invalid saved allocations");
-        // Each machine: what its level allows (the bus grants up to that), what it could take, and what it draws now (idle or in use).
+        // Each machine: what its level allows (the bus grants up to that) and what it draws now (idle or in use).
         int kinds = MachinePower.Kind.values().length;
-        int[] allowance = new int[kinds], caps = new int[kinds], demand = new int[kinds];
+        int[] allowance = new int[kinds], demand = new int[kinds];
         boolean flying = flying(level, ship), thrusting = ship.getIntOr("thrustDemand", 0) > 0, doorsMoving = !r.doors.isEmpty();
         boolean doors = false;
         var filling = new HashSet<Long>();
@@ -126,55 +138,43 @@ final class PowerSystem
                 doors = true;
                 continue;
             }
-            int machineLevel = level(r, p, kind), ceiling = requests[kind.ordinal()];
-            int at = MachinePower.effective(kind, machineLevel, ceiling);
-            boolean inUse = switch (kind)
-            {
-                case CONTROLS -> flying && state.is(ModBlocks.COMPUTER);
-                case AIR -> filling(level, ship, r, p);
-                case ENGINES -> thrusting;
-                case CAMERAS -> viewed(level, p);
-                default -> false;
-            };
+            int machineLevel = level(r, p, kind);
+            boolean inUse = inUse(level, ship, r, p, state, kind, flying, thrusting);
             if (kind == MachinePower.Kind.AIR && inUse)
                 filling.add(p.asLong());
-            allowance[kind.ordinal()] += at;
-            caps[kind.ordinal()] += kind.most();
-            demand[kind.ordinal()] += MachinePower.draw(kind, machineLevel, ceiling, inUse);
+            allowance[kind.ordinal()] += MachinePower.effective(kind, machineLevel);
+            demand[kind.ordinal()] += MachinePower.draw(kind, machineLevel, inUse);
         }
         // Doors are one load: they draw only while a door moves.
         if (doors)
         {
-            int at = MachinePower.effective(MachinePower.Kind.DOORS, MachinePower.Kind.DOORS.normal, requests[MachinePower.Kind.DOORS.ordinal()]);
-            allowance[MachinePower.Kind.DOORS.ordinal()] = at;
-            caps[MachinePower.Kind.DOORS.ordinal()] = MachinePower.Kind.DOORS.normal;
-            demand[MachinePower.Kind.DOORS.ordinal()] = doorsMoving ? at : 0;
+            allowance[MachinePower.Kind.DOORS.ordinal()] = MachinePower.Kind.DOORS.normal;
+            demand[MachinePower.Kind.DOORS.ordinal()] = doorsMoving ? MachinePower.Kind.DOORS.normal : 0;
         }
         // The tether: each suited player breathing from it in space adds to the air.
         int tether = level.getServer().getTickCount() - r.tetherAt <= 2 ? r.tetherUsers : 0;
         if (tether > 0 && allowance[MachinePower.Kind.AIR.ordinal()] > 0)
         {
             allowance[MachinePower.Kind.AIR.ordinal()] += tether * MachinePower.TETHER_DRAW;
-            caps[MachinePower.Kind.AIR.ordinal()] += tether * MachinePower.TETHER_DRAW;
             demand[MachinePower.Kind.AIR.ordinal()] += tether * MachinePower.TETHER_DRAW;
         }
         r.filling = filling;
         r.demand = demand.clone();
+        r.allowance = allowance.clone();
         r.airAllowance = allowance[MachinePower.Kind.AIR.ordinal()];
         r.engineAllowance = allowance[MachinePower.Kind.ENGINES.ordinal()];
         var batteries = batteries(ship, r);
         int energy = batteries.stream().mapToInt(b -> b.getIntOr("energy", 0)).sum();
         var loads = new ArrayList<PowerBus.Load>();
-        int[] order = s.getIntArray("order").orElse(s.getBooleanOr("airFirst", false) ? new int[]{1, 0, 2, 4, 3, 5} : ship.getBooleanOr("generatedRooms", false) ? new int[]{0, 2, 1, 4, 3, 5} : new int[]{0, 1, 2, 4, 3, 5});
-        for (int i : order)
-            loads.add(new PowerBus.Load(PowerBus.System.values()[i], allowance[i], caps[i], demand[i]));
+        for (var kind : MachinePower.Kind.values())
+            loads.add(new PowerBus.Load(kind.system(), allowance[kind.ordinal()], demand[kind.ordinal()]));
         int capacity = batteries.stream().mapToInt(b -> FuelSystem.capacity(level, batteryPos(ship, b))).sum();
         int chargeRate = batteries.stream().mapToInt(b -> Math.min(chargeStep(level, ship, b), FuelSystem.capacity(level, batteryPos(ship, b)) - b.getIntOr("energy", 0))).sum();
         int dischargeRate = batteries.stream().mapToInt(b -> Math.min(chargeStep(level, ship, b), b.getIntOr("energy", 0))).sum();
         int output = r.equipment.stream().filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR) && active(r, p)).mapToInt(p -> FuelSystem.generatorOutput(FuelSystem.tier(level, p))).sum();
         int supply = s.getBooleanOr("supplyDisabled", false) ? 0 : Math.min(output, FuelSystem.available(level, ship));
-        int served = loads.stream().mapToInt(l -> Math.min(l.requested(), Math.min(l.capacity(), l.demand()))).sum();
-        return new Allocation(PowerBus.tick(supply, energy, Math.max(capacity, energy), chargeRate, dischargeRate, loads), batteries, energy, served, output);
+        int wanted = loads.stream().mapToInt(l -> Math.min(l.allowance(), l.demand())).sum();
+        return new Allocation(PowerBus.tick(supply, energy, Math.max(capacity, energy), chargeRate, dischargeRate, loads), batteries, energy, wanted, output);
     }
 
     static void tick(ServerLevel level, CompoundTag ship, ShipRuntime r)

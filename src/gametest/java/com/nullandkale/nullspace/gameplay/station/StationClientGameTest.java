@@ -157,7 +157,7 @@ public final class StationClientGameTest implements FabricClientGameTest
             var ids = new String[2];
             var doors = new BlockPos[2];
             var hostPort = new BlockPos[1];
-            var powerRequests = new int[2][];
+            var batteries = new int[2][];
             world.getServer().runOnServer(server ->
             {
                 var level = server.getLevel(TravelService.SPACE);
@@ -177,8 +177,6 @@ public final class StationClientGameTest implements FabricClientGameTest
                 doors[0] = sourcePort.controller();
                 doors[1] = DockingPorts.ports(level, station).getFirst().controller();
                 hostPort[0] = doors[1];
-                for (int i = 0; i < 2; i++)
-                    powerRequests[i] = vessel(server, ids[i]).getCompoundOrEmpty("systems").getIntArray("requests").orElseThrow().clone();
                 ShipService.open(p, WorldStore.pos(ship, "controller"), "Station docking test");
             });
             ClientWaits.teleported(world);
@@ -232,7 +230,7 @@ public final class StationClientGameTest implements FabricClientGameTest
                 ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen);
                 c.takeScreenshot("nullspace-station-dock-controls");
                 c.runOnClient(mc -> mc.gui.screen().onClose());
-                power(world, ids, powerRequests, false);
+                power(world, ids, batteries, false);
                 // The docking arm from the ship's chamber, seen through its open door.
                 world.getServer().runOnServer(server ->
                 {
@@ -252,12 +250,12 @@ public final class StationClientGameTest implements FabricClientGameTest
                     ShipDoors.setOpen(world.getConnection().getServerPlayer().level(), doors[0].above(), false);
                     ShipDoors.setOpen(world.getConnection().getServerPlayer().level(), doors[1].above(), false);
                 });
-                power(world, ids, powerRequests, true);
+                power(world, ids, batteries, true);
             });
             phases.run("boarding the station across the arm in a blackout", () ->
             {
                 berth(c, world, ids, doors, hostPort[0]);
-                power(world, ids, powerRequests, false);
+                power(world, ids, batteries, false);
                 try
                 {
                     walkThrough(c, world, ids[0], doors[0], ids[1], doors[1]);
@@ -265,7 +263,7 @@ public final class StationClientGameTest implements FabricClientGameTest
                 }
                 finally
                 {
-                    power(world, ids, powerRequests, true);
+                    power(world, ids, batteries, true);
                 }
                 ClientWaits.chunksRendered(world.getConnection());
                 world.getServer().runOnServer(server ->
@@ -294,14 +292,14 @@ public final class StationClientGameTest implements FabricClientGameTest
             {
                 berth(c, world, ids, doors, hostPort[0]);
                 aboardStation(world, ids);
-                power(world, ids, powerRequests, false);
+                power(world, ids, batteries, false);
                 try
                 {
                     walkThrough(c, world, ids[1], doors[1], ids[0], doors[0]);
                 }
                 finally
                 {
-                    power(world, ids, powerRequests, true);
+                    power(world, ids, batteries, true);
                 }
                 undock(c, world, ids);
             });
@@ -377,8 +375,8 @@ public final class StationClientGameTest implements FabricClientGameTest
         });
     }
 
-    /** Switches both vessels' power off (a blackout) or back to what they asked for at the start. */
-    private static void power(TestSingleplayerContext world, String[] ids, int[][] requests, boolean on)
+    /** Switches both vessels' power off (a blackout, keeping what their batteries held) or back on with it. */
+    private static void power(TestSingleplayerContext world, String[] ids, int[][] held, boolean on)
     {
         world.getServer().runOnServer(server ->
         {
@@ -386,7 +384,10 @@ public final class StationClientGameTest implements FabricClientGameTest
             for (int i = 0; i < 2; i++)
             {
                 var vessel = vessel(server, ids[i]);
-                vessel.getCompoundOrEmpty("systems").putIntArray("requests", on ? requests[i].clone() : new int[6]);
+                if (on)
+                    com.nullandkale.nullspace.testing.TestPower.restore(vessel, held[i] == null ? new int[0] : held[i]);
+                else
+                    held[i] = com.nullandkale.nullspace.testing.TestPower.blackout(vessel);
                 ShipSystems.stepNow(level, vessel);
                 if (!on && ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) != 0)
                     throw new AssertionError("Blackout fixture still has controls power");

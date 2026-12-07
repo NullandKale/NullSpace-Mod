@@ -48,7 +48,8 @@ public final class PlanetApproach
 
     static final String KEY = "planetApproach", CRASH = "crashLanding";
     /** A falling ship's acceleration, the flight's top speed and a falling ship's top speed, in blocks per tick; the turn's top rate in degrees per tick. */
-    static final double ACCELERATION = .6, TOP_SPEED = 36, FALL_SPEED = 44, TURN = 4;
+    // The turn was halved after the playtest of December 6 ("ship reorientation speed is too high"): 40 degrees a second, not 80.
+    static final double ACCELERATION = .6, TOP_SPEED = 36, FALL_SPEED = 44, TURN = 2;
     /** Ticks the turn to the planet and the flight in each ease up and down over (see {@link Glide}). */
     static final double TURN_RAMP = 15, FLY_RAMP = 50;
     /** Fuel each moving tick, before engine upgrades (as {@link FuelSystem#travelCost}). */

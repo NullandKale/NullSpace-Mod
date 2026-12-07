@@ -144,7 +144,7 @@ public final class ShipSystemsGameTest
         ctx.assertTrue(system.getBooleanOr("supplyDisabled", false), "Inspecting a generator must not silently restart it");
         EquipmentPanel.equipmentAction(player, generator, ComputerTerminal.Action.DEVICE_RESET);
         ShipSystems.stepNow(level, ship);
-        ctx.assertTrue(ShipSystems.power(level, ship, PowerBus.System.CONTROLS) == 1, "Explicit manual restart recovers controls");
+        ctx.assertTrue(ShipSystems.power(level, ship, PowerBus.System.CONTROLS) > 0, "Explicit manual restart recovers controls");
         var session = ComputerTerminal.issue(player, generator, "", "generator", Integer.toString(ShipSystems.revision(level, ship)));
         boolean wrongAction = false;
         try
@@ -300,7 +300,7 @@ public final class ShipSystemsGameTest
             boolean stale = false;
             try
             {
-                ComputerTerminal.authorize(player, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.POWER_AIR, "", "", -1));
+                ComputerTerminal.authorize(player, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.CLOSE_DOORS, "", "", -1));
             }
             catch (IllegalArgumentException e)
             {
@@ -336,7 +336,9 @@ public final class ShipSystemsGameTest
                         TestWaits.nextPass(ctx, "ship-systems", () ->
                         {
                             ctx.assertTrue(level.getBlockState(selected).getValue(DoorBlock.OPEN), "Closing the terminal cancels queued door work before it can" + " resume");
-                            SystemsConsole.action(player, console, ComputerTerminal.Action.CONFIGURE, "power controls 0");
+                            // A blackout: the supply off and the batteries empty, so nothing feeds the helm.
+                            SystemsConsole.action(player, console, ComputerTerminal.Action.CONFIGURE, "supply off");
+                            vessel.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:battery")).forEach(d -> d.putInt("energy", 0));
                             TestWaits.nextPass(ctx, "ship-systems", () ->
                             {
                                 boolean blackout = false;
@@ -358,7 +360,7 @@ public final class ShipSystemsGameTest
                                 player.teleportTo(helm.getX() + .5, helm.getY(), helm.getZ() - .5);
                                 TestWaits.nextPass(ctx, "ship-systems", () ->
                                 {
-                                    ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) == 1 && SystemsConsole.summary(level, vessel).contains("Generation 16"), "Local supply reset must recover an intentionally" + " unpowered console");
+                                    ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) > 0 && SystemsConsole.summary(level, vessel).contains("Generators can give 16"), "Local supply reset must recover an intentionally" + " unpowered console");
                                     level.setBlock(base.offset(15, 6, 22), ModBlocks.BATTERY.defaultBlockState(), 18);
                                     ShipSystems.stepNow(level, vessel);
                                     var system = vessel.getCompoundOrEmpty("systems");
@@ -369,24 +371,22 @@ public final class ShipSystemsGameTest
                                     batteries.get(1).putInt("energy", 0);
                                     vessel.putInt("thrustDemand", 3);
                                     ShipSystems.stepNow(level, vessel);
-                                    ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.ENGINES) + ShipSystems.demand(level, vessel, PowerBus.System.CONTROLS) + ShipSystems.demand(level, vessel, PowerBus.System.AIR) <= 4 && batteries.get(0).getIntOr("energy", 0) == 96 && batteries.get(1).getIntOr("energy", 0) == 0, "An empty second battery cannot double the other" + " battery's discharge rate");
+                                    ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.ENGINES) <= 4 && batteries.get(0).getIntOr("energy", 0) == 96 && batteries.get(1).getIntOr("energy", 0) == 0, "An empty second battery cannot double the other" + " battery's discharge rate");
                                     vessel.putInt("thrustDemand", 0);
                                     system.putBoolean("supplyDisabled", false);
-                                    system.putIntArray("requests", new int[6]);
                                     batteries.get(0).putInt("energy", 1200);
                                     batteries.get(1).putInt("energy", 0);
                                     ShipSystems.stepNow(level, vessel);
-                                    ctx.assertTrue(batteries.stream().mapToInt(b -> b.getIntOr("energy", 0)).sum() == 1204 && SystemsConsole.summary(level, vessel).contains("Battery 1204"), "A full second cell cannot double charging rate" + " or make bus accounting disagree with" + " stored energy");
+                                    ctx.assertTrue(batteries.stream().mapToInt(b -> b.getIntOr("energy", 0)).sum() == 1204 && SystemsConsole.summary(level, vessel).contains("batteries 1204 of"), "A full second cell cannot double charging rate" + " or make bus accounting disagree with" + " stored energy");
                                     var helmState = level.getBlockState(helm);
                                     level.setBlock(helm, Blocks.AIR.defaultBlockState(), 18);
-                                    system.putIntArray("requests", new int[]{1, 2, 1, 3, 1, 0});
                                     ShipSystems.stepNow(level, vessel);
                                     ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.AIR) > 0, "Destroying the helm must not stop surviving" + " connected life support");
                                     level.setBlock(helm, helmState, 18);
                                     var supply = base.offset(14, 6, 21);
                                     var supplyState = level.getBlockState(supply);
                                     level.setBlock(supply, Blocks.AIR.defaultBlockState(), 18);
-                                    ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.ENGINES) > 0 && SystemsConsole.summary(level, vessel).contains("Generation 0"), "Generator destruction must recompute against surviving charged batteries immediately: engines " + ShipSystems.power(level, vessel, PowerBus.System.ENGINES) + ", " + SystemsConsole.summary(level, vessel));
+                                    ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.ENGINES) > 0 && SystemsConsole.summary(level, vessel).contains("Generators can give 0"), "Generator destruction must recompute against surviving charged batteries immediately: engines " + ShipSystems.power(level, vessel, PowerBus.System.ENGINES) + ", " + SystemsConsole.summary(level, vessel));
                                     for (var cell : batteries)
                                         level.setBlock(WorldStore.pos(vessel, "base").offset(BlockPos.of(cell.getLongOr("position", 0))), Blocks.AIR.defaultBlockState(), 18);
                                     ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.ENGINES) == 0 && ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) == 0, "Destroying all supply hardware must revoke stale" + " grants before the next systems tick");

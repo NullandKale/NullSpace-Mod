@@ -121,7 +121,7 @@ final class PerfRocks
     private void scoop(Vec3 middle)
     {
         long start = System.nanoTime();
-        var rock = Rocks.nearest(server, zone, middle, Rocks.REACH);
+        var rock = Rocks.nearest(server, zone, middle, Rocks.REACH, index -> false);
         if (rock.isPresent())
         {
             Rocks.held(server, zone, rock.getAsInt());

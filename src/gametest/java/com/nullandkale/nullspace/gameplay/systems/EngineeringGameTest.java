@@ -89,21 +89,23 @@ public final class EngineeringGameTest
             var before = f.ship.getCompoundOrEmpty("systems").copy();
             var writes = new int[1];
             WorldStore.writeObserver = progress -> writes[0]++;
-            for (String query : List.of("help", "profiles", "rooms", "room here", "air audit", "devices", "doors list", "groups"))
+            for (String query : List.of("help", "rooms", "room here", "air audit", "devices", "doors list", "groups"))
                 SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, query);
             ctx.assertTrue(writes[0] == 0 && before.equals(f.ship.getCompoundOrEmpty("systems")) && revision == ShipSystems.revision(level, f.ship), "Passive telemetry cannot save, change allocations/air, or advance the editing revision");
             SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "rooms");
-            SystemsConsole.action(other, f.controller, ComputerTerminal.Action.CONFIGURE, "profiles");
-            ctx.assertTrue(ComputerTerminal.reading(p, f.controller).startsWith("ROOMS") && ComputerTerminal.reading(other, f.controller).startsWith("CRUISE"), "Each viewer must retain their own live page");
+            SystemsConsole.action(other, f.controller, ComputerTerminal.Action.CONFIGURE, "devices");
+            ctx.assertTrue(ComputerTerminal.reading(p, f.controller).startsWith("ROOMS") && ComputerTerminal.reading(other, f.controller).startsWith("DEVICES"), "Each viewer must retain their own live page");
             WorldStore.writeObserver = observer;
-            SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "power controls 0");
-            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.CONTROLS) == 0, "Allocation changes must update grants immediately");
+            // A blackout: the batteries emptied, then the supply switched off from the console.
+            com.nullandkale.nullspace.testing.TestPower.blackout(f.ship);
+            SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "supply off");
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.CONTROLS) == 0, "Switching the supply off must update grants immediately");
             SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "room here");
             ctx.assertTrue(ComputerTerminal.reading(p, f.controller).contains("BREATHABLE"), "A blacked-out console must still explain cabin air");
             boolean blocked = false;
             try
             {
-                SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "profile cruise");
+                SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "supply on");
             }
             catch (IllegalArgumentException expected)
             {
@@ -115,7 +117,7 @@ public final class EngineeringGameTest
             boolean stale = false;
             try
             {
-                ComputerTerminal.authorize(p, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.CONFIGURE, "power air 0", "", revision));
+                ComputerTerminal.authorize(p, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.CONFIGURE, "supply off", "", revision));
             }
             catch (IllegalArgumentException expected)
             {
@@ -133,7 +135,7 @@ public final class EngineeringGameTest
     }
 
     @GameTest
-    public void profilesRefreshGrantsWithoutSpendingEnergyAndPreserveSwitches(GameTestHelper ctx)
+    public void machinesRefreshGrantsWithoutSpendingEnergyAndPreserveSwitches(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
         var f = fixture(ctx);
@@ -144,24 +146,22 @@ public final class EngineeringGameTest
             var state = f.ship.getCompoundOrEmpty("systems");
             var battery = state.getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:battery")).findFirst().orElseThrow();
             battery.putInt("energy", 100);
-            SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "profile combat");
-            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS) == 2, "Combat allocation must immediately power the physical weapon");
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS) == com.nullandkale.nullspace.model.power.MachinePower.Kind.WEAPONS.normal, "The physical weapon may draw its own level with nothing set at the helm: " + ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS));
             int energy = battery.getIntOr("energy", 0);
             for (int i = 0; i < 40; i++)
                 for (var system : PowerBus.System.values())
                     ShipSystems.power(level, f.ship, system);
             ctx.assertTrue(battery.getIntOr("energy", 0) == energy, "Reading refreshed grants cannot charge or discharge batteries");
             EquipmentPanel.equipmentAction(p, f.base.offset(4, 3, 6), ComputerTerminal.Action.DEVICE_DISABLE);
-            SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "profile emergency");
-            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS) == 0 && ShipSystems.power(level, f.ship, PowerBus.System.ENGINES) == 0 && ShipSystems.power(level, f.ship, PowerBus.System.AIR) == 0, "Emergency cuts optional loads and cannot re-enable disabled air hardware");
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == 0, "A switched-off Air Supply is given nothing");
             EquipmentPanel.equipmentAction(p, f.base.offset(4, 3, 6), ComputerTerminal.Action.DEVICE_ENABLE);
-            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == com.nullandkale.nullspace.model.power.MachinePower.Kind.AIR.normal, "The re-enabled Air Supply runs at its own normal level under the emergency ceiling: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == com.nullandkale.nullspace.model.power.MachinePower.Kind.AIR.normal, "The re-enabled Air Supply runs at its own normal level: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
             EquipmentPanel.allocatePower(p, f.base.offset(4, 3, 6), 8);
-            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == SpatialAir.MAX_SUPPLY_POWER, "Emergency lets the one re-enabled Air Supply overclock to its 8-power cap once it is set to 8: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == SpatialAir.MAX_SUPPLY_POWER, "The re-enabled Air Supply overclocks to its 8-power cap once it is set to 8: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
             EquipmentPanel.equipmentAction(p, f.base.offset(1, 3, 6), ComputerTerminal.Action.DEVICE_DISABLE);
             EquipmentPanel.equipmentAction(p, f.base.offset(2, 3, 6), ComputerTerminal.Action.DEVICE_DISABLE);
             ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.CONTROLS) == 0, "Removing both physical supplies must invalidate grants before the next tick");
-            ctx.assertTrue(battery.getIntOr("energy", 0) == energy, "Profiles, switches, and grant queries never manufacture or consume stored energy");
+            ctx.assertTrue(battery.getIntOr("energy", 0) == energy, "Switches and grant queries never manufacture or consume stored energy");
             ctx.succeed();
         }
         finally

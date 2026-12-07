@@ -112,7 +112,7 @@ public final class PlantAirGameTest
             ShipDoors.setOpen(ares, base.offset(3, 3, 0), true);
             ares.setBlock(base.offset(2, 3, 0), Blocks.AIR.defaultBlockState(), 18);
             ares.setBlock(base.offset(2, 4, 0), Blocks.AIR.defaultBlockState(), 18);
-            ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 0, 1, 3, 2, 0});
+            ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:air_supply")).forEach(d -> d.putBoolean("enabled", false));
             ShipSystems.loaded(ares, ship);
             // The breach changes the seals, and the room is worked out again on the ship systems' worker between ticks (AirSystem.refresh): step the systems
             // once a tick until the room has vented; stepping within one tick never sees the worker's rooms.

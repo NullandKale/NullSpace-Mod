@@ -22,6 +22,7 @@ import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.systems.EquipmentPanel;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsConsole;
+import com.nullandkale.nullspace.gameplay.systems.SystemsView;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.engineering.EngineeringCommands;
@@ -54,7 +55,7 @@ public final class ComputerTerminal
     public enum Action
     {
         INSPECT, REGISTER, LAUNCH, DESTINATIONS, LAND, // pad ship: check, register, depart, land
-        SYSTEMS, UPGRADE, CLOSE_DOORS, OPEN_DOORS, POWER_AIR, POWER_ENGINES, PRIORITY, POWER_WEAPONS, FIRE, CONFIGURE, // engineering
+        SYSTEMS, UPGRADE, CLOSE_DOORS, OPEN_DOORS, SYSTEMS_LOCATE, FIRE, CONFIGURE, // ship systems
         DEVICE_REFRESH, DEVICE_ENABLE, DEVICE_DISABLE, DEVICE_RESET, DEVICE_ALLOCATE, DEVICE_CHANNEL, DEVICE_VIEW, // one device
         PILOT, CHASE, NAVIGATION, FAST_TRAVEL, HELM, // flying and navigation
         PREVIEW_PAD, PREVIEW_SHIP, SHIP_QUOTE, SHIP_BUY, DOCKS, // previews, shipyard purchase, docks list
@@ -180,14 +181,12 @@ public final class ComputerTerminal
         }
         if (mode.equals("systems"))
         {
+            // The Ship Systems page's rows: problems, endurance, rooms and machines (SystemsView), rebuilt with each refresh.
+            session.destinations.clear();
             var own = WorldStore.get(player.level().getServer()).at(player.level(), pos);
             if (own != null)
-            {
-                var requests = Arrays.copyOf(own.getCompoundOrEmpty("systems").getIntArray("requests").orElse(new int[0]), 6);
-                session.destinations.put("air", new Destination("air", Integer.toString(requests[1]), "ALLOCATION"));
-                session.destinations.put("engines", new Destination("engines", Integer.toString(requests[3]), "ALLOCATION"));
-                session.destinations.put("weapons", new Destination("weapons", Integer.toString(requests[5]), "ALLOCATION"));
-            }
+                for (var row : SystemsView.rows(player.level(), own, pos))
+                    session.destinations.put(row.id(), row);
         }
         else if (EquipmentMenus.supports(mode))
         {
@@ -252,7 +251,7 @@ public final class ComputerTerminal
         if (!mode.equals("systems") && !EquipmentMenus.supports(mode))
             return false;
         var action = request.action();
-        boolean reading = action == Action.SYSTEMS || action == Action.DEVICE_REFRESH || action == Action.DEVICE_VIEW;
+        boolean reading = action == Action.SYSTEMS || action == Action.SYSTEMS_LOCATE || action == Action.DEVICE_REFRESH || action == Action.DEVICE_VIEW;
         boolean leaving = action == Action.MACHINE_BACK || action == Action.CONTROLLER_BACK;
         boolean readOnlyCommand = action == Action.CONFIGURE && EngineeringCommands.readOnly(request.argument());
         return !reading && !leaving && !readOnlyCommand;
@@ -275,7 +274,7 @@ public final class ComputerTerminal
                 case "ship" -> EnumSet.of(Action.INSPECT, Action.LAUNCH, Action.LAND, Action.DESTINATIONS, Action.SYSTEMS, Action.FIRE, Action.PILOT, Action.CHASE, Action.NAVIGATION);
                 case "navigation" -> EnumSet.of(Action.FAST_TRAVEL, Action.HELM);
                 case "synth" -> EnumSet.of(Action.SYNTH_SET, Action.SYNTH_PRESET, Action.SYNTH_PLAY, Action.SYNTH_STOP);
-                default -> EnumSet.of(Action.SYSTEMS, Action.UPGRADE, Action.CLOSE_DOORS, Action.OPEN_DOORS, Action.POWER_AIR, Action.POWER_ENGINES, Action.POWER_WEAPONS, Action.PRIORITY, Action.CONFIGURE);
+                default -> EnumSet.of(Action.SYSTEMS, Action.UPGRADE, Action.CLOSE_DOORS, Action.OPEN_DOORS, Action.SYSTEMS_LOCATE, Action.CONFIGURE);
             });
         return allowed;
     }

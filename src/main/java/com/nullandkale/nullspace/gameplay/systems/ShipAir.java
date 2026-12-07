@@ -265,8 +265,7 @@ public final class ShipAir
         if (!airOutlets(level, ship, r).contains(supply) || r.airAllowance == 0)
             return 0;
         var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.AIR;
-        int[] requests = ShipSystems.state(ship).getIntArray("requests").orElse(ShipSystems.defaultRequests());
-        int draw = com.nullandkale.nullspace.model.power.MachinePower.draw(kind, PowerSystem.level(r, supply, kind), requests[kind.ordinal()], r.filling.contains(supply.asLong()));
+        int draw = com.nullandkale.nullspace.model.power.MachinePower.draw(kind, PowerSystem.level(r, supply, kind), r.filling.contains(supply.asLong()));
         return (int) Math.round(draw * Math.min(1.0, bus / (double) r.airAllowance));
     }
 

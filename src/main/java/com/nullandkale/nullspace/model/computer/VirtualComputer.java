@@ -20,7 +20,7 @@ public final class VirtualComputer implements ScriptLanguage.Host
         Shift-Esc closes the console; Ctrl-C stops the foreground job.
         ship status | rooms | power air 2 | doors all close | scan local
         ship jump sol_luna | launch | land <pad name> | fire | cameras
-        Python: ship.status(), ship.power('air',2), sleep(1), print(...).""";
+        Python: ship.status(), ship.supply('on'), sleep(1), print(...).""";
 
     public interface Devices
     {

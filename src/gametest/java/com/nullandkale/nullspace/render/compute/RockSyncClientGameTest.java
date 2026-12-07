@@ -31,8 +31,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * A broken rock as a player sees it (docs/design/planet-farms.md#rock-regrowth): through a ship's camera in a rock zone, a rock breaks on the server and is gone
- * from the client's scene and its render list, then comes back when its time comes. Screenshots of the rock standing, broken and back, and of a Cargo Scoop's
- * screen aboard, are for review.
+ * from the client's scene and its render list, then comes back when its time comes. Screenshots of the rock standing, broken and back, of a Drone Bay's screen
+ * aboard, and of its drones mining seen from the ship's roof, are for review.
  */
 public final class RockSyncClientGameTest implements FabricClientGameTest
 {
@@ -140,7 +140,7 @@ public final class RockSyncClientGameTest implements FabricClientGameTest
             c.takeScreenshot("nullspace-rock-back");
             c.runOnClient(mc -> mc.gui.setScreen(null));
 
-            // A Cargo Scoop beside the ship's chest, with its drones, working the rocks in reach.
+            // A Drone Bay beside the ship's chest, with its drones, working the rocks in reach once a hole in the roof above it lets them out.
             world.getServer().runOnServer(server ->
             {
                 var level = server.getLevel(TravelService.SPACE);
@@ -155,6 +155,20 @@ public final class RockSyncClientGameTest implements FabricClientGameTest
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-cargo-scoop-screen");
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().closeContainer());
+
+            // The drones as a player sees them (playtest, December 6: "are they visible when they mine?"): the roof above the bay opened, the player stands on
+            // the roof looking east at the rock, and the shot is taken once a drone is at its rock with its beam on.
+            world.getServer().runOnServer(server ->
+            {
+                var level = server.getLevel(TravelService.SPACE);
+                level.setBlock(shipBase[0].offset(2, 6, 3), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                var p = world.getConnection().getServerPlayer();
+                p.teleportTo(level, shipBase[0].getX() + 1.5, shipBase[0].getY() + 7, shipBase[0].getZ() + 3.5, Set.of(), -90, 5, true);
+            });
+            ClientWaits.teleported(world);
+            ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.effects.DroneTripRenderer.mining() > 0);
+            ClientWaits.rendered(c);
+            c.takeScreenshot("nullspace-drones-mining");
         }
         ClientTestEvidence.passed(getClass());
     }

@@ -167,7 +167,8 @@
       "id": "rocks",
       "title": "Asteroid mining",
       "pages": [
-        "Shoot rocks with the cannon; a powered Cargo Scoop catches their loot within 64 blocks. Nebulae give gunpowder and sand, fields metals, rogue planets coal. Drones in a scoop mine slowly."
+        "Build a Drone Bay into the hull with one side open to space and a chest touching it. Park beside a rock field: its drones fly to rocks up to 400 blocks out and bring back what they held. Far rocks take longer.",
+        "Drones also fetch what your cannon breaks within reach. Nebulae give gunpowder and sand, asteroid fields metals, rogue planets coal."
       ]
     },
     {

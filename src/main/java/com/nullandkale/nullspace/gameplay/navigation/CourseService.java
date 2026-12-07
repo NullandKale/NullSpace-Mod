@@ -367,6 +367,13 @@ public final class CourseService
             course.remove("step");
         }
         var saved = ShipDestination.read(course.getCompoundOrEmpty("destination"));
+        // A landing that wrecks its pad (a hab's, the one a Pad Package found) unregisters it: once the ship is down the course has arrived, though its pad is
+        // gone. Looking the pad up again said "Destination moved" just after the landing (playtest, December 6).
+        if (saved != null && atPad(ship, saved))
+        {
+            finish(server, ship, "ARRIVED", "Arrived at " + saved.name());
+            return;
+        }
         var target = follow(player, ship, saved);
         if (target == null || !target.region().equals(saved.region()))
         {

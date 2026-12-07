@@ -3,7 +3,6 @@ package com.nullandkale.nullspace.gameplay.systems;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.model.engineering.EngineeringCommands;
 import com.nullandkale.nullspace.model.engineering.ShipCommand;
-import com.nullandkale.nullspace.model.power.PowerBus;
 
 import java.util.*;
 
@@ -25,23 +24,11 @@ final class EngineeringExecutor
         if (command.kind() == ShipCommand.Kind.HELP)
         {
             var help = new StringBuilder();
-            help.append("rooms <page>; room here; air audit; profiles; profile <cruise/combat/emergency>;");
-            help.append(" power <controls air doors engines cameras weapons> <0-8>; order <six numbers");
-            help.append(" 0-5>; doors list; doors <all/group/id> <open/close>; group <name> <add/remove>");
-            help.append(" <door id>; devices <page>; device <id> <on/off>; groups; group <name> delete;");
-            help.append(" supply <on/off>. IDs use first 8 characters. Readings stay available during a");
+            help.append("rooms <page>; room here; air audit; devices <page>; device <id> <on/off>; level <id> <0-8>;");
+            help.append(" doors list; doors <all/group/id> <open/close>; group <name> <add/remove> <door id>; groups;");
+            help.append(" group <name> delete; supply <on/off>. IDs use first 8 characters. Readings stay available during a");
             help.append(" control blackout.");
             return help.toString();
-        }
-        if (command.kind() == ShipCommand.Kind.PROFILES)
-            return "CRUISE: travel + air + camera. COMBAT: trade engine power for weapons. EMERGENCY:" + " controls and doors first, up to six air power, engines/cameras/weapons off." + " Apply: profile emergency. Profiles request power; hardware and stored energy" + " still limit delivery.";
-        if (command.kind() == ShipCommand.Kind.PROFILE)
-        {
-            var profile = EngineeringCommands.profile(words[1]);
-            s.putIntArray("requests", profile.requests());
-            s.putIntArray("order", profile.order());
-            s.putString("profile", profile.name());
-            return "Power profile " + profile.name().toUpperCase(Locale.ROOT) + " applied. Requests " + Arrays.toString(profile.requests()) + ". Existing device switches are preserved.";
         }
         if (command.kind() == ShipCommand.Kind.ROOMS)
         {
@@ -77,45 +64,6 @@ final class EngineeringExecutor
         {
             long stored = rooms(level, ship).stream().mapToLong(RoomReading::quantity).sum();
             return "AIR AUDIT | Stored " + stored + " units | Last edit displaced " + r.atmosphere.displaced() + " | Construction loss " + s.getLongOr("constructionVented", 0) + " units. Filling an entire room removes its remaining gas; reopening does not refill it.";
-        }
-        if (command.kind() == ShipCommand.Kind.POWER)
-        {
-            PowerBus.System system;
-            int value;
-            try
-            {
-                system = PowerBus.System.valueOf(words[1].toUpperCase(Locale.ROOT));
-                value = Integer.parseInt(words[2]);
-            }
-            catch (IllegalArgumentException e)
-            {
-                throw new IllegalArgumentException("Use power cameras 2 (or help)");
-            }
-            if (value < 0 || value > 8)
-                throw new IllegalArgumentException("Allocation must be 0..8");
-            var requests = Arrays.copyOf(s.getIntArray("requests").orElse(new int[0]), 6);
-            requests[system.ordinal()] = value;
-            s.putIntArray("requests", requests);
-            s.putString("profile", "custom");
-            return system + " limit " + value + " per machine";
-        }
-        if (command.kind() == ShipCommand.Kind.ORDER)
-        {
-            var order = new int[6];
-            try
-            {
-                for (int i = 0; i < 6; i++)
-                    order[i] = Integer.parseInt(words[i + 1]);
-            }
-            catch (NumberFormatException e)
-            {
-                throw new IllegalArgumentException("order 0 1 2 3 4 5");
-            }
-            if (Arrays.stream(order).anyMatch(n -> n < 0 || n > 5) || Arrays.stream(order).distinct().count() != 6)
-                throw new IllegalArgumentException("Use each subsystem 0..5 exactly once");
-            s.putIntArray("order", order);
-            s.putString("profile", "custom");
-            return "Priority saved: " + Arrays.toString(order);
         }
         if (command.kind() == ShipCommand.Kind.SUPPLY)
         {
@@ -153,6 +101,20 @@ final class EngineeringExecutor
                 throw new IllegalArgumentException("Choose one device ID from devices");
             matches.getFirst().putBoolean("enabled", words[2].equals("on"));
             return "Device " + words[1] + " " + words[2];
+        }
+        if (command.kind() == ShipCommand.Kind.LEVEL)
+        {
+            // A machine's own level, as its screen sets it: nothing at the helm limits it (the machine power model).
+            var matches = s.getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("id", "").startsWith(words[1])).toList();
+            if (words[1].length() < 8 || matches.size() != 1)
+                throw new IllegalArgumentException("Choose one device ID from devices");
+            var device = matches.getFirst();
+            var at = WorldStore.pos(ship, "base").offset(BlockPos.of(device.getLongOr("position", 0)));
+            var kind = PowerSystem.kind(level.getBlockState(at));
+            if (kind == null || kind == com.nullandkale.nullspace.model.power.MachinePower.Kind.DOORS)
+                throw new IllegalArgumentException("That device has no power level");
+            device.putInt("level", Integer.parseInt(words[2]));
+            return "Device " + words[1] + " level " + words[2];
         }
         var doors = doors(ship, r);
         var base = WorldStore.pos(ship, "base");

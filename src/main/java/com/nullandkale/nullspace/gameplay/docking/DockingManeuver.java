@@ -49,9 +49,10 @@ public final class DockingManeuver
 
     static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Planned>> ROUTES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("docking-routes", server -> new java.util.HashMap<>()));
     /** Top speeds and how long each eases up and down, in ticks: the approach, the turn at the stand-off and the final approach. */
-    private static final double APPROACH_SPEED = .8, APPROACH_RAMP = 40, ALIGN_SPEED = Math.toRadians(2), ALIGN_RAMP = 20, CONNECT_SPEED = .35, CONNECT_RAMP = 40;
+    // The turns were halved after the playtest of December 6 ("ship reorientation speed is too high"), with the jump's and the approach's.
+    private static final double APPROACH_SPEED = .8, APPROACH_RAMP = 40, ALIGN_SPEED = Math.toRadians(1), ALIGN_RAMP = 20, CONNECT_SPEED = .35, CONNECT_RAMP = 40;
     /** The top rate the bow turns to the route and follows it, in radians per tick. */
-    private static final double HEAD_SPEED = Math.toRadians(2.5);
+    private static final double HEAD_SPEED = Math.toRadians(1.25);
 
     public record Readiness(boolean ready, String message)
     {}

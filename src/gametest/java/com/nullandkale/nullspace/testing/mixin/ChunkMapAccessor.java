@@ -13,4 +13,11 @@ public interface ChunkMapAccessor
 {
     @Accessor("visibleChunkMap")
     Long2ObjectLinkedOpenHashMap<ChunkHolder> nullspace$holders();
+
+    /** Holders still being updated, and chunks waiting to be saved before they unload: a chunk in either comes back as it is, not read from disk. */
+    @Accessor("updatingChunkMap")
+    Long2ObjectLinkedOpenHashMap<ChunkHolder> nullspace$updating();
+
+    @Accessor("pendingUnloads")
+    Long2ObjectLinkedOpenHashMap<ChunkHolder> nullspace$pendingUnloads();
 }

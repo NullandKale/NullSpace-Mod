@@ -200,7 +200,7 @@ public final class MachineMenu extends AbstractContainerMenu
         data.putBoolean("enabled", ship == null || ShipSystems.active(ship, at));
         data.putBoolean("canConfigure", ship == null || StationAccess.builder(p, ship));
         data.putInt("allocation", EquipmentPanel.requestedAllocation(p.level(), at));
-        data.putInt("ceiling", EquipmentPanel.helmLevel(p.level(), at));
+        data.putBoolean("short", EquipmentPanel.shortOfPower(p.level(), at));
         data.putString("status", ship == null ? com.nullandkale.nullspace.gameplay.farms.FarmMachines.groundStatus(p.level(), at, entity) : EquipmentPanel.equipmentStatus(p.level(), at));
         if (ship != null)
         {

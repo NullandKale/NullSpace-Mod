@@ -118,46 +118,6 @@ class ControllerTerminalTest
     }
 
     @Test
-    void liveReadingsPreserveEditingScrollAndStaticDiagnosticPages()
-    {
-        var terminal = new ControllerTerminal("systems", "A".repeat(304) + "B".repeat(456), "");
-        terminal.input(new TerminalInput.Text("power air 2"));
-        terminal.input(TerminalInput.Key.PAGE_DOWN);
-        terminal.refresh("C".repeat(304) + "D".repeat(456));
-        assertEquals("power air 2", terminal.fieldValue());
-        assertEquals('D', terminal.display().cell(2, 6).glyph());
-        terminal.input(TerminalInput.Key.SELECT_ALL);
-        terminal.input(new TerminalInput.Text("help"));
-        terminal.input(TerminalInput.Key.ENTER);
-        terminal.input(TerminalInput.Key.ENTER);
-        terminal.update("Help page");
-        for (int n = 0; n < 40; n++)
-            terminal.tick();
-        terminal.refresh("New live state");
-        assertEquals("Help page", terminal.status());
-        terminal.input(new TerminalInput.Pointer(10, 12));
-        terminal.update("Refreshed overview");
-        for (int n = 0; n < 40; n++)
-            terminal.tick();
-        terminal.refresh("Generation 0");
-        assertEquals("Generation 0", terminal.status());
-    }
-
-    @Test
-    void engineeringCommandsUseTheSameEditableTerminalCells()
-    {
-        var terminal = new ControllerTerminal("systems", "Ready", "17");
-        terminal.input(new TerminalInput.Text("power cameras 2"));
-        assertEquals(8, terminal.selection());
-        assertEquals(20, terminal.display().cursorRow());
-        terminal.input(TerminalInput.Key.ENTER);
-        terminal.input(TerminalInput.Key.ENTER);
-        assertEquals(new ControllerTerminal.Action("configure", "power cameras 2"), terminal.pollAction());
-        terminal.update("CAMERAS requested 2");
-        assertEquals("power cameras 2", terminal.fieldValue());
-    }
-
-    @Test
     void typingFromInitialSelectionFocusesNameAndRegisters()
     {
         var p = new ControllerTerminal(false, "Ready", "");

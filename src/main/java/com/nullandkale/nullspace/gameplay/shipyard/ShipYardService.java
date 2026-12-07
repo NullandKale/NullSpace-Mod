@@ -392,10 +392,7 @@ public final class ShipYardService
                 ship.putBoolean("roomEntities", true);
             }
         }
-        boolean initializeSystems = !ShipSystems.enabled(ship);
         SystemsUpgrade.upgrade(level, ship);
-        if (initializeSystems)
-            ship.getCompoundOrEmpty("systems").putIntArray("requests", com.nullandkale.nullspace.gameplay.systems.ShipSystems.defaultRequests());
         var store = WorldStore.get(server);
         boolean legacy = !order.contains("journal");
         if (legacy)

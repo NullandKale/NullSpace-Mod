@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.worldgen.stations;
 import com.nullandkale.nullspace.worldgen.stations.RoomKit.Side;
 import com.nullandkale.nullspace.worldgen.stations.RoomKit.Spec;
 
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -122,35 +123,58 @@ final class RoomsWork
     }
 
     /**
-     * The mining bay of a large ship (docs/design/planet-farms.md#asteroid-mining): the Cargo Scoop in the middle of the back wall, facing the door, with a
-     * double chest either side of it touching it, which take what the scoop gathers from the rocks the ship's cannon breaks and its drones mine; two drones
-     * in its slot to start with. A scanner, which names the zone's rocks, and a crafting table, where more drones are made, face each other halfway down
-     * the side walls; a drone hangs in a frame by the door. A stripe of the accent leads from the door to the scoop. A room too narrow for the double
-     * chests gets a single chest either side.
+     * The mining bay of a large ship (docs/design/planet-farms.md#asteroid-mining): the Drone Bay set into the hull, in the middle of the back wall when that
+     * wall is the hull, else in the middle of a side wall that is, so its drones launch straight into space; a double chest runs from it into the room, taking
+     * what the drones bring home and what they fetch from rocks the ship's cannon breaks; two drones in its slot to start with. A scanner, which names the
+     * zone's rocks, and a crafting table, where more drones are made, face each other halfway down the side walls; a drone hangs in a frame by the door. A
+     * stripe of the accent leads from the door to the hold. In a room with no hull wall the bay stands at the back, sealed in, and says so.
      */
     static void miningBay(RoomKit k)
     {
-        int c = k.doorU, back = k.d - 1;
+        int c = k.doorU, back = k.d - 1, middle = Math.max(2, back / 2);
         k.floorFill(Blocks.POLISHED_ANDESITE);
-        k.floorStripe(c, back, k.style.accent);
-        var scoop = com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP.defaultBlockState();
-        if (k.put(c, back, 0, scoop))
-            k.mark(c, back, 0, "drones", "2");
-        if (c - 2 >= 0 && c + 2 < k.w)
+        var bay = com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP.defaultBlockState();
+        // The bay in the hull, and the hold's two cells in front of it, running into the room.
+        int[][] hold = null;
+        Direction face = k.left;
+        if (k.outerWall(c, k.d, 0, bay))
         {
-            k.doubleChest(c - 2, back, k.right, k.back);
-            k.doubleChest(c + 1, back, k.right, k.back);
+            k.mark(c, k.d, 0, "drones", "2");
+            hold = new int[][]{{c, back}, {c, back - 1}};
+            face = k.right;
+        }
+        else if (k.outerWall(-1, middle, 0, bay))
+        {
+            k.mark(-1, middle, 0, "drones", "2");
+            hold = new int[][]{{0, middle}, {1, middle}};
+            face = k.back;
+        }
+        else if (k.outerWall(k.w, middle, 0, bay))
+        {
+            k.mark(k.w, middle, 0, "drones", "2");
+            hold = new int[][]{{k.w - 1, middle}, {k.w - 2, middle}};
+            face = k.back;
+        }
+        if (hold != null)
+        {
+            var toward = hold[1][0] > hold[0][0] ? k.right : hold[1][0] < hold[0][0] ? k.left : k.back;
+            k.doubleChest(hold[0][0], hold[0][1], toward, face);
+            k.floorStripe(c, hold[0][1] == back ? back - 2 : back, k.style.accent);
         }
         else
         {
+            k.floorStripe(c, back, k.style.accent);
+            if (k.put(c, back, 0, bay))
+                k.mark(c, back, 0, "drones", "2");
             k.put(c - 1, back, 0, Fx.CHEST.get(k.back));
             k.put(c + 1, back, 0, Fx.CHEST.get(k.back));
         }
-        // The air supply takes a back corner the chests left free.
+        // The air supply takes a back corner the hold left free.
         k.air();
-        int middle = Math.max(2, back / 2);
-        k.put(0, middle, 0, Fx.SCANNER.get(k.right));
-        k.put(k.w - 1, middle, 0, Fx.CRAFT.get(k.left));
+        // The scanner and the crafting table face each other; with the bay in a side wall they move two cells back from its hold.
+        int tools = hold != null && hold[0][1] == middle ? Math.min(back - 1, middle + 2) : middle;
+        k.put(0, tools, 0, Fx.SCANNER.get(k.right));
+        k.put(k.w - 1, tools, 0, Fx.CRAFT.get(k.left));
         k.frame(Side.DOOR, c + 2, 1, "nullspace:drone");
     }
 

@@ -111,16 +111,15 @@ public final class EquipmentPanel
         int delivered = system == null ? 0 : ShipSystems.grant(r, system);
         if (system != null)
         {
-            int[] requests = Arrays.copyOf(ShipSystems.state(ship).getIntArray("requests").orElse(new int[0]), 6);
             var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.values()[system.ordinal()];
-            int own = PowerSystem.level(r, pos, kind), helm = requests[system.ordinal()];
-            lines.add("Power level " + own + " (helm allows " + helm + "), runs at " + com.nullandkale.nullspace.model.power.MachinePower.effective(kind, own, helm));
-            if (on && helm == 0)
-                lines.add("The helm's level for this kind is 0. Raise it at the helm's systems.");
-            else if (on && own == 0)
+            int own = PowerSystem.level(r, pos, kind);
+            lines.add("Power level " + own + ", runs at " + com.nullandkale.nullspace.model.power.MachinePower.effective(kind, own));
+            if (on && own == 0)
                 lines.add("This machine's level is 0: it is off.");
             else if (on && delivered == 0)
-                lines.add("No power reaches this system. Check fuel, generation and higher-priority loads.");
+                lines.add("No power reaches this machine. Check fuel and generators: air, the helm and doors come first when power runs short.");
+            else if (on && ShipSystems.shortOf(r, system))
+                lines.add("Short of power: the ship draws more than its generators and batteries give.");
         }
         var base = WorldStore.pos(ship, "base");
         switch (mode)
@@ -238,14 +237,15 @@ public final class EquipmentPanel
         return device.map(d -> Math.clamp(d.getIntOr("level", kind.normal), 0, com.nullandkale.nullspace.model.power.MachinePower.MAX_LEVEL)).orElse(kind.normal);
     }
 
-    /** The helm's level for this machine's kind: the most it may use; -1 for a block whose power is not set on its screen. */
-    public static int helmLevel(ServerLevel level, BlockPos at)
+    /** True when this machine's kind gets less power than it draws (the ship's pool runs short); false for a block whose power is not its own. */
+    public static boolean shortOfPower(ServerLevel level, BlockPos at)
     {
         var ship = WorldStore.get(level.getServer()).at(level, at);
         var system = subsystem(ModBlocks.equipmentMode(level.getBlockState(at)));
-        if (ship == null || system == null)
-            return -1;
-        return Arrays.copyOf(ShipSystems.state(ship).getIntArray("requests").orElse(ShipSystems.defaultRequests()), 6)[system.ordinal()];
+        if (ship == null || system == null || !ShipSystems.enabled(ship))
+            return false;
+        ShipSystems.power(level, ship, system);
+        return ShipSystems.shortOf(ShipSystems.runtime(level, ship), system);
     }
 
     static void equipmentAction(ServerPlayer player, BlockPos pos, ComputerTerminal.Action action, boolean reopen, int requested)
@@ -285,15 +285,11 @@ public final class EquipmentPanel
             {
                 device.putBoolean("enabled", true);
                 ShipSystems.state(ship).putBoolean("supplyDisabled", false);
-                var req = Arrays.copyOf(ShipSystems.state(ship).getIntArray("requests").orElse(new int[0]), 6);
-                req[0] = 1;
-                ShipSystems.state(ship).putIntArray("requests", req);
-                ShipSystems.state(ship).putString("profile", "custom");
                 r.power = null;
             }
             case DEVICE_ALLOCATE ->
             {
-                // The machine's own level; the helm's level for its kind stays the most it may use.
+                // The machine's own level: nothing at the helm limits it.
                 if (ShipSystems.power(level, ship, PowerBus.System.CONTROLS) == 0)
                     throw new IllegalArgumentException("Controls have no power. Select Manual restart at a generator or charged battery.");
                 var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.values()[subsystem(mode).ordinal()];

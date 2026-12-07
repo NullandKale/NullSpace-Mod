@@ -22,16 +22,16 @@ After a controller is destroyed, validated surviving equipment inside that ship'
 | --- | --- |
 | Generation | Sustained output of enabled, working generators |
 | Battery | Stored energy, with capacity and charge and discharge limits |
-| Requested allocation | The most power the player assigns to a subsystem |
-| Delivered allocation | What is actually available after supply, damage and higher-priority subsystems |
-| Actual draw | Energy used by the work done this tick. Never more than delivered |
-| Hardware capacity | The most the installed working equipment can take |
+| Allowance | The most a kind of machine may use: the sum of its working machines' levels ([`MachinePower`](../../src/main/java/com/nullandkale/nullspace/model/power/MachinePower.java)) |
+| Demand | What that kind draws this tick: each machine's idle draw, or its level while in use |
+| Grant | What the kind may use this tick, after supply and the shortage order. Never more than its allowance |
+| Actual draw | Energy used by the work done this tick. Never more than granted |
 
-One power unit supplies one energy unit per tick (20 per second). Each tick: membership and device conditions are reconciled; generation and usable discharge are pooled; subsystems are funded in priority order, capped by hardware; consumers tick against their budgets; storage discharges only for demand beyond generation, and charges from what generation is left; and one state revision is published with requests, delivery, draw, storage and the reasons for any unavailable service. The balance is always `generated + discharged = consumed + charged + curtailed`, and a battery never charges and discharges in the same tick.
+One power unit supplies one energy unit per tick (20 per second). Each tick: membership and device conditions are reconciled; generation and usable discharge are pooled; air, then the helm, then doors are served in that order, and every other kind shares what is left in proportion to its draw (0.11.0, the playtest of December 6: "the power should work more like air"); consumers tick against their budgets; storage discharges only for demand beyond generation, and charges from what generation is left; and one state revision is published with allowances, grants, draw, storage and the reasons for any unavailable service. The balance is always `generated + discharged = consumed + charged + curtailed`, and a battery never charges and discharges in the same tick.
 
-**Brownouts shed deterministically and keep the player's settings.** The terminal can show `REQUESTED 3 / DELIVERED 1`, and delivery recovers when supply does, without anyone rebuilding the configuration. Default priorities are controls, life support, doors, cameras, then engines and weapons, and the player can reorder them or put air first.
+**Brownouts shed deterministically and keep the player's settings.** A machine held short shows "Power: short" on its screen and on the Ship Systems page, and delivery recovers when supply does, with each machine's level left as it was. The order is fixed: air, the helm, doors, then the rest sharing. The helm's limits per kind, its priority order and its profiles were removed in 0.11.0, so there is nothing to configure at the helm and nothing to get wrong.
 
-**A blackout is recoverable without the powered computer.** Diagnostics stay readable (a passive local display), but powered commands need power. Generators and batteries have local **Manual restart** controls that re-enable supply and restore a control-power reservation, because needing the computer to restart the power that runs the computer would be a trap. A restart creates no energy. This is tested from an empty battery and from a player who deliberately allocated controls to zero.
+**A blackout is recoverable without the powered computer.** Diagnostics stay readable (a passive local display), but powered commands need power. Generators and batteries have local **Manual restart** controls that re-enable supply and restore a control-power reservation, because needing the computer to restart the power that runs the computer would be a trap. A restart creates no energy. This is tested from an empty battery and from a supply switched off with the batteries empty.
 
 Numbers (generator output, battery capacity, fuel costs) are in [fuel and power](ship-fuel-and-power-design.md).
 
@@ -48,6 +48,7 @@ Each device has a small handler that reports identity, condition, supported comm
 | Doors | Controller and framed doors or hatches | Remote movement stops. Doors keep their state and local operation |
 | Cameras | Camera and monitor | Show no-power or stale. Never show the last image as live |
 | Sensors | Scanner | Enhanced contact data stops. A hull you can see does not vanish |
+| Drones | Drone Bay | Drones stay in the bay. Drones out finish their trips. What the cannon breaks is lost ([asteroid mining](planet-farms.md#asteroid-mining)) |
 
 Camera and monitor power follows enabled hardware and server ticks. It does not depend on client frame rate, screenshot size or the number of viewers. Sharing a feed does not duplicate a camera's draw, and disconnecting every viewer does not refund an enabled camera. An explicit disable reduces consumption.
 
@@ -76,23 +77,32 @@ The Ship Controller manages the ship's framed doors and trapdoor hatches (a door
 
 Results are `CLOSED`, `ALREADY CLOSED`, `NO POWER`, `REDSTONE OVERRIDE`, `MISSING/INVALID` or `CANCELLED`, with counts and failed locations for a batch. The game never reports the ship sealed because commands were sent. A door held open by redstone reports an override, and the game does not fight the signal. Close-all is a one-shot and not an interlock: it may close doors around crew, and open-all can expose an occupied room. Power loss, transfer, or losing the controller or session cancels unfinished work visibly, and it never resumes by itself. Compartment connectivity is recomputed after real door changes, including manual and redstone ones. Group membership belongs to stable door ids, so a replaced door does not inherit its predecessor's groups.
 
-The engineering terminal (80 × 25) also takes typed commands. Requested power is 0 to 8 and actual delivery is capped by hardware and supply:
+**The Ship Systems page.** Since 0.11.0 the helm's systems page is built from what a player asks (the playtest of December 6 called the old one "programmer art"; [`ShipSystemsTerminal`](../../src/main/java/com/nullandkale/nullspace/ui/apps/ShipSystemsTerminal.java), rows from [`SystemsView`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/SystemsView.java)):
+
+| Tab | Player story | What it shows |
+| --- | --- | --- |
+| Problems | "What is wrong with my ship?" | Each problem in words, with Locate to mark it in the world: supply off, no fuel, a leaking room (Locate marks the leaks), a room under half its air, a kind short of power, a machine off or at level 0, blocked engine exhaust, a Drone Bay with no way out to space |
+| How long can I last | "How long until I run out?" | The time the fuel lasts at this draw, what the generators give against what the machines draw, and each room's air and leaks |
+| Machines and power | "What is using my power, and can I turn it down?" | Machines by kind with each kind's total draw; each machine's draw, state (working, idle, short, off), level with - and +, and Turn on/off |
+
+Below the tabs: "Seal up: close all doors" and "Open all doors", then Back to helm and Refresh. It opens on Problems while there are any, else on How long can I last. A ship whose systems are not set up shows only why, and Set up systems once the check passes. The page has no command line.
+
+Computers and scripts keep the typed commands ([NullOS](../development/nullos.md)), through the same command boundary:
 
 ```text
-power controls 1        power air 2          power doors 1
-power engines 3         power cameras 2      power weapons 2
-order 0 1 2 3 4 5       supply off           devices
-device <8-char-id> off  doors list           group lock add <door-id>
-doors lock close        doors <door-id> open doors all close
+level <8-char-id> <0-8>  supply on|off        devices [page]
+device <8-char-id> off   doors list           group lock add <door-id>
+doors lock close         doors <door-id> open doors all close
+rooms [page]             room here            air audit
 ```
 
-Priority numbers are controls 0, air 1, doors 2, engines 3, cameras 4, weapons 5, each used once. `rooms <page>`, `room here`, `air audit` and `profile cruise|combat|emergency` read rooms and set presets that respect the hardware and device switches, and a power preview refreshes without spending battery energy.
+`level` sets one machine's own level, as its screen does; doors have no level. The read commands (`rooms`, `room here`, `air audit`, `devices`, `doors list`, `groups`, `help`) never change anything or spend energy.
 
 Every command carries a session and revision and a typed action. The server checks the player, ship membership, device, dimension, range, transfer state and power, and rejects stale configuration edits. Two crew get the same authoritative result, and packet ordering cannot double-spend energy or run a door command twice. Equipment menus cannot issue controller or general engineering commands.
 
 ## 5. Persistence and transfer
 
-Ship id, device ids, allocations, priorities, enabled states, stored energy and fuel, atmosphere and simulated pose are saved. Block-local resources stay in the block, ship-wide state in ship metadata, and neither is duplicated, so every system has exactly one authoritative copy through journal recovery. Systems pause under the travel lock, and a committed boarding or travel assigns a passenger to one ship and removes stale crew entries elsewhere in the same journaled update. Transfer and recovery can never generate power, refill air, replay a command or move resources between duplicate copies, and camera leases and queued commands are invalidated when a source moves. The save format is versioned and existing builds survive.
+Ship id, device ids and their levels, enabled states, stored energy and fuel, atmosphere and simulated pose are saved. Block-local resources stay in the block, ship-wide state in ship metadata, and neither is duplicated, so every system has exactly one authoritative copy through journal recovery. Systems pause under the travel lock, and a committed boarding or travel assigns a passenger to one ship and removes stale crew entries elsewhere in the same journaled update. Transfer and recovery can never generate power, refill air, replay a command or move resources between duplicate copies, and camera leases and queued commands are invalidated when a source moves. The save format is versioned and existing builds survive.
 
 ## 6. One dimension, four coordinate spaces
 

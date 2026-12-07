@@ -74,29 +74,28 @@ public final class SystemsConsole
         return stuck;
     }
 
+    /**
+     * The Ship Systems page's status line, and what a computer reads with no query: how long the power lasts, what the generators give and the machines
+     * draw, each room's air, then the last door results.
+     */
     public static String summary(ServerLevel level, CompoundTag ship)
     {
         if (!ShipSystems.enabled(ship))
-            return "Systems not set up. Connect a generator and an Air Supply to the hull, then set" + " up systems at the ship controller to get power and finite air.";
+            return "Systems not set up. Connect a generator and an Air Supply to the hull, then choose Set up systems.";
         var r = ShipSystems.runtime(level, ship);
         ShipSystems.power(level, ship, PowerBus.System.CONTROLS);
-        var p = r.power;
-        String priority = ShipSystems.state(ship).contains("order") ? Arrays.toString(ShipSystems.state(ship).getIntArray("order").orElse(new int[0])) : ShipSystems.state(ship).getBooleanOr("airFirst", false) ? "Air first" : "Controls first";
-        String text = "SYSTEMS " + r.revision + " | Profile " + ShipSystems.state(ship).getStringOr("profile", "custom") + " | Priority " + priority + " | " + (p == null ? "Starting" : ("Generation " + p.generated() + " Draw " + p.consumed() + " Battery " + p.energy())) + " | ";
-        int[] req = ShipSystems.state(ship).getIntArray("requests").orElse(new int[6]);
-        for (var system : PowerBus.System.values())
-            text += system + " " + r.demand[system.ordinal()] + " drawn, limit " + req[system.ordinal()] + "; ";
-        int room = 0;
-        for (var a : r.rooms)
-        {
-            long q = 0;
-            for (int i : a.cells())
-                q += Math.max(0, r.air[i]);
-            text += "Room " + (++room) + ": " + q * 100 / (a.cells().length * 1000L) + "%" + (a.leaks() > 0 ? " LEAK " : " sealed ");
-            if (text.length() > 1600)
-                break;
-        }
-        return text + " | " + r.result + " | " + String.join("; ", r.doorResults.subList(Math.max(0, r.doorResults.size() - 6), r.doorResults.size()));
+        var text = new StringBuilder(SystemsView.endurance(level, ship, r));
+        String supply = SystemsView.supply(level, ship, r);
+        if (!supply.isEmpty())
+            text.append(". ").append(supply);
+        var rooms = ShipAir.rooms(level, ship);
+        if (!rooms.isEmpty())
+            text.append(". ").append(String.join("; ", rooms.stream().limit(24).map(room -> "Room " + room.number() + " " + room.oxygenPercent() + "%" + (room.leaks() > 0 ? " leaking" : "")).toList()));
+        if (!r.result.isBlank())
+            text.append(". ").append(r.result);
+        if (!r.doorResults.isEmpty())
+            text.append(". ").append(String.join("; ", r.doorResults.subList(Math.max(0, r.doorResults.size() - 6), r.doorResults.size())));
+        return text.length() > 2000 ? text.substring(0, 2000) : text.toString();
     }
 
     public static String reading(ServerPlayer player, BlockPos controller, String query)
@@ -148,7 +147,7 @@ public final class SystemsConsole
             throw new IllegalArgumentException("Wait for boarding to finish");
         var ship = ShipTopology.resolve(level, controller);
         var r = ShipSystems.runtime(level, ship);
-        boolean readOnly = action == ComputerTerminal.Action.SYSTEMS || action == ComputerTerminal.Action.CONFIGURE && EngineeringCommands.readOnly(argument);
+        boolean readOnly = action == ComputerTerminal.Action.SYSTEMS || action == ComputerTerminal.Action.SYSTEMS_LOCATE || action == ComputerTerminal.Action.CONFIGURE && EngineeringCommands.readOnly(argument);
         String response = null;
         var connected = ShipSystems.connected(level, ship);
         if (action != ComputerTerminal.Action.UPGRADE && !connected.contains(controller))
@@ -178,23 +177,18 @@ public final class SystemsConsole
                 r.blocks.stream().filter(p -> ShipDoors.root(level.getBlockState(p))).sorted(Comparator.comparingLong(BlockPos::asLong)).forEach(r.doors::addLast);
                 r.result = "Queued " + r.doors.size() + " doors to " + (r.open ? "open" : "close");
             }
-            else if (action == ComputerTerminal.Action.POWER_AIR || action == ComputerTerminal.Action.POWER_ENGINES || action == ComputerTerminal.Action.POWER_WEAPONS)
+            else if (action == ComputerTerminal.Action.SYSTEMS_LOCATE)
             {
-                var req = ShipSystems.state(ship).getIntArray("requests").orElse(ShipSystems.defaultRequests());
-                int i = action == ComputerTerminal.Action.POWER_AIR ? 1 : action == ComputerTerminal.Action.POWER_ENGINES ? 3 : 5;
-                req[i] = (req[i] + 1) % 9;
-                ShipSystems.state(ship).putIntArray("requests", req);
-                ShipSystems.state(ship).putString("profile", "custom");
-                r.power = null;
-                r.revision++;
-            }
-            else if (action == ComputerTerminal.Action.PRIORITY)
-            {
-                ShipSystems.state(ship).remove("order");
-                ShipSystems.state(ship).putBoolean("airFirst", !ShipSystems.state(ship).getBooleanOr("airFirst", false));
-                ShipSystems.state(ship).putString("profile", "custom");
-                r.power = null;
-                r.revision++;
+                int index;
+                try
+                {
+                    index = Integer.parseInt(argument.strip());
+                }
+                catch (NumberFormatException e)
+                {
+                    throw new IllegalArgumentException("Choose a problem to locate");
+                }
+                response = SystemsView.locate(player, ship, index);
             }
             else if (action == ComputerTerminal.Action.CONFIGURE)
             {

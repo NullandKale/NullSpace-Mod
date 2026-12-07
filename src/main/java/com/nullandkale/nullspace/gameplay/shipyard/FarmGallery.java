@@ -40,7 +40,7 @@ import net.minecraft.world.phys.AABB;
 /**
  * The farm machines of 0.10.0 at work, outdoors on a grass field for review. {@code /nullspace shipyard farms} builds it, going east: a Tree Farm on its
  * cobblestone ring with a giant jungle tree, a birch, a spruce and an oak sapling, four drones out felling them, a chest of saplings and a generator; a
- * Mining Laser on a mound of stone and ore, firing TNT down its shaft into the chest on top; and a Cargo Scoop between two double chests with drones in
+ * Mining Laser on a mound of stone and ore, firing TNT down its shaft into the chest on top; and a Drone Bay between two double chests with drones in
  * its slot (it works only aboard a ship in a field of rocks), a stack of charcoal blocks, and every new item hung in a frame on the wall behind. Both
  * farm machines belong to the player who built the gallery and are started. It is rebuilt in the same place each visit.
  */
@@ -64,7 +64,7 @@ public final class FarmGallery
                 var server = player.level().getServer();
                 var built = build(server, player);
                 player.teleportTo(server.overworld(), built.origin().getX() + 2.5, built.origin().getY() + 1, built.origin().getZ() + DEPTH / 2 + .5, Set.of(), -90, 10, true);
-                player.sendSystemMessage(Component.literal("Farm gallery, going east: the Tree Farm and its drones, the Mining Laser over its shaft, and the Cargo Scoop with every new item on the wall behind it. Both farms are yours and running."));
+                player.sendSystemMessage(Component.literal("Farm gallery, going east: the Tree Farm and its drones, the Mining Laser over its shaft, and the Drone Bay with every new item on the wall behind it. Both farms are yours and running."));
                 return 1;
             }
             catch (Exception error)
@@ -115,7 +115,7 @@ public final class FarmGallery
         ShipGallery.label(level, origin.offset(40, 1, DEPTH / 2 - 10), DyeColor.GREEN, "Mining Laser", "TNT down", "its shaft", "into the chest");
         // The last gallery's machines dropped what they held as they were replaced.
         level.getEntitiesOfClass(ItemEntity.class, box).forEach(ItemEntity::discard);
-        ShipGallery.label(level, origin.offset(64, 1, DEPTH / 2 + 3), DyeColor.GREEN, "Cargo Scoop", "works aboard", "a ship among", "rocks");
+        ShipGallery.label(level, origin.offset(64, 1, DEPTH / 2 + 3), DyeColor.GREEN, "Drone Bay", "works aboard", "a ship, one side", "open to space");
         return new Built(origin, farm, laser, scoop);
     }
 
@@ -182,7 +182,7 @@ public final class FarmGallery
     }
 
     /**
-     * The Cargo Scoop at {@code at} between two double chests, facing south, with four drones in its slot; a stack of charcoal blocks beside it; and a
+     * The Drone Bay at {@code at} between two double chests, facing south, with four drones in its slot; a stack of charcoal blocks beside it; and a
      * wall behind with every item new in 0.10.0 in a frame. Returns the scoop's place.
      */
     private static BlockPos scoop(ServerLevel level, BlockPos at)

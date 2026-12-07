@@ -125,14 +125,14 @@ Travel works like this today: click a place on the controller's Trip tab (or set
 *Balance:* TNT per shot, the sweep's reach (8 blocks), fuel per shot and the gem block it costs. A stack of TNT should give 150 to 300 ore, about twice as much far out as near Sol, and more ore than the same real time spent mining by hand.
 
 **D7. I mine asteroids by flying.**
-*Done when:* I learn from the scanner that a nebula's rocks hold gunpowder and sand, shoot rocks within the scoop's reach, and see the items arrive in the containers touching the scoop, with the room left shown on its screen. One nebula run gives me everything for a stack of TNT.
-*Screens:* the scanner and the scoop's own.
-*Balance:* what a rock holds by size, hits to break it, and the scoop's reach (64 blocks). A half-hour nebula run should make about a stack of TNT.
+*Done when:* I learn from the scanner that a nebula's rocks hold gunpowder and sand, shoot rocks within the Drone Bay's reach, watch a drone fly out to fetch what broke, and see the items arrive in the containers touching the bay, with the room left shown on its screen. One nebula run gives me everything for a stack of TNT.
+*Screens:* the scanner and the Drone Bay's own.
+*Balance:* what a rock holds by size, hits to break it, and the drones' reach (400 blocks). A half-hour nebula run should make about a stack of TNT.
 
 **D8. My ship mines while I work aboard.**
-*Done when:* parked in a nebula while I smelt, craft and sort (the same time aboard as in D5), drones in the scoop bring rocks in slowly, and I come out of a work session with more than I went in. Flying and shooting is several times faster, so drones mine the time I would spend aboard anyway. A ship cannot be left behind in single player, since its pilot is always aboard; the only thing that mines while its owner is away is the owner's own station in a zone with rocks. The scoop tells me when its containers are full or no rock is in reach.
-*Screens:* the scoop's own.
-*Balance:* the drone rate. A work session's worth of drone mining should bring about a quarter of what the same time flying would.
+*Done when:* parked beside a nebula's field while I smelt, craft and sort (the same time aboard as in D5), I can see the Drone Bay's drones fly out, mine rocks with their beams and come home, the far rocks taking longer, and I come out of a work session with more than I went in and a good part of the field mined without moving the ship. Flying and shooting is several times faster, so drones mine the time I would spend aboard anyway. A ship cannot be left behind in single player, since its pilot is always aboard; the only thing that mines while its owner is away is the owner's own station in a zone with rocks. The bay tells me when its containers are full, no rock is in reach, or it is sealed in with no way out to space.
+*Screens:* the Drone Bay's own, and the Ship Systems page's Problems.
+*Balance:* the drone trip (20 seconds at a rock, 10 blocks a second each way, 8 drones). A work session's worth of drone mining should bring about a quarter of what the same time flying would.
 
 **D9. Rich places are shared, and contested.** (multiplayer)
 *Done when:* I can find the crowded system and the nebulae on the chart and see why everyone goes there. Several crews can mine one field, and a field mined out comes back over the days, the same for everyone. If another crew holds a planet's pads by keeping a ship on them, a Pad Package found in a station gets me down at a hab's pad, which the landing wrecks; I can rebuild it into my own pad.

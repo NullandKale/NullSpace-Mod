@@ -112,8 +112,9 @@ public final class FlightDynamics
             throw new IllegalArgumentException("Invalid flight state");
         boolean powered = craft.power > 0;
         double agility = agility(craft);
-        double maxRate = 45 * Math.clamp(agility, .35, 1.2);
-        double spinAccel = 120 * Math.clamp(agility, .35, 2);
+        // Slowed after the playtest of December 6 ("ship reorientation speed is too high"): 25 degrees a second at the reference mass, not 45, and half the spin-up.
+        double maxRate = 25 * Math.clamp(agility, .35, 1.2);
+        double spinAccel = 60 * Math.clamp(agility, .35, 2);
         // Turning: the keys ask for a rate (assist) or a torque (no assist); the spin carries over to the next tick.
         double[] want = {axis(bits, RIGHT, LEFT), axis(bits, PITCH_UP, PITCH_DOWN), axis(bits, ROLL_RIGHT, ROLL_LEFT)};
         double[] spin = {old.spin.x, old.spin.y, old.spin.z};

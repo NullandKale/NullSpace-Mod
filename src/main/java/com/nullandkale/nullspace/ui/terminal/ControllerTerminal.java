@@ -19,7 +19,6 @@ public final class ControllerTerminal implements ControllerApplication
     {}
 
     private final boolean ship;
-    private final boolean systems;
     private final String mode;
     private final List<EquipmentMenus.Entry> equipment;
     private final TerminalBuffer display = new TerminalBuffer();
@@ -27,7 +26,6 @@ public final class ControllerTerminal implements ControllerApplication
     private List<TerminalPackets.Destination> routes = LocalSpaces.DESTINATIONS.stream().map(d -> new TerminalPackets.Destination(d.id(), d.systemName() + " / " + d.name(), "READY")).toList();
     private String status, name;
     private int selected, cursor, scroll, pendingTicks, quietTicks;
-    private boolean overview = true;
     private boolean waiting, selectAll, emergencyArmed;
     /** A command given while the last request was out: run once its answer has come, never dropped. */
     private Runnable queued;
@@ -46,10 +44,9 @@ public final class ControllerTerminal implements ControllerApplication
     {
         this.mode = mode;
         this.ship = !mode.equals("pad");
-        this.systems = mode.equals("systems");
         this.equipment = StationMenus.supports(mode) ? StationMenus.entries(mode) : EquipmentMenus.supports(mode) ? EquipmentMenus.entries(mode) : List.of();
         this.status = status;
-        this.name = systems || !equipment.isEmpty() ? "" : name;
+        this.name = !equipment.isEmpty() ? "" : name;
         cursor = this.name.length();
     }
 
@@ -77,7 +74,7 @@ public final class ControllerTerminal implements ControllerApplication
     {
         if (mode.equals("station_core"))
             return 0;
-        return mode.equals("navigation") || mode.equals("shipyard") ? -1 : !equipment.isEmpty() ? -1 : systems ? 8 : ship ? 2 : 1;
+        return mode.equals("navigation") || mode.equals("shipyard") ? -1 : !equipment.isEmpty() ? -1 : ship ? 2 : 1;
     }
 
     public String status()
@@ -106,7 +103,7 @@ public final class ControllerTerminal implements ControllerApplication
 
     public void refresh(String status)
     {
-        if (!waiting && overview && quietTicks == 0)
+        if (!waiting && quietTicks == 0)
         {
             dirty |= !this.status.equals(status);
             this.status = status;
@@ -130,7 +127,7 @@ public final class ControllerTerminal implements ControllerApplication
 
     private int count()
     {
-        return mode.equals("shipyard") ? ShipBlueprints.PRESETS.size() + 1 : mode.equals("navigation") ? routes.size() + 1 : !equipment.isEmpty() ? equipment.size() : systems ? 10 : ship ? 11 : 8;
+        return mode.equals("shipyard") ? ShipBlueprints.PRESETS.size() + 1 : mode.equals("navigation") ? routes.size() + 1 : !equipment.isEmpty() ? equipment.size() : ship ? 11 : 8;
     }
 
     private int menuRow()
@@ -367,15 +364,6 @@ public final class ControllerTerminal implements ControllerApplication
             pendingTicks = 100;
             return;
         }
-        if (systems)
-        {
-            String command = name.strip().toLowerCase(java.util.Locale.ROOT);
-            overview = selected != 9 || !(command.equals("help") || command.startsWith("devices") || command.equals("doors list") || command.equals("groups"));
-            actions.addLast(new Action(selected == 9 ? "configure" : List.of("systems", "upgrade", "close_doors", "open_doors", "power_air", "power_engines", "power_weapons", "priority").get(selected), selected == 9 ? name : ""));
-            waiting = true;
-            pendingTicks = 100;
-            return;
-        }
         if (selected == (ship ? 3 : 2) && name.isBlank())
         {
             update(ship ? "Enter a destination pad name before landing." : "Enter a pad name before registering. Select Pad name and type.");
@@ -411,23 +399,10 @@ public final class ControllerTerminal implements ControllerApplication
     }
 
     /** One line under each button of the controller screen in this mode. An empty line is a button with nothing to add. */
-    private static List<String> describeButtons(boolean systems, boolean ship)
+    private static List<String> describeButtons(boolean ship)
     {
         var descriptions = new ArrayList<String>();
-        if (systems)
-        {
-            descriptions.add("Read power and rooms");
-            descriptions.add("Enable finite air/power");
-            descriptions.add("Queue powered closure");
-            descriptions.add("Queue powered opening");
-            descriptions.add("");
-            descriptions.add("");
-            descriptions.add("");
-            descriptions.add("Toggle air/controls first");
-            descriptions.add("");
-            descriptions.add("Run engineering command");
-        }
-        else if (ship)
+        if (ship)
         {
             descriptions.add("Validate ship and cabin");
             descriptions.add("Depart for space");
@@ -465,7 +440,7 @@ public final class ControllerTerminal implements ControllerApplication
         for (int row = 0; row < 25; row++)
             line(row, "", false);
         line(0, "+" + "-".repeat(78) + "+", false);
-        line(1, "| NULLSPACE / " + (!equipment.isEmpty() ? mode.toUpperCase(java.util.Locale.ROOT).replace('_', ' ') : mode.equals("shipyard") ? "SHIPYARD" : systems ? "ENGINEERING" : ship ? "HELM" : "PAD ") + " TERMINAL", false);
+        line(1, "| NULLSPACE / " + (!equipment.isEmpty() ? mode.toUpperCase(java.util.Locale.ROOT).replace('_', ' ') : mode.equals("shipyard") ? "SHIPYARD" : ship ? "HELM" : "PAD ") + " TERMINAL", false);
         display.put(70, 1, "80 x 25  |", TerminalTheme.MUTED, TerminalTheme.PANEL);
         if (equipment.isEmpty() && !mode.equals("shipyard"))
         {
@@ -541,14 +516,14 @@ public final class ControllerTerminal implements ControllerApplication
             display.cursorVisible(false);
             return display;
         }
-        List<String> labels = systems ? List.of("refresh", "upgrade systems", "close all doors", "open all doors", "air power", "engine power", "weapon power", "priority", "command", "execute") : ship ? List.of("inspect ship", "launch", "destination", "land", "destinations", "systems", "fire weapon", "pilot ship", "ship camera", "navigation", "docking") : List.of("inspect pad", "pad name", "register / save name", "pad preview", "ship preview", "show problem", "advanced", "recall ships");
-        List<String> descriptions = describeButtons(systems, ship);
+        List<String> labels = ship ? List.of("inspect ship", "launch", "destination", "land", "destinations", "systems", "fire weapon", "pilot ship", "ship camera", "navigation", "docking") : List.of("inspect pad", "pad name", "register / save name", "pad preview", "ship preview", "show problem", "advanced", "recall ships");
+        List<String> descriptions = describeButtons(ship);
         for (int i = 0; i < count(); i++)
             menu(12 + i, i, labels.get(i), i == field() ? "[" + name + "]" : descriptions.get(i), labels.get(i).replace(' ', '_'));
         drawAllocations();
-        if (!ship || systems)
-            line(systems || ship ? 22 : 21, waiting ? "  Waiting for server..." : systems ? "  power cameras 2 | doors list | help | Ctrl+A edit command" : "  READY - type to edit " + (ship ? "destination" : "pad name"), false);
-        if (!systems && !ship)
+        if (!ship)
+            line(21, waiting ? "  Waiting for server..." : "  READY - type to edit pad name", false);
+        if (!ship)
             line(21, "  Ctrl+A Select all  Ctrl+V Paste  Home/End Cursor", false);
         line(23, "  Click / Arrows Select  ENTER Run  PgUp/Dn Scroll  ESC Exit", false);
         line(24, "+" + "-".repeat(78) + "+", false);
@@ -561,8 +536,6 @@ public final class ControllerTerminal implements ControllerApplication
 
     private String allocationKey(int row)
     {
-        if (systems && row >= 4 && row <= 6)
-            return new String[]{"air", "engines", "weapons"}[row - 4];
         if (row >= 0 && row < equipment.size() && equipment.get(row).verb().equals("device_allocate"))
             return "device";
         return null;
@@ -576,7 +549,7 @@ public final class ControllerTerminal implements ControllerApplication
             return;
         }
         String key = allocationKey(row);
-        actions.add(new Action(key.equals("device") ? "device_allocate" : "configure", key.equals("device") ? "" + value : "power " + key + " " + value));
+        actions.add(new Action("device_allocate", "" + value));
         waiting = true;
         pendingTicks = 100;
         dirty = true;

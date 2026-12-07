@@ -27,8 +27,6 @@ public final class SystemsUpgrade
             return;
         var s = new CompoundTag();
         s.putInt("version", 1);
-        s.putString("profile", "cruise");
-        s.putIntArray("requests", ShipSystems.defaultRequests());
         s.put("devices", new ListTag());
         ship.put("systems", s);
         var live = ShipSystems.runtime(level, ship);

@@ -26,7 +26,8 @@ import org.joml.Vector3d;
 final class JumpSpool
 {
     /** The turn's top rate in radians per tick and the ticks it eases up and down over; the speed gathered in blocks per tick and the ticks it takes. */
-    static final double TURN = Math.toRadians(3), TURN_RAMP = 15, RUN_SPEED = 2.5, RUN_TICKS = 60;
+    // Halved after the playtest of December 6 ("ship reorientation speed is too high"): 30 degrees a second, not 60.
+    static final double TURN = Math.toRadians(1.5), TURN_RAMP = 15, RUN_SPEED = 2.5, RUN_TICKS = 60;
 
     /** One step of the run-up; true once the ship is turned and up to speed, ready to jump. */
     static boolean step(MinecraftServer server, Jumps.Jump j, CompoundTag ship)

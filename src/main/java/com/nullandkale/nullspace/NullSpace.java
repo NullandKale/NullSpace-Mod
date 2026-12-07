@@ -100,6 +100,7 @@ public final class NullSpace implements ModInitializer
         TerraHarbor.initialize();
         AirEffects.initialize();
         com.nullandkale.nullspace.gameplay.systems.AirView.initialize();
+        com.nullandkale.nullspace.gameplay.rocks.DroneTrips.initialize();
         com.nullandkale.nullspace.gameplay.systems.Weightless.initialize();
         com.nullandkale.nullspace.gameplay.sound.ShipSounds.initialize();
         com.nullandkale.nullspace.content.synth.Synths.initialize();

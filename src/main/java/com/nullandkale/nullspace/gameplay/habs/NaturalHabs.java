@@ -342,9 +342,15 @@ public final class NaturalHabs
         List<UUID> finishIds;
         final int[] finishIndex = {0};
 
-        record Prepared(boolean ok, BlockPos origin, HullScan.Bounds bounds, HabPads.Place pad, List<Map.Entry<ChunkPos, LinkedHashMap<BlockPos, BlockState>>> chunks, String id)
+        record Prepared(boolean ok, BlockPos origin, HullScan.Bounds bounds, HabPads.Place pad, List<Map.Entry<ChunkPos, LinkedHashMap<BlockPos, BlockState>>> chunks, String id, String reason)
         {
-            static final Prepared FAILED = new Prepared(false, null, null, null, null, null);
+
+            static final Prepared FAILED = failed("No dry, gentle surface with room below it");
+
+            static Prepared failed(String reason)
+            {
+                return new Prepared(false, null, null, null, null, null, reason);
+            }
         }
 
         Active(MinecraftServer server, String key, CompoundTag record)
@@ -462,9 +468,39 @@ public final class NaturalHabs
             var max = corner(all, false);
             if (min.getY() < level.getMinY() || max.getY() > level.getMaxY() || !level.getWorldBorder().isWithinBounds(min) || !level.getWorldBorder().isWithinBounds(max))
                 return Prepared.FAILED;
+            // The terrain check (cover) again, here on the worker from the generator's heights, before a single chunk is loaded: on hilly worlds nearly every
+            // site failed it only after the server had generated its hundred chunks, four or five seconds each, one after another (playtest, December 6).
+            // The generator's ground leaves out trees, which the loaded check counts as ground, so this is the stricter of the two. A build taken up again
+            // after a restart is never refused.
+            if (saved == null && !padOnly)
+            {
+                String emerges = emerges(all, entrance.x0(), entrance.x1(), entrance.z0(), entrance.z1(), x, z, pad);
+                if (emerges != null)
+                    return Prepared.failed(emerges);
+            }
             var byChunk = new TreeMap<ChunkPos, LinkedHashMap<BlockPos, BlockState>>(Comparator.comparingInt(ChunkPos::x).thenComparingInt(ChunkPos::z));
             all.forEach((at, block) -> byChunk.computeIfAbsent(ChunkPos.containing(at), ignored -> new LinkedHashMap<>()).put(at, block));
-            return new Prepared(true, origin, new HullScan.Bounds(min, max), pad, new ArrayList<>(byChunk.entrySet()), HabVessels.idAt(level, origin));
+            return new Prepared(true, origin, new HullScan.Bounds(min, max), pad, new ArrayList<>(byChunk.entrySet()), HabVessels.idAt(level, origin), null);
+        }
+
+        /** Where the hab's rooms would stand more than {@link #MAX_TERRAIN_FILL} above the generated ground, or null: {@code cover}'s rule, from the generator. */
+        String emerges(Map<BlockPos, BlockState> all, int ex0, int ex1, int ez0, int ez1, int x, int z, HabPads.Place pad)
+        {
+            var ceilings = new HashMap<Long, BlockPos>();
+            for (var at : all.keySet())
+            {
+                int dx = at.getX() - x, dz = at.getZ() - z;
+                if (dx >= ex0 - 2 && dx <= ex1 + 2 && dz >= ez0 - 2 && dz <= ez1 + 2 || HabPads.column(pad, at.getX(), at.getZ()))
+                    continue;
+                ceilings.merge(new BlockPos(at.getX(), 0, at.getZ()).asLong(), at, (a, b) -> a.getY() > b.getY() ? a : b);
+            }
+            for (var top : ceilings.values())
+            {
+                int ground = height(top.getX(), top.getZ(), Heightmap.Types.OCEAN_FLOOR_WG);
+                if (top.getY() - ground > MAX_TERRAIN_FILL)
+                    return "The underground rooms would emerge through the generated terrain at " + top + " above " + ground;
+            }
+            return null;
         }
 
         /** The least or greatest corner of a set of blocks. */
@@ -480,12 +516,12 @@ public final class NaturalHabs
             return new BlockPos(x, y, z);
         }
 
-        /** Takes the worker's result: the hab's place, and what it will set, chunk by chunk. False when the site does not suit it. */
-        boolean prepare()
+        /** Takes the worker's result: the hab's place, and what it will set, chunk by chunk. Why the site does not suit it, or null. */
+        String prepare()
         {
             var prepared = preparing.join();
             if (!prepared.ok())
-                return false;
+                return prepared.reason();
             origin = prepared.origin();
             bounds = prepared.bounds();
             pad = prepared.pad();
@@ -497,7 +533,7 @@ public final class NaturalHabs
             record.putLong("max", bounds.max().asLong());
             if (!padOnly)
                 record.putString("id", id);
-            return true;
+            return null;
         }
 
         boolean step()
@@ -513,8 +549,9 @@ public final class NaturalHabs
             {
                 if (!preparing.isDone())
                     return false;
-                if (!prepare())
-                    return skip("No dry, gentle surface with room below it");
+                String unsuited = prepare();
+                if (unsuited != null)
+                    return skip(unsuited);
             }
             if (KEY.due(server, 200))
                 for (var chunk : held)

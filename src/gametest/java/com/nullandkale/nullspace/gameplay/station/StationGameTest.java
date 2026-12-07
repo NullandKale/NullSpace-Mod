@@ -184,7 +184,6 @@ public final class StationGameTest
             if (e.getValue().is(ModBlocks.GENERATOR))
                 FuelSystem.provision(level, base.offset(e.getKey()), 64);
         SystemsUpgrade.upgrade(level, s);
-        s.getCompoundOrEmpty("systems").putIntArray("requests", ship ? new int[]{1, 4, 1, 3, 2, 0} : new int[]{1, 4, 1, 0, 2, 0});
         ShipSystems.stepNow(level, s);
         return s;
     }
@@ -612,7 +611,7 @@ public final class StationGameTest
                         TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
                         {
                             var unpoweredTarget = WorldStore.get(server).repository().find(station.getStringOr("id", ""));
-                            unpoweredTarget.getCompoundOrEmpty("systems").putIntArray("requests", new int[6]);
+                            com.nullandkale.nullspace.testing.TestPower.blackout(unpoweredTarget);
                             ShipSystems.stepNow(level, unpoweredTarget);
                             ctx.assertTrue(ShipSystems.power(level, unpoweredTarget, PowerBus.System.CONTROLS) == 0, "The target is unpowered before departure");
                             DockingService.action(p, WorldStore.get(server).repository().find(ship.getStringOr("id", "")), WorldStore.pos(ship, "controller"), "DOCK_UNDOCK");

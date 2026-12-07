@@ -210,7 +210,6 @@ public final class CrashStart
                 allocated.putBoolean("roomEntities", true);
             }
             SystemsUpgrade.upgrade(level, allocated);
-            allocated.getCompoundOrEmpty("systems").putIntArray("requests", com.nullandkale.nullspace.gameplay.systems.ShipSystems.defaultRequests());
             CrewRelease.authorize(allocated, player);
             allocated.remove("buildJournal");
             store.requestSave();

@@ -18,7 +18,7 @@ import net.minecraft.world.phys.AABB;
 public final class FarmGalleryGameTest
 {
     @GameTest(maxTicks = 600)
-    public void theFarmGalleryRunsTheTreeFarmAndTheLaserAndShowsTheScoopAndEveryNewItem(GameTestHelper ctx)
+    public void theFarmGalleryRunsTheTreeFarmAndTheLaserAndShowsTheDroneBayAndEveryNewItem(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
@@ -29,11 +29,11 @@ public final class FarmGalleryGameTest
             built = FarmGallery.build(server, owner);
             ctx.assertTrue(level.getBlockState(built.farm()).is(FarmBlocks.TREE_FARM) && FarmMachines.running(level, built.farm()).isPresent(), "The Tree Farm is placed and working");
             ctx.assertTrue(level.getBlockState(built.laser()).is(FarmBlocks.MINING_LASER) && FarmMachines.running(level, built.laser()).isPresent(), "The Mining Laser is placed and working");
-            ctx.assertTrue(level.getBlockState(built.scoop()).is(FarmBlocks.CARGO_SCOOP) && level.getBlockEntity(built.scoop()) instanceof CargoScoopBlockEntity scoop && scoop.getItem(0).is(FarmBlocks.DRONE_ITEM) && scoop.getItem(0).getCount() == 4, "The Cargo Scoop has four drones in its slot");
+            ctx.assertTrue(level.getBlockState(built.scoop()).is(FarmBlocks.CARGO_SCOOP) && level.getBlockEntity(built.scoop()) instanceof CargoScoopBlockEntity scoop && scoop.getItem(0).is(FarmBlocks.DRONE_ITEM) && scoop.getItem(0).getCount() == 4, "The Drone Bay has four drones in its slot");
             for (var side : new BlockPos[]{built.scoop().west(), built.scoop().east()})
             {
                 var chest = HopperBlockEntity.getContainerAt(level, side);
-                ctx.assertTrue(chest != null && chest.getContainerSize() == 54, "A double chest touches the scoop at " + side + ": " + (chest == null ? "none" : chest.getContainerSize() + " slots"));
+                ctx.assertTrue(chest != null && chest.getContainerSize() == 54, "A double chest touches the Drone Bay at " + side + ": " + (chest == null ? "none" : chest.getContainerSize() + " slots"));
             }
             var box = new AABB(built.origin().getX(), built.origin().getY() - 3, built.origin().getZ(), built.origin().getX() + FarmGallery.WIDTH, built.origin().getY() + FarmGallery.CLEAR, built.origin().getZ() + FarmGallery.DEPTH);
             var frames = level.getEntitiesOfClass(ItemFrame.class, box);

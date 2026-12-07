@@ -68,18 +68,6 @@ public final class ShipSystems
             }
     }
 
-    /**
-     * The helm's level for each kind of machine: controls, air, doors, engines, cameras, weapons. It is the most any one machine of that kind may use
-     * (its own level is set on its screen); these are each kind's normal level ({@link com.nullandkale.nullspace.model.power.MachinePower}).
-     */
-    public static int[] defaultRequests()
-    {
-        int[] out = new int[com.nullandkale.nullspace.model.power.MachinePower.Kind.values().length];
-        for (var kind : com.nullandkale.nullspace.model.power.MachinePower.Kind.values())
-            out[kind.ordinal()] = kind == com.nullandkale.nullspace.model.power.MachinePower.Kind.WEAPONS ? 0 : kind.normal;
-        return out;
-    }
-
     /** Whether vessels' air takes a step this server tick (it steps on the ship systems' clock, every fifth tick; see AirSystem.tick). */
     public static boolean airStepsNow(net.minecraft.server.MinecraftServer server)
     {
@@ -447,6 +435,12 @@ public final class ShipSystems
         int grant = power(level, ship, PowerBus.System.ENGINES);
         var r = runtime(level, ship);
         return r.engineAllowance == 0 ? 0 : PowerSystem.engineThrust(level, ship, r) * Math.min(1.0, grant / (double) r.engineAllowance);
+    }
+
+    /** True when a kind of machine gets less power than it draws now: the pool ran short and it was not among the first served. */
+    static boolean shortOf(ShipRuntime r, PowerBus.System system)
+    {
+        return r.power != null && r.power.shortOf(system, Math.min(r.demand[system.ordinal()], r.allowance[system.ordinal()]));
     }
 
     /** What one kind of machine draws now: its machines' idle draws, or their levels while in use (the machine power model). */

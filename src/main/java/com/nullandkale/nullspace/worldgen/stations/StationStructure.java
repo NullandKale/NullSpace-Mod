@@ -160,6 +160,8 @@ public final class StationStructure
                 occupied.add(at);
             }
         }
+        if (!ship && !hab)
+            enoughGenerators(plan, out, occupied);
         mark = lap(laps, "machines", mark);
         if (ship)
             for (var e : out.entrySet())
@@ -993,6 +995,38 @@ public final class StationStructure
     // ---- Utilities ----
 
     /** Interior floor cells along the walls, nearest a corner first, that no doorway or port uses. */
+    /**
+     * Gives a station a power plant for all its Air Supplies at once. When power is short, air is served first (the playtest of December 6), and every room has
+     * a supply drawing 4 while it fills, so a plant smaller than that starved the core and the docking doors of a station whose rooms were refilling. Ships size
+     * their engineering to their rooms already. The extra generators stand along the walls of the engineering rooms, then of the other rooms, a generator per 16
+     * power wanted, with room for the core, the doors and the cameras.
+     */
+    private static void enoughGenerators(StationPlan plan, Map<BlockPos, BlockState> out, Set<BlockPos> occupied)
+    {
+        int supplies = 0, generators = 0;
+        for (var state : out.values())
+            if (state.is(ModBlocks.AIR_SUPPLY))
+                supplies++;
+            else if (state.is(ModBlocks.GENERATOR))
+                generators++;
+        int wanted = (4 * supplies + 8 + 15) / 16;
+        var rooms = new ArrayList<>(plan.rooms());
+        rooms.sort(Comparator.comparingInt((Room room) -> room.use() == Use.ENGINEERING ? 0 : 1).thenComparing(Room::id));
+        for (var room : rooms)
+            for (var at : corners(room, occupied))
+            {
+                if (generators >= wanted)
+                    return;
+                var here = out.get(at);
+                var front = out.get(at.relative(toward(room, at)));
+                if (here != null && !here.isAir() || front != null && !front.isAir() || occupied.contains(at.relative(toward(room, at))))
+                    continue;
+                machine(out, at, ModBlocks.GENERATOR, toward(room, at));
+                occupied.add(at);
+                generators++;
+            }
+    }
+
     private static ArrayList<BlockPos> corners(Room room, Set<BlockPos> occupied)
     {
         var i = room.interior();

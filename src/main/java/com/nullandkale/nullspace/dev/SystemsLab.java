@@ -99,7 +99,6 @@ public final class SystemsLab
             level.setBlock(base.offset(plot == 23 ? 31 : 0, 16, 16), ModBlocks.WEAPON.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, plot == 23 ? Direction.EAST : Direction.WEST), 18);
             var ship = ShipTopology.resolve(level, SphereLab.controller(base));
             SystemsUpgrade.upgrade(level, ship);
-            ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 4, 1, 3, 2, 0});
             com.nullandkale.nullspace.core.save.ShipRepository.setPosition(ship, new net.minecraft.world.phys.Vec3(plot == 23 ? 0 : 180, 0, 0));
             ShipService.inspect(level, SphereLab.controller(base));
             ShipGallery.label(level, base.offset(8, 1, -3), net.minecraft.world.item.DyeColor.GREEN, plot == 23 ? "23 SYSTEMS" : "24 TARGET", "Helm on deck 3", "Engineering deck 1", "Camera: Tab changes");

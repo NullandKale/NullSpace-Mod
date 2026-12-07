@@ -172,8 +172,8 @@ public final class ShipCombat
     }
 
     /**
-     * A shot that met a rock (docs/design/planet-farms.md#asteroid-mining): it takes a hit, and once it has taken enough for its size it breaks. What it held
-     * goes into the ship's scoops if it broke within their reach; out of reach, without a scoop, or where there is no room, it is lost.
+     * A shot that met a rock (docs/design/planet-farms.md#asteroid-mining): it takes a hit, and once it has taken enough for its size it breaks. Within the
+     * drones' reach a Drone Bay aboard sends a drone to fetch what it held; out of reach or without a bay it is lost.
      */
     private static String rock(ServerLevel level, CompoundTag owner, String region, com.nullandkale.nullspace.gameplay.rocks.Rocks.Hit hit)
     {
@@ -182,13 +182,14 @@ public final class ShipCombat
             return "Rock hit: " + outcome.hitsLeft() + (outcome.hitsLeft() == 1 ? " more hit breaks it" : " more hits break it");
         String held = items(outcome.drops());
         if (hit.distance() > com.nullandkale.nullspace.gameplay.rocks.Rocks.REACH)
-            return "Rock broken out of the scoop's reach (64 blocks): " + held + " lost";
-        var lost = com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.collect(level, owner, outcome.drops());
+            return "Rock broken out of the drones' reach (" + (int) com.nullandkale.nullspace.gameplay.rocks.Rocks.REACH + " blocks): " + held + " lost";
+        var collected = com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.collect(level, owner, outcome.drops(), hit.rock().center());
+        var lost = collected.lost();
         if (lost.isEmpty())
-            return "Rock broken: " + held + " into the scoop";
+            return collected.fetched() ? "Rock broken: a drone fetches " + held : "Rock broken: " + held + " into the Drone Bay";
         int total = outcome.drops().stream().mapToInt(net.minecraft.world.item.ItemStack::getCount).sum(), left = lost.stream().mapToInt(net.minecraft.world.item.ItemStack::getCount).sum();
         if (left == total)
-            return "Rock broken: " + held + " lost, with no powered scoop aboard with room for it";
+            return "Rock broken: " + held + " lost, with no powered Drone Bay aboard with room for it";
         return "Rock broken: " + held + "; " + items(lost) + " lost for want of room";
     }
 

@@ -67,7 +67,9 @@ final class ShipRuntime
     Set<Long> filling = Set.of();
     int airAllowance, engineAllowance;
     /** What each kind of machine drew at the last allocation, in the order of PowerBus.System. */
-    int[] demand = new int[6];
+    int[] demand = new int[com.nullandkale.nullspace.model.power.PowerBus.System.values().length];
+    /** What each kind's machines allow (their levels summed): the most each could use. */
+    int[] allowance = new int[com.nullandkale.nullspace.model.power.PowerBus.System.values().length];
     /** Suited players breathing from this vessel's tether in space, counted by the life support each tick, and the tick they were counted. */
     int tetherUsers;
     long tetherAt = Long.MIN_VALUE / 2;

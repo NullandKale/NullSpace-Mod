@@ -26,8 +26,11 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class Rocks
 {
-    /** How far a scoop gathers from, and how far its drones reach: 64 blocks from the ship. */
-    public static final double REACH = 64;
+    /**
+     * How far a Drone Bay's drones reach, and how far from the ship a rock the cannon breaks is fetched: 400 blocks, so a ship parked beside a field mines much
+     * of it, the far rocks slower for the flight (playtest, December 6: "think Factorio's robots").
+     */
+    public static final double REACH = 400;
 
     private static final int ROCK = 3;
 
@@ -35,6 +38,8 @@ public final class Rocks
     {
         final Map<String, Region> regions = new HashMap<>();
         final Map<String, Integer> hits = new HashMap<>();
+        /** Rocks a drone is flying to or mining, so no other drone takes them: until the game time given. */
+        final Map<String, Long> claims = new HashMap<>();
     }
 
     private static final ServerSystem<State> KEY = ServerSystems.register(ServerSystem.holding("rocks", server -> new State()));
@@ -132,14 +137,44 @@ public final class Rocks
         return stacks;
     }
 
-    /** The standing rock whose surface is nearest {@code at}, if one is within {@code reach}: its index in the region's instances. */
-    public static OptionalInt nearest(MinecraftServer server, String address, Vec3 at, double reach)
+    /** A rock of the region: its centre, size and seed. */
+    public static SpaceDefinition.Body body(MinecraftServer server, String address, int index)
+    {
+        return region(server, address).instances.get(index);
+    }
+
+    /** Marks a rock taken by a drone until {@code until} (a game time), so other drones pass it by. */
+    public static void claim(MinecraftServer server, String address, int index, long until)
+    {
+        KEY.state(server).claims.put(address + "#" + index, until);
+    }
+
+    public static void release(MinecraftServer server, String address, int index)
+    {
+        KEY.state(server).claims.remove(address + "#" + index);
+    }
+
+    /** Whether a drone has the rock at this game time. */
+    public static boolean claimed(MinecraftServer server, String address, int index, long now)
+    {
+        var claims = KEY.state(server).claims;
+        String key = address + "#" + index;
+        var until = claims.get(key);
+        if (until != null && until < now)
+            claims.remove(key);
+        return until != null && until >= now;
+    }
+
+    /** The standing rock whose surface is nearest {@code at}, if one is within {@code reach} and not {@code skipped}: its index in the region's instances. */
+    public static OptionalInt nearest(MinecraftServer server, String address, Vec3 at, double reach, java.util.function.IntPredicate skipped)
     {
         var region = region(server, address);
         int best = -1;
         double bestDistance = reach;
         for (int index : region.standing)
         {
+            if (skipped.test(index))
+                continue;
             var rock = region.instances.get(index);
             double distance = rock.center().distanceTo(at) - rock.radius();
             if (distance <= bestDistance)

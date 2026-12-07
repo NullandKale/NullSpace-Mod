@@ -1,6 +1,6 @@
 # Endgame testbed ship
 
-Status: built and tested; the vault took the Cargo Scoop and every item of this mod on December 6. A ship to pick in the beacon's catalog (and the starting-ship list) for testing the late game: small, one deck, and able to feed and fuel itself. Its design is a catalog entry, `endgame_testbed`, in [`catalog/ships.json`](../../src/main/resources/data/nullspace/catalog/ships.json), the last one.
+Status: built and tested; the vault took the Cargo Scoop and every item of this mod on December 6, and the scoop became the Drone Bay, set into the hull, in 0.11.0. A ship to pick in the beacon's catalog (and the starting-ship list) for testing the late game: small, one deck, and able to feed and fuel itself. Its design is a catalog entry, `endgame_testbed`, in [`catalog/ships.json`](../../src/main/resources/data/nullspace/catalog/ships.json), the last one.
 
 ## What it is
 
@@ -11,7 +11,7 @@ A one-deck Rivet spine ship, 32 blocks at most each way like every ship: the bri
 | Farm | Wheat and carrots in beds with water, cocoa pods ripe on a wall of jungle logs, sugar cane on sand beside water, composters and a chest of seeds ([`RoomsTestbed.farm`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/RoomsTestbed.java)) |
 | Pen | One fenced pen with a gate, hay and a trough just outside its back fence (a block inside is a step over the fence): six chickens, two cows, two sheep and two pigs, and a chest of food |
 | Lava farm | Three columns, each a source of lava over dripstone with a pointed dripstone hanging over a cauldron, walled in stone. The dripstone fills the cauldron with lava, and a bucket of lava burns in a generator for a hundred items' worth. A chest of buckets, lava and coal blocks |
-| Vault | Down the left wall chests of materials, every item of this mod (three chests), gear and magic, then a bank of bookshelves; an enchanting table two cells from the shelves on two sides (sixteen shelves, full power); down the right wall the treasure chest, the air supply, smithing, anvil, grindstone, stonecutter and two brewing stands. In the back right corner the ship's Cargo Scoop with four drones in its slot and a chest each side of it, empty, for what it gathers from rocks ([`RoomsTestbed.vault`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/RoomsTestbed.java)). The pen's chest is the ship's food |
+| Vault | Down the left wall chests of materials, every item of this mod (three chests), gear and magic, then a bank of bookshelves; an enchanting table two cells from the shelves on two sides (sixteen shelves, full power); down the right wall the treasure chest, the air supply, smithing, anvil, grindstone, stonecutter and two brewing stands. In the back right corner the ship's Drone Bay, set into the hull (the back wall, else the right wall) so its drones launch into space, with four drones in its slot and an empty double chest running from it into the room for what they bring from rocks ([`RoomsTestbed.vault`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/RoomsTestbed.java)). The pen's chest is the ship's food |
 | Engineering | The usual generators (a stack of coal in each), air supplies and engines |
 
 ## The stock

@@ -17,7 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 
 /**
- * A farm machine's screen (docs/design/player-stories.md#d-outposts-and-farms): its slot (TNT for a laser, drones for a tree farm or a scoop), why it stopped in plain
+ * A farm machine's screen (docs/design/player-stories.md#d-outposts-and-farms): its slot (TNT for a laser, drones for a tree farm or a Drone Bay), why it stopped in plain
  * words, and its chunk loading switch. The screen reads plain numbers ({@link #STATUS} and the rest), and its switch is a menu button ({@link #SWITCH_BUTTON}),
  * so the menu needs no packets of its own.
  */

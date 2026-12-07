@@ -52,7 +52,6 @@ public final class DockingRecoveryGameTest
                 FuelSystem.provision(level, base.offset(e.getKey()), 64);
         }
         SystemsUpgrade.upgrade(level, ship);
-        ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
         ShipSystems.stepNow(level, ship);
         // In this test's lane of the shared space, beside its station (StationGameTest.lane).
         return StationGameTest.lane(ctx, ship);

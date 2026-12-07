@@ -192,7 +192,6 @@ final class PerfWorld
         if (!crew.isEmpty())
             record.putString("owner", crew.get(ship.index % crew.size()).getUUID().toString());
         SystemsUpgrade.upgrade(level, record);
-        record.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
         var shulker = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHULKER_BOX);
         shulker.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(java.util.Collections.nCopies(27, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_INGOT, 64))));
         for (var at : BlockPos.betweenClosed(WorldStore.bounds(record).min(), WorldStore.bounds(record).max()))

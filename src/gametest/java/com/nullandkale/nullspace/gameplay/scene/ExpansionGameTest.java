@@ -61,9 +61,14 @@ public final class ExpansionGameTest
         ship.put("crew", new ListTag());
         com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
         SystemsUpgrade.upgrade(level, ship);
-        SystemsConsole.automation(level, ship, terminal, "power engines 0");
-        SystemsConsole.automation(level, ship, terminal, "power cameras 2");
         return new Fixture(base, helm, terminal, ship);
+    }
+
+    /** Turns both scanners' power levels to 0 from the computer, as a script would. */
+    private static void scannersOff(net.minecraft.server.level.ServerLevel level, Fixture f)
+    {
+        for (var scanner : f.ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:local_scanner")).toList())
+            SystemsConsole.automation(level, f.ship, f.terminal, "level " + scanner.getStringOr("id", "").substring(0, 8) + " 0");
     }
 
     @GameTest(maxTicks = 200)
@@ -98,7 +103,7 @@ public final class ExpansionGameTest
         var f = fixture(ctx);
         var level = ctx.getLevel();
         ctx.assertTrue(ShipSensors.scan(level, f.ship, false).contains("LOCAL SPACE") && ShipSensors.scan(level, f.ship, true).contains(TestZones.otherSystem(level.getServer())), "Local and long-range scanners expose their own domains");
-        SystemsConsole.automation(level, f.ship, f.terminal, "power cameras 0");
+        scannersOff(level, f);
         boolean rejected = false;
         try
         {
@@ -317,13 +322,13 @@ public final class ExpansionGameTest
     {
         var f = fixture(ctx);
         var level = ctx.getLevel();
-        SystemsConsole.automation(level, f.ship, f.terminal, "power air 0");
-        ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == 0, "Native commands update actual grants");
+        scannersOff(level, f);
+        ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.CAMERAS) == 0, "Native commands update actual grants");
         level.setBlock(f.terminal, Blocks.AIR.defaultBlockState(), 18);
         boolean rejected = false;
         try
         {
-            SystemsConsole.automation(level, f.ship, f.terminal, "power air 2");
+            SystemsConsole.automation(level, f.ship, f.terminal, "supply on");
         }
         catch (IllegalArgumentException expected)
         {

@@ -31,12 +31,11 @@ public final class MachinePowerGameTest
     }
 
     @GameTest(maxTicks = 1200)
-    public void machinesIdleCheaplyDrawTheirLevelInUseAndTheHelmCapsThem(GameTestHelper ctx) throws Exception
+    public void machinesIdleCheaplyAndDrawTheirOwnLevelInUse(GameTestHelper ctx) throws Exception
     {
         var f = new ShipStorageGameTest.Fixture(ctx, 231);
         var space = f.space;
         var ship = f.ship();
-        ShipSystems.state(ship).putIntArray("requests", ShipSystems.defaultRequests());
         int supplies = count(ship, space, ModBlocks.AIR_SUPPLY);
         ctx.assertTrue(supplies > 0, "The fixture ship has Air Supplies");
         // Let the rooms fill: step the systems until the Air Supplies idle, each step adding air.
@@ -69,17 +68,14 @@ public final class MachinePowerGameTest
             ShipSystems.stepNow(space, ship);
             ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.AIR) == supplies * MachinePower.Kind.AIR.idle + MachinePower.TETHER_DRAW, "A tether user adds " + MachinePower.TETHER_DRAW + " to the air");
 
-            // The helm's level is the most a machine may use: an engine set to 8 runs at the helm's 4, and at 8 once the helm allows it.
+            // A machine's own level is all that limits it (power works like air, playtest December 6): an engine raised from 4 to 8 draws 4 more in use.
             var engine = ShipSystems.connected(space, ship).stream().filter(p -> space.getBlockState(p).is(ModBlocks.ENGINE)).findFirst().orElseThrow();
-            device(ship, engine).putInt("level", 8);
             ship.putInt("thrustDemand", 1);
             ShipSystems.stepNow(space, ship);
-            int capped = ShipSystems.demand(space, ship, PowerBus.System.ENGINES);
-            var requests = ShipSystems.state(ship).getIntArray("requests").orElseThrow();
-            requests[PowerBus.System.ENGINES.ordinal()] = 8;
-            ShipSystems.state(ship).putIntArray("requests", requests);
+            int normal = ShipSystems.demand(space, ship, PowerBus.System.ENGINES);
+            device(ship, engine).putInt("level", 8);
             ShipSystems.stepNow(space, ship);
-            ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.ENGINES) == capped + 4, "Raising the helm's level lets the overclocked engine draw 8: " + capped + " then " + ShipSystems.demand(space, ship, PowerBus.System.ENGINES));
+            ctx.assertTrue(ShipSystems.demand(space, ship, PowerBus.System.ENGINES) == normal + 4, "The overclocked engine draws 8: " + normal + " then " + ShipSystems.demand(space, ship, PowerBus.System.ENGINES));
             ship.putInt("thrustDemand", 0);
             f.close();
             ctx.succeed();

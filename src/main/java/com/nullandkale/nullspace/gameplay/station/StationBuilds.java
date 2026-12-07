@@ -508,7 +508,6 @@ public final class StationBuilds
                     }
                     s.putBoolean("stationInitialized", true);
                 }
-                s.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, SpatialAir.SUPPLY_POWER, 1, 0, 2, 0});
                 ShipSystems.changed(level, base, false);
                 s.remove("stationBuild");
                 s.remove("buildJournal");

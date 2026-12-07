@@ -117,7 +117,7 @@ public final class PadPackages
         if (JourneyService.cruising(ship))
             return "Arrive before using the Pad Package.";
         if (ship.contains(TAG))
-            return "A Pad Package is already searching for this ship.";
+            return "A Pad Package is already hailing the landing beacons for this ship.";
         var search = new CompoundTag();
         search.putString("player", player.toString());
         search.putString("region", region);
@@ -127,7 +127,7 @@ public final class PadPackages
         WorldStore.get(server).requestSave();
         stack.shrink(1);
         Operations.start(server, SEARCH, id, id);
-        return "The Pad Package is searching for a free pad on " + LocalSpaces.get(server, region).name() + ". A site not built yet is built first, which takes a while.";
+        return "Pad Package activated: hailing the landing beacons on " + LocalSpaces.get(server, region).name() + ".";
     }
 
     /** A generated pad's site: a hab's cell, or a village region's start chunk on Terra, and how far it is from the starter pad. */
@@ -186,9 +186,9 @@ public final class PadPackages
         var key = PlanetSurfaces.dimension(server, region);
         var level = key == null ? null : server.getLevel(key);
         if (level == null)
-            return fail(server, operation, ship, "The Pad Package found nothing to land on.");
+            return fail(server, operation, ship, "No landing beacon answered. The Pad Package found nowhere to land on this planet.");
         if (!ship.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()) || !LocalSpaces.address(ship).equals(region) || JourneyService.cruising(ship))
-            return fail(server, operation, ship, "The ship left orbit, so the Pad Package stopped searching.");
+            return fail(server, operation, ship, "The ship left orbit, so the Pad Package stopped hailing.");
         var sites = sites(level);
         int next = search.getIntOr("next", 0);
         if (next >= sites.size())
@@ -210,7 +210,7 @@ public final class PadPackages
             candidate.remove(TAG);
         });
         WorldStore.get(server).requestSave();
-        tell(server, search, "The Pad Package found " + pad.name() + " at " + (pad.bounds().minX() + pad.bounds().width() / 2) + ", " + (pad.bounds().minZ() + pad.bounds().depth() / 2) + " and set it as the destination." + (com.nullandkale.nullspace.gameplay.habs.HabPads.hab(server, pad.id()).isPresent() ? " Landing there wrecks the pad." : ""));
+        tell(server, search, "Landing clearance from " + pad.name() + " at " + (pad.bounds().minX() + pad.bounds().width() / 2) + ", " + (pad.bounds().minZ() + pad.bounds().depth() / 2) + ". Course set." + (com.nullandkale.nullspace.gameplay.habs.HabPads.hab(server, pad.id()).isPresent() ? " The pad will not survive your landing." : ""));
         operation.done("destination " + pad.name());
         return OperationKind.Step.FINISHED;
     }
@@ -228,6 +228,7 @@ public final class PadPackages
         if (build.isPresent())
         {
             operation.await(build.get());
+            clearing(server, operation);
             return WAIT;
         }
         return record.getStringOr("state", "").equals("built") ? PadRepository.get(server).id(record.getStringOr("pad", "")) : null;
@@ -251,6 +252,7 @@ public final class PadPackages
                 return null;
             operation.running("building a village port");
             VillagePorts.consider(level, start, village.get().getValue().getBoundingBox());
+            clearing(level.getServer(), operation);
             return WAIT;
         }
         var port = ports.getCompoundOrEmpty(key);
@@ -289,6 +291,20 @@ public final class PadPackages
         tell(server, search, why + " The package is given back.");
         operation.failed(why);
         return OperationKind.Step.FINISHED;
+    }
+
+    /**
+     * Says once, the first time the search waits for a site to be built, why there is a wait, in the game's own terms: a pad crew answering the beacon and
+     * clearing their pad (playtest, December 6: "an in universe lore explanation, not a programmer explanation").
+     */
+    private static void clearing(MinecraftServer server, Operation operation)
+    {
+        String id = operation.subject();
+        var ship = WorldStore.get(server).repository().find(id);
+        if (ship == null || ship.getCompoundOrEmpty(TAG).getBooleanOr("clearing", false))
+            return;
+        WorldStore.get(server).repository().mutate(new ShipRepository.ShipId(id), ShipRepository.Mutation.CONFIGURATION, candidate -> candidate.getCompoundOrEmpty(TAG).putBoolean("clearing", true));
+        tell(server, ship.getCompoundOrEmpty(TAG), "A beacon answered. Its pad crew is clearing the pad for you: stand by in orbit.");
     }
 
     private static ServerPlayer player(MinecraftServer server, CompoundTag search)

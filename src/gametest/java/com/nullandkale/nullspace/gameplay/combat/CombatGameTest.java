@@ -84,7 +84,6 @@ public final class CombatGameTest
         level.setBlock(base.offset(15, 5, 21), ModBlocks.BATTERY.defaultBlockState(), 18);
         level.setBlock(base.offset(16, 5, 21), ModBlocks.AIR_SUPPLY.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);
         SystemsUpgrade.upgrade(level, a);
-        a.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 2, 1, 0, 0, 2});
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(level, base.getX() + 16.5, base.getY() + 15, base.getZ() + 23.5, Set.of(), 0, 0, true);
         for (var center : List.of(base, target))

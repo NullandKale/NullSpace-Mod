@@ -558,6 +558,35 @@ final class RoomKit
         return false;
     }
 
+    /**
+     * Sets a block into the room's wall at {@code {u, v}} (a cell just outside the interior: {@code v == d} for the back wall, {@code u == -1} or {@code u == w}
+     * for the side walls) when that wall is the hull, its outer face on open space: every cell from it outward to the edge of everything built so far is empty.
+     * The block takes the wall's place, so the hull stays whole. Returns false, placing nothing, for a wall shared with another room or a corridor.
+     */
+    boolean outerWall(int u, int v, int row, BlockState state)
+    {
+        var outward = v >= d ? fwd : u < 0 ? left : u >= w ? right : null;
+        if (outward == null || row < 0 || row >= h)
+            return false;
+        var wall = at(u, v, row);
+        if (!out.containsKey(wall))
+            return false;
+        int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (var p : out.keySet())
+        {
+            minX = Math.min(minX, p.getX());
+            maxX = Math.max(maxX, p.getX());
+            minZ = Math.min(minZ, p.getZ());
+            maxZ = Math.max(maxZ, p.getZ());
+        }
+        for (var at = wall.relative(outward); at.getX() >= minX && at.getX() <= maxX && at.getZ() >= minZ && at.getZ() <= maxZ; at = at.relative(outward))
+            if (out.containsKey(at))
+                return false;
+        out.put(wall, state);
+        used.add(wall);
+        return true;
+    }
+
     /** A double chest on two cells, the second one step toward {@code toward} (a local direction), both facing {@code face}. */
     boolean doubleChest(int u, int v, Direction toward, Direction face)
     {

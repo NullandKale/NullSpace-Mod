@@ -364,7 +364,7 @@ public final class ComputerIntegrationGameTest
         ship.putInt("width", 32);
         ship.putInt("depth", 32);
         var computer = new VirtualComputer((n, a) -> 0);
-        computer.files.write("/home/crew/cold.py", "x = 41\nx = x + 1\nship.power('engines',0)\nx = x + 1\nwhile True:\n    sleep(1)\n");
+        computer.files.write("/home/crew/cold.py", "x = 41\nx = x + 1\nship.supply('off')\nx = x + 1\nwhile True:\n    sleep(1)\n");
         computer.run("/home/crew/cold.py", ScriptLanguage.Syntax.PYTHON, true);
         var map = new CompoundTag();
         String key = Long.toString(terminal.subtract(base.above()).asLong());
@@ -409,7 +409,7 @@ public final class ComputerIntegrationGameTest
                 ComputerService.flush(server);
                 var resumed = restore(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("computers").getCompoundOrEmpty(key));
                 ctx.assertTrue(ScriptLanguage.number(resumed.processes.values().iterator().next().job().variables.get("x")) == 43, "Loading the hull resumes the waiting instruction and its continuation exactly" + " once: " + resumed.save());
-                ctx.assertTrue(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("systems").getIntArray("requests").orElseThrow()[PowerBus.System.ENGINES.ordinal()] == 0, "The deferred action reaches the real ship systems API");
+                ctx.assertTrue(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("systems").getBooleanOr("supplyDisabled", false), "The deferred action reaches the real ship systems API");
                 com.nullandkale.nullspace.testing.TestVessels.remove(server, WorldStore.get(server).repository().find(id));
                 ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
                 ctx.succeed();

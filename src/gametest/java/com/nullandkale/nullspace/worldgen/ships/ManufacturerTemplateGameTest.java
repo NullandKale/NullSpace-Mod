@@ -101,7 +101,6 @@ public final class ManufacturerTemplateGameTest
             for (var at : scan.blocks())
                 FuelSystem.provision(level, at, 64);
             SystemsUpgrade.upgrade(level, ship);
-            ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 4, 1, 3, 2, 0});
             ShipSystems.stepNow(level, ship);
             var port = DockingPorts.firstPort(level, ship);
             ctx.assertTrue(DockingPorts.ports(level, ship).size() == 1 && port.anchors().size() >= 2, "Scout has one usable powered dock");

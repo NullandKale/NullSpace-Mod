@@ -112,7 +112,7 @@ A hab needs **one** golden apple tree, and the tree gives the hab **air instead 
 
 ### The hab controller
 
-**What exists.** The **Ship Controller** opens to a Trip tab (one destination, Engage and Stop), a Manual steps tab, and a More tab (Loose blocks, Check ship, Locate problem, Details, Advanced), with Pilot, ship camera, Destination, Inspect hull, Close all doors and Deploy station. Power, fuel and air are not on it; they are on each machine's own screen (Generator, Engine, Battery, Air Supply, Scanner) and in Advanced systems ([ship block UI](ship-block-ui-design.md), [ship navigation](ship-navigation.md)). A station has no controller screen of its own: the **Station Core** deploys the platform, and the dock controls are on the docking base.
+**What exists.** The **Ship Controller** opens to a Trip tab (one destination, Engage and Stop), a Manual steps tab, and a More tab (Loose blocks, Check ship, Locate problem, Details, Ship systems), with Pilot, ship camera, Destination, Inspect hull, Close all doors and Deploy station. Power, fuel and air are not on it; they are on each machine's own screen (Generator, Engine, Battery, Air Supply, Scanner) and in Advanced systems ([ship block UI](ship-block-ui-design.md), [ship navigation](ship-navigation.md)). A station has no controller screen of its own: the **Station Core** deploys the platform, and the dock controls are on the docking base.
 
 **Decided.** The hab controller is the one place that shows the hab's state: **the tree, the air system and the power system**, and it controls the turrets.
 

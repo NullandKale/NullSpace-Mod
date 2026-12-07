@@ -22,7 +22,7 @@ final class DeviceInventory
 {
     static boolean device(Block block)
     {
-        // The Cargo Scoop is a farm block but ship equipment: it draws power as a weapon does.
+        // The Drone Bay is a farm block but ship equipment: it draws power while its drones are out.
         return block instanceof DoorBlock || block instanceof TrapDoorBlock || block == com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP || block instanceof ModBlocks.Machine && ContentCatalog.equipment(BuiltInRegistries.BLOCK.getKey(block).getPath()).map(d -> d.has("device")).orElse(false);
     }
 

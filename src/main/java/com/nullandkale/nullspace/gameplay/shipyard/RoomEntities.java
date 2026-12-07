@@ -55,7 +55,7 @@ public final class RoomEntities
         return placed;
     }
 
-    /** Puts {@code count} drones in the slot of the Cargo Scoop at {@code at} (a mining bay's); false when there is no scoop there. */
+    /** Puts {@code count} drones in the slot of the Drone Bay at {@code at} (a mining bay's); false when there is no bay there. */
     private static boolean drones(ServerLevel level, BlockPos at, int count)
     {
         if (!(level.getBlockEntity(at) instanceof com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity scoop))

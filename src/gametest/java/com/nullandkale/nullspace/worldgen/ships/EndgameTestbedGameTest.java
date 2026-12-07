@@ -89,17 +89,30 @@ public final class EndgameTestbedGameTest
     }
 
     @GameTest(maxTicks = 100)
-    public void theVaultHasTheCargoScoopWithDronesAndAChestOnEitherSide(GameTestHelper ctx)
+    public void theVaultHasTheDroneBayInTheHullWithDronesAndAChest(GameTestHelper ctx)
     {
         var preset = ShipBlueprints.get("endgame_testbed");
         var blocks = ShipBlueprints.blocks(preset);
-        var scoops = blocks.entrySet().stream().filter(e -> e.getValue().is(FarmBlocks.CARGO_SCOOP)).map(java.util.Map.Entry::getKey).toList();
-        ctx.assertTrue(scoops.size() == 1, "One Cargo Scoop: " + scoops.size());
-        var scoop = scoops.getFirst();
-        long chests = Direction.Plane.HORIZONTAL.stream().filter(side -> blocks.getOrDefault(scoop.relative(side), Blocks.AIR.defaultBlockState()).is(Blocks.CHEST)).count();
-        ctx.assertTrue(chests == 2, "Two chests touch the scoop to take what it gathers: " + chests);
+        var bays = blocks.entrySet().stream().filter(e -> e.getValue().is(FarmBlocks.CARGO_SCOOP)).map(java.util.Map.Entry::getKey).toList();
+        ctx.assertTrue(bays.size() == 1, "One Drone Bay: " + bays.size());
+        var bay = bays.getFirst();
+        long chests = java.util.Arrays.stream(Direction.values()).filter(side -> blocks.getOrDefault(bay.relative(side), Blocks.AIR.defaultBlockState()).is(Blocks.CHEST)).count();
+        ctx.assertTrue(chests >= 1, "A chest touches the bay to take what its drones bring: " + chests);
+        // Set into the hull: on one side nothing stands between it and the edge of the ship, so its drones launch into space.
+        int minX = blocks.keySet().stream().mapToInt(BlockPos::getX).min().orElseThrow(), maxX = blocks.keySet().stream().mapToInt(BlockPos::getX).max().orElseThrow();
+        int minY = blocks.keySet().stream().mapToInt(BlockPos::getY).min().orElseThrow(), maxY = blocks.keySet().stream().mapToInt(BlockPos::getY).max().orElseThrow();
+        int minZ = blocks.keySet().stream().mapToInt(BlockPos::getZ).min().orElseThrow(), maxZ = blocks.keySet().stream().mapToInt(BlockPos::getZ).max().orElseThrow();
+        boolean open = false;
+        for (var side : Direction.values())
+        {
+            boolean clear = true;
+            for (var at = bay.relative(side); clear && at.getX() >= minX && at.getX() <= maxX && at.getY() >= minY && at.getY() <= maxY && at.getZ() >= minZ && at.getZ() <= maxZ; at = at.relative(side))
+                clear = blocks.getOrDefault(at, Blocks.AIR.defaultBlockState()).isAir();
+            open |= clear;
+        }
+        ctx.assertTrue(open, "The bay at " + bay + " opens onto space on one side");
         var points = ShipBlueprints.points(preset);
-        ctx.assertTrue(points.stream().anyMatch(p -> p.name().equals("drones") && p.pos().equals(scoop)), "The scoop's drones are marked on it");
+        ctx.assertTrue(points.stream().anyMatch(p -> p.name().equals("drones") && p.pos().equals(bay)), "The bay's drones are marked on it");
         ctx.succeed();
     }
 

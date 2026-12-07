@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
 
 /**
- * The rooms of the endgame testbed ship (see {@code docs/design/endgame-testbed.md}): a farm, a pen, a lava farm and a vault with the ship's Cargo Scoop. Each is built for
+ * The rooms of the endgame testbed ship (see {@code docs/design/endgame-testbed.md}): a farm, a pen, a lava farm and a vault with the ship's Drone Bay. Each is built for
  * a small ship's side room (about 7 across and 11 deep), and each marks its chests as {@code stock} points, which the shipyard fills with
  * endgame items when the ship is delivered ({@code TestbedStock}).
  */
@@ -136,18 +136,33 @@ final class RoomsTestbed
      * The vault, the testbed's store of everything: down the left wall a chest of materials and three of every item of this mod, then gear and magic,
      * and behind them a bank of bookshelves; an enchanting table two cells from the shelves on two sides (sixteen shelves, so the table has its full
      * power); down the right wall the treasure chest by the door, the air supply, then smithing, anvil, grindstone, stonecutter and two brewing stands.
-     * In the back right corner the ship's Cargo Scoop with four drones in its slot and a chest on either side of it, which take what the scoop gathers
-     * from rocks. The shipyard fills the marked chests when the ship is delivered ({@code TestbedStock}); the scoop's chests stay empty for the rocks.
+     * In the back right corner the ship's Drone Bay, set into the hull so its drones launch into space, with four drones in its slot and a double chest in
+     * front of it, which takes what the drones bring from rocks. The shipyard fills the marked chests when the ship is delivered ({@code TestbedStock}); the
+     * bay's chest stays empty for the rocks.
      */
     static void vault(RoomKit k)
     {
         int c = k.doorU, right = k.w - 1, back = k.d - 1;
         k.floorFill(k.planks);
-        // The scoop and its two chests first, so nothing else takes the corner.
-        if (k.put(right, back, 0, com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP.defaultBlockState()))
-            k.mark(right, back, 0, "drones", "4");
-        k.put(right, back - 1, 0, Fx.CHEST.get(k.left));
-        k.put(right - 1, back, 0, Fx.CHEST.get(k.back));
+        // The bay in the hull at the back right and its chest first, so nothing else takes the corner: in the back wall, else the right wall.
+        var bay = com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP.defaultBlockState();
+        if (k.outerWall(right, k.d, 0, bay))
+        {
+            k.mark(right, k.d, 0, "drones", "4");
+            k.doubleChest(right - 1, back, k.right, k.back);
+        }
+        else if (k.outerWall(k.w, back, 0, bay))
+        {
+            k.mark(k.w, back, 0, "drones", "4");
+            k.doubleChest(right, back - 1, k.fwd, k.left);
+        }
+        else
+        {
+            if (k.put(right, back, 0, bay))
+                k.mark(right, back, 0, "drones", "4");
+            k.put(right, back - 1, 0, Fx.CHEST.get(k.left));
+            k.put(right - 1, back, 0, Fx.CHEST.get(k.back));
+        }
         // The air supply by the door, breathing into the room.
         k.put(right, 1, 0, com.nullandkale.nullspace.content.ModBlocks.AIR_SUPPLY.defaultBlockState().setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, k.left));
         k.keep(right - 1, 1, 0);

@@ -153,23 +153,21 @@ class SystemsInvariantTest
     }
 
     @TestFactory
-    Stream<DynamicTest> powerDeliveryIsCappedByEachPhysicalLimit()
+    Stream<DynamicTest> powerDeliveryIsCappedByWhatTheMachinesAllow()
     {
         return IntStream.range(0, 6).mapToObj(limit -> DynamicTest.dynamicTest("power limit " + limit, () ->
         {
-            var result = PowerBus.tick(20, 0, 100, 100, 100, List.of(new PowerBus.Load(PowerBus.System.AIR, 8, limit, 8)));
+            var result = PowerBus.tick(20, 0, 100, 100, 100, List.of(new PowerBus.Load(PowerBus.System.AIR, limit, 8)));
             assertEquals(limit, result.delivered().get(PowerBus.System.AIR));
             assertEquals(limit, result.consumed());
             assertEquals(20 - limit, result.charged());
-            var requested = PowerBus.tick(20, 0, 100, 100, 100, List.of(new PowerBus.Load(PowerBus.System.AIR, limit, 8, 8)));
-            assertEquals(result, requested);
         }));
     }
 
     @Test
     void duplicateLoadsAndInvalidSuppliesCannotCreatePower()
     {
-        var load = new PowerBus.Load(PowerBus.System.AIR, 1, 1, 1);
+        var load = new PowerBus.Load(PowerBus.System.AIR, 1, 1);
         assertThrows(IllegalArgumentException.class, () -> PowerBus.tick(1, 0, 0, 0, 0, List.of(load, load)));
         for (var supply : List.of(new int[]{-1, 0, 0, 0, 0}, new int[]{0, -1, 0, 0, 0}, new int[]{0, 2, 1, 0, 0}, new int[]{0, 0, 0, -1, 0}, new int[]{0, 0, 0, 0, -1}))
             assertThrows(IllegalArgumentException.class, () -> PowerBus.tick(supply[0], supply[1], supply[2], supply[3], supply[4], List.of()));

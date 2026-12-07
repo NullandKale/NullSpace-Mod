@@ -109,7 +109,7 @@ public final class RockBreakFramesClientGameTest implements FabricClientGameTest
             {
                 var near = new net.minecraft.world.phys.Vec3(camera[0][0], camera[0][1], camera[0][2]);
                 for (int i = 0; i < BREAKS_A_SECOND; i++)
-                    Rocks.nearest(server, zone[0], near, 400).ifPresent(index -> Rocks.breakRock(server, zone[0], index));
+                    Rocks.nearest(server, zone[0], near, 400, index -> false).ifPresent(index -> Rocks.breakRock(server, zone[0], index));
             }));
             long revisions = c.computeOnClient(mc -> NullSpaceClient.definitions().scene().revision()) - revision;
             c.runOnClient(mc ->

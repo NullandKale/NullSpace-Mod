@@ -207,7 +207,6 @@ public final class HabVessels
             if (d.getStringOr("type", "").equals("nullspace:battery"))
                 d.putInt("energy", 1200);
         }
-        s.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, com.nullandkale.nullspace.model.air.SpatialAir.SUPPLY_POWER, 1, 0, 2, 0});
         ShipIntegrity.stamp(level, coreAt, id);
         store.requestSave();
         NullSpace.LOGGER.info("HAB VESSEL {} x {} x {} registered in {} ms", width, s.getIntOr("height", 32), depth, (System.nanoTime() - started) / 1_000_000);

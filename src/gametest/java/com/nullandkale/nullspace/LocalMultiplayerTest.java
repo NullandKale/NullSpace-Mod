@@ -676,15 +676,15 @@ public final class LocalMultiplayerTest
                 ctx.runOnClient(c ->
                 {
                     var terminal = (TerminalScreen) c.gui.screen();
-                    ClientPlayNetworking.send(new TerminalPackets.Request(terminal.sessionId(), ComputerTerminal.Action.CONFIGURE, "power cameras 2", "", terminal.revision()));
+                    ClientPlayNetworking.send(new TerminalPackets.Request(terminal.sessionId(), ComputerTerminal.Action.CONFIGURE, "supply on", "", terminal.revision()));
                 });
-                waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("CAMERAS limit 2 per machine"));
+                waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Supply on"));
                 signal("systems-edited");
                 await(ctx, "crew-stale-rejected");
                 dedicated.runOnServer(s ->
                 {
                     for (var p : s.getPlayerList().getPlayers())
-                        SystemsConsole.action(p, engineering, ComputerTerminal.Action.CONFIGURE, p.getGameProfile().name().equals("NullSpace_pilot") ? "rooms" : "profiles");
+                        SystemsConsole.action(p, engineering, ComputerTerminal.Action.CONFIGURE, p.getGameProfile().name().equals("NullSpace_pilot") ? "rooms" : "devices");
                 });
                 signal("independent-pages");
                 waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("ROOMS"));
@@ -695,7 +695,7 @@ public final class LocalMultiplayerTest
                 dedicated.runOnServer(s ->
                 {
                     var vessel = ShipTopology.resolve(s.overworld(), engineering);
-                    check(vessel.getCompoundOrEmpty("systems").getIntArray("requests").orElseThrow()[4] == 2, "Two real sessions must share one authoritative allocation");
+                    check(vessel.getCompoundOrEmpty("systems").contains("supplyDisabled") && !vessel.getCompoundOrEmpty("systems").getBooleanOr("supplyDisabled", true), "Two real sessions must share one authoritative systems state, and the stale edit must not land");
                     for (var p : s.getPlayerList().getPlayers())
                     {
                         var oldSession = ComputerTerminal.issue(p, engineering, "", "systems", Integer.toString(ShipSystems.revision(s.overworld(), vessel)));
@@ -907,7 +907,7 @@ public final class LocalMultiplayerTest
         ctx.runOnClient(c ->
         {
             var terminal = (TerminalScreen) c.gui.screen();
-            stale[0] = new TerminalPackets.Request(terminal.sessionId(), ComputerTerminal.Action.CONFIGURE, "power air 0", "", terminal.revision());
+            stale[0] = new TerminalPackets.Request(terminal.sessionId(), ComputerTerminal.Action.CONFIGURE, "supply off", "", terminal.revision());
         });
         signal("crew-system-snapshot");
         await(ctx, "systems-edited");
@@ -915,10 +915,10 @@ public final class LocalMultiplayerTest
         waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().contains("Systems changed"));
         signal("crew-stale-rejected");
         await(ctx, "independent-pages");
-        waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("CRUISE"));
+        waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("DEVICES"));
         int crewReadings = ctx.computeOnClient(c -> ((TerminalScreen) c.gui.screen()).readings());
         waitFor(ctx, c -> c.gui.screen() instanceof TerminalScreen t && t.readings() > crewReadings);
-        ctx.runOnClient(c -> check(c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("CRUISE"), "Crew must keep a separate profile page across automatic updates"));
+        ctx.runOnClient(c -> check(c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("DEVICES"), "Crew must keep a separate device page across automatic updates"));
         signal("crew-page-preserved");
         waitFor(ctx, c -> c.gui.screen() instanceof ViewportScreen);
         signal("crew-camera");

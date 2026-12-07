@@ -8,7 +8,6 @@ import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
-import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 import com.nullandkale.nullspace.ui.terminal.TerminalBuffer;
 
@@ -83,7 +82,7 @@ public final class ShipControlTestUi
                 case PILOT -> "[ Fly manually ]";
                 case CAMERA -> "[ View ship ]";
                 case AIRLOCK, CLOSE_DOORS -> "[ Close all doors ]";
-                case ADVANCED -> "[ Advanced ]";
+                case ADVANCED -> "[ Ship systems ]";
                 case INSPECT -> "[ Check ship ]";
                 case SHOW_PROBLEM -> "[ Locate problem ]";
                 case REVIEW_LOOSE_BLOCKS -> "[ Loose blocks ]";
@@ -299,10 +298,6 @@ public final class ShipControlTestUi
                 var spot = blocks.stream().map(net.minecraft.core.BlockPos::above).filter(at -> level.getBlockState(at).isAir() && level.getBlockState(at.south()).isAir() && level.getBlockState(at.south().above()).isAir() && level.getBlockState(at.south().below()).isSolidRender() && ShipAir.breathable(level, ship, at.south().above())).sorted(java.util.Comparator.comparingLong(net.minecraft.core.BlockPos::asLong)).findFirst().orElseThrow(() -> new AssertionError("No cabin floor for a test Scanner"));
                 level.setBlock(spot, ModBlocks.LOCAL_SCANNER.defaultBlockState(), 3);
             }
-            var systems = ship.getCompoundOrEmpty("systems");
-            var req = java.util.Arrays.copyOf(systems.getIntArray("requests").orElse(new int[]{1, 2, 1, 3, 1, 0}), 6);
-            req[PowerBus.System.CAMERAS.ordinal()] = 8;
-            systems.putIntArray("requests", req);
             ShipSystems.stepNow(level, ship);
         });
     }

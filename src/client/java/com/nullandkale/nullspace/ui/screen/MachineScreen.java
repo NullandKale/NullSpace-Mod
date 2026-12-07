@@ -442,9 +442,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         int allocation = data.getIntOr("allocation", -1);
         if (allocation >= 0)
         {
-            // The helm's level for this kind is the most this machine may use.
-            int ceiling = data.getIntOr("ceiling", 8);
-            text(g, ceiling < allocation ? "Power: helm " + ceiling : "Power", videoMode() ? 220 : 8, 208, 92);
+            // Short: the ship's pool gives this kind of machine less than it draws (air, the helm and doors are served first).
+            text(g, data.getBooleanOr("short", false) ? "Power: short" : "Power", videoMode() ? 220 : 8, 208, 92);
             text(g, allocation + " / 8", videoMode() ? 250 : 38, 224, 36);
         }
         if (java.util.Set.of("generator", "engine", "battery", "local_scanner").contains(mode))
@@ -538,12 +537,10 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
                 text(g, "Room: " + data.getIntOr("roomCells", 0) + " blocks" + (floors > 1 ? " on " + floors + " levels" : ""), 8, 46, 124);
                 text(g, "Leaks: " + data.getIntOr("leaks", 0), 8, 60, 124);
                 // What this pump gives and whether the room's pumps keep up with its leaks.
-                // A canister takes all of its output; a full room leaves it idling; otherwise its output, and the helm's limit when that holds it back.
-                int canister = data.getIntOr("canister", -1), level = data.getIntOr("allocation", -1), ceiling = data.getIntOr("ceiling", 8);
+                // A canister takes all of its output; a full room leaves it idling; otherwise its output.
+                int canister = data.getIntOr("canister", -1);
                 String pump = canister >= 0 && canister < 100 ? "This pump: filling canister" : data.getIntOr("oxygen", 0) >= 95 ? "This pump: idle, room full" : "This pump: " + data.getIntOr("supplyOutput", 0) + "% output";
                 text(g, pump, 8, 74, 124);
-                if (level > ceiling)
-                    text(g, "Set " + level + ", helm limit " + ceiling, 8, 102, 124);
                 int covered = data.getIntOr("leakCovered", -1);
                 if (covered >= 0)
                     g.text(font, font.plainSubstrByWidth(covered >= 100 ? "Pumps hold the leak" : "Leak covered: " + covered + "%", 124), 8, 88, covered >= 100 ? 0xff8fd18a : 0xffdbad55, false);

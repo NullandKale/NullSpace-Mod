@@ -83,6 +83,8 @@ public final class TerminalScreen extends Screen
     {
         if (state.mode().equals("synth"))
             return new com.nullandkale.nullspace.ui.apps.SynthTerminal(state.message(), state.destinations());
+        if (state.mode().equals("systems"))
+            return new com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal(state.message(), state.destinations());
         return state.mode().equals("pad") ? new PadTerminal(state.message(), state.value(), state.destinations()) : state.mode().equals("station_core") ? new StationCoreTerminal(state.message(), state.destinations()) : state.mode().equals("recall") ? new MyShipsTerminal(state.message(), state.destinations()) : controller(state);
     }
 
@@ -171,6 +173,8 @@ public final class TerminalScreen extends Screen
             recall.catalog(next.destinations());
         if (device instanceof com.nullandkale.nullspace.ui.apps.SynthTerminal synth)
             synth.catalog(next.destinations());
+        if (device instanceof com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal systems)
+            systems.catalog(next.destinations());
         state = next;
     }
 
@@ -215,6 +219,8 @@ public final class TerminalScreen extends Screen
             recall.catalog(next.destinations());
         if (device instanceof com.nullandkale.nullspace.ui.apps.SynthTerminal synth)
             synth.catalog(next.destinations());
+        if (device instanceof com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal systems)
+            systems.catalog(next.destinations());
         if (device instanceof PadTerminal pad)
         {
             pad.catalog(next.destinations());

@@ -21,6 +21,7 @@ public abstract class SceneLevelRendererMixin
         var renderer = (LevelRenderer) (Object) this;
         PreviewRenderer.draw(renderer);
         com.nullandkale.nullspace.render.effects.AirViewRenderer.draw(renderer);
+        com.nullandkale.nullspace.render.effects.DroneTripRenderer.draw(renderer);
         java.util.function.Predicate<net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection> hidden = section ->
         {
             var p = net.minecraft.core.SectionPos.of(section.getSectionNode()).origin();

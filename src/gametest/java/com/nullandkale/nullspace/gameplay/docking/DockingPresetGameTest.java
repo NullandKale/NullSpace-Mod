@@ -74,7 +74,7 @@ public final class DockingPresetGameTest
             player.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
             for (var vessel : List.of(ship, station))
             {
-                vessel.getCompoundOrEmpty("systems").putIntArray("requests", new int[6]);
+                com.nullandkale.nullspace.testing.TestPower.blackout(vessel);
                 ShipSystems.stepNow(level, vessel);
                 ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) == 0, "Fixture is fully unpowered");
             }
@@ -239,7 +239,6 @@ public final class DockingPresetGameTest
         for (var p : ShipBlueprints.blocks(preset).keySet())
             FuelSystem.provision(level, base.offset(p), 64);
         SystemsUpgrade.upgrade(level, ship);
-        ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, ShipBlueprints.airDemand(preset), 1, 3, 2, 0});
         ShipSystems.stepNow(level, ship);
         var helm = WorldStore.pos(ship, "controller");
         var front = helm.relative(level.getBlockState(helm).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));

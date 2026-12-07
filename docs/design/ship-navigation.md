@@ -23,7 +23,7 @@ The **Manual steps** tab has the individual **Launch**, **Jump**, **Land**, **Do
 - **Pilot** opens the external ship camera and acquires exclusive flight control.
 - **Ship camera** opens an independent observer camera without control. Another crew member can use it while the pilot flies.
 - **Places here** are listed on the Trip tab ([`ControllerPanels`](../../src/main/java/com/nullandkale/nullspace/ui/apps/ControllerPanels.java)), six to a page; the arrows or the mouse wheel page through more.
-- **Inspect hull**, **Close all doors** and **Deploy station** are direct controls, and **Advanced systems** opens engineering (see [ship block UI](ship-block-ui-design.md)).
+- **Inspect hull**, **Close all doors** and **Deploy station** are direct controls, and **Ship systems** opens the Ship Systems page: problems with Locate, how long the ship lasts, and its machines and power (see [ship systems](ship-systems-and-viewports.md#4-doors-and-engineering-commands)).
 
 To reach a remote pad or port: set it at the Scanner and press **Engage**, or do it phase by phase (**Launch** if grounded, **Jump** to its region, then **Land** or **Dock**). Every phase and reopening the controller keeps that final selection. A region on its own supports Jump only, because landing and docking need an actual pad or port. An unavailable destination stays selected, so the ship never silently switches targets. Listing never loads remote terrain.
 

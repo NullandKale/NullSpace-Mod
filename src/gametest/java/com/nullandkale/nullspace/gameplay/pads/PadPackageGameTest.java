@@ -94,7 +94,7 @@ public final class PadPackageGameTest
         String started = PadPackages.use(space, aboard(ship), player.getUUID(), stack);
         ctx.assertTrue(stack.getCount() == 1 && WorldStore.get(server).repository().find(ship.getStringOr("id", "")).contains(PadPackages.TAG), "The package is taken when its search starts: " + started);
         refused = PadPackages.use(space, aboard(ship), player.getUUID(), stack);
-        ctx.assertTrue(refused.startsWith("A Pad Package is already searching") && stack.getCount() == 1, "A second package waits for the first: " + refused);
+        ctx.assertTrue(refused.startsWith("A Pad Package is already hailing") && stack.getCount() == 1, "A second package waits for the first: " + refused);
         var operation = search(server, ship);
         TestWaits.onDone(ctx, operation, () ->
         {

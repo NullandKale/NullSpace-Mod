@@ -339,7 +339,6 @@ public final class ShipControlGameTest
         var scanner = helm.above();
         level.setBlock(scanner, ModBlocks.LOCAL_SCANNER.defaultBlockState(), 18);
         SystemsUpgrade.upgrade(level, ship);
-        ship.getCompoundOrEmpty("systems").putIntArray("requests", new int[]{1, 0, 0, 0, 5, 0});
         ShipSystems.stepNow(level, ship);
         var player = ctx.makeMockServerPlayerInLevel();
         var stranger = ctx.makeMockServerPlayerInLevel();

@@ -585,7 +585,7 @@ public final class ComputerService
                         ship.getCompoundOrEmpty("monitorChannels").putInt(Long.toString(p.subtract(WorldStore.pos(ship, "base")).asLong()), channel);
                 yield "Selected camera " + channel;
             }
-            case "power", "doors", "profile", "order", "devices", "device", "groups", "group", "supply", "air" -> SystemsConsole.automation(l.level, ship, l.position, name + (argument.isBlank() ? "" : " " + argument));
+            case "level", "doors", "devices", "device", "groups", "group", "supply", "air" -> SystemsConsole.automation(l.level, ship, l.position, name + (argument.isBlank() ? "" : " " + argument));
             default -> throw new IllegalArgumentException("Unknown ship API: " + name);
         };
     }

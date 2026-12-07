@@ -31,7 +31,7 @@ public record StationPlan(StationSpec spec, int width, int depth, int height, Li
         FARM_BAY, PEN, LAVA_FARM, VAULT,
         /** A ship's helm room: the docking door is in its nose wall. */
         BRIDGE,
-        /** A large ship's mining bay: the Cargo Scoop that gathers what broken rocks held, the chests it fills and its drones. */
+        /** A large ship's mining bay: the Drone Bay set into the hull, the chests its drones fill and the drones. */
         MINING_BAY
     }
 
