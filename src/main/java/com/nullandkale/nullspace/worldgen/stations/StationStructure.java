@@ -100,12 +100,14 @@ public final class StationStructure
         }
         mark = lap(laps, "furnish", mark);
         BlockPos core = null;
+        // A hab's controller is the Station Core on the dais of its controller room, on a deep floor: reaching it is the dungeon's goal, so its entry hall has none.
+        var controllerRooms = hab ? plan.rooms(Use.CONTROLLER_ROOM) : List.<Room>of();
         for (var room : plan.rooms())
         {
             var cells = corners(room, occupied);
-            if (ship)
+            if (ship || !controllerRooms.isEmpty())
             {
-                // A vessel has no core; its helm is the controller.
+                // A vessel has no core; its helm is the controller. A hab's is in its controller room.
             }
             else if (room.id().equals(plan.arrival()) && room.levels() >= 2 && room.climb() != null)
             {
@@ -167,6 +169,16 @@ public final class StationStructure
             for (var e : out.entrySet())
                 if (e.getValue().is(ModBlocks.COMPUTER))
                     core = e.getKey();
+        for (var room : controllerRooms)
+        {
+            var i = room.interior();
+            for (var e : out.entrySet())
+            {
+                var at = e.getKey();
+                if (e.getValue().is(ModBlocks.STATION_CORE) && at.getX() >= i.x0() && at.getX() <= i.x1() && at.getY() >= i.y0() && at.getY() <= i.y1() && at.getZ() >= i.z0() && at.getZ() <= i.z1())
+                    core = at;
+            }
+        }
         if (core == null)
             throw new IllegalStateException(ship ? "The bridge has no helm" : "No free cell for the Station Core in " + plan.arrival());
         lootChests(plan, out, points);

@@ -33,4 +33,16 @@ class EngineeringCommandsTest
         assertThrows(IllegalArgumentException.class, () -> ShipCommand.parse("level 12345678 9"));
         assertThrows(IllegalArgumentException.class, () -> ShipCommand.parse("level 12345678"));
     }
+
+    @Test
+    void aTurretIsSwitchedByItsPlaceInHex()
+    {
+        var command = ShipCommand.parse("turret fffffffffc00402b off");
+        assertEquals(ShipCommand.Kind.TURRET, command.kind());
+        assertFalse(command.readOnly());
+        assertEquals(ShipCommand.Kind.TURRET, ShipCommand.parse("turret 7f on").kind());
+        assertThrows(IllegalArgumentException.class, () -> ShipCommand.parse("turret 7g on"));
+        assertThrows(IllegalArgumentException.class, () -> ShipCommand.parse("turret 7f"));
+        assertThrows(IllegalArgumentException.class, () -> ShipCommand.parse("turret 1fffffffffffffffff on"));
+    }
 }

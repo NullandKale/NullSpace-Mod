@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.gameplay.habs;
 
+import com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity;
 import com.nullandkale.nullspace.worldgen.encounters.DerelictLoot;
+import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
 import com.nullandkale.nullspace.worldgen.encounters.SiteLoot;
 import com.nullandkale.nullspace.worldgen.encounters.SiteThreats;
 import com.nullandkale.nullspace.worldgen.piece.Piece;
@@ -14,6 +16,7 @@ import java.util.Set;
 import java.util.SplittableRandom;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -31,6 +34,18 @@ public final class HabDepth
     /** What a room of a hab asks of the world: a creature of a kind (0 zombie, 1 skeleton, 2 repair bot, 3 pest) at a cell. */
     public record Spawn(String room, int kind, boolean hard, int danger, BlockPos at)
     {}
+
+    /**
+     * Arms a placed hab's security: the turrets its plan marked on the floors below the lobby ({@code HabStructure.defences}) shoot players until the hab is
+     * taken at its Station Core ({@link com.nullandkale.nullspace.gameplay.claims.HabClaims}).
+     */
+    public static void arm(ServerLevel level, BlockPos origin, List<Piece.Point> points, CompoundTag vessel)
+    {
+        for (var point : points)
+            if (point.name().equals("turret") && level.getBlockEntity(origin.offset(point.pos())) instanceof TurretBlockEntity turret)
+                turret.hostile(true);
+        vessel.putBoolean(SiteDefences.DEFENDED, true);
+    }
 
     /** The floor a room is on, counting the surface lobby as floor 1. */
     public static int floorOf(HabPlanner.Hab hab, Room room)

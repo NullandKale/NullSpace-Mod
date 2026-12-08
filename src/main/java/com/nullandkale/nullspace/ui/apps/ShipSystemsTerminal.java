@@ -14,9 +14,10 @@ import java.util.*;
  * <ul>
  * <li>Problems: what is wrong, each with Locate to mark it in the world.</li>
  * <li>Endurance: how long the power lasts at this draw, and each room's air.</li>
- * <li>Machines: what draws power, by kind, each with its level (- and +) and its switch.</li>
+ * <li>Machines: what draws power, by kind, each with its level (- and +) and its switch; then the turrets, each with its switch.</li>
  * </ul>
- * Below them: close or open every door, and back to the helm. A ship whose systems are not set up shows only why, and Set up systems once it can.
+ * Below them: close or open every door, and back to the helm. A hab's Station Core opens the same page as HAB SYSTEMS, with its golden apple tree under the
+ * title and the button that takes or claims the hab beside the doors' (docs/design/habs-and-rewards.md#the-hab-controller); it closes instead of going back. A ship whose systems are not set up shows only why, and Set up systems once it can.
  * The rows come from the server ({@code SystemsView}) as the terminal's catalog, once a second.
  */
 public final class ShipSystemsTerminal implements ControllerApplication
@@ -61,13 +62,24 @@ public final class ShipSystemsTerminal implements ControllerApplication
         {
             case PROBLEMS -> rows.stream().filter(r -> r.state().equals("PROBLEM")).toList();
             case ENDURANCE -> rows.stream().filter(r -> r.id().equals("endurance") || r.id().startsWith("room_")).toList();
-            case MACHINES -> rows.stream().filter(r -> r.id().startsWith("machine_")).toList();
+            case MACHINES -> rows.stream().filter(r -> r.id().startsWith("machine_") || r.id().startsWith("turret_")).toList();
         };
     }
 
     private Optional<TerminalPackets.Destination> setup()
     {
-        return rows.stream().filter(r -> r.id().equals("setup")).findFirst();
+        return row("setup");
+    }
+
+    private Optional<TerminalPackets.Destination> row(String id)
+    {
+        return rows.stream().filter(r -> r.id().equals(id)).findFirst();
+    }
+
+    /** A hab's page: the server sends its tree's row. */
+    private boolean hab()
+    {
+        return row("tree").isPresent();
     }
 
     @Override
@@ -174,7 +186,13 @@ public final class ShipSystemsTerminal implements ControllerApplication
         hits.clear();
         for (int y = 0; y < TerminalBuffer.ROWS; y++)
             buffer.put(0, y, " ".repeat(TerminalBuffer.COLUMNS), TerminalTheme.TEXT, TerminalTheme.BACKGROUND);
-        text(2, 1, "SHIP SYSTEMS", TerminalTheme.BLUE);
+        text(2, 1, hab() ? "HAB SYSTEMS" : "SHIP SYSTEMS", TerminalTheme.BLUE);
+        row("tree").ifPresent(tree -> text(2, 2, tree.name(), switch (tree.state())
+        {
+            case "GROWING", "FULL" -> TerminalTheme.GREEN;
+            case "STOPPED" -> TerminalTheme.AMBER;
+            default -> TerminalTheme.MUTED;
+        }));
         var unset = setup();
         if (unset.isPresent())
             drawSetup(unset.get());
@@ -192,12 +210,16 @@ public final class ShipSystemsTerminal implements ControllerApplication
             }
             button(2, 22, "[ Seal up: close all doors ]", !waiting, () -> send("close_doors", "", "Closing every door..."));
             button(32, 22, "[ Open all doors ]", !waiting, () -> send("open_doors", "", "Opening every door..."));
+            row("claim").ifPresent(this::drawClaim);
         }
         text(2, 19, waiting ? "Waiting for the ship..." : notice, TerminalTheme.AMBER);
         var lines = wrap(status, 76);
         for (int i = 0; i < 2 && i < lines.size(); i++)
             text(2, 20 + i, lines.get(i), TerminalTheme.MUTED);
-        button(2, 24, "[ Back to helm ]", true, () -> actions.add(new ControllerTerminal.Action("controller_back", "")));
+        if (hab())
+            button(2, 24, "[ Close ]", true, () -> close = true);
+        else
+            button(2, 24, "[ Back to helm ]", true, () -> actions.add(new ControllerTerminal.Action("controller_back", "")));
         button(62, 24, "[ Refresh ]", !waiting, () -> send("systems", "", ""));
         selection = Math.clamp(selection, 0, Math.max(0, hits.size() - 1));
         return buffer;
@@ -214,6 +236,22 @@ public final class ShipSystemsTerminal implements ControllerApplication
             chosen = true;
             scroll = 0;
         }));
+    }
+
+    /** Who holds the hab, and the button that takes, claims or unclaims it; with the reason it cannot be taken yet, when there is one. */
+    private void drawClaim(TerminalPackets.Destination claim)
+    {
+        boolean blocked = !claim.detail().isBlank();
+        text(2, 23, blocked ? claim.detail() : claim.name(), blocked ? TerminalTheme.AMBER : TerminalTheme.MUTED);
+        switch (claim.state())
+        {
+            case "CLAIM" -> button(54, 22, "[ Claim hab ]", !waiting && !blocked, () -> send("claim", "", "Claiming the hab..."));
+            case "TAKE" -> button(54, 22, "[ Take control ]", !waiting && !blocked, () -> send("claim", "", "Taking control..."));
+            case "UNCLAIM" -> button(54, 22, "[ Unclaim ]", !waiting, () -> send("unclaim", "", "Unclaiming..."));
+            default ->
+                {
+                }
+        }
     }
 
     private void drawSetup(TerminalPackets.Destination setup)
@@ -276,13 +314,15 @@ public final class ShipSystemsTerminal implements ControllerApplication
 
     private void drawMachines()
     {
-        var machines = rows(Tab.MACHINES);
-        if (machines.isEmpty())
+        var shown = rows(Tab.MACHINES);
+        var machines = shown.stream().filter(r -> r.id().startsWith("machine_")).toList();
+        var turrets = shown.stream().filter(r -> r.id().startsWith("turret_")).toList();
+        if (shown.isEmpty())
         {
             text(2, LIST_TOP, "No machine draws power.", TerminalTheme.MUTED);
             return;
         }
-        // A heading per kind with its total draw, then its machines.
+        // A heading per kind with its total draw, then its machines; then the turrets.
         var lines = new ArrayList<Object>();
         String kind = "";
         for (var m : machines)
@@ -297,6 +337,9 @@ public final class ShipSystemsTerminal implements ControllerApplication
             }
             lines.add(m);
         }
+        if (!turrets.isEmpty())
+            lines.add("Turrets: " + turrets.size());
+        lines.addAll(turrets);
         scroll = Math.clamp(scroll, 0, Math.max(0, lines.size() - LIST_ROWS));
         for (int i = 0; i < LIST_ROWS && scroll + i < lines.size(); i++)
         {
@@ -307,6 +350,11 @@ public final class ShipSystemsTerminal implements ControllerApplication
                 continue;
             }
             var m = (TerminalPackets.Destination) lines.get(scroll + i);
+            if (m.id().startsWith("turret_"))
+            {
+                drawTurret(m, y);
+                continue;
+            }
             var parts = m.detail().split("\\|");
             int level = parse(parts[1]), most = parse(parts[2]), draw = parse(parts[3]);
             String id = m.id().substring("machine_".length());
@@ -324,6 +372,24 @@ public final class ShipSystemsTerminal implements ControllerApplication
             button(62, y, "[+]", !waiting && level < most, () -> send("configure", "level " + id + " " + (level + 1), "Level " + (level + 1)));
             button(67, y, on ? "[ Turn off ]" : "[ Turn on ]", !waiting, () -> send("configure", "device " + id + (on ? " off" : " on"), on ? "Switching off..." : "Switching on..."));
         }
+    }
+
+    /** A turret's line: its state, and its switch, which a security turret of a site nobody has taken does not have. */
+    private void drawTurret(TerminalPackets.Destination turret, int y)
+    {
+        String id = turret.id().substring("turret_".length());
+        boolean on = turret.detail().startsWith("1");
+        int color = switch (turret.state())
+        {
+            case "ON" -> TerminalTheme.GREEN;
+            case "SECURITY" -> TerminalTheme.RED;
+            case "NO POWER" -> TerminalTheme.AMBER;
+            default -> TerminalTheme.TEXT;
+        };
+        String state = turret.state().equals("SECURITY") ? "hostile" : turret.state().toLowerCase(Locale.ROOT);
+        text(4, y, String.format(Locale.ROOT, "%-40.40s %-9s", turret.name(), state), color);
+        if (!turret.state().equals("SECURITY"))
+            button(67, y, on ? "[ Turn off ]" : "[ Turn on ]", !waiting, () -> send("configure", "turret " + id + (on ? " off" : " on"), on ? "Switching off..." : "Switching on..."));
     }
 
     private static int parse(String number)

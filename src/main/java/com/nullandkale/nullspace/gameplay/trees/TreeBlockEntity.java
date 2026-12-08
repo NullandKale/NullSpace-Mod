@@ -23,6 +23,12 @@ public final class TreeBlockEntity extends BlockEntity
         return apples;
     }
 
+    /** The game time up to which the tree's days are counted ({@link TreeGrowth#NEVER} before it has looked): the next apple comes a day after it. */
+    public long seen()
+    {
+        return seen;
+    }
+
     /** Takes one apple off the tree's count (an apple picked from a leaf). */
     public void picked()
     {

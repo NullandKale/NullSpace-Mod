@@ -152,7 +152,13 @@ public final class SystemsConsole
         var connected = ShipSystems.connected(level, ship);
         if (action != ComputerTerminal.Action.UPGRADE && !connected.contains(controller))
             throw new IllegalArgumentException("This controller is disconnected from the ship");
-        if (action == ComputerTerminal.Action.UPGRADE)
+        if (action == ComputerTerminal.Action.CLAIM || action == ComputerTerminal.Action.UNCLAIM)
+        {
+            // Taking a hab checks its own power; unclaiming needs none.
+            response = action == ComputerTerminal.Action.CLAIM ? com.nullandkale.nullspace.gameplay.claims.HabClaims.claim(player, ship) : com.nullandkale.nullspace.gameplay.claims.HabClaims.unclaim(player, ship);
+            r.revision++;
+        }
+        else if (action == ComputerTerminal.Action.UPGRADE)
         {
             var check = SystemsUpgrade.upgradeCheck(level, ship, controller);
             if (check.ready())

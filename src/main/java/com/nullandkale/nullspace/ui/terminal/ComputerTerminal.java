@@ -67,7 +67,8 @@ public final class ComputerTerminal
         RECALL_LIST, RECALL_SHIP, RECALL_CANCEL, RECALL_BACK, // recall
         CONTROLLER_BACK, // back to the controller screen
         SHIP_STORE, SHIP_TITLE, STATION_CLAIM, SHIP_SHOW, SHIP_SCRAP, // storage, titles, claims, scrapping
-        SYNTH_SET, SYNTH_PRESET, SYNTH_PLAY, SYNTH_STOP // the Synth block
+        SYNTH_SET, SYNTH_PRESET, SYNTH_PLAY, SYNTH_STOP, // the Synth block
+        CLAIM, UNCLAIM // a hab, taken at its Station Core
     }
 
     static final class Session
@@ -185,8 +186,16 @@ public final class ComputerTerminal
             session.destinations.clear();
             var own = WorldStore.get(player.level().getServer()).at(player.level(), pos);
             if (own != null)
+            {
                 for (var row : SystemsView.rows(player.level(), own, pos))
                     session.destinations.put(row.id(), row);
+                // A hab is taken at its core: who holds it and the button depend on who reads the page.
+                if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.hab(own) && ShipSystems.enabled(own))
+                {
+                    var claim = com.nullandkale.nullspace.gameplay.claims.HabClaims.row(player, own);
+                    session.destinations.put(claim.id(), claim);
+                }
+            }
         }
         else if (EquipmentMenus.supports(mode))
         {
@@ -274,7 +283,7 @@ public final class ComputerTerminal
                 case "ship" -> EnumSet.of(Action.INSPECT, Action.LAUNCH, Action.LAND, Action.DESTINATIONS, Action.SYSTEMS, Action.FIRE, Action.PILOT, Action.CHASE, Action.NAVIGATION);
                 case "navigation" -> EnumSet.of(Action.FAST_TRAVEL, Action.HELM);
                 case "synth" -> EnumSet.of(Action.SYNTH_SET, Action.SYNTH_PRESET, Action.SYNTH_PLAY, Action.SYNTH_STOP);
-                default -> EnumSet.of(Action.SYSTEMS, Action.UPGRADE, Action.CLOSE_DOORS, Action.OPEN_DOORS, Action.SYSTEMS_LOCATE, Action.CONFIGURE);
+                default -> EnumSet.of(Action.SYSTEMS, Action.UPGRADE, Action.CLOSE_DOORS, Action.OPEN_DOORS, Action.SYSTEMS_LOCATE, Action.CONFIGURE, Action.CLAIM, Action.UNCLAIM);
             });
         return allowed;
     }

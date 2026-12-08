@@ -105,6 +105,9 @@ public final class ShipAir
             var r = ShipSystems.runtime(level, ship);
             if (r.dirty)
                 ShipSystems.rebuild(level, ship, r, false);
+            // A large hab asleep has let go of its air (it is in its record), and nobody is near enough to be hurt by what a blast takes from it.
+            if (r.atmosphere == null || r.air == null)
+                continue;
             double share = blastShare(power);
             for (var p : BlockPos.betweenClosed(BlockPos.containing(center.x - reach, center.y - reach, center.z - reach), BlockPos.containing(center.x + reach, center.y + reach, center.z + reach)))
             {

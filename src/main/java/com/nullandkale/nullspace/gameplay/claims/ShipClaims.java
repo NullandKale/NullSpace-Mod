@@ -31,8 +31,8 @@ import net.minecraft.world.level.ServerExplosion;
 import net.minecraft.world.level.block.DoorBlock;
 
 /**
- * Claims on player ships (docs/design/crews-and-claims.md#claims). A ship is claimed while claims are on, it has an owner and its heart, the Ship
- * Controller, stands: it belongs to its owner's crew, so a player who changes crew takes their ships along. The crew build, use and fly it; only the owner
+ * Claims on player ships and habs (docs/design/crews-and-claims.md#claims). A ship is claimed while claims are on, it has an owner and its heart, the Ship
+ * Controller, stands; a hab while it has an owner and its heart, the golden apple tree it was claimed with, lives ({@link HabClaims}): it belongs to its owner's crew, so a player who changes crew takes their ships along. The crew build, use and fly it; only the owner
  * stores, recalls, scraps, unclaims or signs the title over. A crew with more power than the claim holds at may raid it: for them it is open. To everyone
  * else it is protected: no breaking, placing, containers or machines, and their explosions break none of its blocks. A public ship lets outsiders open
  * its doors. Destroying the controller, or unclaiming, ends the claim and voids the title; whoever claims it next owns it.
@@ -64,19 +64,46 @@ public final class ShipClaims
         return s != null && !StationAccess.station(s) && !s.getStringOr("kind", "").equals("debris") && !s.getBooleanOr("hab", false);
     }
 
-    /** Whether the ship's heart stands. An unloaded controller is taken as standing: a claim ends only when the controller is seen gone. */
+    /** A hab: a placed hab, a gallery hab or one a player made, whose heart is a golden apple tree. */
+    public static boolean hab(CompoundTag s)
+    {
+        return s != null && s.getBooleanOr("hab", false);
+    }
+
+    /** A place whose claim decides who may build and use it: a player ship or a hab. */
+    public static boolean governs(CompoundTag s)
+    {
+        return ship(s) || hab(s);
+    }
+
+    /** Where the place's heart is: a ship's Ship Controller, or the trunk core of the tree a hab was claimed with. */
+    static String heartKey(CompoundTag s)
+    {
+        return hab(s) ? "heart" : "controller";
+    }
+
+    /** The heart as its crew hear of it. */
+    static String heartName(CompoundTag s)
+    {
+        return hab(s) ? "golden apple tree" : "Ship Controller";
+    }
+
+    /** Whether the place's heart stands. An unloaded one is taken as standing: a claim ends only when the heart is seen gone. A tree that stopped growing still lives. */
     static boolean heart(MinecraftServer server, CompoundTag s)
     {
         var level = WorldStore.level(server, s.getStringOr("dimension", ""));
-        if (level == null || !s.contains("controller"))
+        if (level == null || !s.contains(heartKey(s)))
             return false;
-        var at = WorldStore.pos(s, "controller");
-        return !level.hasChunkAt(at) || ModBlocks.navigation(level.getBlockState(at));
+        var at = WorldStore.pos(s, heartKey(s));
+        if (!level.hasChunkAt(at))
+            return true;
+        var state = level.getBlockState(at);
+        return hab(s) ? com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()) : ModBlocks.navigation(state);
     }
 
     public static boolean claimed(MinecraftServer server, CompoundTag s)
     {
-        return ClaimRules.on(server) && ship(s) && !s.getStringOr("owner", "").isEmpty() && !ShipTitles.stored(s);
+        return ClaimRules.on(server) && !s.getStringOr("owner", "").isEmpty() && (ship(s) && !ShipTitles.stored(s) || hab(s));
     }
 
     static UUID owner(CompoundTag s)
@@ -161,7 +188,7 @@ public final class ShipClaims
     public static String header(ServerPlayer p, CompoundTag s)
     {
         var server = p.level().getServer();
-        if (!ClaimRules.on(server) || !ship(s))
+        if (!ClaimRules.on(server) || !governs(s))
             return "";
         double mine = Crews.powerOf(server, p.getUUID());
         if (!claimed(server, s))
@@ -245,7 +272,7 @@ public final class ShipClaims
         return "Unclaimed. " + s.getStringOr("home", "This ship") + " is open to everyone; its title is void";
     }
 
-    /** Ends a claim: no owner, a void title, open to everyone until someone claims it. Its crew hear why. */
+    /** Ends a claim: no owner, a void title (a ship's), no heart (a hab's), open to everyone until someone claims it. Its crew hear why. */
     public static void end(MinecraftServer server, CompoundTag s, String why)
     {
         var members = members(server, s);
@@ -258,6 +285,7 @@ public final class ShipClaims
             s.putString("access", "public");
             s.putBoolean("unclaimed", true);
             s.remove("claimCharge");
+            s.remove("heart");
             WorldStore.get(server).requestSave();
             return null;
         });
@@ -286,12 +314,12 @@ public final class ShipClaims
                 advance(server, (CompoundTag) tag, hours);
     }
 
-    /** {@code hours} of one claim: it ends when its controller is seen gone, else its charge moves. An online owner in no crew gets a crew of one. */
+    /** {@code hours} of one claim: it ends when its heart is seen gone, else its charge moves. An online owner in no crew gets a crew of one. */
     static void advance(MinecraftServer server, CompoundTag s, double hours)
     {
         if (!heart(server, s))
         {
-            end(server, s, s.getStringOr("home", "Your ship") + "'s Ship Controller is gone. The claim has ended and its title is void");
+            end(server, s, ended(s, " is gone"));
             return;
         }
         boolean tended = false;
@@ -347,12 +375,18 @@ public final class ShipClaims
             if (s == null || !claimed(server, s))
                 return false;
             boolean allowed = verdicts.computeIfAbsent(s.getStringOr("id", ""), id -> attacker != null && access(server, attacker, false, s) != Access.OUTSIDER);
-            if (allowed && pos.equals(WorldStore.pos(s, "controller")))
+            if (allowed && s.contains(heartKey(s)) && pos.equals(WorldStore.pos(s, heartKey(s))))
                 ended.put(s.getStringOr("id", ""), s);
             return !allowed;
         });
         for (var s : ended.values())
-            end(server, s, s.getStringOr("home", "Your ship") + "'s Ship Controller was blown up. The claim has ended and its title is void");
+            end(server, s, ended(s, " was blown up"));
+    }
+
+    /** What a claim's crew hear when its heart goes: "Kestrel's Ship Controller was blown up. The claim has ended and its title is void". */
+    static String ended(CompoundTag s, String how)
+    {
+        return s.getStringOr("home", hab(s) ? "Your hab" : "Your ship") + "'s " + heartName(s) + how + ". The claim has ended" + (hab(s) ? " and the hab is open to everyone" : " and its title is void");
     }
 
     private static String placedKey(ServerLevel level, BlockPos pos)
@@ -382,11 +416,11 @@ public final class ShipClaims
     {
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, be) ->
         {
-            if (!(world instanceof ServerLevel level) || !ModBlocks.navigation(state))
+            if (!(world instanceof ServerLevel level) || !ModBlocks.navigation(state) && !com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()))
                 return;
             var s = WorldStore.get(level.getServer()).at(level, pos);
-            if (s != null && claimed(level.getServer(), s) && pos.equals(WorldStore.pos(s, "controller")))
-                end(level.getServer(), s, s.getStringOr("home", "Your ship") + "'s Ship Controller was destroyed by " + player.getPlainTextName() + ". The claim has ended and its title is void");
+            if (s != null && claimed(level.getServer(), s) && s.contains(heartKey(s)) && pos.equals(WorldStore.pos(s, heartKey(s))))
+                end(level.getServer(), s, ended(s, (hab(s) ? " was cut down by " : " was destroyed by ") + player.getPlainTextName()));
         });
         UseBlockCallback.EVENT.register((player, world, hand, hit) ->
         {

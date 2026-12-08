@@ -110,6 +110,7 @@
       "com.nullandkale.nullspace.worldgen.stations.StationCamerasGameTest",
       "com.nullandkale.nullspace.worldgen.stations.HabFurnishingsGameTest",
       "com.nullandkale.nullspace.gameplay.habs.HabSystemsGameTest",
+      "com.nullandkale.nullspace.gameplay.habs.HabControllerGameTest",
       "com.nullandkale.nullspace.worldgen.ships.EndgameTestbedGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.StationGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.StairWalkGameTest",

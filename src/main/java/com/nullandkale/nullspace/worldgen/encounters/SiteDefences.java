@@ -130,6 +130,14 @@ public final class SiteDefences
             return null;
         if (!ShipSystems.enabled(ship) || ShipSystems.power(level, ship, PowerBus.System.CONTROLS) < 1)
             return "The security systems have no power: restore the generator, then use the core again";
+        int doors = standDown(level, ship);
+        player.sendSystemMessage(Component.literal("Security systems answer to you: the turrets stand down and " + doors + (doors == 1 ? " door unlocks" : " doors unlock")));
+        return "";
+    }
+
+    /** Secures a site: its security turrets stand down and its iron doors become wood. Returns how many doors unlocked. */
+    public static int standDown(ServerLevel level, CompoundTag ship)
+    {
         ship.putBoolean(SECURED, true);
         int doors = 0;
         for (var tag : ship.getListOrEmpty(LOCKED_DOORS))
@@ -142,8 +150,7 @@ public final class SiteDefences
             }
         }
         ship.put(LOCKED_DOORS, new ListTag());
-        player.sendSystemMessage(Component.literal("Security systems answer to you: the turrets stand down and " + doors + (doors == 1 ? " door unlocks" : " doors unlock")));
-        return "";
+        return doors;
     }
 
     /** True when this ship's hostile turrets still shoot players: it has been defended and not secured. */

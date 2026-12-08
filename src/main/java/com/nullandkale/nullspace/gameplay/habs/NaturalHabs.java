@@ -773,6 +773,7 @@ public final class NaturalHabs
                     {
                         var vessel = HabVessels.registerDeferred(level, origin, build, spec.maker().name().toLowerCase(Locale.ROOT) + " Hab");
                         vessel.putBoolean("worldGenerated", true);
+                        HabDepth.arm(level, origin, build.plan().points(), vessel);
                         String address = PlanetSurfaces.address(level);
                         vessel.putString("localSpace", address == null ? LocalSpaces.HOME : address);
                         return null;

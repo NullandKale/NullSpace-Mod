@@ -1,6 +1,6 @@
 # Crews and claims
 
-**Status (December 8): crews, power and claims on player ships are built ([as built](#ships-as-built)); habs come next, then stations, wrecks and dungeons with the warp core.** Until then stations keep their own owner and builder list. Multiplayer works like vanilla multiplayer with a bare-minimum Factions layer on top: crews, power, and claims on ships, stations and habs. Raiding is possible but is not the goal; what made the Factions plugin interesting was how it met ordinary Minecraft play, and here the ordinary play is ours: air, breaches, power, fuel, pads, docking, cannons and turrets. How it fits the game's stages and the other work is in [player stories](player-stories.md#f-crews-and-claims) and [habs and what space is for](habs-and-rewards.md).
+**Status (December 8): crews, power and claims on player ships and habs are built ([ships](#ships-as-built), [habs](#habs-as-built)); stations, wrecks and dungeons come next, with the warp core.** Until then stations keep their own owner and builder list. Multiplayer works like vanilla multiplayer with a bare-minimum Factions layer on top: crews, power, and claims on ships, stations and habs. Raiding is possible but is not the goal; what made the Factions plugin interesting was how it met ordinary Minecraft play, and here the ordinary play is ours: air, breaches, power, fuel, pads, docking, cannons and turrets. How it fits the game's stages and the other work is in [player stories](player-stories.md#f-crews-and-claims) and [habs and what space is for](habs-and-rewards.md).
 
 ## Crews
 
@@ -148,3 +148,14 @@ A turret on a claimed ship also shoots players outside its crew who are not in c
 ### `/crew`
 
 A crew's name is one word of up to 16 letters, digits, - or _. A player creates or joins one only from no crew or a crew of one, and a crew left empty is gone. When the leader leaves, the longest-standing member leads and keeps leading if the old leader comes back. There is no field guide page: the guide is at its 100-page limit.
+
+## Habs, as built
+
+Built December 8 ([`HabClaims`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/HabClaims.java), with the hearts and protection of [`ShipClaims`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/ShipClaims.java)). A hab is taken at its Station Core, on its Ship Systems page ([habs](habs.md#the-controller)).
+
+- **The heart** is the golden apple tree the hab was claimed with. A tree that has stopped growing still counts.
+- **Claiming** needs a living tree, the hab's power on, and the player in the hab. It makes the hab private for the player's crew, and its security turrets stand down and its locked doors open.
+- **Cutting down or blowing up that tree** ends the claim, and the hab is open to everyone. Unclaiming ends it too, but its turrets stay stood down.
+- **An unclaimed generated hab** is open to everyone. A hab a player makes is theirs, claimed at once when its tree has grown ([made habs](habs.md#made-habs)).
+- **Charge, raiding, explosions and turrets** work as they do for ships.
+- **Single player:** there is no claim. **Take control** makes the hab the player's and stands its security down.

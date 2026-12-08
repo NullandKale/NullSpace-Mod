@@ -208,11 +208,16 @@ public final class ModBlocks
                 {
                     try
                     {
-                        // A defended site (security turrets, locked doors) answers to whoever uses its core once it has power.
-                        var secured = com.nullandkale.nullspace.worldgen.encounters.SiteDefences.secure(serverPlayer, pos);
-                        if (secured != null && !secured.isEmpty())
-                            serverPlayer.sendSystemMessage(Component.literal(secured));
-                        StationService.open(serverPlayer, pos, "");
+                        // A hab's core is its controller and opens its Ship Systems page, where the hab is taken; one in a sealed space with a golden apple
+                        // sapling or tree makes a hab. A station's opens the station screens.
+                        if (!com.nullandkale.nullspace.gameplay.habs.MadeHabs.use(serverPlayer, pos))
+                        {
+                            // A defended site (security turrets, locked doors) answers to whoever uses its core once it has power.
+                            var secured = com.nullandkale.nullspace.worldgen.encounters.SiteDefences.secure(serverPlayer, pos);
+                            if (secured != null && !secured.isEmpty())
+                                serverPlayer.sendSystemMessage(Component.literal(secured));
+                            StationService.open(serverPlayer, pos, "");
+                        }
                     }
                     catch (IllegalArgumentException error)
                     {

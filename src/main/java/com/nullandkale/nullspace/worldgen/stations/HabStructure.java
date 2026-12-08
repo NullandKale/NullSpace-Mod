@@ -1,12 +1,19 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
+import com.nullandkale.nullspace.content.SpaceMaterials;
+import com.nullandkale.nullspace.gameplay.defence.DefenceBlocks;
+import com.nullandkale.nullspace.gameplay.habs.HabDepth;
+import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
 import com.nullandkale.nullspace.worldgen.piece.Piece;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner.Hab;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.SplittableRandom;
 
@@ -70,6 +77,7 @@ public final class HabStructure
             blocks.put(powered.at().relative(powered.through()), panel);
             blocks.put(powered.at().relative(powered.through().getOpposite()), panel);
         }
+        defences(hab, blocks, points);
         // The caves under open mine heads add their ladders and ore to the blocks, so they are dug before the plan is made.
         var caves = new HashSet<BlockPos>();
         for (var point : points)
@@ -91,6 +99,142 @@ public final class HabStructure
         }
         carve.addAll(caves);
         return new Build(hab, plan, carve, door, outside);
+    }
+
+    /**
+     * A hab's security by floor (docs/design/habs-and-rewards.md#what-makes-a-hab-dangerous): each floor below the lobby gets the security turrets and
+     * green fluid leaks of a site of its danger ({@link com.nullandkale.nullspace.worldgen.encounters.SiteDefences#TURRETS}, {@code POOLS}). A turret stands
+     * inside a room beside one of the floor's doorways, one cell in and two along the wall, and is marked with a {@code turret} point so that the placed
+     * hab arms it ({@code HabDepth.arm}); a leak is a pool on the floor of a room away from its doors, never in the grove, the controller room, the machine
+     * hall, a corridor or the entry hall. Decided from the plan alone, the same for every placing of the same hab.
+     */
+    static void defences(Hab hab, Map<BlockPos, BlockState> blocks, List<Piece.Point> points)
+    {
+        var plan = hab.plan();
+        var random = new Random(plan.spec().seed() ^ 0x5EC0DE5L);
+        var marked = new HashSet<BlockPos>();
+        for (var point : points)
+            marked.add(point.pos());
+        var turrets = new ArrayList<BlockPos>();
+        var turret = DefenceBlocks.SALVAGE_TURRET.defaultBlockState();
+        for (int danger = 1; danger <= 3; danger++)
+        {
+            int floorDanger = danger;
+            var doors = new ArrayList<>(plan.doors().stream().filter(d -> danger(hab, d) == floorDanger && !hab.open().contains(d)).toList());
+            Collections.shuffle(doors, random);
+            int placed = 0;
+            for (var door : doors)
+            {
+                if (placed >= SiteDefences.TURRETS[danger])
+                    break;
+                var cell = besideDoor(plan, hab, door, blocks, marked, turrets, random);
+                if (cell == null)
+                    continue;
+                blocks.put(cell, turret);
+                points.add(new Piece.Point(cell, "turret", ""));
+                turrets.add(cell);
+                placed++;
+            }
+            var rooms = new ArrayList<>(plan.rooms().stream().filter(r -> HabDepth.dangerOf(hab, r) == floorDanger && leaks(hab, r)).toList());
+            Collections.shuffle(rooms, random);
+            int pools = 0;
+            for (var room : rooms)
+            {
+                if (pools >= SiteDefences.POOLS[danger])
+                    break;
+                if (pool(plan, room, blocks, marked, turrets, random))
+                    pools++;
+            }
+        }
+    }
+
+    /** The danger of a doorway's floor: the deeper of its two rooms'. */
+    private static int danger(Hab hab, StationPlan.Door door)
+    {
+        return Math.max(HabDepth.dangerOf(hab, hab.plan().room(door.a())), HabDepth.dangerOf(hab, hab.plan().room(door.b())));
+    }
+
+    /** True for a room a leak may be in: not the grove, the controller room, the machine hall, a corridor or the entry hall. */
+    private static boolean leaks(Hab hab, StationPlan.Room room)
+    {
+        var kept = Set.of(StationPlan.Use.CONTROLLER_ROOM, StationPlan.Use.MACHINE_HALL, StationPlan.Use.CORRIDOR, StationPlan.Use.ARRIVAL);
+        return !room.id().equals(hab.grove()) && !kept.contains(room.use());
+    }
+
+    /** A free cell for a turret beside a doorway, inside one of its rooms: one cell in from the door and two along the wall; null when none is free. */
+    private static BlockPos besideDoor(StationPlan plan, Hab hab, StationPlan.Door door, Map<BlockPos, BlockState> blocks, Set<BlockPos> marked, List<BlockPos> turrets, Random random)
+    {
+        var sides = new ArrayList<>(List.of(door.through(), door.through().getOpposite()));
+        Collections.shuffle(sides, random);
+        for (var side : sides)
+        {
+            var room = plan.room(side == door.through() ? door.b() : door.a());
+            if (room.id().equals(hab.grove()))
+                continue;
+            for (var along : random.nextBoolean() ? List.of(side.getClockWise(), side.getCounterClockWise()) : List.of(side.getCounterClockWise(), side.getClockWise()))
+            {
+                var cell = door.at().relative(side).relative(along, 2).atY(room.standY());
+                if (inside(room, cell) && standable(blocks, cell) && !marked.contains(cell) && apart(turrets, cell, 3))
+                    return cell;
+            }
+        }
+        return null;
+    }
+
+    /** Puts a leak of green fluid on the floor of the room, three cells or more from its doors; false when it has no room for one. */
+    private static boolean pool(StationPlan plan, StationPlan.Room room, Map<BlockPos, BlockState> blocks, Set<BlockPos> marked, List<BlockPos> turrets, Random random)
+    {
+        var i = room.interior();
+        var doors = plan.doors().stream().filter(d -> d.a().equals(room.id()) || d.b().equals(room.id())).map(StationPlan.Door::at).toList();
+        var cells = new ArrayList<BlockPos>();
+        for (int x = i.x0(); x <= i.x1(); x++)
+            for (int z = i.z0(); z <= i.z1(); z++)
+            {
+                var cell = new BlockPos(x, room.standY(), z);
+                if (standable(blocks, cell) && !marked.contains(cell) && apart(turrets, cell, 3) && apart(doors, cell, 3))
+                    cells.add(cell);
+            }
+        if (cells.isEmpty())
+            return false;
+        var fluid = SpaceMaterials.GREEN_FLUID_BLOCK.defaultBlockState();
+        var at = cells.get(random.nextInt(cells.size()));
+        blocks.put(at, fluid);
+        marked.add(at);
+        for (var d : Direction.Plane.HORIZONTAL)
+        {
+            var next = at.relative(d);
+            if (random.nextBoolean() && cells.contains(next))
+            {
+                blocks.put(next, fluid);
+                marked.add(next);
+            }
+        }
+        return true;
+    }
+
+    private static boolean inside(StationPlan.Room room, BlockPos cell)
+    {
+        var i = room.interior();
+        return cell.getX() >= i.x0() && cell.getX() <= i.x1() && cell.getZ() >= i.z0() && cell.getZ() <= i.z1() && cell.getY() >= i.y0() && cell.getY() <= i.y1();
+    }
+
+    /** An empty cell with an empty cell above it and a solid floor under it. */
+    private static boolean standable(Map<BlockPos, BlockState> blocks, BlockPos cell)
+    {
+        var here = blocks.get(cell);
+        var above = blocks.get(cell.above());
+        var below = blocks.get(cell.below());
+        boolean open = (here == null || here.isAir()) && (above == null || above.isAir());
+        boolean floor = below != null && !below.isAir() && below.getFluidState().isEmpty();
+        return open && floor && !(below.getBlock() instanceof net.minecraft.world.level.block.FarmlandBlock) && !(below.getBlock() instanceof net.minecraft.world.level.block.CarpetBlock);
+    }
+
+    private static boolean apart(List<BlockPos> others, BlockPos cell, int distance)
+    {
+        for (var other : others)
+            if (other.distSqr(cell) < (double) distance * distance)
+                return false;
+        return true;
     }
 
     private static void openUp(StationPlan plan, StationPlan.Door door, Map<BlockPos, BlockState> blocks)

@@ -111,7 +111,7 @@ public final class HabVessels
     public static CompoundTag register(ServerLevel level, BlockPos origin, HabStructure.Build build, String name)
     {
         var plan = build.hab().plan();
-        return register(level, origin, build.plan().blocks(), core(build), plan.width(), plan.height(), plan.depth(), name, false);
+        return register(level, origin, build.plan().blocks(), core(build), plan.width(), plan.height(), plan.depth(), name, false, true);
     }
 
     /**
@@ -121,7 +121,7 @@ public final class HabVessels
     public static CompoundTag registerDeferred(ServerLevel level, BlockPos origin, HabStructure.Build build, String name)
     {
         var plan = build.hab().plan();
-        return register(level, origin, build.plan().blocks(), core(build), plan.width(), plan.height(), plan.depth(), name, true);
+        return register(level, origin, build.plan().blocks(), core(build), plan.width(), plan.height(), plan.depth(), name, true, true);
     }
 
     /** True once the block list of the hab registered with {@link #registerDeferred} is on disk; throws what stopped it, if it failed. */
@@ -141,10 +141,16 @@ public final class HabVessels
     /** Registers a station made of {@code blocks} (plan coordinates, standing with their corner at {@code origin}) whose controller is the Station Core at {@code core}. */
     public static CompoundTag register(ServerLevel level, BlockPos origin, Map<BlockPos, BlockState> blocks, BlockPos core, int width, int height, int depth, String name)
     {
-        return register(level, origin, blocks, core, width, height, depth, name, false);
+        return register(level, origin, blocks, core, width, height, depth, name, false, true);
     }
 
-    private static CompoundTag register(ServerLevel level, BlockPos origin, Map<BlockPos, BlockState> blocks, BlockPos core, int width, int height, int depth, String name, boolean deferSave)
+    /** Registers a hab a player made ({@link MadeHabs}): as {@link #register}, but its batteries are not given a charge, since it was not built for them. */
+    public static CompoundTag registerMade(ServerLevel level, BlockPos origin, Map<BlockPos, BlockState> blocks, BlockPos core, int width, int height, int depth, String name)
+    {
+        return register(level, origin, blocks, core, width, height, depth, name, false, false);
+    }
+
+    private static CompoundTag register(ServerLevel level, BlockPos origin, Map<BlockPos, BlockState> blocks, BlockPos core, int width, int height, int depth, String name, boolean deferSave, boolean charged)
     {
         var server = level.getServer();
         var store = WorldStore.get(server);
@@ -204,7 +210,7 @@ public final class HabVessels
         for (var device : s.getCompoundOrEmpty("systems").getListOrEmpty("devices"))
         {
             var d = (CompoundTag) device;
-            if (d.getStringOr("type", "").equals("nullspace:battery"))
+            if (charged && d.getStringOr("type", "").equals("nullspace:battery"))
                 d.putInt("energy", 1200);
         }
         ShipIntegrity.stamp(level, coreAt, id);
@@ -288,6 +294,48 @@ public final class HabVessels
                 };
             }
         };
+    }
+
+    /** The vessel of a hab a player made, standing where it stood, has these own blocks now (it was found again when its core was used). */
+    public static void relist(MinecraftServer server, String id, long[] own)
+    {
+        SYSTEM.state(server).own().put(id, own);
+        SYSTEM.run(server, () -> save(server, id, own));
+    }
+
+    /** Takes a hab vessel out of the world's records: a made hab whose space changed shape is registered again in its new frame. */
+    public static void unregister(MinecraftServer server, String id)
+    {
+        forget(server, id);
+    }
+
+    /**
+     * A block of a hab vessel too small to keep its own blocks a block at a time (a gallery piece, a made hab) was placed: it joins the hab when it touches
+     * one of the hab's blocks, as a placed block joins a large one ({@code DeviceInventory.track}). One broken leaves by itself, since only blocks still there are found.
+     */
+    public static void placed(ServerLevel level, CompoundTag ship, BlockPos p)
+    {
+        if (level.getBlockState(p).isAir())
+            return;
+        var server = level.getServer();
+        String id = ship.getStringOr("id", "");
+        var own = SYSTEM.state(server).own().computeIfAbsent(id, key -> load(server, key));
+        var near = new java.util.HashSet<Long>();
+        near.add(p.asLong());
+        for (var d : net.minecraft.core.Direction.values())
+            near.add(p.relative(d).asLong());
+        boolean touches = false;
+        for (long packed : own)
+        {
+            if (packed == p.asLong())
+                return;
+            touches |= near.contains(packed);
+        }
+        if (!touches)
+            return;
+        var grown = java.util.Arrays.copyOf(own, own.length + 1);
+        grown[own.length] = p.asLong();
+        relist(server, id, grown);
     }
 
     /** Takes a hab vessel out of the world's records (an older one in the same place, when a gallery is rebuilt). */

@@ -671,9 +671,13 @@ public final class HabGallery
                 com.nullandkale.nullspace.gameplay.habs.HabDepth.stock(level, origin, current, built.plan().points(), spec.seed(), label + " supplies");
                 com.nullandkale.nullspace.gameplay.habs.HabDoors.link(level, origin, built);
                 com.nullandkale.nullspace.gameplay.habs.HabDepth.seedTree(level, origin, built, spec.seed());
-                com.nullandkale.nullspace.gameplay.habs.HabVessels.register(level, origin, built, label);
+                var vessel = com.nullandkale.nullspace.gameplay.habs.HabVessels.register(level, origin, built, label);
+                // A live gallery is the dungeon as a player meets it: its crew walk and its security turrets shoot.
                 if (live)
+                {
                     com.nullandkale.nullspace.gameplay.habs.HabDepth.populate(level, origin, current, spec.seed());
+                    com.nullandkale.nullspace.gameplay.habs.HabDepth.arm(level, origin, built.plan().points(), vessel);
+                }
                 if (each != null)
                     each.accept(hall);
                 placed.add(keep ? hall : hall.slim());

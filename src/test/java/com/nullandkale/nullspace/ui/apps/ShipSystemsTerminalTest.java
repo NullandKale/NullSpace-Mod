@@ -74,4 +74,36 @@ class ShipSystemsTerminalTest
         ready.input(new TerminalInput.Pointer(4, 18));
         assertEquals(new ControllerTerminal.Action("upgrade", ""), ready.pollAction());
     }
+
+    @Test
+    void aHabsPageShowsItsTreeItsTurretsAndTheButtonThatTakesIt()
+    {
+        var tree = new TerminalPackets.Destination("tree", "Golden apple tree: 3 of 8 apples, the next in 12 minutes", "GROWING", "");
+        var turret = new TerminalPackets.Destination("turret_7f", "Salvage turret at 11 1 1", "ON", "1|0");
+        var security = new TerminalPackets.Destination("turret_80", "Security turret at 4 1 9", "SECURITY", "1|0");
+        var take = new TerminalPackets.Destination("claim", "Take control here and the hab is yours", "TAKE", "");
+        var page = new ShipSystemsTerminal("", List.of(ENDURANCE, ROOM, tree, turret, security, take));
+        var screen = page.display();
+        assertTrue(screen.row(1).contains("HAB SYSTEMS"));
+        assertTrue(screen.row(2).contains("3 of 8 apples, the next in 12 minutes"));
+        assertTrue(screen.row(22).contains("[ Take control ]") && screen.row(23).contains("Take control here"));
+        assertTrue(screen.row(24).contains("[ Close ]") && !screen.row(24).contains("Back to helm"));
+        page.input(new TerminalInput.Pointer(56, 22));
+        assertEquals(new ControllerTerminal.Action("claim", ""), page.pollAction());
+        page.acknowledged();
+        // The turrets follow the machines, each with its switch, but a security turret of a site nobody has taken has none.
+        page.input(new TerminalInput.Pointer(51, 3));
+        screen = page.display();
+        assertTrue(screen.row(5).contains("Turrets: 2"));
+        assertTrue(screen.row(6).contains("Salvage turret at 11 1 1") && screen.row(6).contains("[ Turn off ]"));
+        assertTrue(screen.row(7).contains("Security turret") && screen.row(7).contains("hostile") && !screen.row(7).contains("[ Turn"));
+        page.input(new TerminalInput.Pointer(70, 6));
+        assertEquals(new ControllerTerminal.Action("configure", "turret 7f off"), page.pollAction());
+        // Its tree's reason to stop, and a hab that cannot be taken yet, say why.
+        var blocked = new ShipSystemsTerminal("", List.of(ENDURANCE, new TerminalPackets.Destination("tree", "Golden apple tree: 2 of 8 apples. Stopped: no air reaches it", "STOPPED", ""), new TerminalPackets.Destination("claim", "Unclaimed: open to everyone", "CLAIM", "Its power is off: put fuel in one of the hab's generators first")));
+        screen = blocked.display();
+        assertTrue(screen.row(2).contains("Stopped: no air") && screen.row(23).contains("Its power is off") && screen.row(22).contains("[ Claim hab ]"));
+        blocked.input(new TerminalInput.Pointer(56, 22));
+        assertNull(blocked.pollAction());
+    }
 }

@@ -101,11 +101,11 @@ public final class StationAccess
         return s.getBooleanOr("salvage", false) || s.getBooleanOr("worldGenerated", false) && s.getStringOr("owner", "").isEmpty();
     }
 
-    /** Whether the player may break and place here. A player ship is its claim's to decide ({@link ShipClaims}). */
+    /** Whether the player may break and place here. A player ship or a hab is its claim's to decide ({@link ShipClaims}). */
     public static boolean mayEdit(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
-        if (ShipClaims.ship(s))
+        if (ShipClaims.governs(s))
             return ShipClaims.mayEdit(p, s);
         return s == null || (!station(s) || builder(p, s) || unowned(s)) && ready(s);
     }
@@ -113,7 +113,7 @@ public final class StationAccess
     public static boolean mayUse(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
-        if (ShipClaims.ship(s))
+        if (ShipClaims.governs(s))
             return ShipClaims.mayUse(p, s, at);
         if (!station(s))
             return true;
@@ -135,7 +135,7 @@ public final class StationAccess
     /** Whether the player may hit this entity here: players aboard a ship are PvP's to decide, not its claim's; anything else is as editing. */
     public static boolean mayAttack(ServerPlayer p, net.minecraft.world.entity.Entity entity)
     {
-        if (entity instanceof net.minecraft.world.entity.player.Player && ShipClaims.ship(WorldStore.get(p.level().getServer()).at(p.level(), entity.blockPosition())))
+        if (entity instanceof net.minecraft.world.entity.player.Player && ShipClaims.governs(WorldStore.get(p.level().getServer()).at(p.level(), entity.blockPosition())))
             return true;
         return mayEdit(p, entity.blockPosition());
     }
@@ -144,7 +144,7 @@ public final class StationAccess
     public static void refused(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
-        if (ShipClaims.ship(s) && ShipClaims.claimed(p.level().getServer(), s))
+        if (ShipClaims.governs(s) && ShipClaims.claimed(p.level().getServer(), s))
             p.sendOverlayMessage(Component.literal(ShipClaims.header(p, s)));
     }
 

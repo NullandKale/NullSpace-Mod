@@ -21,6 +21,9 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
  * <li>How long can I last? Generator fuel as minutes of power at the present draw, the batteries, and each room's air ({@code endurance},
  * {@code room_N}).</li>
  * <li>What draws power? Each machine by kind with its level, its draw and whether it is on, short or off ({@code machine_<device id>}).</li>
+ * <li>Its turrets, each with its switch ({@code turret_<place in hex>}): a security turret of a site nobody has taken cannot be switched.</li>
+ * <li>A hab's golden apple tree ({@code tree}): its apples of eight, the time to the next, or why it has stopped. The claim row is the terminal's, since it
+ * depends on the reader ({@code HabClaims.row}).</li>
  * <li>An unset ship has one row, {@code setup}, with why it cannot be set up yet or that it can.</li>
  * </ul>
  * Closing or opening every door and setting a machine's level or switch go through the console's existing actions and commands.
@@ -29,6 +32,9 @@ public final class SystemsView
 {
     /** The most machine rows sent; the catalog holds 256 rows in all. */
     static final int MAX_MACHINES = 160;
+
+    /** The most turret rows sent. */
+    static final int MAX_TURRETS = 32;
 
     /** A problem: what is wrong in words, and the blocks Locate marks. */
     public record Problem(String text, List<BlockPos> where)
@@ -48,13 +54,15 @@ public final class SystemsView
         if (r.dirty)
             ShipSystems.rebuild(level, ship, r, false);
         ShipSystems.power(level, ship, PowerBus.System.CONTROLS);
+        if (com.nullandkale.nullspace.gameplay.habs.HabVessels.is(ship))
+            rows.add(tree(level, ship, r));
         var problems = problems(level, ship, r);
         for (int i = 0; i < problems.size() && i < 24; i++)
             rows.add(new Destination("problem_" + i, clip(problems.get(i).text(), 160), "PROBLEM"));
         rows.add(new Destination("endurance", clip(endurance(level, ship, r), 160), "ENDURANCE", clip(supply(level, ship, r), 256)));
         for (var room : ShipAir.rooms(level, ship))
         {
-            if (rows.size() >= 256 - MAX_MACHINES)
+            if (rows.size() >= 256 - MAX_MACHINES - MAX_TURRETS)
                 break;
             rows.add(new Destination("room_" + room.number(), "Room " + room.number() + " (" + room.volume() + " blocks)", room.leaks() == 0 ? "SEALED" : "LEAK", room.oxygenPercent() + "|" + room.leaks()));
         }
@@ -68,7 +76,45 @@ public final class SystemsView
             String state = !m.on() ? "OFF" : m.level() == 0 ? "OFF" : ShipSystems.shortOf(r, m.kind().system()) ? "SHORT" : m.inUse() ? "WORKING" : "IDLE";
             rows.add(new Destination("machine_" + m.id(), clip(label(m.kind()) + " at " + local.getX() + " " + local.getY() + " " + local.getZ(), 160), state, m.kind().name() + "|" + m.level() + "|" + m.kind().most() + "|" + m.draw() + "|" + (m.on() ? 1 : 0)));
         }
+        boolean powered = ShipSystems.grant(r, PowerBus.System.CONTROLS) >= 1;
+        int turrets = 0;
+        for (var p : r.turrets)
+        {
+            if (rows.size() >= 256 || turrets >= MAX_TURRETS)
+                break;
+            if (!(level.getBlockEntity(p) instanceof com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity turret))
+                continue;
+            var local = p.subtract(base);
+            boolean security = turret.hostile() && com.nullandkale.nullspace.worldgen.encounters.SiteDefences.guarded(ship);
+            String state = security ? "SECURITY" : !turret.enabled() ? "OFF" : !powered ? "NO POWER" : "ON";
+            String name = (security ? "Security turret" : "Salvage turret") + " at " + local.getX() + " " + local.getY() + " " + local.getZ();
+            rows.add(new Destination("turret_" + Long.toHexString(local.asLong()), name, state, (turret.enabled() ? 1 : 0) + "|" + turret.xp()));
+            turrets++;
+        }
         return rows;
+    }
+
+    /** A hab's tree row: its kind, its apples of eight and the time to the next, or why it has stopped; and NONE when it has no tree. */
+    static Destination tree(ServerLevel level, CompoundTag ship, ShipRuntime r)
+    {
+        if (r.trees.isEmpty())
+            return new Destination("tree", "No golden apple tree: plant a golden apple sapling where the hab holds air", "NONE");
+        var heart = ship.contains("heart") ? WorldStore.pos(ship, "heart") : null;
+        var core = heart != null && r.trees.contains(heart) ? heart : r.trees.getFirst();
+        if (!(level.getBlockEntity(core) instanceof com.nullandkale.nullspace.gameplay.trees.TreeBlockEntity tree))
+            return new Destination("tree", "The tree is out of reach: come closer to read it", "NONE");
+        var kind = com.nullandkale.nullspace.gameplay.trees.GoldenTrees.kindOf(level.getBlockState(core).getBlock());
+        String name = kind == com.nullandkale.nullspace.gameplay.trees.GoldenTrees.Kind.ENCHANTED ? "Enchanted golden apple tree" : "Golden apple tree";
+        String more = r.trees.size() > 1 ? " (and " + (r.trees.size() - 1) + " more)" : "";
+        int apples = tree.apples(), most = com.nullandkale.nullspace.gameplay.trees.TreeGrowth.MAX_APPLES;
+        if (apples >= most)
+            return new Destination("tree", name + more + ": " + most + " of " + most + " apples. Full: pick one and the next starts growing", "FULL");
+        if (!PlantAir.canGrow(level, core))
+            return new Destination("tree", name + more + ": " + apples + " of " + most + " apples. Stopped: no air reaches it", "STOPPED");
+        long day = com.nullandkale.nullspace.gameplay.trees.TreeGrowth.DAY;
+        long left = tree.seen() == com.nullandkale.nullspace.gameplay.trees.TreeGrowth.NEVER ? day : day - Math.clamp(level.getGameTime() - tree.seen(), 0, day - 1);
+        long minutes = Math.max(1, (left + 1199) / 1200);
+        return new Destination("tree", name + more + ": " + apples + " of " + most + " apples, the next in " + minutes + (minutes == 1 ? " minute" : " minutes"), "GROWING");
     }
 
     /** One machine for the page: its device id (8 characters), place, kind, switch, level, and what it draws now. */

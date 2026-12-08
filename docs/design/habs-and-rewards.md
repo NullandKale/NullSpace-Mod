@@ -177,19 +177,19 @@ A turret that kills hostile mobs near a base and gathers their drops and experie
 
 | Built | Not built (decided December 7) |
 | --- | --- |
-| Ships, stations, the shipyard, docking, air, power and fuel; hab shells, rooms, layouts, powered doors, the depth ramp, loot, the hab gallery; habs placed in the world ([habs](habs.md)) | The Station Core as a hab's controller, with the tree on the Ship Systems page; player-made habs |
-| Crash start, planets by type, derelicts with loot and threats; explosions take air | Security turrets and green fluid placed per floor of a hab |
-| Space mobs with salvage drops on airless planets; the golden apple tree and the enchanted tree | The warp core ([warp core](warp-core.md)) |
-| Three upgrade tiers for the Scanner and other machines; Scanner ore finding; ancient debris on lava worlds | Player-built stations rebuilt on today's station layouts ([stations](stations.md)) |
-| The repair bay, the salvage turret, the space wither (back a day after each kill) and the portable beacon (the beacon helmet) | Crews and claims ([crews and claims](crews-and-claims.md)); alien plants ([planet resources](planet-resources.md)) |
+| Ships, stations, the shipyard, docking, air, power and fuel; hab shells, rooms, layouts, powered doors, the depth ramp, loot, the hab gallery; habs placed in the world; the Station Core as a hab's controller, with the tree on the Ship Systems page; player-made habs ([habs](habs.md)) | The warp core ([warp core](warp-core.md)) |
+| Crash start, planets by type, derelicts with loot and threats; explosions take air, in habs too; security turrets and green fluid placed per floor of a hab | Player-built stations rebuilt on today's station layouts ([stations](stations.md)) |
+| Space mobs with salvage drops on airless planets; the golden apple tree and the enchanted tree; alien plants ([planet resources](planet-resources.md)) | Claims on stations, wrecks and dungeons ([crews and claims](crews-and-claims.md)) |
+| Three upgrade tiers for the Scanner and other machines; Scanner ore finding; ancient debris on lava worlds | |
+| The repair bay, the salvage turret, the space wither (back a day after each kill) and the portable beacon (the beacon helmet); crews, power and claims on ships and habs ([crews and claims](crews-and-claims.md)) | |
 
 ## Order to build in
 
 **Decided December 7.**
 
 1. **Alien plants** ([planet resources](planet-resources.md#plants)): independent, and they end the airless crash's want of wood. *Built December 7.*
-2. **Crews, power, claims, protection and turrets** ([crews and claims](crews-and-claims.md)), ships first since their heart exists; with the word "aboard" and neutral ground.
-3. **Habs:** the Station Core as controller, made habs, the tree rules, turrets and green fluid by floor.
+2. **Crews, power, claims, protection and turrets** ([crews and claims](crews-and-claims.md)), ships first since their heart exists; with the word "aboard" and neutral ground. *Built December 8.*
+3. **Habs:** the Station Core as controller, made habs, the tree rules, turrets and green fluid by floor. *Built December 8* ([habs](habs.md#the-controller)).
 4. **The warp core and stations:** relighting, the core block, station claims, player-built stations rebuilt, the harbor pieces.
 
 ## Open questions

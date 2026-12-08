@@ -1,6 +1,6 @@
 # Habs: generation
 
-Status, November 18: **the shells, layouts, rooms, powered doors, depth ramp, stock, logs, trees, Station Core registration and natural surface placement are built.** The controller and player-made habs are not built; on December 7 the owner decided the controller is the Station Core, with the tree on its Ship Systems page, and that players make habs from a dungeon's sapling ([habs and what space is for](habs-and-rewards.md#the-hab-controller)). What a hab is for, and why, is in [habs and what space is for](habs-and-rewards.md#habs); this page is how one is generated and how it is reviewed. The work is split in [the work plan](rewards-work-plan.md#track-b-habs).
+Status, December 8: **the shells, layouts, rooms, powered doors, depth ramp, stock, logs, trees, Station Core registration and natural surface placement are built, and so are the controller, player-made habs, and the turrets and green fluid by floor.** On December 7 the owner decided the controller is the Station Core, with the tree on its Ship Systems page, and that players make habs from a dungeon's sapling ([habs and what space is for](habs-and-rewards.md#the-hab-controller)). What a hab is for, and why, is in [habs and what space is for](habs-and-rewards.md#habs); this page is how one is generated and how it is reviewed. The work is split in [the work plan](rewards-work-plan.md#track-b-habs).
 
 **Decided** marks what the owner decided. Everything else on this page is a reading of those decisions that I chose so the shell could be built and looked at; each is listed again under [open points](#open-points) so it can be corrected.
 
@@ -53,7 +53,7 @@ A taller hab would pass the 32-block height limit of a plan, so large habs are w
 - **The tree's spot.** A `tree` point at the middle of the grove's floor, for the tree to be placed by when it exists.
 - **Plan coordinates.** The surface is the row `groundY`, the top block of the terrain, level with the entry hall's top-story floor, so a build is placed with that row at the terrain height.
 
-The Station Core stands in the entry hall as the station's does. Decided December 7: the Station Core is the hab's controller and moves to the controller room on a deep floor, so reaching it is the dungeon's goal.
+A hab has no Station Core in its entry hall, where a station has one. Its only core is on the dais of its controller room, on a deep floor, so reaching it is the dungeon's goal ([`StationStructure`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/StationStructure.java)).
 
 ## Reviewing it
 
@@ -92,7 +92,7 @@ A hab's rooms are the station designs for their use where a hab has no design of
 - **Machine hall.** The real generators, each with its battery, down both walls and across the back, two consoles, fuel barrels, pipes overhead and a lectern. The generators start with no fuel. One hall in three has failed with a leak (cracked floor and webs).
 - **Mine head.** A square opening in the floor with a rail round three sides, a track and a lamp. On the deepest floor it opens on a **real cave**: a three-wide shaft with a ladder down one wall, a chamber under it and a smaller one off each side, and veins of iron, copper and coal in the walls ([`HabStructure`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/HabStructure.java)). On any other floor the opening has a grating over a shaft that goes nowhere.
 - **Apiary** (the compost and bee room). Hives on both walls, flower beds either side of a path, composters across the back and two bees.
-- **Controller room.** A raised dais of polished blackstone at the back with a console and screen on it (standing in for the hab controller until that block exists), steps up its front, a wall of screens behind and a lectern. The objective of the dungeon.
+- **Controller room.** A raised dais of polished blackstone at the back with the Station Core, the hab's controller, and a screen on it, steps up its front, a wall of screens behind and a lectern. The objective of the dungeon.
 - **Camera wall** (the operations room). A giant wall of screens across the back and a desk of consoles facing it. The screens show the nearest camera until someone chooses one; cameras hang in the machine hall, the controller room, the commons, the apiary, every plaza and the grove, besides the four on the surface hall ([`StationStructure.cameras`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/StationStructure.java)).
 - **Grove gallery** (the observation room). Benches facing a giant wall of screens, which shows the nearest camera (the grove's, deep in the hab), and plants down the sides.
 - **Quarantine ward** (the deepest infirmaries, half of them). Each bed sealed in a cell of iron bars with no door, cobwebs in the corners and the ward's supplies in chests in the aisle.
@@ -102,7 +102,7 @@ A hab's rooms are the station designs for their use where a hab has no design of
 - **Stores follow their wing.** Spares in the works, seed in the gardens and general elsewhere.
 - **The grove** is furnished by its own design and holds the golden apple tree ([above](#how-it-is-generated), [trees](#trees)).
 
-The entities of the rooms (frames, suits, animals, logs), the stock, the panels' generators and (with `live`) the crew are placed by the gallery as a placed hab will have them. Not built: the hab controller itself, the power network the controller would own (air and lights drawing on the generators), and placing habs in the world. [`HabFurnishingsGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/stations/HabFurnishingsGameTest.java) checks the lobby, the stores variants, each of the new rooms, the mine head's cave and that the way through a passed-through room is clear; [`HabSystemsGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/habs/HabSystemsGameTest.java) checks the door panels, the depth ramp, the stock tables, the logs, the camera wall, gallery, ward and ore store, and the short passage of the beads.
+The entities of the rooms (frames, suits, animals, logs), the stock, the panels' generators and (with `live`) the crew are placed by the gallery as a placed hab will have them; a live gallery also arms the security turrets. [`HabFurnishingsGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/stations/HabFurnishingsGameTest.java) checks the lobby, the stores variants, each of the new rooms, the mine head's cave and that the way through a passed-through room is clear; [`HabSystemsGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/habs/HabSystemsGameTest.java) checks the door panels, the depth ramp, the stock tables, the logs, the camera wall, gallery, ward and ore store, and the short passage of the beads.
 
 ## Trees
 
@@ -132,11 +132,39 @@ Registering a hab takes about half a second at the largest size. (It once took m
 
 Not yet tested: a large hab running with the chunks far from the player unloaded. The gallery test world has every chunk loaded.
 
+## The controller
+
+A hab's Station Core opens the helm's Ship Systems page, titled HAB SYSTEMS ([`ShipSystemsTerminal`](../../src/main/java/com/nullandkale/nullspace/ui/apps/ShipSystemsTerminal.java), its rows from [`SystemsView`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/SystemsView.java)):
+
+- **The tree,** under the title: its kind, its apples of eight and the minutes to the next; or "Full", or "Stopped: no air reaches it", or that the hab has no tree yet. A tree without air grows no apples ([`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java)); one without light still does.
+- **The turrets,** after the machines on Machines and power: each on, off or without power, with its switch. A security turret shows as hostile and has no switch until the hab is taken.
+- **Take control** in single player, **Claim hab** or **Unclaim** in multiplayer, beside the door buttons, with who holds the hab or why it cannot be taken yet ([`HabClaims`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/HabClaims.java), and [crews and claims](crews-and-claims.md#habs-as-built)). Using the core no longer secures the hab by itself; the button does.
+- **Close** instead of Back to helm.
+
+## Made habs
+
+A player makes a hab ([`MadeHabs`](../../src/main/java/com/nullandkale/nullspace/gameplay/habs/MadeHabs.java)): dig a sealed room anywhere off a ship (on Terra, in the Nether or the End, on a planet), place a Station Core, plant a golden apple sapling (or have a tree), and use the core.
+
+- **What it is.** The air is found from the core. The room's walls, floor, ceiling, tree and what stands in it are the hab's blocks.
+- **How big.** At most 128 by 128 blocks and 32 high, or 64 high within 64 by 64, and at most 32,768 cells of air, clear of every other vessel.
+- **Refused.** The core says why: the room is not closed in (and where the air escapes), it is too big, it has no sapling or tree, or it runs into another vessel.
+- **It grows.** The room is found again each time the core is used, so the hab grows as its maker digs; a block placed against it joins it at once.
+- **Whose it is.** The maker owns it. In multiplayer it is claimed at once when its tree has grown; with only a sapling it is claimed at the core once the tree has grown.
+- **No free charge.** Its batteries start empty.
+
+## Security by floor
+
+Each floor below the lobby gets the security of a site of its danger ([`HabStructure.defences`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/HabStructure.java), the numbers in [`SiteDefences`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SiteDefences.java)):
+
+- **Turrets:** 1, 2 or 4 by danger, each beside a doorway, one cell into the room and two along its wall, never in the grove.
+- **Green fluid:** one leak at danger 2 and two at danger 3, on the floor of ordinary rooms three cells or more from their doors, never in the grove, the controller room, the machine hall, a corridor or the entry hall.
+- **Armed when placed.** A placed hab arms its turrets ([`HabDepth.arm`](../../src/main/java/com/nullandkale/nullspace/gameplay/habs/HabDepth.java)); the gallery arms them only when it is live. A turret shoots only while the hab has power, and each shot burns fuel, so feeding the generators to open the doors wakes the turrets too.
+
+An explosion in a hab takes its rooms' air as in a ship ([`ShipAir.blast`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/ShipAir.java)). [`HabControllerGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/habs/HabControllerGameTest.java) checks the controller, made habs, taking a hab, the blast and the security by floor.
+
 ## Not built yet
 
-- **Explosions and air in habs.** Explosions already take air in ships and stations ([`ShipAir.blast`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/ShipAir.java)); whether a hab's rooms are reached is to be checked when the controller is built. The rest of [the room catalog](hab-room-catalog.md) is built.
-- **Turrets and the green fluid by floor.** The crew and stock follow the floor ([the depth ramp](#the-depth-ramp-the-crew-and-the-stock)); the security turrets and green fluid leaks of [`SiteDefences`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SiteDefences.java) apply to a site as a whole today and would need to follow the floor.
-- **The hab controller, the tree's state on its screen, player-made habs.** B2, B4 and B5 of the work plan, decided December 7: the Station Core is the controller; a player makes a hab by digging a sealed space, placing a Station Core and planting the sapling; a living tree is the heart a hab needs to be claimed ([crews and claims](crews-and-claims.md#hearts)). A tree without air grows no apples ([`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java)); one without light still does, and the trees are not in the field guide.
+- **The trees in the field guide.** They are not in it yet. Everything else here, and all of [the room catalog](hab-room-catalog.md), is built.
 
 ## Open points
 

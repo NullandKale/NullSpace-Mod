@@ -7,7 +7,7 @@ public record ShipCommand(Kind kind, List<String> words)
 {
     public enum Kind
     {
-        HELP(true), ROOMS(true), ROOM_HERE(true), AIR_AUDIT(true), DEVICES(true), DOOR_LIST(true), GROUPS(true), SUPPLY(false), DEVICE(false), LEVEL(false), GROUP_DELETE(false), GROUP_EDIT(false), DOORS(false);
+        HELP(true), ROOMS(true), ROOM_HERE(true), AIR_AUDIT(true), DEVICES(true), DOOR_LIST(true), GROUPS(true), SUPPLY(false), DEVICE(false), LEVEL(false), GROUP_DELETE(false), GROUP_EDIT(false), DOORS(false), TURRET(false);
 
         final boolean query;
 
@@ -46,6 +46,7 @@ public record ShipCommand(Kind kind, List<String> words)
             case "supply" -> n == 2 && Set.of("on", "off").contains(w.get(1)) ? Kind.SUPPLY : null;
             case "device" -> n == 3 && Set.of("on", "off").contains(w.get(2)) ? Kind.DEVICE : null;
             case "group" -> n == 3 && w.get(2).equals("delete") ? Kind.GROUP_DELETE : n == 4 && w.get(1).matches("[a-z0-9_-]{1,12}") && Set.of("add", "remove").contains(w.get(2)) ? Kind.GROUP_EDIT : null;
+            case "turret" -> n == 3 && w.get(1).matches("[0-9a-f]{1,16}") && Set.of("on", "off").contains(w.get(2)) ? Kind.TURRET : null;
             case "doors" -> n == 2 && w.get(1).equals("list") ? Kind.DOOR_LIST : n == 3 && Set.of("open", "close").contains(w.get(2)) ? Kind.DOORS : null;
             default -> null;
         };

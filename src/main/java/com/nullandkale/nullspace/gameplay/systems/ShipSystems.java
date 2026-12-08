@@ -133,6 +133,28 @@ public final class ShipSystems
         return r.equipment;
     }
 
+    /** The vessel's salvage and security turrets, as its systems found them; none before its systems are set up. */
+    public static List<BlockPos> turrets(ServerLevel level, CompoundTag ship)
+    {
+        if (!enabled(ship))
+            return List.of();
+        var r = runtime(level, ship);
+        if (r.dirty)
+            rebuild(level, ship, r, false);
+        return r.turrets;
+    }
+
+    /** The trunk cores of the vessel's golden apple trees, as its systems found them; none before its systems are set up. */
+    public static List<BlockPos> trees(ServerLevel level, CompoundTag ship)
+    {
+        if (!enabled(ship))
+            return List.of();
+        var r = runtime(level, ship);
+        if (r.dirty)
+            rebuild(level, ship, r, false);
+        return r.trees;
+    }
+
     static ShipRuntime runtime(ServerLevel level, CompoundTag ship)
     {
         var runtimes = live(level.getServer());
@@ -308,7 +330,12 @@ public final class ShipSystems
                     r.dirty = true;
             }
             else
+            {
+                // A small hab knows its own blocks, so a block placed against them is added to them (a large one did that above).
+                if (com.nullandkale.nullspace.gameplay.habs.HabVessels.is(ship) && !large(ship) && !replaced)
+                    com.nullandkale.nullspace.gameplay.habs.HabVessels.placed(level, ship, p);
                 r.dirty = true;
+            }
             // A destroyed/disconnected supply cannot authorize a shot or launch using last
             // tick's grant. Journal placement preserves the frozen transfer allocation.
             if (!TravelService.worldMutation())
