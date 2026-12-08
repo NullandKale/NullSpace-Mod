@@ -107,7 +107,12 @@ public final class CrewRelease
         if (Set.of("station", "debris").contains(ship.getStringOr("kind", "")))
             return;
         if (ship.getStringOr("owner", "").isEmpty())
+        {
+            // A ship whose claim ended is claimed with the controller's Claim button, not by whoever flies it first.
+            if (!com.nullandkale.nullspace.gameplay.claims.ShipClaims.takesOwnerByFlying(p.level().getServer(), ship))
+                return;
             ship.putString("owner", p.getUUID().toString());
+        }
         var users = ship.getCompoundOrEmpty("recallUsers");
         users.putBoolean(p.getUUID().toString(), true);
         ship.put("recallUsers", users);

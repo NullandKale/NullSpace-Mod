@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl.Action;
@@ -30,6 +31,10 @@ public final class ControllerChecks
         var dock = ship.getCompoundOrEmpty("dock");
         String phase = dock.getStringOr("state", "");
         boolean incoming = !dock.getStringOr("source", "").equals(ship.getStringOr("id", ""));
+        if (action == Action.CLAIM)
+            return ShipClaims.claimReason(p, ship);
+        if (action == Action.UNCLAIM)
+            return ShipClaims.unclaimReason(p, ship);
         if ((action == Action.ENGAGE || action == Action.LAUNCH) && !ShipSystems.enabled(ship) && !p.level().dimension().equals(TravelService.SPACE))
             return NO_SYSTEMS;
         if (action == Action.ENGAGE)

@@ -474,7 +474,7 @@ public final class SceneService
                 });
                 for (var viewer : c.getSource().getServer().getPlayerList().getPlayers())
                     SceneFrames.background(viewer);
-                c.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal("Simulated ship pose saved; physical blocks and crew stay" + " in their storage frame"), false);
+                c.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal("Simulated ship pose saved; physical blocks and everyone aboard stay" + " in their storage frame"), false);
                 return 1;
             });
             for (int n = 4; n >= 0; n--)

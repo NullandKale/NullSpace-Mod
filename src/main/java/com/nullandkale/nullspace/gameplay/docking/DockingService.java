@@ -282,7 +282,7 @@ public final class DockingService
                 if (DockingTunnel.occupied(server, d))
                     throw new IllegalArgumentException("Move inside a cabin before retracting the docking tunnel");
                 if (target != null && target.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("returnShip", "").equals(id(s))))
-                    throw new IllegalArgumentException("Return all crew before emergency departure");
+                    throw new IllegalArgumentException("Bring everyone back aboard before emergency departure");
                 if (Boarding.boarding(server, id(s)) || target != null && Boarding.boarding(server, id(target)))
                     throw new IllegalArgumentException("Finish boarding before releasing the clamp");
                 for (var vessel : new CompoundTag[]{s, target})
@@ -324,7 +324,7 @@ public final class DockingService
                 if (WorldStore.get(server).list("stationBoarding").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("source", "").equals(id(s)) || t.getStringOr("target", "").equals(id(s))))
                     throw new IllegalArgumentException("Wait for passengers to finish boarding");
                 if (target != null && target.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("returnShip", "").equals(id(source))))
-                    throw new IllegalArgumentException("Recall crew from the other vessel before undocking");
+                    throw new IllegalArgumentException("Bring everyone back from the other vessel before undocking");
                 if (NavigationService.propulsion(p.level(), source) == 0)
                     throw new IllegalArgumentException("Your ship needs controls, engine power and fuel to undock");
                 DockingManeuver.recoverEscape(p.level(), source, target, d);

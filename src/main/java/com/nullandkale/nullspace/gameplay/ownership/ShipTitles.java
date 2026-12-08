@@ -158,7 +158,7 @@ public final class ShipTitles
             if (old != null)
                 old.sendSystemMessage(Component.literal(player.getPlainTextName() + " now owns " + name + "."));
         }
-        return "You now own " + name + ". Its cargo and crew access stay as they were";
+        return "You now own " + name + ". Its cargo and who may fly it stay as they were";
     }
 
     private static final String VOID = "nullspaceVoid";

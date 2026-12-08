@@ -681,7 +681,7 @@ public final class ComputerService
         for (var player : server.getPlayerList().getPlayers())
             if (player.level() == level && player.distanceToSqr(helm.getX() + .5, helm.getY() + .5, helm.getZ() + .5) <= 64 && player.mayInteract(level, helm))
                 return player;
-        throw new ScriptLanguage.Unavailable("A crew member must board the helm before travel");
+        throw new ScriptLanguage.Unavailable("Someone aboard must take the helm before travel");
     }
 
     public static void initialize()

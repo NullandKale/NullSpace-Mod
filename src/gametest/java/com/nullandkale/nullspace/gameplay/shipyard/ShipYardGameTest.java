@@ -186,7 +186,7 @@ public final class ShipYardGameTest
             offline.putString("id", UUID.randomUUID().toString());
             old.getListOrEmpty("crew").add(offline);
             var offlineMessage = ShipYardService.preview(f.player(), f.beacon(), "rivet_bolt").message();
-            ctx.assertTrue(offlineMessage.contains("offline crew"), "An offline passenger is never silently evicted: " + offlineMessage);
+            ctx.assertTrue(offlineMessage.contains("offline players aboard"), "An offline passenger is never silently evicted: " + offlineMessage);
             old.getListOrEmpty("crew").clear();
             old.put("dock", new net.minecraft.nbt.CompoundTag());
             ctx.assertTrue(ShipYardService.preview(f.player(), f.beacon(), "rivet_bolt").readiness() == 0, "A docking connection is never erased by delivery");

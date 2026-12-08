@@ -98,6 +98,11 @@ public final class NullSpace implements ModInitializer
         PlayerRescue.initialize();
         ShipRespawns.initialize();
         ShipTitles.initialize();
+        // Crews, power and claims (docs/design/crews-and-claims.md); the full_power game rule registers with ClaimRules.
+        java.util.Objects.requireNonNull(com.nullandkale.nullspace.gameplay.claims.ClaimRules.Rule.FULL_POWER);
+        com.nullandkale.nullspace.gameplay.claims.Power.initialize();
+        com.nullandkale.nullspace.gameplay.claims.ShipClaims.initialize();
+        com.nullandkale.nullspace.gameplay.claims.CrewCommand.initialize();
         TerraHarbor.initialize();
         AirEffects.initialize();
         com.nullandkale.nullspace.gameplay.systems.AirView.initialize();

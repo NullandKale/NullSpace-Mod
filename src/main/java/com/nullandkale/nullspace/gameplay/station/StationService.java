@@ -348,8 +348,16 @@ public final class StationService
                     return InteractionResult.FAIL;
                 return StationDeployment.startFromGesture(player, hand);
             }
-            if (player instanceof ServerPlayer p && (!StationAccess.mayUse(p, hit.getBlockPos()) || p.getItemInHand(hand).getItem() instanceof BlockItem && !StationAccess.mayEdit(p, hit.getBlockPos().relative(hit.getDirection()))))
+            if (player instanceof ServerPlayer p && !StationAccess.mayUse(p, hit.getBlockPos()))
+            {
+                StationAccess.refused(p, hit.getBlockPos());
                 return InteractionResult.FAIL;
+            }
+            if (player instanceof ServerPlayer p && p.getItemInHand(hand).getItem() instanceof BlockItem && !StationAccess.mayEdit(p, hit.getBlockPos().relative(hit.getDirection())))
+            {
+                StationAccess.refused(p, hit.getBlockPos().relative(hit.getDirection()));
+                return InteractionResult.FAIL;
+            }
             // A click fires once per hand when the client predicts no result, as it does for an iron door with an empty hand.
             // Toggle on the main hand only; the off-hand event on a door is consumed so it cannot toggle the door back.
             if (player instanceof ServerPlayer p && world.getBlockState(hit.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.DoorBlock && StationAccess.station(WorldStore.get(p.level().getServer()).at(p.level(), hit.getBlockPos())))
@@ -366,9 +374,15 @@ public final class StationService
                 return StationDeployment.startFromGesture(player, hand);
             return InteractionResult.PASS;
         });
-        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, be) -> !(player instanceof ServerPlayer p) || StationAccess.mayEdit(p, pos));
+        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, be) ->
+        {
+            if (!(player instanceof ServerPlayer p) || StationAccess.mayEdit(p, pos))
+                return true;
+            StationAccess.refused(p, pos);
+            return false;
+        });
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && !StationAccess.mayEdit(p, entity.blockPosition()) ? InteractionResult.FAIL : InteractionResult.PASS);
-        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && !StationAccess.mayEdit(p, entity.blockPosition()) ? InteractionResult.FAIL : InteractionResult.PASS);
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && !StationAccess.mayAttack(p, entity) ? InteractionResult.FAIL : InteractionResult.PASS);
         GeneratedStations.initialize();
     }
 

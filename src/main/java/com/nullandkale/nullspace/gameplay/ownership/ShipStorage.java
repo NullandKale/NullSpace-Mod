@@ -145,6 +145,9 @@ public final class ShipStorage
     static boolean permitted(ServerPlayer p, CompoundTag ship, PadRegistry.Pad pad)
     {
         String user = p.getUUID().toString();
+        // With claims on, the crew build, use and fly a ship, but only its owner stores or recalls it.
+        if (com.nullandkale.nullspace.gameplay.claims.ClaimRules.on(p.level().getServer()))
+            return ship.getStringOr("owner", "").equals(user);
         return ship.getStringOr("owner", "").equals(user) || ship.getCompoundOrEmpty("recallUsers").getBooleanOr(user, false);
     }
 
@@ -164,7 +167,7 @@ public final class ShipStorage
         var bounds = WorldStore.bounds(ship);
         for (var p : server.getPlayerList().getPlayers())
             if (p.isAlive() && p.level().dimension().equals(TravelService.SPACE) && bounds.box().intersects(p.getBoundingBox()))
-                return "Crew aboard: " + p.getPlainTextName() + " at " + p.blockPosition().toShortString() + ". Everyone must leave before recall";
+                return "Aboard: " + p.getPlainTextName() + " at " + p.blockPosition().toShortString() + ". Everyone must leave before recall";
         // Offline crew are moved to Terra Harbor when the ship moves (releaseOfflineCrew).
         return "";
     }
@@ -320,7 +323,7 @@ public final class ShipStorage
         var bounds = WorldStore.bounds(ship);
         for (var p : server.getPlayerList().getPlayers())
             if (p.isAlive() && p.level() == level && bounds.box().intersects(p.getBoundingBox()))
-                return "Crew aboard: " + p.getPlainTextName() + ". Everyone must leave the ship before it is stored";
+                return "Aboard: " + p.getPlainTextName() + ". Everyone must leave the ship before it is stored";
         return "";
     }
 

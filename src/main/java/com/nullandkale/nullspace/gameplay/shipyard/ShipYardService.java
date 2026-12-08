@@ -296,7 +296,7 @@ public final class ShipYardService
         {
             String id = ((CompoundTag) tag).getStringOr("id", "");
             if (level.getServer().getPlayerList().getPlayers().stream().noneMatch(p -> p.getUUID().toString().equals(id)))
-                return "The previous ship still has offline crew assigned. Have them log in before" + " replacing it.";
+                return "The previous ship still has offline players aboard. Have them log in before" + " replacing it.";
         }
         var bounds = WorldStore.bounds(ship);
         if (bounds.max().getX() - bounds.min().getX() < 0 || bounds.max().getX() - bounds.min().getX() > 31 || bounds.max().getZ() - bounds.min().getZ() < 0 || bounds.max().getZ() - bounds.min().getZ() > 31 || bounds.max().getY() < bounds.min().getY())

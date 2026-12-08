@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.model.power.PowerBus;
@@ -10,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -17,6 +19,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -57,7 +60,7 @@ public final class Turrets
         gather(level, turret, pos);
         turret.scanned();
         boolean hostile = turret.hostile() && com.nullandkale.nullspace.worldgen.encounters.SiteDefences.guarded(ship);
-        var target = target(level, hostile, pos, bounds);
+        var target = target(level, hostile, intruders(level, ship), pos, bounds);
         if (target != null)
             turret.aim(Vec3.atCenterOf(pos).add(0, 0.7, 0), target.getEyePosition());
         if (level.getGameTime() - turret.lastShot() < COOLDOWN || target == null || !FuelSystem.spend(level, ship, SHOT_FUEL))
@@ -82,11 +85,37 @@ public final class Turrets
     /** The nearest living thing a turret of this kind may shoot: players for a hostile one, hostile mobs for any other. */
     public static LivingEntity target(ServerLevel level, boolean hostile, BlockPos pos, HullScan.Bounds bounds)
     {
+        return target(level, hostile, player -> false, pos, bounds);
+    }
+
+    /**
+     * The players a player's turret shoots besides mobs: on a claimed ship, with the server's PvP on, everyone outside its crew who is not in creative or
+     * spectator (docs/design/crews-and-claims.md#turrets). None on an unclaimed ship.
+     */
+    public static java.util.function.Predicate<Player> intruders(ServerLevel level, CompoundTag ship)
+    {
+        var server = level.getServer();
+        if (!ShipClaims.claimed(server, ship) || !server.getGameRules().get(GameRules.PVP))
+            return player -> false;
+        return player -> player instanceof ServerPlayer p && ShipClaims.access(p, ship) != ShipClaims.Access.CREW;
+    }
+
+    /** The nearest living thing a turret may shoot: players for a hostile one; hostile mobs and the given intruders for any other. */
+    public static LivingEntity target(ServerLevel level, boolean hostile, java.util.function.Predicate<Player> intruders, BlockPos pos, HullScan.Bounds bounds)
+    {
         var from = Vec3.atCenterOf(pos).add(0, 0.7, 0);
         var box = new AABB(pos).inflate(RANGE);
         LivingEntity best = null;
         double distance = Double.MAX_VALUE;
-        java.util.List<? extends LivingEntity> candidates = hostile ? com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Player.class, box).stream().filter(p -> !p.isCreative() && !p.isSpectator()).toList() : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, box).stream().filter(m -> m instanceof Enemy).toList();
+        var players = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Player.class, box).stream().filter(p -> !p.isCreative() && !p.isSpectator());
+        var candidates = new java.util.ArrayList<LivingEntity>();
+        if (hostile)
+            candidates.addAll(players.toList());
+        else
+        {
+            candidates.addAll(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, box).stream().filter(m -> m instanceof Enemy).toList());
+            candidates.addAll(players.filter(intruders).toList());
+        }
         for (var candidate : candidates)
         {
             double d = candidate.distanceToSqr(from);

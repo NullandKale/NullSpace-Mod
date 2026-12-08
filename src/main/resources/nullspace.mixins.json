@@ -14,6 +14,7 @@
     "EntitySectionsAccessor",
     "TransitBlocksMixin",
     "ShipExplosionMixin",
+    "ClaimTntMixin",
     "SceneLightMixin",
     "TransitBlockEntityMixin",
     "WaystoneLoadMixin",

@@ -52,7 +52,8 @@ public final class ShipControl
         REVIEW_LOOSE_BLOCKS, CONFIRM_LEAVE_BLOCKS, // loose blocks
         ENGAGE, DISENGAGE, MARK, // courses
         BROWSE_SCANNER, RETURN_TO_CONTROLLER, // the scanner
-        EMERGENCY_LAND // landing with no fuel to brake: a crash
+        EMERGENCY_LAND, // landing with no fuel to brake: a crash
+        CLAIM, UNCLAIM // claims (docs/design/crews-and-claims.md)
     }
 
     static final class Session
@@ -288,6 +289,8 @@ public final class ShipControl
                             else
                                 result = PlanetApproach.begin(p, ship, target, false);
                         }
+                        case CLAIM -> result = com.nullandkale.nullspace.gameplay.claims.ShipClaims.claim(p, ship);
+                        case UNCLAIM -> result = com.nullandkale.nullspace.gameplay.claims.ShipClaims.unclaim(p, ship);
                         case EMERGENCY_LAND ->
                         {
                             int now = p.level().getServer().getTickCount();

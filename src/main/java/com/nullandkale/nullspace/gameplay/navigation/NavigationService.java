@@ -145,7 +145,7 @@ public final class NavigationService
         var r = state(player.level().getServer());
         var owner = r.pilots.get(vessel.getStringOr("id", ""));
         if (pilot && owner != null && !owner.equals(player.getUUID()))
-            throw new IllegalArgumentException("Another crew member is piloting. Use Ship camera to observe.");
+            throw new IllegalArgumentException("Someone else aboard is piloting. Use Ship camera to observe.");
         if (pilot)
             state(player.level().getServer()).computers.remove(vessel.getStringOr("id", ""));
         close(player.level().getServer(), player.getUUID());
@@ -491,7 +491,7 @@ public final class NavigationService
                 if (j.mode == Mode.START)
                     Jumps.jumpInspection(pilot, j.helm);
                 else if (!crewAboard(pilot.level(), s))
-                    throw new IllegalArgumentException("Bring crew into safe cabins before changing regions");
+                    throw new IllegalArgumentException("Bring everyone aboard into safe cabins before changing regions");
                 if (j.mode == Mode.START && !FuelSystem.spend(pilot.level(), s, j.journey.getIntOr("paid", 0)))
                     throw new IllegalArgumentException("Shared fuel ran out before jump commitment");
                 var before = s.copy();

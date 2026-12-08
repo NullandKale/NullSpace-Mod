@@ -348,7 +348,7 @@ public final class ControllerTerminal implements ControllerApplication
             if (equipment.get(selected).verb().equals("dock_emergency") && !emergencyArmed)
             {
                 emergencyArmed = true;
-                update("Emergency release retracts the tunnel. Damaged seals may leak air. Move all crew" + " inside the ship. Select RELEASE (confirm) to proceed, or another action to" + " cancel.");
+                update("Emergency release retracts the tunnel. Damaged seals may leak air. Move everyone" + " inside the ship. Select RELEASE (confirm) to proceed, or another action to" + " cancel.");
                 return;
             }
             emergencyArmed = false;

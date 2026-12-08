@@ -2,6 +2,9 @@ package com.nullandkale.nullspace.core.mixin;
 
 import com.nullandkale.nullspace.gameplay.combat.ShipCombat;
 
+import java.util.List;
+
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ServerExplosion;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,6 +14,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ServerExplosion.class)
 public abstract class ShipExplosionMixin
 {
+    /** Claims: a mob's or an outsider's explosion breaks none of a claimed ship's blocks (docs/design/crews-and-claims.md#raiding). Air still goes. */
+    @Inject(method = "calculateExplodedPositions", at = @At("RETURN"))
+    private void nullspace$protectClaims(CallbackInfoReturnable<List<BlockPos>> ci)
+    {
+        com.nullandkale.nullspace.gameplay.claims.ShipClaims.filter((ServerExplosion) (Object) this, ci.getReturnValue());
+    }
+
     @Inject(method = "explode", at = @At("RETURN"))
     private void nullspace$propagateBlast(CallbackInfoReturnable<Integer> ci)
     {

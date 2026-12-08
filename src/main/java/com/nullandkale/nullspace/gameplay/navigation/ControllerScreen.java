@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.navigation.ControllerPackets.Button;
 import com.nullandkale.nullspace.gameplay.navigation.ControllerPackets.ChartPlace;
 import com.nullandkale.nullspace.gameplay.navigation.ControllerPackets.Entry;
@@ -87,6 +88,8 @@ public final class ControllerScreen
         actions.add(Action.DECLINE);
         actions.add(Action.CANCEL);
         actions.add(Action.EMERGENCY_LAND);
+        actions.add(Action.CLAIM);
+        actions.add(Action.UNCLAIM);
         return List.copyOf(actions);
     }
 
@@ -149,7 +152,7 @@ public final class ControllerScreen
         String name = limit(ship.getStringOr("home", "Ship"), 160);
         String destinationId = target == null ? "" : target.id();
         String destinationName = target == null ? "Choose destination" : limit(target.name(), 160);
-        return new View(s.id, s.position, s.scanner, opening, name, summary, destinationId, destinationName, limit(location, 160), limit(flight, 2048), entries, buttons, s.response, locationHere(p, ship), course, plan, s.scanner ? chart(p, ship) : List.of(), s.scanner ? StarSystems.range(p.level(), ship) : 0, trip, LocalSpaces.address(ship));
+        return new View(s.id, s.position, s.scanner, opening, name, summary, destinationId, destinationName, limit(location, 160), limit(flight, 2048), entries, buttons, s.response, locationHere(p, ship), course, plan, s.scanner ? chart(p, ship) : List.of(), s.scanner ? StarSystems.range(p.level(), ship) : 0, trip, LocalSpaces.address(ship), limit(ShipClaims.header(p, ship), 256));
     }
 
     /**

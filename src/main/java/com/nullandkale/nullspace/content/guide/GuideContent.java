@@ -56,7 +56,7 @@ public final class GuideContent
     {
         var chapters = read("/data/nullspace/guide/chapters.json").getAsJsonArray("chapters");
         var pages = new ArrayList<Page>();
-        pages.add(new Page("cover", "NullSpace", Component.literal("Field Guide\n\n" + "Build a ship.\n" + "Keep its crew alive.\n" + "Explore space.\n\n" + "Click Contents or\n" + "Recipes below.")));
+        pages.add(new Page("cover", "NullSpace", Component.literal("Field Guide\n\n" + "Build a ship.\n" + "Keep everyone alive.\n" + "Explore space.\n\n" + "Click Contents or\n" + "Recipes below.")));
         int indexes = (chapters.size() + 7) / 8;
         for (int i = 0; i < indexes; i++)
             pages.add(new Page("index" + i, "Contents " + (i + 1), Component.empty()));

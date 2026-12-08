@@ -78,7 +78,7 @@ public final class JournalCommands
             {
                 if (!change.top().equals("ships") || !(change.before() instanceof CompoundTag ship))
                     continue;
-                source.sendSuccess(() -> Component.literal("ship " + change.key() + ": " + ship.getStringOr("home", ship.getStringOr("name", "ship")) + ", owner " + ship.getStringOr("owner", "none") + ", " + ship.getListOrEmpty("crew").size() + " crew, in " + ship.getStringOr("dimension", "?") + " at base " + BlockPosText.of(ship.getLongOr("base", 0))), false);
+                source.sendSuccess(() -> Component.literal("ship " + change.key() + ": " + ship.getStringOr("home", ship.getStringOr("name", "ship")) + ", owner " + ship.getStringOr("owner", "none") + ", " + ship.getListOrEmpty("crew").size() + " aboard, in " + ship.getStringOr("dimension", "?") + " at base " + BlockPosText.of(ship.getLongOr("base", 0))), false);
             }
         }
         catch (java.io.IOException | RuntimeException unreadable)

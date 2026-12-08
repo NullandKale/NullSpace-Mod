@@ -108,7 +108,7 @@ public final class Jumps
             throw new IllegalArgumentException("Board the sealed cabin before fast travel");
         for (var crew : p.level().players())
             if (WorldStore.bounds(s).box().inflate(72).contains(crew.position()) && SceneService.observer(crew) == s && !inspected.scan().pressure().breathable(BlockPos.containing(crew.getEyePosition())))
-                throw new IllegalArgumentException("Recall EVA crew into a sealed cabin before fast travel");
+                throw new IllegalArgumentException("Bring everyone on EVA into a sealed cabin before fast travel");
         if (WorldStore.get(p.level().getServer()).list("pendingImpacts").stream().map(t -> (CompoundTag) t).anyMatch(e -> e.getStringOr("ship", "").equals(s.getStringOr("id", ""))))
             throw new IllegalArgumentException("Resolve incoming combat damage before fast travel");
         return inspected;
@@ -149,7 +149,7 @@ public final class Jumps
         if (DockingService.motionLocked(s))
             throw new IllegalArgumentException("Undock before fast travel; stations are anchored");
         if (TransferLocks.busy(p) || TransferLocks.busy(server, s))
-            throw new IllegalArgumentException("This ship or its crew is already travelling or boarding");
+            throw new IllegalArgumentException("This ship or someone aboard is already travelling or boarding");
         if (destination.equals(LocalSpaces.address(s)))
             throw new IllegalArgumentException("Already in that local space");
         String range = StarSystems.rangeReason(p.level(), s, destination);
@@ -204,7 +204,7 @@ public final class Jumps
         if (DockingService.motionLocked(s))
             throw new IllegalArgumentException("Undock before fast travel; stations are anchored");
         if (TransferLocks.busy(p) || TransferLocks.busy(server, s))
-            throw new IllegalArgumentException("This ship or its crew is already travelling or boarding");
+            throw new IllegalArgumentException("This ship or someone aboard is already travelling or boarding");
         jumpInspection(p, at);
         var plan = JourneyService.creative(server, s, settings);
         SceneCatalog.region(server, plan.getStringOr("destination", ""));
@@ -272,7 +272,7 @@ public final class Jumps
         if (DockingService.motionLocked(s) || TransferLocks.busy(p) || TransferLocks.busy(server, s))
             throw new IllegalArgumentException("Undock and finish boarding before continuing the journey");
         if (!NavigationService.crewAboard(p.level(), s))
-            throw new IllegalArgumentException("Bring crew into safe cabins before changing regions");
+            throw new IllegalArgumentException("Bring everyone aboard into safe cabins before changing regions");
         var journey = s.getCompoundOrEmpty("journey");
         String target = journey.getStringOr(switch (mode)
         {
@@ -290,7 +290,7 @@ public final class Jumps
         // Arrival is paid already, and does not require standing at the controller or engine power.
         if (TransferLocks.busy(p.level().getServer(), s) || !NavigationService.crewAboard(p.level(), s))
         {
-            s.putString("flightStatus", "Arrival ready: return crew to safe cabins");
+            s.putString("flightStatus", "Arrival ready: everyone aboard back to safe cabins");
             return;
         }
         journeyTransition(p, s, Mode.ARRIVE);

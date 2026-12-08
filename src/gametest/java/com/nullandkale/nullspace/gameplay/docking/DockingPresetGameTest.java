@@ -320,7 +320,7 @@ public final class DockingPresetGameTest
                 }
                 catch (IllegalArgumentException expected)
                 {
-                    held = expected.getMessage().contains("Recall crew");
+                    held = expected.getMessage().contains("Bring everyone back");
                 }
                 ctx.assertTrue(held, preset.name() + " cannot undock and leave its crew on the station");
                 var home = port.anchors().getFirst();

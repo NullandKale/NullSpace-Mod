@@ -269,7 +269,7 @@ public final class ShipStorageGameTest
         var visitor = player(ctx, 30);
         var at = StationGameTest.boardingPoint(f.space, f.ship());
         visitor.teleportTo(f.space, at.x, at.y, at.z, Set.of(), 0, 0, true);
-        ctx.assertTrue(ShipStorage.move(f.player, f.computer, f.ship()).message().contains("Crew aboard"), "An online passenger blocks recall");
+        ctx.assertTrue(ShipStorage.move(f.player, f.computer, f.ship()).message().contains("Aboard: "), "An online passenger blocks recall");
         f.surface.getServer().getPlayerList().remove(visitor);
         var member = new CompoundTag();
         member.putString("id", visitor.getUUID().toString());

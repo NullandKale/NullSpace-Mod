@@ -117,7 +117,7 @@ public final class TravelService
             }
             if (pending.waited)
             {
-                operation.waiting(pending.moved ? "the crew arriving" : "the crew's clients getting ready and the passengers loading");
+                operation.waiting(pending.moved ? "everyone aboard arriving" : "the clients of everyone aboard getting ready and the passengers loading");
                 return Step.WAITING;
             }
             operation.running(pending.moved ? "arriving" : "preparing");
@@ -242,7 +242,7 @@ public final class TravelService
         if (DockingService.motionLocked(inspection.vessel()))
             throw new IllegalArgumentException("Undock and finish station construction before travel; stations cannot launch or land");
         if (TransferLocks.busy(player) || TransferLocks.busy(server, inspection.vessel()))
-            throw new IllegalArgumentException("This ship or its crew is already travelling or boarding");
+            throw new IllegalArgumentException("This ship or someone aboard is already travelling or boarding");
 
         Pending pending = new Pending(player, controller, destination, inspection);
         if (TransferLocks.areaBusy(player.level(), pending.sourceBounds))
@@ -296,7 +296,7 @@ public final class TravelService
                 var id = UUID.fromString(((CompoundTag) tag).getStringOr("id", ""));
                 var member = server.getPlayerList().getPlayer(id);
                 if (member != null && !pending.crew.containsKey(id))
-                    throw new IllegalArgumentException("Recall tethered crew from EVA before travel");
+                    throw new IllegalArgumentException("Bring everyone tethered on EVA back aboard before travel");
             }
         pending(server).put(pending.id, pending);
         com.nullandkale.nullspace.core.operations.Operations.start(server, TRANSFER, subject(pending), pending);
@@ -387,7 +387,7 @@ public final class TravelService
         }
         if (pending.ticks > 200)
         {
-            failDock(server, pending, "a crew member's client did not get ready in time");
+            failDock(server, pending, "the client of someone aboard did not get ready in time");
             return;
         }
         if (pending.ticks < 2 || !allOnline(server, pending, pending.ready))

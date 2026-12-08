@@ -303,7 +303,7 @@ public final class JourneyService
         var crew = server.getPlayerList().getPlayers().stream().filter(p -> p.isAlive() && SceneService.observer(p) == ship).toList();
         if (crew.isEmpty() || NavigationService.pending(server, ship.getStringOr("id", "")))
         {
-            operation.waiting(crew.isEmpty() ? "crew aboard" : "the jump in progress");
+            operation.waiting(crew.isEmpty() ? "everyone aboard" : "the jump in progress");
             return;
         }
         var j = ship.getCompoundOrEmpty("journey");

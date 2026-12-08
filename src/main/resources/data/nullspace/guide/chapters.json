@@ -137,7 +137,7 @@
       "pages": [
         "Board an unclaimed salvage vessel and open its Station Core. Choose Claim. A damaged core can be replaced with a Ship Controller; open it aboard the wreck to claim it.",
         "Claiming keeps the same hull, cargo, fuel and damage. You receive its title. Your previous ship stays where you left it; claiming does not scrap or replace it.",
-        "Return through the connected port to use your original ship. To recover either owned ship later, use My ships at a surface Pad Computer. Keep both ships clear of crew before storage."
+        "Return through the connected port to use your original ship. To recover either owned ship later, use My ships at a surface Pad Computer. Get everyone off both ships before storage."
       ]
     },
     {
@@ -183,7 +183,7 @@
       "id": "trouble",
       "title": "Troubleshooting",
       "pages": [
-        "Cannot launch? Inspect the hull. Fix the named block, close exterior openings, clear exhaust and sky, and get crew inside safe cabins.",
+        "Cannot launch? Inspect the hull. Fix the named block, close exterior openings, clear exhaust and sky, and get everyone into safe cabins.",
         "No power or air? Check generator fuel, machine switches and power allocation. Clear the Air Supply outlet. Open interior doors to distribute air; close exterior leaks.",
         "Cannot land or dock? Check the current planet, selected pad/berth, occupancy and construction status. Finish the current maneuver before starting another."
       ]
@@ -222,7 +222,7 @@
       "id": "automation",
       "title": "Native ship API",
       "pages": [
-        "Try ship rooms, ship scan local and ship doors all close. Scripts obey the same power and crew safety checks as buttons. World actions wait while hull chunks are unloaded."
+        "Try ship rooms, ship scan local and ship doors all close. Scripts obey the same power and safety checks as buttons. World actions wait while hull chunks are unloaded."
       ]
     }
   ]

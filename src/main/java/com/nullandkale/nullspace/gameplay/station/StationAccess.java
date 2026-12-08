@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
@@ -100,15 +101,20 @@ public final class StationAccess
         return s.getBooleanOr("salvage", false) || s.getBooleanOr("worldGenerated", false) && s.getStringOr("owner", "").isEmpty();
     }
 
+    /** Whether the player may break and place here. A player ship is its claim's to decide ({@link ShipClaims}). */
     public static boolean mayEdit(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
+        if (ShipClaims.ship(s))
+            return ShipClaims.mayEdit(p, s);
         return s == null || (!station(s) || builder(p, s) || unowned(s)) && ready(s);
     }
 
     public static boolean mayUse(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
+        if (ShipClaims.ship(s))
+            return ShipClaims.mayUse(p, s, at);
         if (!station(s))
             return true;
         if (!ready(s))
@@ -124,6 +130,22 @@ public final class StationAccess
             return ShipDoors.framed(p.level(), door);
         }
         return builder(p, s) || (allowed(p, s) || returningVisitor(p, s)) && (state.is(ModBlocks.DOCKING_BASE) || state.is(ModBlocks.STATION_CORE) || state.is(Blocks.CRAFTING_TABLE) || state.is(Blocks.STONECUTTER));
+    }
+
+    /** Whether the player may hit this entity here: players aboard a ship are PvP's to decide, not its claim's; anything else is as editing. */
+    public static boolean mayAttack(ServerPlayer p, net.minecraft.world.entity.Entity entity)
+    {
+        if (entity instanceof net.minecraft.world.entity.player.Player && ShipClaims.ship(WorldStore.get(p.level().getServer()).at(p.level(), entity.blockPosition())))
+            return true;
+        return mayEdit(p, entity.blockPosition());
+    }
+
+    /** Tells a player refused by a ship's claim why, above the hotbar: who holds it and at what. */
+    public static void refused(ServerPlayer p, BlockPos at)
+    {
+        var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
+        if (ShipClaims.ship(s) && ShipClaims.claimed(p.level().getServer(), s))
+            p.sendOverlayMessage(Component.literal(ShipClaims.header(p, s)));
     }
 
     public static boolean useDoor(ServerPlayer p, BlockPos at)

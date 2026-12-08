@@ -109,7 +109,7 @@ public final class MyShipsTerminal implements ControllerApplication
             case "AVAILABLE" -> "In space";
             case "DOCKED" -> "Docked";
             case "ABANDONED" -> "Abandoned: owner away";
-            case "CREW ABOARD" -> "Crew aboard";
+            case "CREW ABOARD" -> "Players aboard";
             default -> state;
         };
     }

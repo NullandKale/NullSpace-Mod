@@ -21,6 +21,7 @@
       "com.nullandkale.nullspace.worldgen.encounters.OurMobsGameTest",
       "com.nullandkale.nullspace.content.SpaceMaterialsGameTest",
       "com.nullandkale.nullspace.gameplay.defence.DefenceGameTest",
+      "com.nullandkale.nullspace.gameplay.claims.ClaimsGameTest",
       "com.nullandkale.nullspace.gameplay.farms.MiningLaserGameTest",
       "com.nullandkale.nullspace.gameplay.farms.FarmMachineLoadGameTest",
       "com.nullandkale.nullspace.gameplay.farms.TreeFarmGameTest",

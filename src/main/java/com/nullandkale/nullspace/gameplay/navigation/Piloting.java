@@ -175,7 +175,7 @@ public final class Piloting
         if ((buttons & ~FlightDynamics.ALL) != 0 || ticks < 1 || ticks > 200)
             throw new IllegalArgumentException("Use valid flight controls for 1..200 ticks");
         if (TransferLocks.locked(level, controller) || NavigationService.state(level.getServer()).pilots.containsKey(ship.getStringOr("id", "")))
-            throw new IllegalArgumentException("A crew pilot or transit currently owns flight control");
+            throw new IllegalArgumentException("Another pilot or a transit has flight control");
         if (!ShipTopology.loaded(level, ship))
             throw new ScriptLanguage.Unavailable("Ship chunks are not fully loaded");
         if (!ShipSystems.connected(level, ship).contains(controller) || !ShipSystems.active(ship, controller) || NavigationService.propulsion(level, ship) == 0)

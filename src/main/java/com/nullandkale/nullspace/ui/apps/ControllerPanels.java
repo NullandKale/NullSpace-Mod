@@ -67,6 +67,15 @@ final class ControllerPanels
         o.text(2, 2, "Here", TerminalTheme.MUTED);
         o.text(12, 2, o.view.here(), TerminalTheme.TEXT);
         statusItems(o, 3, o.view.summary());
+        // Who holds the claim on the row below the status, and the reader's own crew to the right of the tabs.
+        var claim = o.view.claim().split(" \\| ", 2);
+        if (!claim[0].isEmpty())
+        {
+            o.text(2, 4, "Claim", TerminalTheme.MUTED);
+            o.text(12, 4, claim[0].substring(0, Math.min(66, claim[0].length())), TerminalTheme.TEXT);
+        }
+        if (claim.length > 1)
+            o.text(40, 5, claim[1].substring(0, Math.min(38, claim[1].length())), TerminalTheme.AMBER);
         o.tab(2, 5, 8, "Trip", 0);
         o.tab(12, 5, 16, "Manual steps", 1);
         o.tab(30, 5, 8, "More", 2);
@@ -248,6 +257,12 @@ final class ControllerPanels
             o.notice = "";
         }, true);
         o.button(2, 11, 28, "Ship systems", ShipControl.Action.ADVANCED);
+        // Claims are multiplayer only: with them off the header has no claim line and the buttons stay away.
+        if (!o.view.claim().isEmpty())
+        {
+            o.button(33, 9, 20, "Claim ship", ShipControl.Action.CLAIM);
+            o.button(33, 10, 20, "Unclaim", ShipControl.Action.UNCLAIM);
+        }
     }
 
     private ControllerPanels()

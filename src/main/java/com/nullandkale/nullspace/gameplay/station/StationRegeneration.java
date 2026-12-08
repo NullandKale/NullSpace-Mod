@@ -75,7 +75,7 @@ public final class StationRegeneration
             if (TransferLocks.areaBusy(WorldStore.level(server, s.getStringOr("dimension", "")), WorldStore.bounds(s)) || NavigationService.pending(server, s.getStringOr("id", "")))
                 throw new IllegalArgumentException("Finish the travel at " + s.getStringOr("home", "the station") + " before regenerating it");
             if (!StationAccess.ready(s) || !s.getListOrEmpty("crew").isEmpty() || !s.getCompoundOrEmpty("dockLinks").isEmpty() || s.contains("dock"))
-                throw new IllegalArgumentException("Return crew and undock visiting ships before regenerating " + s.getStringOr("home", "station"));
+                throw new IllegalArgumentException("Bring everyone back and undock visiting ships before regenerating " + s.getStringOr("home", "station"));
             for (var tag : store.ships())
             {
                 var dock = ((CompoundTag) tag).getCompoundOrEmpty("dock");
