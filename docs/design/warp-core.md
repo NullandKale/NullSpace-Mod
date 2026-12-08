@@ -1,6 +1,6 @@
 # Warp core
 
-Status: early design, not built, and not settled. Written November 14 from a design talk; the open questions are the point of this page.
+Status: decided with the owner on December 7, not built. Written November 14 from a design talk; [the design](#the-design-decided-december-7) settles the questions that were open.
 
 ## Why
 
@@ -12,6 +12,8 @@ The warp core is a **tier 1 reward**, not a prize: every station has to have one
 
 ## The idea
 
+The November 14 idea, kept for its reasons. Where it differs (a crafted block, one beam straight up), [the design](#the-design-decided-december-7) holds.
+
 - A **warp core** is a custom beacon, built, not crafted, from colored glass. It takes on the color of the glass. It uses a nether star, powers its station and gives a beacon effect to it, and a station needs exactly one.
 - Generated warp cores (in derelicts) only ever use bright colors. A player can build any color.
 - The core's beam is a thing to deal with: **the beam may touch vacuum but may never touch breathable air** in the station's air system. If it ever touches air, containment has failed, and the core spawns **violet slimes and violet blazes in the core's color** until the leak is sealed. Sealing a gap with glass or a solid block fixes it, which keeps it Minecraft-like.
@@ -22,14 +24,15 @@ The warp core is a **tier 1 reward**, not a prize: every station has to have one
 
 The violet slime and violet blaze exist already ([`Stowaways`](../../src/main/java/com/nullandkale/nullspace/content/entity/Stowaways.java)), placed for now in danger 3 derelicts. Their texture is a fixed violet. A core of any color needs the mobs tinted per instance, which means a grey base texture and a color stored on the entity (like a dyed sheep), drawn by [`StowawayRenderers`](../../src/client/java/com/nullandkale/nullspace/render/entity/StowawayRenderers.java). The vanilla slime and blaze are untouched, so planets and the Nether stay vanilla.
 
-## Open questions
+## The design (decided December 7)
 
-1. Does the core replace generators for stations, or are generators kept as a weak fallback so a new station can run before anyone has a nether star? (Leaning to keep a fallback.)
-2. Does the beam go four or six directions, and what ends it: a solid block, glass, or a length limit?
-3. Is the leak a slow spawn up to a cap until sealed, or one burst when it opens? (Leaning to slow, with a cap.)
-4. Does the color change anything besides the mobs and the look, or is it purely cosmetic? (Leaning to cosmetic until there is a reason for a tuning table.)
-5. What is the build? The shape, size and glass rules, and how the game checks that a built core is valid.
-6. Ships: stations only, or ships too?
-7. How is the existing station air system asked "is this cell breathable?" for every cell on the beam path, and how often?
+Stations are taken or built, and claimed with a heart ([crews and claims](crews-and-claims.md#hearts)). A lit warp core is a station's heart, so a living station still costs a wither killed once.
 
-Nothing here is a commitment until the build and the beam rules are settled.
+1. **Generated stations have a core, burnt out.** A nether star relights it.
+2. **A player's station gets a Warp Core block,** crafted around a nether star as vanilla crafts a beacon.
+3. **A lit core** is the station's heart, and gives the station power with no fuel, about as much as eight generators, and a beacon effect. Generators stay: a station runs on them before its core is lit.
+4. **The beam goes straight up,** as a vanilla beacon's does, through glass, and stops at a solid block. If any cell of the beam is breathable air in the station's air system, containment has failed.
+5. **A failed containment** spawns breach monsters (the violet slime and blaze, in the core's color) slowly, up to a cap, until the leak is sealed with glass or a block. A wreck's damaged shaft can come leaking, so relighting it may mean sealing it first.
+6. **The color** is set by the stained glass the beam passes through, and is for looks only.
+7. **Stations only;** a ship carries no core.
+8. **A raid that breaks a core out** gets it as an item with its nether star kept: the prize. Breaking it out cracks containment as above. Stealing a generated station's core does the same, as decided November 16.

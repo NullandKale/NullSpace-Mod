@@ -63,3 +63,11 @@ Screens: [expanded core](../images/expanded-station-core.png), [complete ring](.
 They are saved once and persist. Visiting never repairs, restocks or refills. If you break something, it stays broken until someone fixes it. See [orbital population](space-world-generation.md) for where they are.
 
 For each block's screen see [equipment controls](ship-block-ui-design.md).
+
+## Decided December 7, not built
+
+- **Claims replace the owner and builder list.** A station is claimed by a crew once its warp core is lit, and the crew are its builders; protection and raiding follow [crews and claims](crews-and-claims.md). Sol's station can never be claimed and is always protected.
+- **Generated stations** are wrecks to repair and use, open to everyone until a crew relights the core and claims it ([warp core](warp-core.md)).
+- **Building your own station stays and is rebuilt** on today's ordered station layouts (straight mirrored carriers, piers for docks), with more pieces from the harbor designs (piers, rings, docking arms; [procedural ships](procedural-ships.md#harbors-not-built)). Building by hand stays. A player's station is claimable once it has a lit core.
+- **The Station Core** opens the Ship Systems page, and is also a hab's controller ([habs and what space is for](habs-and-rewards.md#the-hab-controller)).
+- **What a station gives that a hab does not:** docks, so it is where crews meet and trade by hand, and orbit in a zone, so a station in a rock field mines with its Drone Bay while its crew is away.

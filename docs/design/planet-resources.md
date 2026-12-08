@@ -92,6 +92,8 @@ No plant generates on an airless planet: trees, grass, flowers, dead bushes, cac
 
 Without plants, an airless planet offers no food and no wood of its own; both come from the ship. That is part of the [soft-lock analysis](first-hour.md#soft-locks).
 
+**Alien plants (decided December 7, not built).** Each airless type (Desert, Ice, Lava, Barren, Toxic) gets two to four alien plants: vanilla plants recoloured, as our mobs are recoloured vanilla mobs. Each drops what its vanilla relative drops, so there are still no new items. They grow without air, but only on their own world's ground, so they cannot be taken home to farm without air. One of each type's plants is a tree that drops logs, which ends the airless crash's want of wood and gives airless outposts food. Outside a claim they are anyone's ([crews and claims](crews-and-claims.md)). They make the alien worlds look different from each other on foot as well.
+
 *Built (chunks 2 and 3):* the generation script clears every airless biome's plants, in every step, keeping only its springs. [`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java) decides where a plant may grow; [`PlantAirMixin`](../../src/main/java/com/nullandkale/nullspace/core/mixin/PlantAirMixin.java) stops random-tick growth, [`BoneMealAirMixin`](../../src/main/java/com/nullandkale/nullspace/core/mixin/BoneMealAirMixin.java) bone meal, and the golden apple tree grows no apples without air ([`TreeBlockEntity`](../../src/main/java/com/nullandkale/nullspace/gameplay/trees/TreeBlockEntity.java)).
 
 ## Fuel
@@ -181,7 +183,7 @@ Where each comes from:
 
 ## Decided, not built yet
 
-- **Alien plants** on airless planets, recoloured like our mobs.
+- **Alien plants** on airless planets ([plants](#plants)).
 - **Other mods, later:** convention biome tags (`c:is_desert` and the like) on planet biomes, and what other mods' creatures do on airless planets.
 
 ## Open

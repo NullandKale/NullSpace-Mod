@@ -144,6 +144,46 @@ Travel works like this today: click a place on the controller's Trip tab (or set
 *Screens:* the controller's place list, which already marks a pad occupied.
 *Balance:* none beyond D9: holding is limited by being online, and broken by a found Pad Package.
 
+## The stages of a game
+
+*Agreed with the owner, December 7.* Every start runs through the same stages: **overcome the start** (rebuild the wreck and fly), **sustain** (fuel and food), **explore** (places worth coming back to, dungeons, wrecks, gems), **exploit and build** (farms, outposts, bases of one's own), then **bosses** (the wither, the space wither, the dragon). Generated habs and stations serve the explore stage as dungeons; the player's own hab and station serve exploit and build; golden apples and the warp core serve the bosses. On a server, crews and claims run through all of it ([crews and claims](crews-and-claims.md)).
+
+## E. Bases
+
+*Decided December 7, not built* ([habs and what space is for](habs-and-rewards.md), [stations](stations.md)). The ship is the player's home: they respawn on its bridge. A base is worth having only for what a ship cannot give: work while the player is away, air that costs nothing, a fixed place on the route or for meeting, and room.
+
+**E1. I clear a dungeon and it is mine.** *Done when:* having fought down a hab, I can claim it at its controller, as long as its tree lives and my crew can hold it. Most players take the loot and the sapling and go; a crew that wants a fortress keeps it.
+
+**E2. A hab where I already am.** *Done when:* I dig a sealed space next to home, by my tree farm, in the Nether or in the End, place a controller and plant the sapling from a dungeon, and it is a hab: free air from the tree, apples while I am away, claimable.
+
+**E3. My base works while I am away.** *Done when:* I come back to apples on the tree, a turret's haul and a station's drone mining, within the five machines a player keeps running on a server ([chunk loading](planet-farms.md#chunk-loading)).
+
+**E4. A better base is farther out.** *Done when:* a far, dangerous dungeon or wreck is clearly worth more than a near one.
+
+**E5. I make it my own.** *Done when:* everything in a base is ordinary blocks, and its controller follows what I build.
+
+## F. Crews and claims
+
+*Decided December 7, not built* ([crews and claims](crews-and-claims.md)). Multiplayer; in single player none of this shows.
+
+**F1. I start or join a crew.** *Done when:* one command and my name turns my crew's colour.
+
+**F2. My crew claims our ship, hab and station.** *Done when:* one button at the controller, once the place has its heart (the Ship Controller, a living tree, a lit warp core).
+
+**F3. I can see whether we are safe.** *Done when:* the controller's header and `/crew` tell me who holds a place, at what power and charge, and whether my crew could take it.
+
+**F4. I come back after a weekend.** *Done when:* I understand why our unvisited claims ran down while everyone was away, and that two hours at home fill them again.
+
+**F5. We hold our home.** *Done when:* against an equal crew our occupied home is a stalemate, and against a stronger crew I know to keep out of their reach.
+
+**F6. We besiege a rival.** *Done when:* by killing them as they come out, holding their pads, refusing their docking and waiting for them to leave, we get their claim's power below ours, break in, break the heart and claim the place.
+
+**F7. A late crew still finds somewhere.** *Done when:* farther dungeons are uncleared, and old claims nobody visits have run down.
+
+**F8. There is neutral ground.** *Done when:* Sol's station and Terra Harbor are open to every crew and nobody can own or wreck them.
+
+**F9. Friends share without raiding.** *Done when:* on a friends' server the full-power rule makes a crew simply shared ownership.
+
 ## Why a station would matter
 
 A station belongs in the loop when visiting it lets the player do something they care about, such as supplies, work on the ship, or a place to explore. The question for any station is: **what can I do here that makes this trip worthwhile?** Decide that before making more variants. Layout, equipment, signs and interactions follow from the purpose, and manufacturer style gives it character.

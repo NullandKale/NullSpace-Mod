@@ -4,7 +4,7 @@ The [station guide](stations.md) covers everyday play and the [station pieces do
 
 ## Access
 
-Access is decided in [`StationAccess`](../../src/main/java/com/nullandkale/nullspace/gameplay/station/StationAccess.java). Three roles apply to a station:
+Access is decided in [`StationAccess`](../../src/main/java/com/nullandkale/nullspace/gameplay/station/StationAccess.java). These roles are what is built; on December 7 the owner decided that crews and claims replace them ([crews and claims](crews-and-claims.md)). Three roles apply to a station:
 
 | Role | Who | May |
 | --- | --- | --- |

@@ -56,6 +56,8 @@ The *design graph* says which rooms should connect and why. The *walking graph* 
 
 ## Harbors (not built)
 
+**Decided December 7:** harbors are not a new kind of station. Their piers, rings and docking arms become more pieces for the station generator and for player-built stations ([stations](stations.md#decided-december-7-not-built)), so generated stations vary more. The design below is kept as the source of those pieces.
+
 The design calls for one reference station per manufacturer, each showing its habits at station scale and each with a multi-ship harbor. These are destinations with useful interiors, not enlarged ships or recolored Waypoints. Today a region has a Waypoint Station, a compact three-wing Manufacturer Exchange, and a generic eight-berth ring is available to builders (see [stations](stations.md)). The three manufacturer harbors are a later project.
 
 | Manufacturer | Station | Harbor layout | Routes |
@@ -78,7 +80,7 @@ The station runtime already supports what this needs: one identity across a 128 
 | Room kit and doorway graph | Built (ships and station tiles) |
 | One compact station for the three makers | Built (the Manufacturer Exchange) |
 | Station expansion to 128 × 128 with a generic eight-berth ring | Built |
-| Three manufacturer harbors and berth traffic queues | Not built |
+| Harbor pieces (piers, rings, docking arms) for the station generator | Not built (decided December 7) |
 | Patrol ships | Not built |
 | Seed entry and reroll in the beacon | Not built (curated designs only) |
 

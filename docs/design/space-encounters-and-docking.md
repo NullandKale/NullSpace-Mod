@@ -78,11 +78,11 @@ Scanners show contacts: a *local* scanner shows those in the current region, and
 
 ## Not built
 
-- NPC traffic, trading, dialogue or hostile AI at encounters.
+The game has no NPCs: there is no traffic, trading, dialogue or AI pilot at encounters, and none is planned (owner, December 7). What is open is:
+
 - Utility sharing and gas transfer between docked vessels.
 - Building onto a docked visitor beyond its hull's box: its area fits the hull while it is docked.
 - Placing an offline player who logged out in a docking arm somewhere safe once the arm retracts.
-- Berth queues and holding points for crowded harbors (see [manufacturers and harbors](procedural-ships.md#harbors-not-built)).
 - A server-configured scheduler of occasional signals. Today's signals come from journeys.
 
 ## Where this is tested

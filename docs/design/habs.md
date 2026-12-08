@@ -1,6 +1,6 @@
 # Habs: generation
 
-Status, November 18: **the shells, layouts, rooms, powered doors, depth ramp, stock, logs, trees, Station Core registration and natural surface placement are built.** The dedicated hab-controller screen and player-built hab workflow remain unfinished. What a hab is for, and why, is in [habs and what space is for](habs-and-rewards.md#habs); this page is how one is generated and how it is reviewed. The work is split in [the work plan](rewards-work-plan.md#track-b-habs).
+Status, November 18: **the shells, layouts, rooms, powered doors, depth ramp, stock, logs, trees, Station Core registration and natural surface placement are built.** The controller and player-made habs are not built; on December 7 the owner decided the controller is the Station Core, with the tree on its Ship Systems page, and that players make habs from a dungeon's sapling ([habs and what space is for](habs-and-rewards.md#the-hab-controller)). What a hab is for, and why, is in [habs and what space is for](habs-and-rewards.md#habs); this page is how one is generated and how it is reviewed. The work is split in [the work plan](rewards-work-plan.md#track-b-habs).
 
 **Decided** marks what the owner decided. Everything else on this page is a reading of those decisions that I chose so the shell could be built and looked at; each is listed again under [open points](#open-points) so it can be corrected.
 
@@ -53,7 +53,7 @@ A taller hab would pass the 32-block height limit of a plan, so large habs are w
 - **The tree's spot.** A `tree` point at the middle of the grove's floor, for the tree to be placed by when it exists.
 - **Plan coordinates.** The surface is the row `groundY`, the top block of the terrain, level with the entry hall's top-story floor, so a build is placed with that row at the terrain height.
 
-The Station Core stands in the entry hall as the station's does. It is a stand-in: the hab controller replaces it when that block exists.
+The Station Core stands in the entry hall as the station's does. Decided December 7: the Station Core is the hab's controller and moves to the controller room on a deep floor, so reaching it is the dungeon's goal.
 
 ## Reviewing it
 
@@ -134,9 +134,9 @@ Not yet tested: a large hab running with the chunks far from the player unloaded
 
 ## Not built yet
 
-- **The explosions-and-air rules for sealed rooms** ([air and explosions](habs-and-rewards.md#air-and-explosions)); the rest of [the room catalog](hab-room-catalog.md) is built.
+- **Explosions and air in habs.** Explosions already take air in ships and stations ([`ShipAir.blast`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/ShipAir.java)); whether a hab's rooms are reached is to be checked when the controller is built. The rest of [the room catalog](hab-room-catalog.md) is built.
 - **Turrets and the green fluid by floor.** The crew and stock follow the floor ([the depth ramp](#the-depth-ramp-the-crew-and-the-stock)); the security turrets and green fluid leaks of [`SiteDefences`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SiteDefences.java) apply to a site as a whole today and would need to follow the floor.
-- **The hab controller, the tree's state on its screen, player-built habs.** B2, B4 and B5 of the work plan. A tree that has lost its air or light does not yet stop growing, the trees are not in the field guide, and a hab is not yet required to have one.
+- **The hab controller, the tree's state on its screen, player-made habs.** B2, B4 and B5 of the work plan, decided December 7: the Station Core is the controller; a player makes a hab by digging a sealed space, placing a Station Core and planting the sapling; a living tree is the heart a hab needs to be claimed ([crews and claims](crews-and-claims.md#hearts)). A tree without air grows no apples ([`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java)); one without light still does, and the trees are not in the field guide.
 
 ## Open points
 

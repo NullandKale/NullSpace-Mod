@@ -117,7 +117,7 @@ Chunks are built whole and tested once together (see AGENTS.md). Dependencies ar
 
 ### A7. Ore finding
 
-**Decided.** Ores generate everywhere, and Scanner upgrades find them.
+**Decided.** Ores generate everywhere, and Scanner upgrades find them. Built as the sneak-use report (see [status](#status)); nothing more is planned (owner, December 7).
 
 **Defaults.**
 - **Stock Scanner:** nothing about ore.

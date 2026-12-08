@@ -1,6 +1,6 @@
 # Habs, dungeons and what space is for
 
-Status: design, not built. Written November 16 from a design talk. Decided points are marked **Decided**; my readings and first guesses are marked **Proposed**; the questions at the end are open. How the work is split and ordered is in [the work plan](rewards-work-plan.md).
+Status: most of this is built (see [what is built and what is not](#what-is-built-and-what-is-not)). Written November 16 from a design talk and revised with the owner on December 7, when bases, claims and the warp core were settled: a hab's controller is the Station Core, players make their own habs from a dungeon's sapling, and claiming follows [crews and claims](crews-and-claims.md). Decided points are marked **Decided**; my readings and first guesses are marked **Proposed**. How the first work was split is in [the work plan](rewards-work-plan.md).
 
 ## Why
 
@@ -30,7 +30,8 @@ Both are the same kind of place, so what a player learns raiding one carries ove
 - Generated habs are dungeons with good loot. They generate in the world **about as often as villages**, so another is always a short trip farther.
 - A hab is a sealed, lit, breathable place to live. A hab with a tree needs no Air Supply machine ([golden apple tree](#golden-apple-tree-hab)).
 - **Habs can be built on Terra, in the Nether and in the End**, as well as on the other planets. That is what makes turret farms possible ([salvage turret](#salvage-turret-base)).
-- The **hab controller** is basically a station controller for a hab: it controls the hab's **power, air and turrets**, and everything that belongs to the hab links to it. It is a new block ([what it shows](#the-hab-controller)).
+- The **hab controller** controls the hab's **power, air and turrets**, and everything that belongs to the hab links to it. **Decided December 7:** it is the Station Core, not a new block, since a hab is a station in the ground ([what it shows](#the-hab-controller)).
+- **Decided December 7.** A generated hab is a dungeon: players raid it for its loot and the sapling at the bottom, and the dungeons keep their size, since nobody loots every room and many rooms merge. A crew may claim one whose tree lives and whose power runs ([crews and claims](crews-and-claims.md)). A player **makes** a hab by digging a sealed space anywhere, placing a Station Core and planting a golden apple sapling; that is the only way to a hab in the Nether, the End or next to home.
 
 **Proposed.** Habs also generate on Terra, so a player who never leaves home, or who has just crash-landed there, can do a hab dungeon and get the first sapling without going to space. On a planet with air a hab's free air matters less, but the tree, the apples and the dungeon do not.
 
@@ -51,7 +52,7 @@ Both are the same kind of place, so what a player learns raiding one carries ove
 1. **More and harder occupants,** from the same system, scaled by depth: floor 1 at the surface is danger 1, and each floor down is a higher danger. Deeper is worse and pays better.
 2. **Air as a clock.** A hab's lower floors can be sealed, breached or dead, as a station's wings are, and explosions drain air ([above](#air-and-explosions)), so a creeper or a breach monster's blast is a threat to the room and not only to the player.
 3. **Green fluid leaks** in the lower floors, the green gem's fluid ([green gems](#green-gems)), which hurts, so it is a hazard to cross and not only a drop.
-4. **Security turrets,** the same turret as the player's own, hostile until captured. The hab's **controller is the objective**: reach it and claim it, and the turrets and the doors are yours. That gives the dungeon a goal, and it is how a generated hab becomes a base.
+4. **Security turrets,** the same turret as the player's own, hostile until captured. The hab's **controller is the objective**: reach it and claim it, and the turrets and the doors are yours. That gives the dungeon a goal, and it is how a generated hab becomes a base. (December 7: claiming needs the tree alive and the power running, and follows [crews and claims](crews-and-claims.md).)
 5. **Powered doors.** A door that needs power stays shut until the room's power is restored, which uses the power system the player already knows.
 6. **The tree at the bottom.** The golden apple tree is on the deepest floor, so the sapling is the reward for going all the way down.
 
@@ -88,6 +89,8 @@ Skipped: more hearts. Too large a change to every fight.
 
 Not a prize but the price of a station. It is a custom beacon built from colored glass that burns a nether star, powers its station and gives it a beacon effect ([warp core](warp-core.md) has the beam and leak rules, and its open questions still stand). A generated station comes with one; a player-made station cannot be finished without one. That is what makes building a station a real project.
 
+**Decided December 7.** A lit core is the heart a station needs to be claimed ([crews and claims](crews-and-claims.md#hearts)). Every generated station has one, burnt out, and a nether star relights it; a player station's core is crafted around a nether star ([warp core](warp-core.md)).
+
 **Decided.** A core can be stolen from a generated station. Taking it breaks containment, so a ton of breach monsters spawn all over the station until the player gets out or seals the gap ([warp core](warp-core.md) has the leak rule). **Proposed.** A stolen core keeps its color and works in the player's own station, so a theft is a full alternative to the nether star.
 
 ### Golden apple tree (hab)
@@ -116,7 +119,9 @@ A hab needs **one** golden apple tree, and the tree gives the hab **air instead 
 
 **Decided.** The hab controller is the one place that shows the hab's state: **the tree, the air system and the power system**, and it controls the turrets.
 
-**Proposed layout.**
+**Decided December 7.** The controller of a hab and of a station is the **Station Core**. It opens the helm's Ship Systems page (Problems, How long can I last, Machines and power) with a tree row added: the tree, its apples of eight, the time to the next, and why it has stopped if it has. Turrets are listed as machines with a switch. It carries the Claim button ([crews and claims](crews-and-claims.md#hearts)). A generated hab keeps its controller in the controller room on a deep floor.
+
+**Earlier proposal, kept for the rows the page needs.**
 
 - **Tree.** Which tree, apples now of eight, time to the next apple, and whether it is growing or stopped and why.
 - **Air.** Air in each room, the breathable threshold, leaks, with **Show leak** and **Show air opening** as on the Air Supply screen, and whether the tree is supplying it.
@@ -138,7 +143,7 @@ A machine that repairs tools and **keeps their enchantments**, which makes it th
 
 A turret that kills hostile mobs near a base and gathers their drops and experience, as a player would. It is an automation of what the airless planets already give: our mobs drop their raw items only when a player kills them (their loot tables, [`generate_mob_loot.py`](../../scripts/art/generate_mob_loot.py)), so a turret's kill counts as a player kill.
 
-**Decided.** The turret kills things and costs power. **Turrets go on ships and stations as well as habs.** Each links to the controller of the place it stands in (the Ship Controller, a station's controller, the hab controller), which supplies its power and is where the player manages it. A hab can stand on Terra, in the Nether or in the End, so a player can build a turret farm in any of them. **Proposed.** It holds what it collects in a container. Range and fire rate are small at first. Whether a station's Station Core can also run one is open.
+**Decided.** The turret kills things and costs power. **Turrets go on ships and stations as well as habs.** Each links to the controller of the place it stands in (the Ship Controller, or the Station Core of a station or hab), which supplies its power and is where the player manages it. Who a player's turret shoots is in [crews and claims](crews-and-claims.md#turrets). A hab can stand on Terra, in the Nether or in the End, so a player can build a turret farm in any of them. **Proposed.** It holds what it collects in a container. Range and fire rate are small at first.
 
 **Balance.** A turret farm is an experience and loot farm, which vanilla players already build, and its experience and fuel can feed the repair bay. Its costs are the power it draws, the hab it needs and the gems behind the machines. Watch how much experience a running farm makes in play.
 
@@ -166,41 +171,31 @@ A turret that kills hostile mobs near a base and gathers their drops and experie
 
 **Decided.** **Lava worlds are where netherite comes from.** Their biomes already list the ancient debris features, but no overworld ores, so a lava world had no iron, copper or diamond (the salvage drops exist because of that). Ordinary ores now generate there too, and debris is the thing only a lava world has, which makes netherite a reason to go far. Whether the debris really generates at the planet's terrain heights is the first thing to check ([work plan](rewards-work-plan.md#a1-space-materials-and-ores)).
 
-**Proposed.** Ore finding by Scanner tier: the stock Scanner reports nothing, tier I lists the kinds of ore a planet has, tier II adds its richness and a Survey of nearby generated chunks, and tier III widens the Survey and marks ancient debris on lava worlds. The tiers are a first guess ([work plan](rewards-work-plan.md#a7-ore-finding)).
+**Built.** Sneak-using a Scanner on a surface reports the ore and flashes the nearest vein of each kind, farther with each tier ([`OreSurvey`](../../src/main/java/com/nullandkale/nullspace/gameplay/navigation/OreSurvey.java), [work plan](rewards-work-plan.md#a7-ore-finding)). Nothing more is planned for it (owner, December 7).
 
 ## What is built and what is not
 
-| Built | Not built |
+| Built | Not built (decided December 7) |
 | --- | --- |
-| Ships, stations, the shipyard, docking, air, power and fuel; hab shells, rooms, layouts, powered doors, the depth ramp, loot, the hab gallery and the golden apple trees ([habs](habs.md)) | Placing habs in the world, player-made habs, the hab controller |
-| Crash start, planets by type, derelicts with loot and threats | Warp core |
-| Space mobs with salvage drops on airless planets | Golden apple tree and enchanted golden apple tree |
-| Three upgrade tiers for the Scanner and other machines | Repair bay, salvage turret, portable beacon |
-| | Scanner ore finding, ancient debris on lava worlds |
-| | Player-built stations ([stations](stations.md)) |
+| Ships, stations, the shipyard, docking, air, power and fuel; hab shells, rooms, layouts, powered doors, the depth ramp, loot, the hab gallery; habs placed in the world ([habs](habs.md)) | The Station Core as a hab's controller, with the tree on the Ship Systems page; player-made habs |
+| Crash start, planets by type, derelicts with loot and threats; explosions take air | Security turrets and green fluid placed per floor of a hab |
+| Space mobs with salvage drops on airless planets; the golden apple tree and the enchanted tree | The warp core ([warp core](warp-core.md)) |
+| Three upgrade tiers for the Scanner and other machines; Scanner ore finding; ancient debris on lava worlds | Player-built stations rebuilt on today's station layouts ([stations](stations.md)) |
+| The repair bay, the salvage turret, the space wither (back a day after each kill) and the portable beacon (the beacon helmet) | Crews and claims ([crews and claims](crews-and-claims.md)); alien plants ([planet resources](planet-resources.md)) |
 
 ## Order to build in
 
-**Proposed.** Habs come first, since three of the rewards live in them.
+**Decided December 7.**
 
-1. A hab design: what it is, how it is generated on a planet, how a player builds one, how its air works, and the hab dungeon with its golden apple tree. A second document: [habs](habs.md) covers generation so far.
-2. The golden apple tree and its offline growth, with the hab air rule, because that is the first payoff a player can see.
-3. The repair bay, since it is a single machine on the existing fuel system.
-4. The warp core, already designed.
-5. The salvage turret.
-6. Scanner ore finding and lava-world debris.
-7. The enchanted tree and the portable beacon last.
+1. **Alien plants** ([planet resources](planet-resources.md)): independent, and they end the airless crash's want of wood.
+2. **Crews, power, claims, protection and turrets** ([crews and claims](crews-and-claims.md)), ships first since their heart exists; with the word "aboard" and neutral ground.
+3. **Habs:** the Station Core as controller, made habs, the tree rules, turrets and green fluid by floor.
+4. **The warp core and stations:** relighting, the core block, station claims, player-built stations rebuilt, the harbor pieces.
 
 ## Open questions
 
 1. **Green fluid and geode tuning.** How much the fluid hurts and how common the geodes are, which play will tune. The placement (the surface) is decided.
-2. **The portable beacon helmet.** The exact pattern, which effects it gives and how it is activated.
-3. **The space wither.** A white wither for now; where it spawns, how hard it is and whether more than one exists.
-4. **Defence tuning.** How many security turrets a site gets, how hard each floor's occupants are, and how the green fluid leaks are placed.
-5. **Station controller.** A station has no controller screen today. Turrets and the controller-as-objective both need one (what it shows is the hab controller's list without the tree), or the Station Core has to take that job.
-6. **Explosions and air.** The exact air loss per explosion, and how the air system shows it.
-7. **Repair bay fuel.** One stack of coal per full repair, or a flat price per use? Does a bigger tool cost more?
-8. **What sets the warp core's price,** so station building is expensive and not out of reach? That is the open build question in [warp core](warp-core.md).
-9. **A stolen core.** Whether it keeps its color (proposed) and works in any station.
+2. **Defence tuning.** How many security turrets a site gets, how hard each floor's occupants are, and how the green fluid leaks are placed per floor.
+3. **Repair bay fuel.** One stack of coal per full repair, or a flat price per use? Does a bigger tool cost more?
 
-Nothing here is a commitment until the hab design and the first tree are settled.
+Settled since: the beacon helmet, the space wither and the explosions' air loss are built; the station controller is the Station Core; the warp core's price and a stolen core are in [warp core](warp-core.md).
