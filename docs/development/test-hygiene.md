@@ -46,6 +46,10 @@ Every native GameTest shares one long-lived server and world with whatever other
 
 10. **A test that holds chunks waits for their entities before adding any.** Held chunks load their creatures and items on other threads, and an entity added before that does not move: `SpaceMovementGameTest` dropped an item beside its fixture and ran out of its 400 ticks waiting for it to fall (the release check of December 6). Call `TestWaits.loaded` first; it stops the test's clock while the area loads. A test that holds chunks (`TestWaits.hold`, or a `Fixture` that holds them) and then calls `addFreshEntity` before `loaded` or `launchSlot` fails the rule; one that makes its entities first and checks them after loading (`ShipGameTests`' round trip) does not.
 
+11. **Starts look for entities in every loaded section.** A start builds its ship on ground it has just loaded and fills it in the same tick (the suit's stand, the canister frames), and its tests check that at once. `getEntitiesOfClass` and `getEntities` see a chunk loaded this tick only once its promotion has run later on the main thread: on a CI runner the crash start placed the large ship's suit stand and `CrashStartGameTest` then found none (the release CI of December 7), and the same blind look let a second player's stand go where the first one stood and left canister frames the trim should take. Code and tests under `gameplay/start` look with [`HullEntities.inBox`](../../src/main/java/com/nullandkale/nullspace/gameplay/ship/structure/HullEntities.java), and the rule fails any other look there.
+
+A step that refuses while an area outside the test's own is still loading (an operator restore into a fresh space slot) says what it waits for, as a player's request does: run it with [`TestWaits.whenReady`](../../src/gametest/java/com/nullandkale/nullspace/testing/TestWaits.java), which runs it again once that has loaded. `LandingRotationGameTest` called the restore once and failed on the refusal on a CI runner (the same day).
+
 The scan sees a test whether it is written `@GameTest` or `@GameTest(...)`; until the environments went, a bare `@GameTest` was invisible to every rule (two ship tests had the default 100-tick limit unchecked). The test also checks that the scan still sees the tests (so a moved folder cannot make the rules pass by finding nothing). Its last test feeds each rule a sample that must be found and one that must not.
 
 ## Graphical tests
@@ -75,6 +79,10 @@ Fabric ends its client at the first failing class. Here the client's only entryp
 ## Jitter mode
 
 `Run-FocusedTests.ps1 -Jitter 0.3 -Classes ...` runs a focused test in [jitter mode](../design/operations.md#the-rules): operations held back a tick at random, worker results and player requests late. A test, or game code, that depends on work finishing within some number of ticks fails in a two-minute focused run instead of only under the full sweep's load. Run a test you wrote or changed this way before the release check; the seed is in the log, and `-JitterSeed` runs it again the same way.
+
+## A CI runner's processors
+
+A CI runner has four processors; this machine has many more, so the threads that load chunks and entities keep up with the main thread here and fall behind there. `.\scriptsuild\Invoke-Gradle.ps1 runGameTest -PgametestShard=1/4 -PgametestCpus=2` runs one of CI's quarters with the server limited to two processors ([`build.gradle`](../../build.gradle)): a test that passes only because loading finished within the tick that asked fails here as on CI. When a release CI quarter fails and the release check passed, run that quarter this way before changing anything.
 
 ## Scripts that run a JVM
 

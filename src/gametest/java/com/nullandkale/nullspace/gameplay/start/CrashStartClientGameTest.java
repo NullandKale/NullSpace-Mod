@@ -148,7 +148,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                         if (stand != null)
                             list.add(new Shot("nullspace-crash-broken-" + i, stand, Vec3.atCenterOf(at)));
                     }
-                    var frames = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ItemFrame.class, new net.minecraft.world.phys.AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1));
+                    var frames = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ItemFrame.class, new net.minecraft.world.phys.AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1));
                     if (!frames.isEmpty())
                     {
                         var frame = frames.getFirst();
@@ -157,7 +157,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                     }
                     // The suit on its stand by the helm, seen from where the player wakes (docs/design/first-hour.md).
                     var helm = controller.relative(level.getBlockState(controller).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));
-                    var suit = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, new net.minecraft.world.phys.AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1)).stream().filter(a -> a.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).is(com.nullandkale.nullspace.content.ModBlocks.HELMET)).findFirst();
+                    var suit = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ArmorStand.class, new net.minecraft.world.phys.AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1)).stream().filter(a -> a.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).is(com.nullandkale.nullspace.content.ModBlocks.HELMET)).findFirst();
                     if (suit.isEmpty())
                         throw new AssertionError("The suit stands on an armor stand by the helm");
                     list.add(new Shot("nullspace-crash-suit", Vec3.atBottomCenterOf(helm).add(0, 1.62, 0), suit.get().position().add(0, 1, 0)));

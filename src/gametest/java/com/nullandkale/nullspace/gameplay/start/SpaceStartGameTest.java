@@ -158,8 +158,8 @@ public final class SpaceStartGameTest
         ctx.assertTrue(player.getInventory().isEmpty(), "The player starts with an empty inventory");
         ctx.assertTrue(PlacedSupplies.suits(level, ship) == 1, "The suit stands aboard");
         var bounds = WorldStore.bounds(ship).box().inflate(1);
-        var framed = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ItemFrame.class, bounds).stream().map(f -> f.getItem().getItem()).toList();
-        var loose = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds).stream().map(e -> e.getItem().getItem()).toList();
+        var framed = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ItemFrame.class, bounds).stream().map(f -> f.getItem().getItem()).toList();
+        var loose = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.item.ItemEntity.class, bounds).stream().map(e -> e.getItem().getItem()).toList();
         ctx.assertTrue((framed.contains(com.nullandkale.nullspace.content.ModBlocks.AIR_CANISTER) || loose.contains(com.nullandkale.nullspace.content.ModBlocks.AIR_CANISTER)) && (framed.contains(Items.IRON_AXE) || loose.contains(Items.IRON_AXE)), "An empty canister and an axe are on the bridge: " + framed + " " + loose);
         ctx.assertTrue(PlacedSupplies.stowed(level, ship, Items.BREAD) == 0 && PlacedSupplies.stowed(level, ship, Items.IRON_PICKAXE) == 0, "No food or tools: the rest is found on a planet");
         ctx.assertTrue(ShipSystems.enabled(ship) && FuelSystem.available(level, ship) > 0 && com.nullandkale.nullspace.gameplay.navigation.NavigationService.propulsion(level, ship) > 0, "It still flies: powered, fuelled, with working engines");

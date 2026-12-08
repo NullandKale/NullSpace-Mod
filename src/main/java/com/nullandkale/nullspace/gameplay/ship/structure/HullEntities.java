@@ -16,13 +16,22 @@ public final class HullEntities
 {
     public static List<Entity> inBounds(ServerLevel level, HullScan.Bounds bounds)
     {
+        return inBox(level, Entity.class, bounds.box());
+    }
+
+    /**
+     * The entities of a class whose boxes meet {@code box}, in every loaded section. {@code level.getEntitiesOfClass} misses a chunk loaded this tick: its
+     * sections become visible to that getter only when the chunk's promotion runs on the main thread later, which on a slow machine (a CI runner) is after
+     * the work that loaded it. Work that builds and fills an area in one tick (a start's ship, its suit stand and frames) looks here.
+     */
+    public static <T extends Entity> List<T> inBox(ServerLevel level, Class<T> type, net.minecraft.world.phys.AABB box)
+    {
         var manager = ((ServerLevelEntitiesAccessor) level).nullspace$entities();
         var sections = ((EntitySectionsAccessor) manager).nullspace$sections();
-        var result = new ArrayList<Entity>();
-        var box = bounds.box();
-        for (int x = (bounds.min().getX() - 2) >> 4; x <= (bounds.max().getX() + 2) >> 4; x++)
-            for (int z = (bounds.min().getZ() - 2) >> 4; z <= (bounds.max().getZ() + 2) >> 4; z++)
-                sections.getExistingSectionsInChunk(new ChunkPos(x, z).pack()).forEach(section -> section.getEntities().filter(entity -> !entity.isRemoved() && box.intersects(entity.getBoundingBox())).forEach(result::add));
+        var result = new ArrayList<T>();
+        for (int x = ((int) Math.floor(box.minX) - 2) >> 4; x <= ((int) Math.floor(box.maxX) + 2) >> 4; x++)
+            for (int z = ((int) Math.floor(box.minZ) - 2) >> 4; z <= ((int) Math.floor(box.maxZ) + 2) >> 4; z++)
+                sections.getExistingSectionsInChunk(new ChunkPos(x, z).pack()).forEach(section -> section.getEntities().filter(entity -> type.isInstance(entity) && !entity.isRemoved() && box.intersects(entity.getBoundingBox())).map(type::cast).forEach(result::add));
         return result;
     }
 

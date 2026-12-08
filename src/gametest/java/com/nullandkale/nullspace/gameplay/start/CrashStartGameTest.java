@@ -57,7 +57,7 @@ public final class CrashStartGameTest
         for (var ship : ships)
         {
             // The frames and dropped items stay behind when the blocks go; the next test's ship stands on the same site.
-            for (var left : level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, WorldStore.bounds(ship).box().inflate(2), e -> !(e instanceof net.minecraft.world.entity.player.Player)))
+            for (var left : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(ship).box().inflate(2)).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
                 left.discard();
             StationGameTest.cleanup(level, ship);
         }
@@ -109,7 +109,7 @@ public final class CrashStartGameTest
         // The suit, an empty canister, the bread and the guide are placed in the ship; no fuel, tools or stone.
         PlacedSupplies.check(ctx, level, ship, first, 1, false, true);
         ctx.assertTrue(first.getRecipeBook().contains(ResourceKey.create(Registries.RECIPE, Identifier.parse("nullspace:generator"))), "The recipes are unlocked");
-        var frames = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.entityTags().contains(CrashStart.KIT_FRAME)).toList();
+        var frames = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.entityTags().contains(CrashStart.KIT_FRAME)).toList();
         var framed = frames.stream().map(f -> f.getItem().getItem()).collect(java.util.stream.Collectors.toSet());
         ctx.assertTrue(framed.containsAll(Set.of(Items.WATER_BUCKET, Items.LAVA_BUCKET, Items.OAK_SAPLING, Items.DIRT)), "A water bucket, a lava bucket, a sapling and dirt hang in item frames in the cabin: stone and wood on every planet: " + framed);
         ctx.assertTrue(frames.stream().filter(f -> Set.of(Items.WATER_BUCKET, Items.LAVA_BUCKET, Items.OAK_SAPLING, Items.DIRT).contains(f.getItem().getItem())).allMatch(f -> level.getBlockState(f.blockPosition()).isAir() && ShipAir.breathable(level, ship, f.blockPosition())), "The frames are inside the sealed cabin: " + frames.stream().map(f -> f.getItem().getItem() + "@" + f.blockPosition() + " air=" + level.getBlockState(f.blockPosition()).isAir() + " state=" + level.getBlockState(f.blockPosition()) + " breathable=" + ShipAir.breathable(level, ship, f.blockPosition())).toList());

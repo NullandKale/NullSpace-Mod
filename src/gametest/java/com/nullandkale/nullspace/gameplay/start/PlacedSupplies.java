@@ -33,7 +33,7 @@ final class PlacedSupplies
     {
         var controller = WorldStore.pos(ship, "controller");
         var helm = controller.relative(level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING));
-        return (int) level.getEntitiesOfClass(ArmorStand.class, WorldStore.bounds(ship).box()).stream().filter(s -> s.getItemBySlot(EquipmentSlot.HEAD).is(ModBlocks.HELMET) && s.getItemBySlot(EquipmentSlot.CHEST).is(ModBlocks.CHEST) && s.getItemBySlot(EquipmentSlot.LEGS).is(ModBlocks.LEGS) && s.getItemBySlot(EquipmentSlot.FEET).is(ModBlocks.BOOTS)).filter(s -> s.blockPosition().distManhattan(helm) <= 2 * StartSupplies.NEAR_HELM && ShipAir.breathable(level, ship, s.blockPosition().above())).count();
+        return (int) com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ArmorStand.class, WorldStore.bounds(ship).box()).stream().filter(s -> s.getItemBySlot(EquipmentSlot.HEAD).is(ModBlocks.HELMET) && s.getItemBySlot(EquipmentSlot.CHEST).is(ModBlocks.CHEST) && s.getItemBySlot(EquipmentSlot.LEGS).is(ModBlocks.LEGS) && s.getItemBySlot(EquipmentSlot.FEET).is(ModBlocks.BOOTS)).filter(s -> s.blockPosition().distManhattan(helm) <= 2 * StartSupplies.NEAR_HELM && ShipAir.breathable(level, ship, s.blockPosition().above())).count();
     }
 
     /** How many of the item are in the ship's chests and barrels (not its generators). */
@@ -72,7 +72,7 @@ final class PlacedSupplies
             ctx.assertTrue(stowed(level, ship, Items.IRON_PICKAXE) == 1 && stowed(level, ship, Items.IRON_AXE) == 1 && stowed(level, ship, Items.COBBLESTONE) == 32, "The orbit start's tools and cobblestone are aboard");
         else
             ctx.assertTrue(stowed(level, ship, Items.IRON_PICKAXE) == 0 && stowed(level, ship, Items.IRON_AXE) == 0, "A crash has no tools");
-        long canisters = level.getEntitiesOfClass(ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().is(ModBlocks.AIR_CANISTER) && f.getItem().getDamageValue() == f.getItem().getMaxDamage()).count();
+        long canisters = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().is(ModBlocks.AIR_CANISTER) && f.getItem().getDamageValue() == f.getItem().getMaxDamage()).count();
         if (canister)
             ctx.assertTrue(canisters >= players, "An empty canister hangs in a frame for each player where there is no air: " + canisters);
         int exits = com.nullandkale.nullspace.gameplay.docking.DockingPorts.ports(level, ship).size();

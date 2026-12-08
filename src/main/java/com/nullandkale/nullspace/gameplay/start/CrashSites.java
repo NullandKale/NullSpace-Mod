@@ -253,7 +253,7 @@ public final class CrashSites
             blast(level, site, i, seed, spared);
         // The blasts throw loose blocks as items: sweep them up, so the site is a scar and not a litter of drops.
         var area = new AABB(site.minX() - 1, site.y(), site.minZ() - 1, site.minX() + SIDE + 1, site.y() + 40, site.minZ() + SIDE + 1).inflate(14, 10, 14);
-        for (var item : level.getEntitiesOfClass(ItemEntity.class, area))
+        for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, area))
             item.discard();
     }
 

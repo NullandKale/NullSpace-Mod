@@ -953,6 +953,41 @@ class GameTestHygieneTest
         }
     }
 
+    /**
+     * A start builds its ship on ground it has just loaded and fills it in the same tick (the suit's stand, the canister frames), and its tests check that at
+     * once. {@code getEntitiesOfClass} and {@code getEntities} miss a chunk loaded this tick until its promotion runs later on the main thread: on a CI runner
+     * the crash start's stand was placed and then not found (the release CI of December 7). Start code and its tests look with {@code HullEntities.inBox}.
+     */
+    static List<String> blindStartLookups(Source source)
+    {
+        var out = new ArrayList<String>();
+        var call = Pattern.compile("\\.getEntitiesOfClass\\(|\\.getEntities\\(").matcher(source.text());
+        while (call.find())
+            out.add(source.name() + ": looks for entities with " + call.group() + " (at character " + call.start() + "), which misses chunks loaded this tick; use HullEntities.inBox");
+        return out;
+    }
+
+    @Test
+    void startsLookForEntitiesInEveryLoadedSection() throws IOException
+    {
+        var out = new ArrayList<String>();
+        for (var root : List.of(GAME, TESTS))
+            try (var files = Files.walk(root.resolve("com/nullandkale/nullspace/gameplay/start")))
+            {
+                for (var file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
+                    out.addAll(blindStartLookups(new Source(file.getFileName().toString().replace(".java", ""), withoutComments(Files.readString(file)))));
+            }
+        none(out);
+    }
+
+    @Test
+    void theStartLookupRuleSeesBlindLookups()
+    {
+        assertEquals(1, blindStartLookups(new Source("StartSupplies", withoutComments("void f() {\n    level.getEntitiesOfClass(ItemFrame.class, box);\n}"))).size());
+        assertEquals(1, blindStartLookups(new Source("StartSupplies", withoutComments("void f() {\n    level.getEntities(null, box).isEmpty();\n}"))).size());
+        assertEquals(0, blindStartLookups(new Source("StartSupplies", withoutComments("void f() {\n    HullEntities.inBox(level, ItemFrame.class, box);\n}"))).size());
+    }
+
     // The rules above are only worth their name while they find what they are for.
 
     @Test

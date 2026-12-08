@@ -213,7 +213,7 @@ public final class SpaceStart
                         clear = false;
                         break;
                     }
-                if (clear && level.getEntities(null, new HullScan.Bounds(candidate, candidate.offset(31, 31, 31)).box()).isEmpty())
+                if (clear && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBounds(level, new HullScan.Bounds(candidate, candidate.offset(31, 31, 31))).isEmpty())
                     base = candidate;
             }
             if (base == null)
