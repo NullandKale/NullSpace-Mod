@@ -136,7 +136,7 @@ public final class TerrainService
     {
         var result = new ListTag();
         var box = new AABB(eye).inflate(48);
-        for (var entity : level.getEntities((net.minecraft.world.entity.Entity) null, box, e -> !(e instanceof ServerPlayer) && e.isAlive()))
+        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, box).stream().filter(e -> !(e instanceof ServerPlayer) && e.isAlive()).toList())
         {
             if (result.size() >= 64)
                 break;

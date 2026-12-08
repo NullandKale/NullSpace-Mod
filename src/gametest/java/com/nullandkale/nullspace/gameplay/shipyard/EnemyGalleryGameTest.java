@@ -14,14 +14,14 @@ public final class EnemyGalleryGameTest
         var level = server.overworld();
         var origin = EnemyGallery.build(server);
         var box = new AABB(origin.getX(), origin.getY(), origin.getZ(), origin.getX() + 60, origin.getY() + EnemyGallery.HEIGHT, origin.getZ() + 70);
-        var mobs = level.getEntitiesOfClass(Mob.class, box);
+        var mobs = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, box);
         ctx.assertTrue(mobs.size() == EnemyGallery.count(), "The gallery holds " + EnemyGallery.count() + " creatures, found " + mobs.size());
         ctx.assertTrue(mobs.stream().allMatch(m -> m.isNoAi() && m.isInvulnerable() && m.isPersistenceRequired() && m.getCustomName() == null), "Every creature stands still, cannot be hurt, stays, and has no name tag");
         ctx.assertTrue(mobs.stream().map(m -> m.getType()).distinct().count() >= 10, "At least ten different kinds");
         // Rebuilding replaces the hall: the count does not grow.
         EnemyGallery.build(server);
-        ctx.assertTrue(level.getEntitiesOfClass(Mob.class, box).size() == EnemyGallery.count(), "A second build replaces the first");
-        level.getEntitiesOfClass(Mob.class, box).forEach(Mob::discard);
+        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, box).size() == EnemyGallery.count(), "A second build replaces the first");
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, box).forEach(Mob::discard);
         ctx.succeed();
     }
 }

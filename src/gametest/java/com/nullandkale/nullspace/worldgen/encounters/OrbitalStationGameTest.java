@@ -70,7 +70,7 @@ public final class OrbitalStationGameTest
                         DockingPorts.readPort(space, station, port.controller(), true);
                     ctx.assertTrue(WorldStore.pos(station, "base").getX() >= 6000 * TravelService.SPACE_SPACING, "Ambient storage does not consume the next player launch slot");
                     var box = WorldStore.bounds(station).box().inflate(4);
-                    ctx.assertTrue(!space.getEntitiesOfClass(ItemFrame.class, box).isEmpty(), "Its item frames are hung");
+                    ctx.assertTrue(!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ItemFrame.class, box).isEmpty(), "Its item frames are hung");
                     int stocked = 0;
                     for (var pos : BlockPos.betweenClosed(WorldStore.bounds(station).min(), WorldStore.bounds(station).max()))
                         if ((space.getBlockEntity(pos) instanceof BarrelBlockEntity || space.getBlockEntity(pos) instanceof ChestBlockEntity) && space.getBlockEntity(pos) instanceof net.minecraft.world.Container container && !container.isEmpty())

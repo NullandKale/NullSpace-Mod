@@ -36,10 +36,10 @@ public final class FarmGalleryGameTest
                 ctx.assertTrue(chest != null && chest.getContainerSize() == 54, "A double chest touches the Drone Bay at " + side + ": " + (chest == null ? "none" : chest.getContainerSize() + " slots"));
             }
             var box = new AABB(built.origin().getX(), built.origin().getY() - 3, built.origin().getZ(), built.origin().getX() + FarmGallery.WIDTH, built.origin().getY() + FarmGallery.CLEAR, built.origin().getZ() + FarmGallery.DEPTH);
-            var frames = level.getEntitiesOfClass(ItemFrame.class, box);
+            var frames = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box);
             ctx.assertTrue(frames.size() == 6 && frames.stream().anyMatch(f -> f.getItem().is(FarmBlocks.CARGO_SCOOP.asItem())), "Six new items hang on the wall: " + frames.size());
             var again = FarmGallery.build(server, owner);
-            ctx.assertTrue(again.equals(built) && level.getEntitiesOfClass(ItemFrame.class, box).size() == 6 && FarmMachines.running(level, again.farm()).isPresent(), "A second build replaces the first: " + level.getEntitiesOfClass(ItemFrame.class, box).size() + " frames");
+            ctx.assertTrue(again.equals(built) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).size() == 6 && FarmMachines.running(level, again.farm()).isPresent(), "A second build replaces the first: " + com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).size() + " frames");
             ctx.succeed();
         }
         finally
@@ -50,8 +50,8 @@ public final class FarmGalleryGameTest
                 for (var machine : new BlockPos[]{built.farm(), built.laser(), built.scoop()})
                     level.setBlock(machine, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 var box = new AABB(built.origin()).inflate(FarmGallery.WIDTH + FarmGallery.CLEAR);
-                level.getEntitiesOfClass(Drone.class, box).forEach(Drone::discard);
-                level.getEntitiesOfClass(ItemEntity.class, box).forEach(ItemEntity::discard);
+                com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Drone.class, box).forEach(Drone::discard);
+                com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, box).forEach(ItemEntity::discard);
             }
             server.getPlayerList().remove(owner);
         }

@@ -284,6 +284,9 @@ public final class JourneySignalGameTest
         {
             var box = WorldStore.bounds(ship).box();
             ctx.assertTrue(SiteThreats.reinforce(space, ship) == null && ship.getIntOr("reinforcements", 0) == 0, "Nobody comes before the time is up");
+            // The site's crew is dealt with first, as by a boarding party: no reinforcement comes to a site already holding 6 + danger hostiles, and the
+            // crew and its pests alone come close to that.
+            spawned.forEach(Mob::discard);
             int arrived = 0;
             for (int round = 1; round <= 5; round++)
             {

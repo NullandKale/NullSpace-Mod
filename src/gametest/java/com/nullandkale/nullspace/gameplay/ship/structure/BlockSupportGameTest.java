@@ -114,7 +114,7 @@ public final class BlockSupportGameTest
             variants++;
         }
         ctx.assertTrue(types.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE.stream().filter(BlockSupport::portable).map(t -> BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(t).getPath()).collect(java.util.stream.Collectors.toSet())), "Every portable BE type must have a tested representative: " + types);
-        ctx.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, net.minecraft.world.phys.AABB.encapsulatingFullBlocks(source.offset(-2, -2, -2), target.offset(3, 3, 3))).isEmpty(), "Snapshot placement/removal cannot spill inventories, books, pots or music discs");
+        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.item.ItemEntity.class, net.minecraft.world.phys.AABB.encapsulatingFullBlocks(source.offset(-2, -2, -2), target.offset(3, 3, 3))).isEmpty(), "Snapshot placement/removal cannot spill inventories, books, pots or music discs");
         var rows = BlockSupport.catalog();
         ctx.assertTrue(rows.size() == BuiltInRegistries.BLOCK.stream().filter(b -> BuiltInRegistries.BLOCK.getKey(b).getNamespace().equals("minecraft")).count(), "Catalog must cover every vanilla block");
         var report = level.getServer().getWorldPath(LevelResource.ROOT).resolve("ship-block-support.json");
@@ -158,7 +158,7 @@ public final class BlockSupportGameTest
         TransferRecovery.place(level, template, to);
         for (int i = 0; i < states.size(); i++)
             ctx.assertTrue(level.getBlockState(to.east(i)).equals(states.get(i)), "Snapshot placement must preserve stable powered block state");
-        ctx.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.PrimedTnt.class, net.minecraft.world.phys.AABB.encapsulatingFullBlocks(to.offset(-1, -1, -1), to.offset(4, 2, 2))).isEmpty(), "Transport is not a fresh TNT placement/ignition");
+        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.item.PrimedTnt.class, net.minecraft.world.phys.AABB.encapsulatingFullBlocks(to.offset(-1, -1, -1), to.offset(4, 2, 2))).isEmpty(), "Transport is not a fresh TNT placement/ignition");
         ctx.assertTrue(((ShipBlockEventsAccessor) level).nullspace$blockEvents().stream().noneMatch(e -> e.pos().equals(to.east(2))), "Transport cannot queue a new piston action");
         ctx.succeed();
     }

@@ -101,6 +101,10 @@ public final class LandingClearanceGameTest
                 {
                     ShipService.inspect(bed.level(), WorldStore.pos(bed.ship(), "controller"));
                 }
+                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                {
+                    throw loading;
+                }
                 catch (IllegalArgumentException expected)
                 {
                     refused = true;

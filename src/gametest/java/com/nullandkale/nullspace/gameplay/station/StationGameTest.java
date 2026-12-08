@@ -113,7 +113,7 @@ public final class StationGameTest
         // What hung or stood in the vessel stays behind when its blocks go: an item frame left in an orbit slot blocks every later
         // ship that wants it ("The destination is occupied"), in whichever test runs next in the same server. A generated ship is wider than the
         // box its record gives it, so the sweep reaches well past it (fixtures are at least 128 blocks apart).
-        for (var entity : level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, WorldStore.bounds(s).box().inflate(40), e -> !(e instanceof net.minecraft.world.entity.player.Player)))
+        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(s).box().inflate(40)).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
             entity.discard();
     }
 
@@ -295,6 +295,10 @@ public final class StationGameTest
             {
                 DockingPorts.readPort(level, s, ports.getFirst().controller(), true);
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException expected)
             {
                 rejected = true;
@@ -328,6 +332,10 @@ public final class StationGameTest
             {
                 ComputerTerminal.authorize(other, new TerminalPackets.Request(open.session(), ComputerTerminal.Action.STATION_GENERATE, "", ""));
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException expected)
             {
                 denied = true;
@@ -337,6 +345,10 @@ public final class StationGameTest
             try
             {
                 ComputerTerminal.authorize(p, new TerminalPackets.Request(open.session(), ComputerTerminal.Action.LAUNCH, "", ""));
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
             }
             catch (IllegalArgumentException expected)
             {
@@ -564,6 +576,10 @@ public final class StationGameTest
             {
                 DockingPorts.readPort(level, station, target.controller(), true);
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException expected)
             {
                 rejected = true;
@@ -738,6 +754,10 @@ public final class StationGameTest
             try
             {
                 DockingManeuver.request(pc, c, b.getStringOr("id", ""), port);
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
             }
             catch (IllegalArgumentException expected)
             {

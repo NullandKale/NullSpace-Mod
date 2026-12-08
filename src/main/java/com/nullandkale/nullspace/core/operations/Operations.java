@@ -142,7 +142,15 @@ public final class Operations
 
         private Needs()
         {
-            needing = needed::add;
+            // What a request inside another needs, the outer one needs too: a command that waits for its own areas, run by a test or an operation, still
+            // tells them what it waits for.
+            var forward = outer;
+            needing = other ->
+            {
+                needed.add(other);
+                if (forward != null)
+                    forward.accept(other);
+            };
         }
 
         /** The operations the request said it needs that have not finished. */

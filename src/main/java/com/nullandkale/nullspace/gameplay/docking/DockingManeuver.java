@@ -153,6 +153,10 @@ public final class DockingManeuver
             DockJoin.placement(p.level(), own, sourcePort, target, destination, arm, DockJoin.hull(p.level(), own));
             gap = arm;
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException apart)
         {
             join = false;

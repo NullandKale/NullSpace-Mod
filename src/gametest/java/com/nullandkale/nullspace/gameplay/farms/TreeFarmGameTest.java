@@ -134,7 +134,7 @@ public final class TreeFarmGameTest
 
     private static int drones(ServerLevel level, Farm farm)
     {
-        return level.getEntities(FarmBlocks.DRONE, farm.space(), drone -> true).size();
+        return com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, com.nullandkale.nullspace.gameplay.farms.Drone.class, farm.space()).size();
     }
 
     @GameTest(maxTicks = 2400)

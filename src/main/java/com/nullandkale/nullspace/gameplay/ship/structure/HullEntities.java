@@ -35,13 +35,64 @@ public final class HullEntities
         return result;
     }
 
+    /**
+     * The loaded entity with this id, hidden or not, or null. {@code level.getEntity(uuid)} knows only the visible ones, so an entity added to a chunk loaded
+     * this tick (a restored passenger, a mount teleported aboard) is not found there until the chunk's promotion runs: the level still knows its id, and the
+     * sections are searched for it.
+     */
+    public static Entity byId(ServerLevel level, UUID id)
+    {
+        var manager = ((ServerLevelEntitiesAccessor) level).nullspace$entities();
+        if (!manager.isLoaded(id))
+            return null;
+        var visible = level.getEntity(id);
+        if (visible != null)
+            return visible;
+        var sections = ((EntitySectionsAccessor) manager).nullspace$sections();
+        var chunks = sections.getAllChunksWithExistingSections().iterator();
+        while (chunks.hasNext())
+        {
+            var found = sections.getExistingSectionsInChunk(chunks.nextLong()).flatMap(section -> section.getEntities()).filter(entity -> !entity.isRemoved() && entity.getUUID().equals(id)).findFirst();
+            if (found.isPresent())
+                return found.get();
+        }
+        return null;
+    }
+
+    /** Whether the entity is in the level now, hidden or not: added and not removed. The check after adding one, which {@code getEntity(uuid) == entity} is not for a chunk loaded this tick. */
+    public static boolean registered(ServerLevel level, Entity entity)
+    {
+        return !entity.isRemoved() && byId(level, entity.getUUID()) == entity;
+    }
+
     /** Thrown by work that needs an area's creatures and items before they have loaded; the work has already said it needs the load ({@link #ready}). */
     public static final class StillLoading extends com.nullandkale.nullspace.core.operations.NotReady
     {
         StillLoading()
         {
-            super("The area's creatures and items are loading");
+            this("The area's creatures and items are loading");
         }
+
+        StillLoading(String message)
+        {
+            super(message);
+        }
+    }
+
+    /**
+     * For work that reads only an area's blocks (a hull's shape, a shot's path, a pad's ship): throws {@link StillLoading}, having said the work needs the
+     * area's load, if a chunk of it has no blocks loaded yet. Its creatures and items need not have loaded: those of a chunk loaded this tick are only taken
+     * up after its promotion, and work that builds there and reads it back in the same tick (a test, a start) would otherwise always wait.
+     */
+    public static void requireBlocks(ServerLevel level, HullScan.Bounds bounds)
+    {
+        for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
+            for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
+                if (!level.hasChunk(x, z))
+                {
+                    com.nullandkale.nullspace.core.operations.Operations.needs(load(level, bounds));
+                    throw new StillLoading("The area is loading");
+                }
     }
 
     /** As {@link #ready}, throwing {@link StillLoading} if the area is not loaded yet. */

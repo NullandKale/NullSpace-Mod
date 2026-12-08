@@ -77,7 +77,7 @@ public final class PadGallery
             throw new IllegalArgumentException("No room above the terrain for a gallery.");
         var origin = new BlockPos(x, y, z);
         var box = new AABB(x - 2, y - 6, z - 2, x + WIDTH + 2, y + CLEAR + 2, z + DEPTH + 2);
-        level.getEntitiesOfClass(ItemFrame.class, box).forEach(ItemFrame::discard);
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).forEach(ItemFrame::discard);
         // A field of grass over dirt and stone, deep enough that the wreck's craters stay in it.
         for (int dx = 0; dx < WIDTH; dx++)
             for (int dz = 0; dz < DEPTH; dz++)
@@ -96,7 +96,7 @@ public final class PadGallery
         long seed = level.getSeed() ^ wrecked.computer().asLong();
         CrashSites.wreckRing(level, site, wrecked.computer(), seed);
         CrashSites.explode(level, site, seed, null);
-        level.getEntitiesOfClass(ItemEntity.class, box).forEach(ItemEntity::discard);
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, box).forEach(ItemEntity::discard);
         // The package on a post between the pads, facing the visitor.
         var post = origin.offset(MARGIN + RING + GAP / 2, 1, MARGIN + RING / 2);
         for (int up = 0; up < 3; up++)

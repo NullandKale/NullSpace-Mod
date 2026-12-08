@@ -114,11 +114,11 @@ public final class BuildPreviews
         if (height == 0)
             throw new IllegalArgumentException("There is no ship clearance above this pad. Move the pad above it or leave more vertical" + " room.");
         var bounds = new HullScan.Bounds(new BlockPos(pad.minX(), pad.y() + 1, pad.minZ()), new BlockPos(pad.maxX(), pad.y() + height, pad.maxZ()));
+        // A ship area still loading names the load: the pad computer turns the preview on once it has loaded (Requests), and a refresh waits for it.
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.requireBlocks(level, bounds);
         var queue = new ArrayDeque<BlockPos>();
         for (var pos : BlockPos.betweenClosed(bounds.min(), bounds.max()))
         {
-            if (!level.hasChunkAt(pos))
-                throw new IllegalArgumentException("The ship area is still loading. Wait a moment and enable the preview again.");
             if (ModBlocks.navigation(level.getBlockState(pos)))
                 queue.add(pos.immutable());
         }
@@ -242,6 +242,10 @@ public final class BuildPreviews
                             }
                             a.dirty = false;
                         }
+                    }
+                    catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                    {
+                        // Still dirty: refreshed once the area has loaded.
                     }
                     catch (IllegalArgumentException invalid)
                     {

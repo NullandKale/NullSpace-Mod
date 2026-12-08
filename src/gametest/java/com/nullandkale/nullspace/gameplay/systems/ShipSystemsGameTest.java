@@ -151,6 +151,10 @@ public final class ShipSystemsGameTest
         {
             ComputerTerminal.authorize(player, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.FIRE, "", "", ShipSystems.revision(level, ship)));
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             wrongAction = true;
@@ -163,6 +167,10 @@ public final class ShipSystemsGameTest
         {
             ComputerTerminal.authorize(stranger, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.DEVICE_REFRESH, "", ""));
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             stolen = true;
@@ -174,6 +182,10 @@ public final class ShipSystemsGameTest
         try
         {
             ComputerTerminal.authorize(player, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.DEVICE_ENABLE, "", "", revision));
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
         }
         catch (IllegalArgumentException expected)
         {
@@ -188,6 +200,10 @@ public final class ShipSystemsGameTest
         {
             EquipmentPanel.equipmentAction(player, base.offset(0, 3, 3), ComputerTerminal.Action.DEVICE_RESET);
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             wrongHardware = true;
@@ -198,6 +214,10 @@ public final class ShipSystemsGameTest
         try
         {
             ComputerTerminal.authorize(player, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.DEVICE_REFRESH, "", ""));
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
         }
         catch (IllegalArgumentException expected)
         {
@@ -302,6 +322,10 @@ public final class ShipSystemsGameTest
             {
                 ComputerTerminal.authorize(player, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.CLOSE_DOORS, "", "", -1));
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException e)
             {
                 stale = true;
@@ -345,6 +369,10 @@ public final class ShipSystemsGameTest
                                 try
                                 {
                                     SystemsConsole.action(player, console, ComputerTerminal.Action.OPEN_DOORS);
+                                }
+                                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                                {
+                                    throw loading;
                                 }
                                 catch (IllegalArgumentException expected)
                                 {

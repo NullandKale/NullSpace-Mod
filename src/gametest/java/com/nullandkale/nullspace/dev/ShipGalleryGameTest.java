@@ -41,6 +41,10 @@ public final class ShipGalleryGameTest
             {
                 ShipService.inspect(level, gallery.controller(plot.number()));
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException error)
             {
                 failure = error.getMessage();

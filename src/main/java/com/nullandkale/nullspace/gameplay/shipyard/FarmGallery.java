@@ -95,8 +95,8 @@ public final class FarmGallery
             throw new IllegalArgumentException("No room above the terrain for a gallery.");
         var origin = new BlockPos(x, y, z);
         var box = new AABB(x - 2, y - 3, z - 2, x + WIDTH + 2, y + CLEAR + 2, z + DEPTH + 2);
-        level.getEntitiesOfClass(Drone.class, box).forEach(Drone::discard);
-        level.getEntitiesOfClass(ItemFrame.class, box).forEach(ItemFrame::discard);
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Drone.class, box).forEach(Drone::discard);
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).forEach(ItemFrame::discard);
         // A field of grass over dirt and stone, with clear sky over it: the trees grow tall.
         for (int dx = 0; dx < WIDTH; dx++)
             for (int dz = 0; dz < DEPTH; dz++)
@@ -114,7 +114,7 @@ public final class FarmGallery
         ShipGallery.label(level, origin.offset(4 + (SIZE + 2) / 2, 1, (DEPTH - SIZE - 2) / 2 - 2), DyeColor.GREEN, "Tree Farm", "four drones", "on a cobblestone", "ring");
         ShipGallery.label(level, origin.offset(40, 1, DEPTH / 2 - 10), DyeColor.GREEN, "Mining Laser", "TNT down", "its shaft", "into the chest");
         // The last gallery's machines dropped what they held as they were replaced.
-        level.getEntitiesOfClass(ItemEntity.class, box).forEach(ItemEntity::discard);
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, box).forEach(ItemEntity::discard);
         ShipGallery.label(level, origin.offset(64, 1, DEPTH / 2 + 3), DyeColor.GREEN, "Drone Bay", "works aboard", "a ship, one side", "open to space");
         return new Built(origin, farm, laser, scoop);
     }

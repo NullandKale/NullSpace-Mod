@@ -87,7 +87,7 @@ public final class Boarding
             to = null;
             for (var cell : BlockPos.betweenClosed(WorldStore.bounds(target).min(), WorldStore.bounds(target).max()))
             {
-                if (!StationGraph.standing(p.level(), cell) || !p.level().getEntities(null, new AABB(cell).expandTowards(0, 1, 0)).isEmpty())
+                if (!StationGraph.standing(p.level(), cell) || !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(p.level(), net.minecraft.world.entity.Entity.class, new AABB(cell).expandTowards(0, 1, 0)).isEmpty())
                     continue;
                 if (ShipAir.breathable(p.level(), target, cell.above()))
                 {
@@ -350,7 +350,7 @@ public final class Boarding
                 boolean construction = t.getBooleanOr("construction", false);
                 boolean joined = captured(source, target);
                 var at = WorldStore.pos(t, "at");
-                if (!StationGraph.standing(p.level(), at) || !p.level().getEntities(null, new AABB(at).expandTowards(0, 1, 0)).isEmpty())
+                if (!StationGraph.standing(p.level(), at) || !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(p.level(), net.minecraft.world.entity.Entity.class, new AABB(at).expandTowards(0, 1, 0)).isEmpty())
                     throw new IllegalArgumentException("Arrival position became obstructed");
                 if (t.getLongOr("sourcePort", 0) != 0)
                 {

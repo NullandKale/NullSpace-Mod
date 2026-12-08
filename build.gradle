@@ -317,11 +317,9 @@ tasks.named('runGameTest', JavaExec).configure {
     // ran out beside the large hab gallery (the release CI of November 29). Its world is thrown away, so a finished run stops without saving it.
     maxHeapSize = '6g'
     jvmArgs '-Dnullspace.test.discardWorld=true'
-    // -PgametestCpus=2 gives the server as few processors as a CI runner, so its chunk and entity loading lags the main thread as there: a test that only
-    // passes because loading finished within the tick that asked fails here too (the release CI of December 7).
-    def cpus = providers.gradleProperty('gametestCpus')
-    if (cpus.present)
-        jvmArgs '-XX:ActiveProcessorCount=' + cpus.get()
+    // A newly loaded chunk becomes visible at the start of the next tick, never within the tick that loaded it, on every machine (testing/LatePromotion):
+    // work that looked for what it had just placed on fresh ground passed here and failed on a CI runner.
+    jvmArgs '-Dnullspace.test.latePromotion=true'
     def sessionsDirectory = serverTestSessions
     doFirst {
         def testDirectory = new File(sessionsDirectory.get().asFile, UUID.randomUUID().toString())

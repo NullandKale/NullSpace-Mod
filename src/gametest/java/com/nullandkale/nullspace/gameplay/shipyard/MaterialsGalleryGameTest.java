@@ -41,12 +41,12 @@ public final class MaterialsGalleryGameTest
         ctx.assertTrue(fluid >= 20, "The basin and the geode hold the green fluid: " + fluid);
         ctx.assertTrue(glass > 20, "A pane of glass covers the cut geode: " + glass);
         ctx.assertTrue(turrets == 1 && bays == 1, "One turret and one repair bay");
-        ctx.assertTrue(level.getEntitiesOfClass(ItemFrame.class, box).size() == 6, "Four items and the two saplings hang on frames");
-        var withers = level.getEntitiesOfClass(SpaceWither.class, box);
+        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).size() == 6, "Four items and the two saplings hang on frames");
+        var withers = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, SpaceWither.class, box);
         ctx.assertTrue(withers.size() == 1 && withers.getFirst().isNoAi() && withers.getFirst().isInvulnerable(), "One space wither stands still and cannot be hurt");
         MaterialsGallery.build(server);
-        ctx.assertTrue(level.getEntitiesOfClass(SpaceWither.class, box).size() == 1 && level.getEntitiesOfClass(ItemFrame.class, box).size() == 6, "A second build replaces the first");
-        level.getEntitiesOfClass(SpaceWither.class, box).forEach(w -> w.discard());
+        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, SpaceWither.class, box).size() == 1 && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).size() == 6, "A second build replaces the first");
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, SpaceWither.class, box).forEach(w -> w.discard());
         ctx.succeed();
     }
 }

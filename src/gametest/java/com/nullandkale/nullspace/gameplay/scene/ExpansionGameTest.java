@@ -109,6 +109,10 @@ public final class ExpansionGameTest
         {
             ShipSensors.scan(level, f.ship, true);
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             rejected = true;
@@ -329,6 +333,10 @@ public final class ExpansionGameTest
         try
         {
             SystemsConsole.automation(level, f.ship, f.terminal, "supply on");
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
         }
         catch (IllegalArgumentException expected)
         {

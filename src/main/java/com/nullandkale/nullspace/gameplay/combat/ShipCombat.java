@@ -55,6 +55,9 @@ public final class ShipCombat
 
     public static Hit trace(ServerLevel level, CompoundTag ship, Vec3 origin, Vec3 direction, double range)
     {
+        // The shot's path reads the target's blocks: a hull whose blocks are still loading names the load, and a player's shot goes once it has loaded
+        // (Requests). Nothing has changed yet, so the shot runs again from the start. The blast reaches the creatures aboard later, from its queued event.
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.requireBlocks(level, WorldStore.bounds(ship));
         var pose = SceneService.pose(ship);
         var o = pose.toLocal(origin);
         var d = pose.directionToLocal(direction);
@@ -73,8 +76,6 @@ public final class ShipCombat
             var p = base.offset(x, y, z);
             if (!bounds.contains(p))
                 break;
-            if (!level.hasChunkAt(p))
-                throw new IllegalArgumentException("Target terrain is loading; try again");
             var state = level.getBlockState(p);
             if (!state.isAir())
             {
@@ -335,8 +336,8 @@ public final class ShipCombat
                 {
                     var uuid = UUID.fromString(event.getStringOr("attacker", ""));
                     for (var world : server.getAllLevels())
-                        if (world.getEntity(uuid) != null)
-                            actor = world.getEntity(uuid);
+                        if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(world, uuid) != null)
+                            actor = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(world, uuid);
                 }
                 apply(level, ship, Vec3.atLowerCornerOf(base).add(event.getDoubleOr("x", 0), event.getDoubleOr("y", 0), event.getDoubleOr("z", 0)), event.getFloatOr("power", 4), actor, event.getStringOr("id", ""));
                 iterator.remove();

@@ -110,7 +110,7 @@ public final class CargoTravelGameTest
             for (var e : HullEntities.inBounds(space, WorldStore.bounds(ship)))
                 moved.put(e.getUUID(), e);
             for (var id : ids)
-                ctx.assertTrue(moved.containsKey(id) && level.getEntity(id) == null, "Exactly one copy of each occupant arrives in space: " + id);
+                ctx.assertTrue(moved.containsKey(id) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id) == null, "Exactly one copy of each occupant arrives in space: " + id);
             ctx.assertTrue(moved.get(llama.getUUID()) instanceof Leashable l && l.getLeashHolder() != null && l.getLeashHolder().getUUID().equals(trader.getUUID()), "The trader's llama is still leashed to the trader");
             ctx.assertTrue(moved.get(cow.getUUID()) instanceof Leashable l && l.getLeashHolder() == player, "The cow is still on the lead the player holds");
             ctx.assertTrue(moved.get(pig.getUUID()).getVehicle() != null && moved.get(pig.getUUID()).getVehicle().getUUID().equals(boat.getUUID()), "The pig is still riding the boat");

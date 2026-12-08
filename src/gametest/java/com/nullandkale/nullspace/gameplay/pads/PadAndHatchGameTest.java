@@ -225,6 +225,10 @@ public final class PadAndHatchGameTest
             {
                 ComputerTerminal.authorize(p, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.PREVIEW_PAD, "", ""));
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException expectedError)
             {
                 rejected = expectedError.getMessage().contains("does not belong");

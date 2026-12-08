@@ -72,7 +72,7 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
                     ShipService.preflight(world.getConnection().getServerPlayer().level(), helm[0]);
                     return true;
                 }
-                catch (IllegalArgumentException loading)
+                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
                 {
                     return false;
                 }

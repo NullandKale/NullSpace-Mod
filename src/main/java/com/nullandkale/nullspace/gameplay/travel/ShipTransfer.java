@@ -797,7 +797,7 @@ final class ShipTransfer
         }
         for (var rider : riderPositions.entrySet())
         {
-            var entity = target.getEntity(rider.getKey());
+            var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, rider.getKey());
             if (entity != null)
             {
                 entity.snapTo(rider.getValue().x, rider.getValue().y, rider.getValue().z, riderYaws.get(rider.getKey()), entity.getXRot());
@@ -807,20 +807,20 @@ final class ShipTransfer
             player.teleport(new TeleportTransition(target, transform.apply(player.position()), Vec3.ZERO, transform.yaw(player.getYRot()), player.getXRot(), TeleportTransition.PLACE_PORTAL_TICKET));
         for (var mount : mounts.entrySet())
         {
-            var vehicle = target.getEntity(mount.getValue());
+            var vehicle = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, mount.getValue());
             if (vehicle != null)
                 mount.getKey().startRiding(vehicle, true, true);
         }
         for (var leash : leashes.entrySet())
         {
-            var holder = target.getEntity(leash.getValue());
-            if (target.getEntity(leash.getKey()) instanceof Leashable leashed && holder != null)
+            var holder = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, leash.getValue());
+            if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, leash.getKey()) instanceof Leashable leashed && holder != null)
                 leashed.setLeashedTo(holder, true);
         }
         for (var tied : posts.entrySet())
         {
             var at = transform.apply(tied.getValue());
-            if (!(target.getEntity(tied.getKey()) instanceof Leashable leashed))
+            if (!(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, tied.getKey()) instanceof Leashable leashed))
                 continue;
             if (target.getBlockState(at).is(net.minecraft.tags.BlockTags.FENCES))
                 leashed.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(target, at), true);
@@ -829,7 +829,7 @@ final class ShipTransfer
         }
         for (var id : snapped)
         {
-            var animal = target.getEntity(id);
+            var animal = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, id);
             if (animal != null)
                 animal.spawnAtLocation(target, net.minecraft.world.item.Items.LEAD);
         }

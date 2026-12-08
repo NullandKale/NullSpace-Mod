@@ -281,7 +281,7 @@ public final class StationBuilds
             var before = p.level().getBlockState(base.offset(e.getKey()));
             if (!before.isAir() && !before.equals(e.getValue()) && !before.equals(foundation.get(e.getKey())) && !before.equals(seamExpected.get(e.getKey())) && !e.getKey().equals(oldCore))
                 throw new IllegalArgumentException("Module is obstructed at " + base.offset(e.getKey()).toShortString() + "; existing construction is preserved");
-            if (!e.getValue().isAir() && !before.equals(e.getValue()) && !p.level().getEntities(null, new AABB(base.offset(e.getKey()))).isEmpty())
+            if (!e.getValue().isAir() && !before.equals(e.getValue()) && !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(p.level(), net.minecraft.world.entity.Entity.class, new AABB(base.offset(e.getKey()))).isEmpty())
                 throw new IllegalArgumentException("Move occupants out of the module footprint first");
         }
         var build = BuildJournal.begin(p.level(), "station-room", List.of(s.getStringOr("id", "")), out.keySet().stream().map(base::offset).toList());
@@ -326,7 +326,7 @@ public final class StationBuilds
         for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
             if (!oldBounds.contains(at) && !level.getBlockState(at).isAir())
                 throw new IllegalArgumentException("Expansion is obstructed at " + at.toShortString() + "; existing blocks are preserved");
-        if (level.getEntities(null, bounds.box()).stream().anyMatch(e -> !oldBounds.box().contains(e.position())))
+        if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, bounds.box()).stream().anyMatch(e -> !oldBounds.box().contains(e.position())))
             throw new IllegalArgumentException("Move occupants out of the new station build area before expanding");
         com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(level.getServer(), "expand-station", () ->
         {
@@ -421,7 +421,7 @@ public final class StationBuilds
                 var blocks = s.getListOrEmpty("stationBuild");
                 int index = progress.getOrDefault(id, 0);
                 boolean regeneration = s.getBooleanOr("stationRegeneration", false);
-                if (regeneration && level.getEntities(null, WorldStore.bounds(s).box()).stream().anyMatch(e -> e instanceof ServerPlayer))
+                if (regeneration && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(s).box()).stream().anyMatch(e -> e instanceof ServerPlayer))
                 {
                     waitingFor[0] = "players aboard the station being regenerated";
                     return null;
@@ -436,7 +436,7 @@ public final class StationBuilds
                         waitingFor[0] = "the area's creatures and items loading";
                         return null;
                     }
-                    for (var entity : level.getEntities(null, WorldStore.bounds(s).box()))
+                    for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(s).box()))
                         if (!(entity instanceof net.minecraft.world.entity.player.Player))
                             entity.discard();
                 }

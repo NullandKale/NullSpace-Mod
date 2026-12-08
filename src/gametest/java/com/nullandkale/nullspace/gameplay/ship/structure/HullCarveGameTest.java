@@ -79,7 +79,7 @@ public final class HullCarveGameTest
                         return;
                     }
                 }
-                catch (IllegalArgumentException loading)
+                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
                 {
                     ctx.assertTrue(loading.getMessage().contains("loading"), "Only entity loading may delay the move: " + loading.getMessage());
                     return;

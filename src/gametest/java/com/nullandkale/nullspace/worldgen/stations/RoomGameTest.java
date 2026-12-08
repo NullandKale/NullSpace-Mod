@@ -177,9 +177,9 @@ public final class RoomGameTest
         TestWaits.loaded(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(180, 40, 260)), () ->
         {
             var area = new AABB(origin).expandTowards(200, 40, 280);
-            int frames = level.getEntitiesOfClass(ItemFrame.class, area).size();
-            int stands = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, area).size();
-            int animals = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, area).size();
+            int frames = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, area).size();
+            int stands = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ArmorStand.class, area).size();
+            int animals = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.animal.Animal.class, area).size();
             for (var chunk : forced)
                 com.nullandkale.nullspace.testing.TestWaits.release(ctx, level, (int) chunk[0], (int) chunk[1]);
             ctx.assertTrue(frames >= 20, "The gallery hung item frames: " + frames);

@@ -64,7 +64,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                     ShipService.preflight(p.level(), launchHelm[0]);
                     return true;
                 }
-                catch (IllegalArgumentException loading)
+                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
                 {
                     return false;
                 }
@@ -286,6 +286,10 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                         try
                         {
                             TravelService.request(p, WorldStore.pos(SceneService.observer(p), "controller"), "id:" + PadRegistry.read(server).stream().filter(pad -> pad.dimension().equals("minecraft:overworld")).findFirst().orElseThrow().id(), ShipService.preflight(p.level(), WorldStore.pos(SceneService.observer(p), "controller")));
+                        }
+                        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                        {
+                            throw loading;
                         }
                         catch (IllegalArgumentException expected)
                         {

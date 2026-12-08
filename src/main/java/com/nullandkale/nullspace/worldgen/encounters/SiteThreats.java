@@ -129,7 +129,7 @@ public final class SiteThreats
         if (danger < 1 || done >= danger * 2 || heat < (done + 1) * REINFORCE_TICKS)
             return null;
         var bounds = WorldStore.bounds(ship);
-        if (level.getEntitiesOfClass(Mob.class, bounds.box(), m -> m instanceof net.minecraft.world.entity.monster.Enemy).size() >= 6 + danger)
+        if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, bounds.box()).stream().filter(m -> m instanceof net.minecraft.world.entity.monster.Enemy).toList().size() >= 6 + danger)
             return null;
         var aboard = level.players().stream().filter(p -> p.isAlive() && SceneService.observer(p) != null && LocalSpaces.address(SceneService.observer(p)).equals(address)).toList();
         var random = RandomSource.create(ship.getLongOr("encounterSeed", 1) ^ (done + 1) * 0x9E3779B97F4A7C15L);

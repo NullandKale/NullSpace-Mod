@@ -233,6 +233,10 @@ public final class StationStructureGameTest
                         {
                             StationSpace.extent(out, true);
                         }
+                        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                        {
+                            throw loading;
+                        }
                         catch (IllegalArgumentException e)
                         {
                             problems.add(spec.description() + ": " + e.getMessage());

@@ -396,7 +396,7 @@ public final class TransferRecovery
         for (var level : server.getAllLevels())
             for (var id : ids)
             {
-                var entity = level.getEntity(id);
+                var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id);
                 if (entity != null)
                     entity.discard();
             }
@@ -408,7 +408,7 @@ public final class TransferRecovery
             if (entity == null)
                 throw new Unrecoverable("Could not restore a build's passenger");
             level.addFreshEntityWithPassengers(entity);
-            if (entity.isRemoved() || level.getEntity(entity.getUUID()) != entity)
+            if (entity.isRemoved() || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, entity.getUUID()) != entity)
                 throw new Unrecoverable("Could not register a build's restored passenger");
         }
     }
@@ -430,7 +430,7 @@ public final class TransferRecovery
             if (entity == null)
                 throw new Unrecoverable("Could not restore passenger " + id);
             source.addFreshEntityWithPassengers(entity);
-            if (entity.isRemoved() || source.getEntity(entity.getUUID()) != entity)
+            if (entity.isRemoved() || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(source, entity.getUUID()) != entity)
                 throw new Unrecoverable("Could not establish authoritative passenger " + id + " (" + entity.getType() + ", removed " + entity.isRemoved() + ", reason " + entity.getRemovalReason() + ")");
         }
         // A fence-post knot is never journaled: an animal leaves one at the destination when it is tied there. With the

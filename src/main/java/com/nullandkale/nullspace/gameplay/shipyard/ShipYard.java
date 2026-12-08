@@ -118,7 +118,7 @@ public final class ShipYard
                 continue;
             if (TransferLocks.areaBusy(level, new HullScan.Bounds(new BlockPos(x, y, z), new BlockPos(x + WIDTH - 1, y + 33, z + DEPTH - 1))))
                 continue;
-            if (!level.getEntities((net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(x, y, z, x + WIDTH, y + 34, z + DEPTH), e -> e.isAlive()).isEmpty())
+            if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new net.minecraft.world.phys.AABB(x, y, z, x + WIDTH, y + 34, z + DEPTH)).stream().filter(e -> e.isAlive()).toList().isEmpty())
                 continue;
             String prefix = "Yard";
             for (int suffix = 2; conflicts(server, prefix); suffix++)

@@ -68,6 +68,10 @@ public final class AuthoringGameTest
         {
             Authoring.preview(player, "not_a_site", 0, 1);
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             refused = expected.getMessage().contains("derelict_survey");

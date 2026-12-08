@@ -60,7 +60,7 @@ public final class OurMobsGameTest
     private static List<Item> collect(ServerLevel level, Vec3 at)
     {
         var out = new ArrayList<Item>();
-        for (var item : level.getEntitiesOfClass(ItemEntity.class, new AABB(at.x - 1.2, at.y - 3, at.z - 1.2, at.x + 1.2, at.y + 3, at.z + 1.2)))
+        for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, new AABB(at.x - 1.2, at.y - 3, at.z - 1.2, at.x + 1.2, at.y + 3, at.z + 1.2)))
         {
             for (int i = 0; i < item.getItem().getCount(); i++)
                 if (RAW.contains(item.getItem().getItem()))

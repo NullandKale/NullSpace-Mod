@@ -86,7 +86,7 @@ public final class Turrets
         var box = new AABB(pos).inflate(RANGE);
         LivingEntity best = null;
         double distance = Double.MAX_VALUE;
-        java.util.List<? extends LivingEntity> candidates = hostile ? level.getEntitiesOfClass(Player.class, box, p -> !p.isCreative() && !p.isSpectator()) : level.getEntitiesOfClass(Mob.class, box, m -> m instanceof Enemy);
+        java.util.List<? extends LivingEntity> candidates = hostile ? com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Player.class, box).stream().filter(p -> !p.isCreative() && !p.isSpectator()).toList() : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, box).stream().filter(m -> m instanceof Enemy).toList();
         for (var candidate : candidates)
         {
             double d = candidate.distanceToSqr(from);
@@ -104,7 +104,7 @@ public final class Turrets
     private static void gather(ServerLevel level, TurretBlockEntity turret, BlockPos pos)
     {
         var box = new AABB(pos).inflate(REACH);
-        for (var item : level.getEntitiesOfClass(ItemEntity.class, box))
+        for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, box))
         {
             var rest = turret.insert(item.getItem());
             if (rest.isEmpty())
@@ -112,7 +112,7 @@ public final class Turrets
             else
                 item.setItem(rest);
         }
-        for (var orb : level.getEntitiesOfClass(ExperienceOrb.class, box))
+        for (var orb : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ExperienceOrb.class, box))
         {
             turret.addExperience(orb.getValue());
             orb.discard();

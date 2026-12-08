@@ -123,7 +123,7 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
             {
                 int copies = 0;
                 for (var world : server.getAllLevels())
-                    if (world.getEntity(player.getUUID()) == player)
+                    if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(world, player.getUUID()) == player)
                         copies++;
                 if (copies != 1)
                     throw new AssertionError("Player must be registered in exactly one native world, got " + copies);

@@ -209,7 +209,7 @@ public final class LocalMultiplayerTest
             {
                 int copies = 0;
                 for (var world : server.getAllLevels())
-                    if (world.getEntity(player.getUUID()) == player)
+                    if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(world, player.getUUID()) == player)
                         copies++;
                 check(copies == 1, "A connected player must be registered in exactly one native world after arrival");
                 var manager = player.level().getChunkSource().chunkMap.getDistanceManager();
@@ -506,7 +506,7 @@ public final class LocalMultiplayerTest
                 {
                     check(s.getPlayerList().getPlayers().stream().allMatch(p -> p.level().dimension().equals(TravelService.SPACE)), "Both real clients must arrive");
                     var level = s.getLevel(TravelService.SPACE);
-                    check(level.getEntity(mobId[0]) instanceof net.minecraft.world.entity.monster.Creeper mob && mob.getHealth() == 13, "Creeper identity/health must survive multiplayer launch");
+                    check(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, mobId[0]) instanceof net.minecraft.world.entity.monster.Creeper mob && mob.getHealth() == 13, "Creeper identity/health must survive multiplayer launch");
                 });
                 verifyComputeScene(ctx, "initial");
                 await(ctx, "crew-initial.scene");
@@ -546,6 +546,10 @@ public final class LocalMultiplayerTest
                     try
                     {
                         NavigationService.open(crew, helm, true);
+                    }
+                    catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                    {
+                        throw loading;
                     }
                     catch (IllegalArgumentException expected)
                     {
@@ -623,11 +627,11 @@ public final class LocalMultiplayerTest
                         check(p.getInventory().countItem(net.minecraft.world.item.Items.EMERALD) == 11, "Both inventories must survive reconnect and travel");
                     for (var p : s.getPlayerList().getPlayers())
                         check(p.getInventory().countItem(FieldGuide.ITEM) == 1, "Graphical guide items must survive launch, travel and reconnect exactly once");
-                    check(s.overworld().getEntity(mobId[0]) != null && s.getLevel(TravelService.SPACE).getEntity(mobId[0]) == null, "Mob must exist exactly once after return");
+                    check(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(s.overworld(), mobId[0]) != null && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(s.getLevel(TravelService.SPACE), mobId[0]) == null, "Mob must exist exactly once after return");
                     // Items may be picked up by a passenger; either identity or inventory accounts for
                     // the cargo.
                     int gold = s.getPlayerList().getPlayers().stream().mapToInt(p -> p.getInventory().countItem(net.minecraft.world.item.Items.GOLD_INGOT)).sum();
-                    check(s.overworld().getEntity(itemId[0]) != null || gold == 3, "Dropped cargo must survive");
+                    check(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(s.overworld(), itemId[0]) != null || gold == 3, "Dropped cargo must survive");
                     var landedShip = WorldStore.get(s).at(s.overworld(), s.getPlayerList().getPlayers().getFirst().blockPosition());
                     var arrived = com.nullandkale.nullspace.gameplay.travel.MoveTestState.arrived(landedShip, base.offset(6, 3, 3), 3);
                     var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) s.overworld().getBlockEntity(arrived.apply(base.offset(2, 3, 2)));
@@ -765,7 +769,7 @@ public final class LocalMultiplayerTest
                 await(ctx, "crew-remote-camera");
                 dedicated.runOnServer(s ->
                 {
-                    var tnt = s.overworld().getEntity(remoteTnt[0]);
+                    var tnt = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(s.overworld(), remoteTnt[0]);
                     check(tnt instanceof net.minecraft.world.entity.item.PrimedTnt primed && primed.getFuse() == 100, "Camera-only chunks must not advance a TNT fuse");
                     var furnace = (net.minecraft.world.level.block.entity.FurnaceBlockEntity) s.overworld().getBlockEntity(remote.offset(-2, -1, 8));
                     check(furnace != null && furnace.getItem(1).getCount() == 1 && furnace.getItem(2).isEmpty(), "Camera-only chunks must not consume furnace fuel or run block entities");

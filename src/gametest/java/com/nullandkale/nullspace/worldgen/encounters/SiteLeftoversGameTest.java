@@ -62,7 +62,7 @@ public final class SiteLeftoversGameTest
                 return;
             }
             ctx.assertTrue(stand.isRemoved() && item.isRemoved(), "The new place cleared what the earlier one left: stand removed " + stand.isRemoved() + ", item removed " + item.isRemoved());
-            ctx.assertTrue(space.getEntitiesOfClass(ArmorStand.class, bounds.box()).isEmpty() && space.getEntitiesOfClass(ItemEntity.class, bounds.box()).isEmpty(), "Nothing of the earlier place stands in the new one");
+            ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ArmorStand.class, bounds.box()).isEmpty() && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ItemEntity.class, bounds.box()).isEmpty(), "Nothing of the earlier place stands in the new one");
             SpacePopulation.dispose(server, current);
             ctx.succeed();
         };

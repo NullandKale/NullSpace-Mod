@@ -225,7 +225,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                         ShipService.preflight(server.overworld(), helm);
                         return furnace(server.overworld(), furnacePositions.getFirst()).getIntOr("lit_time_remaining", 0) > 0;
                     }
-                    catch (IllegalArgumentException loading)
+                    catch (com.nullandkale.nullspace.core.operations.NotReady loading)
                     {
                         return false;
                     }

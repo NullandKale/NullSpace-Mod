@@ -154,6 +154,10 @@ public final class RockMiningGameTest
         {
             return ShipCombat.fire(player, controller);
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException refused)
         {
             // What the refusal saw: the ship the controller resolves to, and its power, against the test's own record.

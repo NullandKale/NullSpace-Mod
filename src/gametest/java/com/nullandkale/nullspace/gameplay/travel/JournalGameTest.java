@@ -556,119 +556,131 @@ public final class JournalGameTest
         var blocked = targetBase.offset(min.subtract(WorldStore.pos(record, "base")));
         level.setBlock(blocked, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
         var entry = UnresolvedJournals.get(server, journal.getStringOr("id", ""));
-        boolean refused = false;
-        try
+        // The restore loads the journal's areas first and runs again once they have: only then is the occupied pad what refuses it.
+        TestWaits.whenReady(ctx, () ->
         {
-            JournalRestore.restore(server, entry, targetName);
-        }
-        catch (IllegalArgumentException expected)
-        {
-            refused = true;
-        }
-        ctx.assertTrue(refused && level.getBlockState(blocked).is(Blocks.DIAMOND_BLOCK) && UnresolvedJournals.get(server, entry.id()) != null, "An occupied rescue pad is preserved and the original stays locked");
-        level.setBlock(blocked, Blocks.AIR.defaultBlockState(), 18);
-        var rescueLevel = toSpace ? server.getLevel(TravelService.SPACE) : level;
-        String destination = toSpace ? "space" : targetName;
-        // The slot a rescue to space would take now: other tests' ships hold the slots before it.
-        var occupiedSlot = new BlockPos(com.nullandkale.nullspace.testing.TestWaits.firstFreeSlot(server) * TravelService.SPACE_SPACING, 96, 0);
-        var occupiedBlock = occupiedSlot.offset(min.subtract(WorldStore.pos(record, "base")));
-        if (toSpace)
-            rescueLevel.setBlock(occupiedBlock, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
-        var interruptedOnce = new boolean[1];
-        // A restore refused because an area is still loading names the operations it waits for: the attempt runs again once they have finished.
-        Runnable[] attempt = {null};
-        @SuppressWarnings("unchecked")
-        java.util.List<com.nullandkale.nullspace.core.operations.Operation>[] waits = new java.util.List[]{java.util.List.of()};
-        Runnable again = () ->
-        {
-            ctx.assertTrue(!waits[0].isEmpty(), "A refused restore names what it waits for");
-            TestWaits.onAll(ctx, waits[0], attempt[0]);
-        };
-        attempt[0] = () ->
-        {
+            boolean refused = false;
             try
             {
-                if (!interruptedOnce[0])
-                {
-                    var previousHook = TravelService.failureInjector;
-                    try
-                    {
-                        TravelService.failureInjector = stage ->
-                        {
-                            if (stage.equals("PLACED"))
-                                throw new IllegalStateException("rescue commit interrupted");
-                        };
-                        try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
-                        {
-                            try
-                            {
-                                JournalRestore.restore(server, UnresolvedJournals.get(server, entry.id()), destination);
-                            }
-                            finally
-                            {
-                                waits[0] = needs.needed();
-                            }
-                        }
-                        ctx.fail("The rescue commit must be interrupted");
-                    }
-                    catch (IllegalStateException interrupted)
-                    {
-                        ctx.assertTrue(interrupted.getMessage().contains("rescue commit interrupted"), "The intended commit seam was reached");
-                    }
-                    finally
-                    {
-                        TravelService.failureInjector = previousHook;
-                    }
-                    ctx.assertTrue(level.getBlockState(controller).is(ModBlocks.COMPUTER) && level.getEntity(uuid) != null, "Rollback restores the original hull and passenger");
-                    ctx.assertTrue(level.getBlockState(blocked).isAir(), "Rollback leaves the rescue destination empty");
-                    interruptedOnce[0] = true;
-                }
-                var source = server.createCommandSourceStack();
-                server.getCommands().performPrefixedCommand(source, "nullspace recovery show " + entry.id());
-                server.getCommands().performPrefixedCommand(source, "nullspace recovery export " + entry.id());
-                try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
-                {
-                    server.getCommands().performPrefixedCommand(source, "nullspace recovery restore " + entry.id() + " " + destination);
-                    waits[0] = needs.needed();
-                }
-                var restored = store.repository().find(id);
-                var rescuedBase = WorldStore.pos(restored, "base");
-                if (toSpace ? !restored.getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) : !rescuedBase.equals(targetBase))
-                {
-                    // The command reports ordinary saved-entity loading.
-                    again.run();
-                    return;
-                }
-                ctx.assertTrue(restored.getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) && (toSpace ? !rescuedBase.equals(occupiedSlot) : rescuedBase.equals(targetBase)), "The operator command chooses the requested pad or a clear space slot");
-                ctx.assertTrue(level.getBlockState(controller).isAir() && rescueLevel.getEntity(uuid) != null && rescueLevel.getEntity(uuid).getX() >= rescuedBase.getX(), "The old hull is cleared and one authoritative passenger is at the destination");
-                if (toSpace)
-                    ctx.assertTrue((level.getEntity(uuid) == null || level.getEntity(uuid).isRemoved()) && rescueLevel.getBlockState(occupiedBlock).is(Blocks.DIAMOND_BLOCK), "Cross-dimension rescue removes the old entity and preserves the occupied slot");
-                ctx.assertTrue(store.list("targets").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(offline.toString()) && ((CompoundTag) t).getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) && ((CompoundTag) t).getDoubleOr("x", 0) >= rescuedBase.getX()), "Offline passengers receive saved arrival targets at the rescued ship");
-                ctx.assertTrue(UnresolvedJournals.get(server, entry.id()) == null && !TransferLocks.busy(server, restored), "A successful rescue archives the original and releases its locks");
-                ctx.assertTrue(Files.exists(store.directory.resolve("rescue").resolve(entry.id()).resolve("hull.nbt")), "Export retains a vanilla structure for manual recovery");
-                // The rescued pig ties itself to its post on its own first tick in the level: wait for that.
-                TestWaits.until(ctx, () -> rescueLevel.getEntity(uuid) != null && rescueLevel.getEntity(uuid).tickCount > 0, () ->
-                {
-                    var restoredPig = (net.minecraft.world.entity.animal.pig.Pig) rescueLevel.getEntity(uuid);
-                    var expectedFence = fence.offset(rescuedBase.subtract(WorldStore.pos(record, "base")));
-                    ctx.assertTrue(restoredPig != null && restoredPig.getLeashHolder() instanceof net.minecraft.world.entity.decoration.LeashFenceKnotEntity knot && knot.getPos().equals(expectedFence), "The rescued passenger's saved fence leash follows its hull");
-                    retire(server, id);
-                    if (toSpace)
-                        rescueLevel.setBlock(occupiedBlock, Blocks.AIR.defaultBlockState(), 18);
-                    ctx.succeed();
-                });
+                JournalRestore.restore(server, entry, targetName);
             }
-            catch (IllegalArgumentException loading)
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
             {
-                ctx.assertTrue(loading.getMessage().contains("loading"), "Only saved entity loading can delay rescue: " + loading.getMessage());
-                again.run();
+                throw loading;
+            }
+            catch (IllegalArgumentException expected)
+            {
+                refused = true;
             }
             catch (java.io.IOException error)
             {
                 throw new java.io.UncheckedIOException(error);
             }
-        };
-        TestWaits.loaded(ctx, attempt[0]);
+            ctx.assertTrue(refused && level.getBlockState(blocked).is(Blocks.DIAMOND_BLOCK) && UnresolvedJournals.get(server, entry.id()) != null, "An occupied rescue pad is preserved and the original stays locked");
+            level.setBlock(blocked, Blocks.AIR.defaultBlockState(), 18);
+            var rescueLevel = toSpace ? server.getLevel(TravelService.SPACE) : level;
+            String destination = toSpace ? "space" : targetName;
+            // The slot a rescue to space would take now: other tests' ships hold the slots before it.
+            var occupiedSlot = new BlockPos(com.nullandkale.nullspace.testing.TestWaits.firstFreeSlot(server) * TravelService.SPACE_SPACING, 96, 0);
+            var occupiedBlock = occupiedSlot.offset(min.subtract(WorldStore.pos(record, "base")));
+            if (toSpace)
+                rescueLevel.setBlock(occupiedBlock, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
+            var interruptedOnce = new boolean[1];
+            // A restore refused because an area is still loading names the operations it waits for: the attempt runs again once they have finished.
+            Runnable[] attempt = {null};
+            @SuppressWarnings("unchecked")
+            java.util.List<com.nullandkale.nullspace.core.operations.Operation>[] waits = new java.util.List[]{java.util.List.of()};
+            Runnable again = () ->
+            {
+                ctx.assertTrue(!waits[0].isEmpty(), "A refused restore names what it waits for");
+                TestWaits.onAll(ctx, waits[0], attempt[0]);
+            };
+            attempt[0] = () ->
+            {
+                try
+                {
+                    if (!interruptedOnce[0])
+                    {
+                        var previousHook = TravelService.failureInjector;
+                        try
+                        {
+                            TravelService.failureInjector = stage ->
+                            {
+                                if (stage.equals("PLACED"))
+                                    throw new IllegalStateException("rescue commit interrupted");
+                            };
+                            try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+                            {
+                                try
+                                {
+                                    JournalRestore.restore(server, UnresolvedJournals.get(server, entry.id()), destination);
+                                }
+                                finally
+                                {
+                                    waits[0] = needs.needed();
+                                }
+                            }
+                            ctx.fail("The rescue commit must be interrupted");
+                        }
+                        catch (IllegalStateException interrupted)
+                        {
+                            ctx.assertTrue(interrupted.getMessage().contains("rescue commit interrupted"), "The intended commit seam was reached");
+                        }
+                        finally
+                        {
+                            TravelService.failureInjector = previousHook;
+                        }
+                        ctx.assertTrue(level.getBlockState(controller).is(ModBlocks.COMPUTER) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid) != null, "Rollback restores the original hull and passenger");
+                        ctx.assertTrue(level.getBlockState(blocked).isAir(), "Rollback leaves the rescue destination empty");
+                        interruptedOnce[0] = true;
+                    }
+                    var source = server.createCommandSourceStack();
+                    server.getCommands().performPrefixedCommand(source, "nullspace recovery show " + entry.id());
+                    server.getCommands().performPrefixedCommand(source, "nullspace recovery export " + entry.id());
+                    try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+                    {
+                        server.getCommands().performPrefixedCommand(source, "nullspace recovery restore " + entry.id() + " " + destination);
+                        waits[0] = needs.needed();
+                    }
+                    var restored = store.repository().find(id);
+                    var rescuedBase = WorldStore.pos(restored, "base");
+                    if (toSpace ? !restored.getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) : !rescuedBase.equals(targetBase))
+                    {
+                        // The command reports ordinary saved-entity loading.
+                        again.run();
+                        return;
+                    }
+                    ctx.assertTrue(restored.getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) && (toSpace ? !rescuedBase.equals(occupiedSlot) : rescuedBase.equals(targetBase)), "The operator command chooses the requested pad or a clear space slot");
+                    ctx.assertTrue(level.getBlockState(controller).isAir() && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid) != null && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid).getX() >= rescuedBase.getX(), "The old hull is cleared and one authoritative passenger is at the destination");
+                    if (toSpace)
+                        ctx.assertTrue((com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid) == null || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid).isRemoved()) && rescueLevel.getBlockState(occupiedBlock).is(Blocks.DIAMOND_BLOCK), "Cross-dimension rescue removes the old entity and preserves the occupied slot");
+                    ctx.assertTrue(store.list("targets").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(offline.toString()) && ((CompoundTag) t).getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) && ((CompoundTag) t).getDoubleOr("x", 0) >= rescuedBase.getX()), "Offline passengers receive saved arrival targets at the rescued ship");
+                    ctx.assertTrue(UnresolvedJournals.get(server, entry.id()) == null && !TransferLocks.busy(server, restored), "A successful rescue archives the original and releases its locks");
+                    ctx.assertTrue(Files.exists(store.directory.resolve("rescue").resolve(entry.id()).resolve("hull.nbt")), "Export retains a vanilla structure for manual recovery");
+                    // The rescued pig ties itself to its post on its own first tick in the level: wait for that.
+                    TestWaits.until(ctx, () -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid) != null && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid).tickCount > 0, () ->
+                    {
+                        var restoredPig = (net.minecraft.world.entity.animal.pig.Pig) com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid);
+                        var expectedFence = fence.offset(rescuedBase.subtract(WorldStore.pos(record, "base")));
+                        ctx.assertTrue(restoredPig != null && restoredPig.getLeashHolder() instanceof net.minecraft.world.entity.decoration.LeashFenceKnotEntity knot && knot.getPos().equals(expectedFence), "The rescued passenger's saved fence leash follows its hull");
+                        retire(server, id);
+                        if (toSpace)
+                            rescueLevel.setBlock(occupiedBlock, Blocks.AIR.defaultBlockState(), 18);
+                        ctx.succeed();
+                    });
+                }
+                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                {
+                    ctx.assertTrue(loading.getMessage().contains("loading"), "Only saved entity loading can delay rescue: " + loading.getMessage());
+                    again.run();
+                }
+                catch (java.io.IOException error)
+                {
+                    throw new java.io.UncheckedIOException(error);
+                }
+            };
+            TestWaits.loaded(ctx, attempt[0]);
+        });
     }
 
 }

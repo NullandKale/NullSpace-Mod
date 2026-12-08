@@ -76,6 +76,10 @@ public final class NavigationGameTest
         {
             NavigationService.open(stranger, helm, true);
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             denied = true;
@@ -142,6 +146,10 @@ public final class NavigationGameTest
             try
             {
                 ComputerTerminal.authorize(p, request);
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
             }
             catch (IllegalArgumentException expected)
             {

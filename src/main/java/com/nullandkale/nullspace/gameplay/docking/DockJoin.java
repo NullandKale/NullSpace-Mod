@@ -61,6 +61,8 @@ public final class DockJoin
     /** The box around a vessel's blocks. */
     static HullScan.Bounds hull(ServerLevel level, CompoundTag ship)
     {
+        // Unloaded blocks are not missing ones: a hull still loading names the load, and the request waits for it instead of docking apart.
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.requireBlocks(level, WorldStore.bounds(ship));
         int[] lo = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE}, hi = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
         for (var at : ShipSystems.connected(level, ship))
         {

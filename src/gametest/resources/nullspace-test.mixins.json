@@ -12,7 +12,9 @@
     "TicketStorageAccessor",
     "ServerChunkCacheAccessor",
     "ChunkMapAccessor",
-    "TicketAccessor"
+    "TicketAccessor",
+    "ChunkHolderLatePromotionMixin",
+    "ChunkMapLatePromotionMixin"
   ],
   "client": [
     "ClientGameTestQueueMixin",

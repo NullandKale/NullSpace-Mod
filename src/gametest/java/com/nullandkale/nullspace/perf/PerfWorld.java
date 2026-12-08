@@ -263,7 +263,7 @@ final class PerfWorld
                 {
                     boardings.add(ShipService.preflight(level, WorldStore.pos(record, "controller")).scan().boarding());
                 }
-                catch (IllegalArgumentException loading)
+                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
                 {
                     if (!loading.getMessage().contains("loading"))
                         throw loading;
@@ -332,7 +332,7 @@ final class PerfWorld
         {
             inspection = ShipService.preflight(level, controller);
         }
-        catch (IllegalArgumentException loading)
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
         {
             return loading.getMessage();
         }
@@ -346,6 +346,10 @@ final class PerfWorld
         {
             var result = TravelService.transfer(actor, controller, launch ? "" : ship.pad, inspection);
             problem = result.outcome() == TravelService.Outcome.COMPLETED ? "" : result.message();
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
         }
         catch (IllegalArgumentException refused)
         {

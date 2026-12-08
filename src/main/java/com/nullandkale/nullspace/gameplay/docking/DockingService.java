@@ -168,9 +168,21 @@ public final class DockingService
                 var choice = DockingTargets.selectedDestination(s);
                 if (choices.stream().noneMatch(c -> DockingTargets.sameChoice(choice, c)))
                     throw new IllegalArgumentException("Selected berth changed or became unavailable; select another berth");
-                var result = DockingManeuver.request(p, s, choice.vessel(), choice.port());
-                if (!result.ready())
-                    notice = result.message();
+                // A hull still loading is docked the moment it has loaded, never refused (see Requests).
+                var vessel = s;
+                String[] said = {"The ship's hull is still loading: docking is requested as soon as it has."};
+                if (com.nullandkale.nullspace.core.operations.Requests.whenReady(p, q ->
+                {
+                    var result = DockingManeuver.request(q, vessel, choice.vessel(), choice.port());
+                    said[0] = result.ready() ? null : result.message();
+                }, q ->
+                {}, (q, refused) -> q.sendSystemMessage(net.minecraft.network.chat.Component.literal(refused.getMessage()))))
+                {
+                    if (said[0] != null)
+                        notice = said[0];
+                }
+                else
+                    notice = said[0];
             }
             case "DOCK_ACCEPT" ->
             {

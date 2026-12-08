@@ -68,9 +68,9 @@ public final class GeneratedStationGameTest
             {
                 var box = WorldStore.bounds(station).box().inflate(4);
                 ctx.assertTrue(DockingPorts.ports(level, station).size() >= 1, "The planned station has a working docking port");
-                int placed = level.getEntitiesOfClass(ItemFrame.class, box).size();
+                int placed = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).size();
                 ctx.assertTrue(placed >= frames * 8 / 10, "Item frames appear once the build is done: " + placed + " of " + frames);
-                int standing = level.getEntitiesOfClass(ArmorStand.class, box).size();
+                int standing = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ArmorStand.class, box).size();
                 ctx.assertTrue(standing >= stands * 8 / 10, "Armor stands appear once the build is done: " + standing + " of " + stands);
                 int stocked = 0;
                 for (var at : BlockPos.betweenClosed(WorldStore.bounds(station).min(), WorldStore.bounds(station).max()))

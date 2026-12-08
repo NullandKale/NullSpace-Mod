@@ -202,7 +202,7 @@ public final class TerraHarbor
             {
                 var feet = base.offset(x, 1, z);
                 var box = new AABB(feet).setMaxY(feet.getY() + 1.8).deflate(.05);
-                if (level.getBlockState(feet.below()).isSolidRender() && level.noCollision(box) && level.getEntities(null, box).isEmpty())
+                if (level.getBlockState(feet.below()).isSolidRender() && level.noCollision(box) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, box).isEmpty())
                     return Vec3.atBottomCenterOf(feet);
             }
         throw new IllegalStateException("Terra Harbor arrival area is occupied; rescue will retry");

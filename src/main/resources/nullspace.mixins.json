@@ -27,6 +27,8 @@
     "PlantAirMixin",
     "BoneMealAirMixin",
     "EntityLoadsMixin",
+    "EntitySavesMixin",
+    "PendingPromotionsMixin",
     "ContainerCloseMixin"
   ],
   "injectors": {

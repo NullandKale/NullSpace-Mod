@@ -248,7 +248,7 @@ public final class DockingPorts
     {
         if (ShipDoors.powered(level, door))
             throw new IllegalArgumentException("Airlock has a redstone override");
-        if (!level.getEntities(null, new AABB(door).expandTowards(0, 1, 0)).isEmpty())
+        if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new AABB(door).expandTowards(0, 1, 0)).isEmpty())
             throw new IllegalArgumentException("Move clear of the airlock doorway");
         ShipDoors.setOpen(level, door, false);
         if (!ShipDoors.sealed(level, door))
@@ -309,7 +309,7 @@ public final class DockingPorts
 
     static BlockPos anchor(ServerLevel level, Port port)
     {
-        return port.anchors().stream().filter(p -> level.getEntities(null, new AABB(p).expandTowards(0, 1, 0)).isEmpty()).findFirst().orElseThrow(() -> new IllegalArgumentException("Destination chamber is occupied; wait for the previous passenger"));
+        return port.anchors().stream().filter(p -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new AABB(p).expandTowards(0, 1, 0)).isEmpty()).findFirst().orElseThrow(() -> new IllegalArgumentException("Destination chamber is occupied; wait for the previous passenger"));
     }
 
     static void safeInner(ServerPlayer p, CompoundTag s, Port port)

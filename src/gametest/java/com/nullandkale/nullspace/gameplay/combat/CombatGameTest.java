@@ -128,6 +128,10 @@ public final class CombatGameTest
             {
                 ShipCombat.fire(player, WorldStore.pos(a, "controller"));
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException e)
             {
                 cooldown = e.getMessage().contains("recharging");
@@ -157,6 +161,10 @@ public final class CombatGameTest
             try
             {
                 ShipCombat.fire(player, WorldStore.pos(updated, "controller"));
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
             }
             catch (IllegalArgumentException expected)
             {

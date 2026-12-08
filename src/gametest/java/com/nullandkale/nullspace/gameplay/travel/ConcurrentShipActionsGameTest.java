@@ -158,6 +158,10 @@ public final class ConcurrentShipActionsGameTest
             {
                 a.request(controllerA, "");
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException alreadyTravelling)
             {
                 refused = alreadyTravelling.getMessage().contains("already");
@@ -242,6 +246,10 @@ public final class ConcurrentShipActionsGameTest
             try
             {
                 b.land(a.pad());
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
             }
             catch (IllegalArgumentException conflict)
             {

@@ -446,7 +446,16 @@ public final class CourseService
                     finish(server, ship, "PAUSED", "No free berth at " + target.name() + ". Holding safely; Engage when a berth is available.");
                     return;
                 }
-                var result = DockingManeuver.request(player, ship, target.reference(), berth.get().port());
+                DockingManeuver.Readiness result;
+                try
+                {
+                    result = DockingManeuver.request(player, ship, target.reference(), berth.get().port());
+                }
+                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                {
+                    // The hull is still loading: the course stays at its berth and asks again once the load it named has finished.
+                    return;
+                }
                 if (!result.ready())
                     finish(server, ship, "PAUSED", result.message());
             }

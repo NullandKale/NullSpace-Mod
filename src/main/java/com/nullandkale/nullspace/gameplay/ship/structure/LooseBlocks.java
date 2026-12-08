@@ -52,7 +52,11 @@ public final class LooseBlocks
     public static Review review(ServerLevel level, BlockPos controller)
     {
         var inspected = ShipService.inspect(level, controller, true);
-        Occupants.inspect(level, inspected.scan());
+        // As preflight: who is aboard is checked again when the move starts, which waits for an area still loading; a review is never refused because it is.
+        if (HullEntities.loaded(level, inspected.scan().bounds()))
+            Occupants.inspect(level, inspected.scan());
+        else
+            HullEntities.load(level, inspected.scan().bounds());
         var base = inspected.base();
         int width = inspected.pad() == null ? 32 : inspected.pad().bounds().width();
         int depth = inspected.pad() == null ? 32 : inspected.pad().bounds().depth();

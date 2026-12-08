@@ -131,6 +131,10 @@ public final class ShipGameTests
         {
             ComputerTerminal.authorize(stranger, request);
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             stolen = true;
@@ -144,6 +148,10 @@ public final class ShipGameTests
         try
         {
             ComputerTerminal.authorize(player, request);
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
         }
         catch (IllegalArgumentException expected)
         {
@@ -159,6 +167,10 @@ public final class ShipGameTests
         {
             ComputerTerminal.authorize(player, new TerminalPackets.Request(replacement.session(), ComputerTerminal.Action.INSPECT, "", ""));
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             removed = true;
@@ -171,6 +183,10 @@ public final class ShipGameTests
         try
         {
             ComputerTerminal.authorize(player, new TerminalPackets.Request(changedDimension.session(), ComputerTerminal.Action.INSPECT, "", ""));
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
         }
         catch (IllegalArgumentException expected)
         {
@@ -564,7 +580,7 @@ public final class ShipGameTests
         TestWaits.launchSlot(ctx, slot ->
         {
             for (var entity : java.util.List.of(creeper, cow, item))
-                ctx.assertTrue(level.getEntity(entity.getUUID()) != null, "Fixture entities must be loaded before transfer");
+                ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, entity.getUUID()) != null, "Fixture entities must be loaded before transfer");
             creeper.setNoAi(true);
             creeper.ignite();
             for (int tick = 0; tick < 7; tick++)
@@ -606,8 +622,8 @@ public final class ShipGameTests
                     ctx.assertTrue(furnaceSnapshots.get(i).equals(level.getBlockEntity(furnacePositions.get(i)).saveWithoutMetadata(level.registryAccess())), "Furnace inventory, fuel and cooking state must roll back exactly once at " + stage);
                 for (var id : ids)
                 {
-                    ctx.assertTrue(level.getEntity(id) != null, "Recovery must preserve entity UUID at " + stage);
-                    ctx.assertTrue(server.getLevel(TravelService.SPACE).getEntity(id) == null, "Recovery must remove duplicate entity at " + stage);
+                    ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id) != null, "Recovery must preserve entity UUID at " + stage);
+                    ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(server.getLevel(TravelService.SPACE), id) == null, "Recovery must remove duplicate entity at " + stage);
                 }
             }
             TravelService.transfer(player, controller, "", ShipService.inspect(level, controller));
@@ -631,7 +647,7 @@ public final class ShipGameTests
                 ctx.assertTrue(furnaceSnapshots.get(i).equals(space.getBlockEntity(furnacePositions.get(i).offset(delta)).saveWithoutMetadata(space.registryAccess())), "All furnace state must survive launch");
             var movedEntities = HullEntities.inBounds(space, WorldStore.bounds(ship));
             for (var id : ids)
-                ctx.assertTrue(movedEntities.stream().filter(e -> e.getUUID().equals(id)).count() == 1 && level.getEntity(id) == null, "Cargo entity must have one authoritative UUID");
+                ctx.assertTrue(movedEntities.stream().filter(e -> e.getUUID().equals(id)).count() == 1 && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id) == null, "Cargo entity must have one authoritative UUID");
             ctx.assertTrue(((net.minecraft.world.entity.LivingEntity) movedEntities.stream().filter(e -> e.getUUID().equals(ids.get(0))).findFirst().orElseThrow()).getHealth() == 13, "Creeper health must survive transfer");
             ctx.assertTrue(((net.minecraft.world.entity.monster.Creeper) movedEntities.stream().filter(e -> e.getUUID().equals(ids.get(0))).findFirst().orElseThrow()).getSwelling(1) == fuse, "Elapsed creeper fuse must survive recovery and transfer");
             ((net.minecraft.world.level.block.entity.ChestBlockEntity) space.getBlockEntity(base.offset(2, 3, 2).offset(delta))).setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND, 9));
@@ -672,7 +688,7 @@ public final class ShipGameTests
             for (int i = 0; i < 3; i++)
                 ctx.assertTrue(furnaceSnapshots.get(i).equals(level.getBlockEntity(furnacePositions.get(i)).saveWithoutMetadata(level.registryAccess())), "All furnace state must survive landing");
             for (var id : ids)
-                ctx.assertTrue(level.getEntity(id) != null && space.getEntity(id) == null, "Return must preserve unique entities");
+                ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id) != null && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(space, id) == null, "Return must preserve unique entities");
             ctx.assertTrue(player.getInventory().countItem(net.minecraft.world.item.Items.EMERALD) == 11, "Player inventory must remain unchanged");
             ctx.assertTrue(WorldStore.get(server).list("targets").stream().anyMatch(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(passenger.getUUID().toString()) && ((net.minecraft.nbt.CompoundTag) t).getStringOr("dimension", "").equals(level.dimension().identifier().toString())), "Offline passenger must have a pending landing arrival");
             boolean[] committedInterrupted = {false};
@@ -734,6 +750,10 @@ public final class ShipGameTests
         try
         {
             HullScan.inspect(level, controller, pad, true);
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
         }
         catch (IllegalArgumentException expected)
         {

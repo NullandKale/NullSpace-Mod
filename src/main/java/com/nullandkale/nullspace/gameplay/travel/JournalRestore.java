@@ -112,7 +112,7 @@ public final class JournalRestore
             for (var level : server.getAllLevels())
                 for (var uuid : affected)
                 {
-                    var entity = level.getEntity(uuid);
+                    var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid);
                     if (entity != null && originals.stream().noneMatch(location -> location.level() == level && new HullScan.Bounds(location.min(), location.max()).box().intersects(entity.getBoundingBox())))
                         throw new IllegalArgumentException("A saved passenger already exists outside this journal's original areas");
                 }
@@ -136,7 +136,7 @@ public final class JournalRestore
                 for (var level : server.getAllLevels())
                     for (var uuid : affected)
                     {
-                        var entity = level.getEntity(uuid);
+                        var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid);
                         if (entity != null)
                             entity.discard();
                     }
@@ -178,7 +178,7 @@ public final class JournalRestore
                     if (entity == null)
                         throw new IllegalStateException("A saved passenger could not be restored");
                     target.addFreshEntityWithPassengers(entity);
-                    if (entity.isRemoved() || target.getEntity(entity.getUUID()) != entity)
+                    if (entity.isRemoved() || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, entity.getUUID()) != entity)
                         throw new IllegalStateException("A rescued passenger could not be registered");
                 }
                 for (var tag : original.getListOrEmpty("players"))

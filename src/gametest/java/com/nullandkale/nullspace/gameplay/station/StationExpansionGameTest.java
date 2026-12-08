@@ -144,6 +144,10 @@ public final class StationExpansionGameTest
         {
             StationBuilds.expand(player, station);
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException e)
         {
             rejected = e.getMessage().contains("obstructed");

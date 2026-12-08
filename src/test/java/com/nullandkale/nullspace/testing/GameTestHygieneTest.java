@@ -954,38 +954,85 @@ class GameTestHygieneTest
     }
 
     /**
-     * A start builds its ship on ground it has just loaded and fills it in the same tick (the suit's stand, the canister frames), and its tests check that at
-     * once. {@code getEntitiesOfClass} and {@code getEntities} miss a chunk loaded this tick until its promotion runs later on the main thread: on a CI runner
-     * the crash start's stand was placed and then not found (the release CI of December 7). Start code and its tests look with {@code HullEntities.inBox}.
+     * Where the ordinary entity getters are right, and why. {@code getEntitiesOfClass}, {@code getEntities}, {@code getEntity} and {@code getAllEntities} see
+     * only visible sections: a chunk loaded this tick stays hidden until its promotion runs later on the main thread. The crash start placed a suit stand and
+     * its test found none on a CI runner (the release CI of December 7); recovery's "could not register a restored passenger" and its removal of old copies by
+     * id had the same blind spot. Everything else looks with {@code HullEntities.inBox}, {@code byId} or {@code registered}.
      */
-    static List<String> blindStartLookups(Source source)
+    static final Map<String, String> VISIBLE_ONLY = Map.of("HullEntities", "it is the lookup that sees every section, built on the getters", "Weightless", "it sets the float of entities that move this tick; a hidden one cannot move and is set once it ticks", "VanillaHearing", "it muffles a sound an entity is making now, found by its network id, which only a visible entity has", "PerfFarms", "it counts the entities that cost tick time, which are the visible ones");
+
+    static List<String> blindLookups(Source source)
     {
+        if (VISIBLE_ONLY.containsKey(source.name()))
+            return List.of();
         var out = new ArrayList<String>();
-        var call = Pattern.compile("\\.getEntitiesOfClass\\(|\\.getEntities\\(").matcher(source.text());
+        var call = Pattern.compile("\\.(getEntitiesOfClass|getEntities|getEntity|getAllEntities)\\((?=\\s*[^)\\s])|\\.getAllEntities\\(").matcher(source.text());
         while (call.find())
-            out.add(source.name() + ": looks for entities with " + call.group() + " (at character " + call.start() + "), which misses chunks loaded this tick; use HullEntities.inBox");
+            out.add(source.name() + ": looks for entities with " + call.group() + " (at character " + call.start() + "), which misses chunks loaded this tick; use HullEntities.inBox, byId or registered, or list the class in VISIBLE_ONLY with why");
         return out;
     }
 
     @Test
-    void startsLookForEntitiesInEveryLoadedSection() throws IOException
+    void entityLookupsSeeEveryLoadedSection() throws IOException
     {
         var out = new ArrayList<String>();
-        for (var root : List.of(GAME, TESTS))
-            try (var files = Files.walk(root.resolve("com/nullandkale/nullspace/gameplay/start")))
+        for (var root : List.of(GAME, TESTS, Path.of("src/review/java")))
+            try (var files = Files.walk(root))
             {
                 for (var file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
-                    out.addAll(blindStartLookups(new Source(file.getFileName().toString().replace(".java", ""), withoutComments(Files.readString(file)))));
+                    out.addAll(blindLookups(new Source(file.getFileName().toString().replace(".java", ""), withoutComments(Files.readString(file)))));
+            }
+        none(out);
+    }
+
+    /**
+     * A test that expects a refusal and catches {@code IllegalArgumentException} for it. A request refused because an area is still loading throws
+     * {@code NotReady}, which is one: the test passed on the loading and never saw the refusal it was written for, and a wait that took any refusal for
+     * loading waited out its five minutes on a real one. Catch {@code NotReady} first (rethrown, or waited for), or catch only {@code NotReady}.
+     */
+    static List<String> loadingTakenForRefusal(Source source)
+    {
+        var out = new ArrayList<String>();
+        var call = Pattern.compile("catch \\(IllegalArgumentException \\w+\\)").matcher(source.text());
+        while (call.find())
+        {
+            String before = source.text().substring(Math.max(0, call.start() - 400), call.start());
+            if (!Pattern.compile("catch \\((com\\.nullandkale\\.nullspace\\.core\\.operations\\.)?NotReady \\w+\\)\\s*\\{[^{}]*\\}\\s*$").matcher(before).find())
+                out.add(source.name() + ": catches IllegalArgumentException (at character " + call.start() + ") without catching NotReady first, so a loading refusal passes for the refusal it expects");
+        }
+        return out;
+    }
+
+    @Test
+    void testsNeverTakeLoadingForARefusal() throws IOException
+    {
+        var out = new ArrayList<String>();
+        for (var root : List.of(TESTS, Path.of("src/review/java")))
+            try (var files = Files.walk(root))
+            {
+                for (var file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
+                    out.addAll(loadingTakenForRefusal(new Source(file.getFileName().toString().replace(".java", ""), withoutComments(Files.readString(file)))));
             }
         none(out);
     }
 
     @Test
-    void theStartLookupRuleSeesBlindLookups()
+    void theRefusalRuleSeesLoadingTakenForARefusal()
     {
-        assertEquals(1, blindStartLookups(new Source("StartSupplies", withoutComments("void f() {\n    level.getEntitiesOfClass(ItemFrame.class, box);\n}"))).size());
-        assertEquals(1, blindStartLookups(new Source("StartSupplies", withoutComments("void f() {\n    level.getEntities(null, box).isEmpty();\n}"))).size());
-        assertEquals(0, blindStartLookups(new Source("StartSupplies", withoutComments("void f() {\n    HullEntities.inBox(level, ItemFrame.class, box);\n}"))).size());
+        assertEquals(1, loadingTakenForRefusal(new Source("SomeGameTest", withoutComments("void f() {\n    try\n    {\n        g();\n    }\n    catch (IllegalArgumentException expected)\n    {\n    }\n}"))).size());
+        assertEquals(0, loadingTakenForRefusal(new Source("SomeGameTest", withoutComments("void f() {\n    try\n    {\n        g();\n    }\n    catch (com.nullandkale.nullspace.core.operations.NotReady loading)\n    {\n        throw loading;\n    }\n    catch (IllegalArgumentException expected)\n    {\n    }\n}"))).size());
+    }
+
+    @Test
+    void theLookupRuleSeesBlindLookups()
+    {
+        assertEquals(1, blindLookups(new Source("StartSupplies", withoutComments("void f() {\n    level.getEntitiesOfClass(ItemFrame.class, box);\n}"))).size());
+        assertEquals(1, blindLookups(new Source("StartSupplies", withoutComments("void f() {\n    level.getEntities(null, box).isEmpty();\n}"))).size());
+        assertEquals(1, blindLookups(new Source("TransferRecovery", withoutComments("void f() {\n    var e = level.getEntity(id);\n}"))).size());
+        assertEquals(1, blindLookups(new Source("Something", withoutComments("void f() {\n    for (var e : level.getAllEntities()) {}\n}"))).size());
+        assertEquals(0, blindLookups(new Source("Something", withoutComments("void f() {\n    var e = hit.getEntity();\n    section.getEntities();\n}"))).size());
+        assertEquals(0, blindLookups(new Source("StartSupplies", withoutComments("void f() {\n    HullEntities.inBox(level, ItemFrame.class, box);\n    HullEntities.byId(level, id);\n}"))).size());
+        assertEquals(0, blindLookups(new Source("Weightless", withoutComments("void f() {\n    level.getAllEntities();\n}"))).size());
     }
 
     // The rules above are only worth their name while they find what they are for.

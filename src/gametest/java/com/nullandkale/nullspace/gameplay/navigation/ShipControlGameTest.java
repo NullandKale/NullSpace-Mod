@@ -227,6 +227,10 @@ public final class ShipControlGameTest
             {
                 ShipDestination.select(player, ship, new ShipDestination(ShipDestination.Kind.REGION, "sol_ares", BlockPos.ZERO, "sol_ares", "Ares", "Orbit"));
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException expected)
             {
                 denied = expected.getMessage().contains("Journey underway");

@@ -66,6 +66,10 @@ public final class DockingPresetGameTest
             {
                 DockingService.perform(player, ship, WorldStore.pos(ship, "controller"), "DOCK_UNDOCK");
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException occupied)
             {
                 blocked = occupied.getMessage().contains("inside a cabin");
@@ -83,6 +87,10 @@ public final class DockingPresetGameTest
             try
             {
                 DockingService.perform(player, ship, source.controller(), "DOCK_UNDOCK");
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
             }
             catch (IllegalArgumentException expected)
             {
@@ -305,6 +313,10 @@ public final class DockingPresetGameTest
                 try
                 {
                     DockingService.perform(player, find(server, id), WorldStore.pos(find(server, id), "controller"), "DOCK_UNDOCK");
+                }
+                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                {
+                    throw loading;
                 }
                 catch (IllegalArgumentException expected)
                 {

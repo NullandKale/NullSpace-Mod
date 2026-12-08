@@ -185,7 +185,7 @@ public final class FirstHourSurveyGameTest
         }
         finally
         {
-            for (var left : level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, WorldStore.bounds(ship).box().inflate(2), e -> !(e instanceof net.minecraft.world.entity.player.Player)))
+            for (var left : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(ship).box().inflate(2)).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
                 left.discard();
             StationGameTest.cleanup(level, ship);
             var store = WorldStore.get(server);

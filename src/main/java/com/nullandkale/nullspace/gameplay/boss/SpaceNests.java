@@ -68,7 +68,7 @@ public final class SpaceNests
         boolean alive = false;
         if (!boss.isEmpty())
         {
-            var entity = space.getEntity(UUID.fromString(boss));
+            var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(space, UUID.fromString(boss));
             alive = entity == null || entity.isAlive();
         }
         if (!due(state.getLongOr("lastKill", Long.MIN_VALUE / 2), server.overworld().getGameTime(), alive))

@@ -63,6 +63,10 @@ public final class StationRegenerationGameTest
         {
             StationRegeneration.applyPending(server);
         }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
         catch (IllegalArgumentException expected)
         {
             refused = expected.getMessage().contains("is a ship");
@@ -91,7 +95,7 @@ public final class StationRegenerationGameTest
             {
                 ctx.assertTrue(StationAccess.ready(station) && DockingPorts.ports(level, station).size() == 2, "Both current compact ports exist after replay");
                 ctx.assertTrue(WorldStore.pos(station, "base").equals(base), "Station identity and location survive regeneration");
-                ctx.assertTrue(level.getEntities(null, WorldStore.bounds(station).box()).stream().noneMatch(e -> e instanceof net.minecraft.world.entity.item.ItemEntity), "Old container contents are reset without dropping duplicate cargo into space");
+                ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(station).box()).stream().noneMatch(e -> e instanceof net.minecraft.world.entity.item.ItemEntity), "Old container contents are reset without dropping duplicate cargo into space");
                 ctx.assertTrue(level.getBlockState(outside).is(Blocks.DIAMOND_BLOCK), "Blocks outside the station remain intact");
                 var barrel = chest;
                 var inventory = (net.minecraft.world.Container) level.getBlockEntity(barrel);

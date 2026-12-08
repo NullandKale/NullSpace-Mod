@@ -316,7 +316,7 @@ public final class EntityTravelGameTest
                 continue;
             }
             var now = found.getFirst();
-            if (elsewhere.getEntity(s.id()) != null)
+            if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(elsewhere, s.id()) != null)
                 problems.add(phase + ": " + s.type() + " " + s.id() + " is also still in the other world");
             var traits = traits(now);
             if (!traits.equals(s.traits()))
@@ -415,7 +415,7 @@ public final class EntityTravelGameTest
                         leash = "fence post at " + at.toShortString();
                     }
                     var traits = new java.util.TreeMap<>(prior.traits());
-                    if (bed.level().getEntity(prior.id()) instanceof net.minecraft.world.entity.decoration.ItemFrame frame && frame.getDirection().getAxis().isVertical() && traits.containsKey("ItemRotation"))
+                    if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(bed.level(), prior.id()) instanceof net.minecraft.world.entity.decoration.ItemFrame frame && frame.getDirection().getAxis().isVertical() && traits.containsKey("ItemRotation"))
                     {
                         int old = ((net.minecraft.nbt.NumericTag) traits.get("ItemRotation")).intValue();
                         traits.put("ItemRotation", net.minecraft.nbt.ByteTag.valueOf((byte) Math.floorMod(old + 2 * transform.turns() * frame.getDirection().getAxisDirection().getStep(), 8)));
@@ -436,7 +436,7 @@ public final class EntityTravelGameTest
     private static void sweepOrbit(Bed bed)
     {
         double x = bed.orbit() * (double) TravelService.SPACE_SPACING;
-        for (var entity : bed.space().getEntitiesOfClass(Entity.class, new net.minecraft.world.phys.AABB(x - 128, -32, -128, x + 160, 256, 160), e -> !(e instanceof ServerPlayer)))
+        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(bed.space(), Entity.class, new net.minecraft.world.phys.AABB(x - 128, -32, -128, x + 160, 256, 160)).stream().filter(e -> !(e instanceof ServerPlayer)).toList())
             entity.discard();
     }
 
@@ -597,7 +597,7 @@ public final class EntityTravelGameTest
         if (result != null)
             problems.add("The injected failure at " + stage + " did not stop the launch: " + result.outcome() + " " + result.message());
         // A reloaded animal ties itself back to its post on its own first tick: wait until every passenger seen has ticked in the level.
-        TestWaits.until(ctx, () -> seen.stream().allMatch(s -> level.getEntity(s.id()) == null || level.getEntity(s.id()).tickCount > 0), () ->
+        TestWaits.until(ctx, () -> seen.stream().allMatch(s -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, s.id()) == null || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, s.id()).tickCount > 0), () ->
         {
             problems.addAll(compare("After a failure at " + stage, level, bed.space(), bed.ship(), seen, 0));
             if (LeashFenceKnotEntity.getKnot(level, fence).isEmpty())

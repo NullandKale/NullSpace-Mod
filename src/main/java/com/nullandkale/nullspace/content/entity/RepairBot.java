@@ -63,7 +63,7 @@ public class RepairBot extends Monster
             return;
         if (this.getHealth() < this.getMaxHealth())
             this.heal(2);
-        for (var crew : level.getEntitiesOfClass(Monster.class, this.getBoundingBox().inflate(6), m -> m != this && m.isAlive() && m.getHealth() < m.getMaxHealth()))
+        for (var crew : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Monster.class, this.getBoundingBox().inflate(6)).stream().filter(m -> m != this && m.isAlive() && m.getHealth() < m.getMaxHealth()).toList())
             crew.heal(2);
     }
 }

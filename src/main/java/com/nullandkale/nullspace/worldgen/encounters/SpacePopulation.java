@@ -207,7 +207,7 @@ public final class SpacePopulation
     {
         var level = server.getLevel(TravelService.SPACE);
         var bounds = WorldStore.bounds(ship);
-        for (var entity : level.getEntities((net.minecraft.world.entity.Entity) null, bounds.box(), e -> !(e instanceof net.minecraft.world.entity.player.Player)))
+        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, bounds.box()).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
             entity.discard();
         for (var at : net.minecraft.core.BlockPos.betweenClosed(bounds.min(), bounds.max()))
             if (!level.getBlockState(at).isAir())

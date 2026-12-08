@@ -128,17 +128,41 @@ public final class JournalCommands
         var entry = find(context);
         if (!inactive(context.getSource(), entry))
             return 0;
-        try
+        java.util.List<com.nullandkale.nullspace.core.operations.Operation> waits;
+        try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
         {
-            String message = JournalRestore.restore(context.getSource().getServer(), entry, StringArgumentType.getString(context, "destination"));
-            context.getSource().sendSuccess(() -> Component.literal(message), true);
-            return 1;
+            try
+            {
+                String message = JournalRestore.restore(context.getSource().getServer(), entry, StringArgumentType.getString(context, "destination"));
+                context.getSource().sendSuccess(() -> Component.literal(message), true);
+                return 1;
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                waits = needs.needed();
+                if (waits.isEmpty())
+                    throw loading;
+            }
         }
         catch (java.io.IOException | RuntimeException error)
         {
             context.getSource().sendFailure(Component.literal("Restore failed: " + error.getMessage()));
             return 0;
         }
+        // An area the journal names is still loading: the restore runs again once it has, as a player's request does, and is never refused for it.
+        context.getSource().sendSuccess(() -> Component.literal("The journal's areas are loading; the restore runs as soon as they have."), true);
+        com.nullandkale.nullspace.core.operations.Operations.whenAllFinished(waits, () ->
+        {
+            try
+            {
+                restore(context);
+            }
+            catch (com.mojang.brigadier.exceptions.CommandSyntaxException gone)
+            {
+                context.getSource().sendFailure(Component.literal("Restore failed: " + gone.getMessage()));
+            }
+        });
+        return 1;
     }
 
     private static boolean inactive(CommandSourceStack source, UnresolvedJournals.Entry entry)

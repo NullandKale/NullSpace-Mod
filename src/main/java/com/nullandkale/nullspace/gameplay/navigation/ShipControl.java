@@ -315,7 +315,16 @@ public final class ShipControl
                             if (!available)
                                 result = "Selected port is unavailable; choose another destination";
                             else
-                                result = DockingManeuver.request(p, ship, target.reference(), target.port()).message();
+                            {
+                                // A hull still loading is docked the moment it has loaded, never refused (see Requests).
+                                var reference = target.reference();
+                                var port = target.port();
+                                var docking = ship;
+                                String[] said = {"The ship's hull is still loading: docking is requested as soon as it has."};
+                                com.nullandkale.nullspace.core.operations.Requests.whenReady(p, q -> said[0] = DockingManeuver.request(q, docking, reference, port).message(), q ->
+                                {}, (q, refused) -> q.sendSystemMessage(net.minecraft.network.chat.Component.literal(refused.getMessage())));
+                                result = said[0];
+                            }
                         }
                         case UNDOCK, CANCEL, ACCEPT, DECLINE -> result = DockingService.perform(p, ship, session.position, "DOCK_" + packet.action().name());
                         case PILOT, CAMERA ->

@@ -186,7 +186,7 @@ final class PerfBuilds implements PerfRun.Operation
             awaiting = building(delivered);
             return PerfRun.PENDING;
         }
-        catch (IllegalArgumentException loading)
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
         {
             if (!loading.getMessage().contains("loading"))
                 throw loading;

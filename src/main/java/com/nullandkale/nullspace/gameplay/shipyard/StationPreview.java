@@ -196,7 +196,7 @@ public final class StationPreview
                 throw new IllegalArgumentException("No room above terrain for this station preview");
             var origin = new BlockPos(x, y, z);
             var corner = origin.offset(w - 1, top - 1, d - 1);
-            if (!level.getWorldBorder().isWithinBounds(origin) || !level.getWorldBorder().isWithinBounds(corner) || !level.getEntities(null, new net.minecraft.world.phys.AABB(origin).expandTowards(w - 1, top - 1, d - 1)).isEmpty())
+            if (!level.getWorldBorder().isWithinBounds(origin) || !level.getWorldBorder().isWithinBounds(corner) || !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new net.minecraft.world.phys.AABB(origin).expandTowards(w - 1, top - 1, d - 1)).isEmpty())
                 throw new IllegalArgumentException("Station preview space is outside the border or occupied");
             for (var at : BlockPos.betweenClosed(origin, corner))
                 if (!level.getBlockState(at).isAir())

@@ -82,7 +82,7 @@ public final class SiteResetGameTest
 
         ctx.assertTrue(space.getBlockState(abandoned.base()).isAir(), "A reset removes the hull");
         ctx.assertTrue(space.getBlockState(abandoned.base().offset(3, 1, 3)).isAir(), "A reset removes containers players left inside");
-        ctx.assertTrue(space.getEntitiesOfClass(ItemEntity.class, WorldStore.bounds(abandoned.ship()).box()).isEmpty(), "A reset removes dropped items: " + space.getEntitiesOfClass(ItemEntity.class, WorldStore.bounds(abandoned.ship()).box()));
+        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box()).isEmpty(), "A reset removes dropped items: " + com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box()));
         ctx.assertTrue(store.repository().find(abandoned.ship().getStringOr("id", "")) == null && abandoned.site().getStringOr("state", "").equals("planned") && abandoned.site().getLongOr("resets", 0) == 1 && abandoned.site().getLongOr("seed", 42) != 42, "The site is planned again with a new seed, so population rebuilds a new variation");
         ctx.assertTrue(space.getBlockState(occupied.base()).is(Blocks.STONE_BRICKS) && occupied.site().getLongOr("seen", 0) == now, "A site with a player in its zone does not reset, and counts as just seen");
         ctx.assertTrue(space.getBlockState(claimed.base()).is(Blocks.STONE_BRICKS) && claimed.site().getStringOr("state", "").equals("claimed"), "A claimed derelict is a player's ship and never resets");
@@ -96,7 +96,7 @@ public final class SiteResetGameTest
             for (var at : BlockPos.betweenClosed(s.base(), s.base().offset(7, 7, 7)))
                 space.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
         }
-        space.getEntitiesOfClass(ItemEntity.class, WorldStore.bounds(abandoned.ship()).box().inflate(256)).forEach(ItemEntity::discard);
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box().inflate(256)).forEach(ItemEntity::discard);
         ctx.succeed();
     }
 }

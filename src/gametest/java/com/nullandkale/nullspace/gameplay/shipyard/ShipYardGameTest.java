@@ -171,7 +171,7 @@ public final class ShipYardGameTest
                 level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
             }
             // The item frames of a designed ship come off with its walls.
-            for (var entity : level.getEntities((net.minecraft.world.entity.Entity) null, bounds.box(), e -> !(e instanceof net.minecraft.world.entity.player.Player)))
+            for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, bounds.box()).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
                 entity.discard();
             level.setBlock(f.beacon(), Blocks.AIR.defaultBlockState(), 18);
             level.setBlock(f.beacon(), ModBlocks.SHIP_BEACON.defaultBlockState(), 18);
@@ -268,6 +268,10 @@ public final class ShipYardGameTest
         {
             action.run();
             throw new AssertionError("Expected rejection: " + text);
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
         }
         catch (IllegalArgumentException expected)
         {

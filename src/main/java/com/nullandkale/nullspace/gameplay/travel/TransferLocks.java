@@ -91,7 +91,7 @@ public final class TransferLocks
                         clear = false;
                         break;
                     }
-                if (clear && level.getEntities(null, new HullScan.Bounds(base, base.offset(width - 1, 31, depth - 1)).box()).isEmpty())
+                if (clear && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new HullScan.Bounds(base, base.offset(width - 1, 31, depth - 1)).box()).isEmpty())
                     return Optional.of(base);
             }
         return Optional.empty();

@@ -180,7 +180,7 @@ public final class DockingTunnel
                 var block = (CompoundTag) tag;
                 if (!block.getStringOr("kind", "").equals("floor"))
                     continue;
-                if (!level.getEntitiesOfClass(net.minecraft.server.level.ServerPlayer.class, new AABB(WorldStore.pos(block, "at").above()).expandTowards(0, 1, 0)).isEmpty())
+                if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.server.level.ServerPlayer.class, new AABB(WorldStore.pos(block, "at").above()).expandTowards(0, 1, 0)).isEmpty())
                     return true;
             }
         return false;

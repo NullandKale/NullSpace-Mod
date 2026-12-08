@@ -35,7 +35,7 @@ public final class HabGalleryGameTest
             check(ctx, level, hab);
             var plan = hab.build().hab().plan();
             var box = new net.minecraft.world.phys.AABB(hab.origin()).expandTowards(plan.width(), plan.height(), plan.depth());
-            var crew = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, box, m -> m.isPersistenceRequired() && (m instanceof net.minecraft.world.entity.monster.Enemy || m instanceof com.nullandkale.nullspace.content.entity.RepairBot));
+            var crew = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Mob.class, box).stream().filter(m -> m.isPersistenceRequired() && (m instanceof net.minecraft.world.entity.monster.Enemy || m instanceof com.nullandkale.nullspace.content.entity.RepairBot)).toList();
             ctx.assertTrue(!crew.isEmpty(), hab.label() + " contains its crew");
             int lobbyTop = hab.origin().getY() + hab.build().hab().groundY();
             ctx.assertTrue(crew.stream().noneMatch(m -> m.getY() >= lobbyTop), hab.label() + " keeps crew out of the lobby");

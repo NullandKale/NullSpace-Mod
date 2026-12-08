@@ -76,8 +76,8 @@ public final class MaterialsGallery
         if (y + HEIGHT + 4 >= level.getMaxY())
             throw new IllegalArgumentException("No room above the terrain for a gallery.");
         var origin = new BlockPos(x, y, z);
-        level.getEntitiesOfClass(Mob.class, new AABB(x - 2, y - 1, z - 2, x + width + 2, y + HEIGHT + 2, z + DEPTH + 2)).forEach(Mob::discard);
-        level.getEntitiesOfClass(ItemFrame.class, new AABB(x - 2, y - 1, z - 2, x + width + 2, y + HEIGHT + 2, z + DEPTH + 2)).forEach(ItemFrame::discard);
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, new AABB(x - 2, y - 1, z - 2, x + width + 2, y + HEIGHT + 2, z + DEPTH + 2)).forEach(Mob::discard);
+        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, new AABB(x - 2, y - 1, z - 2, x + width + 2, y + HEIGHT + 2, z + DEPTH + 2)).forEach(ItemFrame::discard);
         for (int dx = 0; dx < width; dx++)
             for (int dz = 0; dz < DEPTH; dz++)
                 for (int dy = 0; dy <= HEIGHT; dy++)

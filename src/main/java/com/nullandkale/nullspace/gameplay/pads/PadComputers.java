@@ -216,7 +216,8 @@ public final class PadComputers
     {
         try
         {
-            open(player, pos, BuildPreviews.toggle(player, pos, ship));
+            // A ship area still loading is previewed the moment it has loaded, never refused (see Requests).
+            com.nullandkale.nullspace.core.operations.Requests.whenReady(player, p -> open(p, pos, BuildPreviews.toggle(p, pos, ship)), p -> open(p, pos, "Loading the ship area; the preview turns on as soon as it has loaded."), (p, refused) -> open(p, pos, refused.getMessage()));
         }
         catch (IllegalArgumentException invalid)
         {

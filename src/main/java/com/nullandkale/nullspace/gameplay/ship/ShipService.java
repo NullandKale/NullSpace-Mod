@@ -95,7 +95,7 @@ public final class ShipService
             }
             if (action.equals("fire"))
             {
-                open(player, pos, ShipCombat.fire(player, pos));
+                com.nullandkale.nullspace.core.operations.Requests.whenReady(player, p -> open(p, pos, ShipCombat.fire(p, pos)), p -> open(p, pos, "The target is still loading: the weapon fires as soon as it has."), (p, refused) -> open(p, pos, refused.getMessage()));
                 return 1;
             }
             if (systemAction)

@@ -135,8 +135,8 @@ public final class LiveStationSurveyGameTest
             meta[0].addProperty("containers", containers);
             meta[0].addProperty("containersWithLootTable", withLoot);
             meta[0].addProperty("containersHoldingItems", nonEmpty);
-            meta[0].addProperty("frames", level.getEntitiesOfClass(ItemFrame.class, box).size());
-            meta[0].addProperty("stands", level.getEntitiesOfClass(ArmorStand.class, box).size());
+            meta[0].addProperty("frames", com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).size());
+            meta[0].addProperty("stands", com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ArmorStand.class, box).size());
             var tableJson = new JsonObject();
             tables.forEach(tableJson::addProperty);
             meta[0].add("tables", tableJson);

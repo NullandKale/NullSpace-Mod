@@ -107,6 +107,10 @@ public final class EngineeringGameTest
             {
                 SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "supply on");
             }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
+            }
             catch (IllegalArgumentException expected)
             {
                 blocked = true;
@@ -118,6 +122,10 @@ public final class EngineeringGameTest
             try
             {
                 ComputerTerminal.authorize(p, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.CONFIGURE, "supply off", "", revision));
+            }
+            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            {
+                throw loading;
             }
             catch (IllegalArgumentException expected)
             {

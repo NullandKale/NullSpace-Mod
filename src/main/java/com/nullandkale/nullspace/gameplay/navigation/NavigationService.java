@@ -389,7 +389,8 @@ public final class NavigationService
                     l.buttons &= ~FlightDynamics.FIRE;
                     try
                     {
-                        ShipCombat.fire(p, l.helm);
+                        var helm = l.helm;
+                        com.nullandkale.nullspace.core.operations.Requests.whenReady(p, q -> ShipCombat.fire(q, helm), q -> s.putString("flightStatus", "Target loading: the weapon fires as soon as it has"), (q, refused) -> s.putString("flightStatus", refused.getMessage()));
                     }
                     catch (IllegalArgumentException unavailable)
                     {
