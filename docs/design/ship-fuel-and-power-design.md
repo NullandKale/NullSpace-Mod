@@ -70,7 +70,7 @@ One family of items for every block was a deliberate simplification of an earlie
 - **The fuel economy needs a design**, drawn from how other games handle resource economies ([research](#design-research-november-25)). Finding fuel is a need.
 - **What comes in is measured by effort, not by how much is in the ground.** Getting the coal is the hard part: the tools, the digging, and on an airless planet every minute outside on canister air.
 - **Every machine idles at a fixed cost and draws more while in use**, and what "in use" means depends on the block ([the machine power model](#the-machine-power-model)).
-- **Each machine has its own power level, and the helm's level for each kind of machine sets the most the machines of that kind can have.** (Changed in 0.11.0: the helm's levels were removed, and each machine draws what its own level asks.)
+- **Each machine has its own power level, and the helm's level for each kind of machine sets the most the machines of that kind can have.** (Changed in 0.10.1: the helm's levels were removed, and each machine draws what its own level asks.)
 - **Levels keep today's 8 power steps.**
 - **Air Supplies and engines can be overclocked**, as Air Supplies are today: above normal, more power gives more output, less efficiently.
 - **The tether adds load in space while it is in use.** It works only in space, and not inside other ships or stations (a docked station or ship included), because there it would make canisters pointless.
@@ -98,7 +98,7 @@ Decided by the owner on November 25 and built in chunk 5 of [the build plan](../
 | Weapon, turret, repair bay | as today: each shot or repair spends fuel directly | 0 |
 | Tether (space only) | a suited player outside is breathing from it | 0 |
 
-**Levels.** Every machine has a power level of 0 to 8, set on its own screen or from the Ship Systems page at the helm; 0 is off. A machine draws what its own level asks, as an Air Supply does: nothing at the helm limits it (the playtest of December 6, "the power should work more like air"). The helm's limits per kind, its priority order and its power profiles were removed in 0.11.0.
+**Levels.** Every machine has a power level of 0 to 8, set on its own screen or from the Ship Systems page at the helm; 0 is off. A machine draws what its own level asks, as an Air Supply does: nothing at the helm limits it (the playtest of December 6, "the power should work more like air"). The helm's limits per kind, its priority order and its power profiles were removed in 0.10.1.
 
 **One pool, a fixed order when short.** Generators and batteries fill one pool each tick ([`PowerBus`](../../src/main/java/com/nullandkale/nullspace/model/power/PowerBus.java)). When it holds enough, every machine gets what it draws, and a machine that got all it draws may use more of what is spare, up to its level, so a door that starts moving or an engine that starts thrusting has power at once. When it is short, air is served first, then the helm, then doors; every other kind (engines, scanners and cameras, weapons, Drone Bays) shares what is left in proportion to its draw, and the remainder goes one unit at a time in a fixed order, so the split is the same each time. A machine held short shows "Power: short" on its screen and on the Ship Systems page, and the J air view marks it amber. Air first has a cost the owner accepted (December 7): a vessel with more Air Supplies than its generators can feed starves its helm and doors while its rooms refill. Generated ships and stations are built with a generator for every 16 power their Air Supplies can draw ([`StationStructure`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/StationStructure.java)), so only a player's own build can run into it.
 
@@ -221,7 +221,7 @@ These were part of the original proposal and are kept as ideas, not as current b
 - **Engine alternators.** An engine able to generate electricity at about a 10% fuel penalty, in a thrust mode and a stationary mode.
 - **Solar panels** sampled from the server's celestial definition and ship pose, accounting for weather, occlusion and eclipses.
 - **Hardware tiers as separate blocks**, with engines at 2, 4 and 8 thrust units and batteries at 1,200, 4,800 and 19,200 energy. The upgrade item replaced this.
-- **Reserves and priorities**: battery modes (charge-only, discharge-only, emergency reserve) and a reserve percentage that protects life support first. The fixed shortage order (air, the helm, doors) now does the life-support part; the helm's own priority order and power profiles were removed in 0.11.0.
+- **Reserves and priorities**: battery modes (charge-only, discharge-only, emergency reserve) and a reserve percentage that protects life support first. The fixed shortage order (air, the helm, doors) now does the life-support part; the helm's own priority order and power profiles were removed in 0.10.1.
 - **Separate engine fuel inventories** with hopper-fed residue slots, instead of the shared generator store.
 
 If any of these are revived, the principles above hold: fuel and electricity are separate ledgers with integer arithmetic and no free energy, no resource is changed by inspecting it, and UI previews never consume anything.

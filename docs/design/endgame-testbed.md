@@ -1,6 +1,6 @@
 # Endgame testbed ship
 
-Status: built and tested; the vault took the Cargo Scoop and every item of this mod on December 6, and the scoop became the Drone Bay, set into the hull, in 0.11.0. A ship to pick in the beacon's catalog (and the starting-ship list) for testing the late game: small, one deck, and able to feed and fuel itself. Its design is a catalog entry, `endgame_testbed`, in [`catalog/ships.json`](../../src/main/resources/data/nullspace/catalog/ships.json), the last one.
+Status: built and tested; the vault took the Cargo Scoop and every item of this mod on December 6, and the scoop became the Drone Bay, set into the hull, in 0.10.1. A ship to pick in the beacon's catalog (and the starting-ship list) for testing the late game: small, one deck, and able to feed and fuel itself. Its design is a catalog entry, `endgame_testbed`, in [`catalog/ships.json`](../../src/main/resources/data/nullspace/catalog/ships.json), the last one.
 
 ## What it is
 
