@@ -19,7 +19,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -31,8 +35,8 @@ import net.minecraft.world.phys.AABB;
 /**
  * The alien plants for review (docs/design/planet-resources.md, plants). {@code /nullspace shipyard plants} builds a plot for each airless type, going east
  * (Desert, Ice, Lava, Barren, Toxic), each floored with its world's ground: at the back its tree grown by the same feature the world generates it with, and
- * along the front, each with its name on a sign, the sapling (or fungus), a log and a leaf block (or stem and wart), the berry bush young and ripe, and its
- * small plants. The plants are on Terra, which is no alien plant's home, so nothing in the gallery grows. It is rebuilt in the same place each visit.
+ * along the front, each with its name on a sign, the sapling (or fungus), a log and the planks it makes, a leaf block (or stem and wart), the berry bush
+ * young and ripe, and its small plants. The plants are on Terra, which is no alien plant's home, so nothing in the gallery grows. It is rebuilt in the same place each visit.
  */
 public final class PlantGallery
 {
@@ -41,11 +45,8 @@ public final class PlantGallery
     /** The tree each plot grows at its back, as the world's features name them. */
     private static final Map<BodyType, String> TREES = Map.of(BodyType.DESERT, "rustwood_tree", BodyType.ICE, "frostpine_tree", BodyType.LAVA, "cinder_fungus", BodyType.BARREN, "ghostbirch_tree", BodyType.TOXIC, "blightwood_tree");
 
-    /** What each world's floor is made of: its commonest surface block. The lava world's is basalt, which its fungus grows on. */
-    private static final Map<BodyType, Block> GROUND = Map.of(BodyType.DESERT, Blocks.SAND, BodyType.ICE, Blocks.SNOW_BLOCK, BodyType.LAVA, Blocks.BASALT, BodyType.BARREN, Blocks.GRAVEL, BodyType.TOXIC, Blocks.MUD);
-
-    /** {@code origin} is the field's north-west corner on the floor's level; {@code trees} the base of each plot's tree, in the order of {@link AlienPlants#KINDS}; {@code shown} the front-row positions with what stands there. */
-    public record Built(BlockPos origin, List<BlockPos> trees, List<BlockPos> shown)
+    /** {@code origin} is the field's north-west corner on the floor's level; {@code trees} the base of each plot's tree, in the order of {@link AlienPlants#KINDS}; {@code shown} the front-row positions of the alien blocks; {@code planks} where each plot's planks stand. */
+    public record Built(BlockPos origin, List<BlockPos> trees, List<BlockPos> shown, List<BlockPos> planks)
     {}
 
     public static void initialize()
@@ -101,17 +102,19 @@ public final class PlantGallery
             }
         var trees = new ArrayList<BlockPos>();
         var shown = new ArrayList<BlockPos>();
+        var planks = new ArrayList<BlockPos>();
         for (int i = 0; i < AlienPlants.KINDS.size(); i++)
         {
             var kind = AlienPlants.KINDS.get(i);
             var plot = origin.offset(MARGIN + i * (PLOT + GAP), 0, 0);
             for (int dx = 0; dx < PLOT; dx++)
                 for (int dz = 0; dz < DEPTH; dz++)
-                    level.setBlock(plot.offset(dx, 0, dz), GROUND.get(kind.home()).defaultBlockState(), Block.UPDATE_CLIENTS);
+                    level.setBlock(plot.offset(dx, 0, dz), AlienPlants.GROUND.get(kind.home()).defaultBlockState(), Block.UPDATE_CLIENTS);
             ShipGallery.label(level, plot.offset(PLOT / 2, 1, 1), DyeColor.LIME, kind.name(), "world", "alien plants");
             var row = new ArrayList<BlockState>();
             row.add(kind.sapling().defaultBlockState());
             row.add(kind.log().defaultBlockState());
+            row.add(planks(level, kind.log()).defaultBlockState());
             row.add(kind.crown().defaultBlockState().hasProperty(LeavesBlock.PERSISTENT) ? kind.crown().defaultBlockState().setValue(LeavesBlock.PERSISTENT, true) : kind.crown().defaultBlockState());
             if (kind.bush() != null)
             {
@@ -124,7 +127,7 @@ public final class PlantGallery
             {
                 var at = plot.offset(3 + n * 2, 1, 6);
                 level.setBlock(at, row.get(n), Block.UPDATE_CLIENTS);
-                shown.add(at);
+                (n == 2 ? planks : shown).add(at);
                 String name = name(row.get(n).getBlock());
                 if (row.get(n).hasProperty(SweetBerryBushBlock.AGE))
                     name += row.get(n).getValue(SweetBerryBushBlock.AGE) == SweetBerryBushBlock.MAX_AGE ? " ripe" : " young";
@@ -136,7 +139,15 @@ public final class PlantGallery
             trees.add(base);
         }
         com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, box).forEach(ItemEntity::discard);
-        return new Built(origin, List.copyOf(trees), List.copyOf(shown));
+        return new Built(origin, List.copyOf(trees), List.copyOf(shown), List.copyOf(planks));
+    }
+
+    /** The planks a log makes, as the crafting recipes have it. */
+    public static Block planks(ServerLevel level, Block log)
+    {
+        var input = CraftingInput.of(1, 1, List.of(new ItemStack(log)));
+        var made = level.getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level).map(recipe -> recipe.value().assemble(input)).orElseThrow(() -> new IllegalStateException("No planks from " + log));
+        return ((BlockItem) made.getItem()).getBlock();
     }
 
     /** A block's English name from its id ({@code rust_berry_bush} is "Rust Berry Bush"), as the lang file has it; the server has no lang of its own. */

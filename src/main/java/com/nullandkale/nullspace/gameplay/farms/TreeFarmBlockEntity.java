@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.farms;
 
+import com.nullandkale.nullspace.content.AlienPlants;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
@@ -38,10 +39,12 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * A Tree Farm (docs/design/planet-farms.md#tree-farm): it stands on a cobblestone ring round a dirt or grass floor, found as a pad computer finds its pad
+ * A Tree Farm (docs/design/planet-farms.md#tree-farm): it stands on a cobblestone ring round a dirt or grass floor (on an airless world, or its own ground:
+ * sand, snow, basalt, gravel or mud), found as a pad computer finds its pad
  * ({@link PadScanner}), and holds up to eight drones in its one slot. Its drones take saplings from the containers touching it and plant them on a grid
  * ({@link TreeGrid}), four of a giant kind as a 2×2; vanilla grows them; when one has grown a drone flies out, takes the tree from the top down, its logs and
- * the leaves nearest them, and carries what they drop back into the containers. Each drone out is an entity ({@link Drone}) and burns its generator's fuel;
+ * the leaves nearest them, and carries what they drop back into the containers. It plants only what would grow there: without air, only the world's own
+ * alien saplings ({@code PlantAir}). Each drone out is an entity ({@link Drone}) and burns its generator's fuel;
  * at home it is an item in the slot, so an idle farm has none. It stops, and says why, without a whole ring, air, drones, a chest, fuel or anything to plant.
  * The farm system runs it ({@link FarmMachines}).
  */
@@ -186,7 +189,8 @@ public final class TreeFarmBlockEntity extends BaseContainerBlockEntity implemen
             return FarmStop.RING_BROKEN;
         if (survey.padRing)
             return FarmStop.PAD_RING;
-        if (!PlantAir.canGrow(level, worldPosition))
+        // Without air only this world's own alien saplings grow: with none of them to plant and no tree standing, nothing will.
+        if (!PlantAir.canGrow(level, worldPosition) && survey.grown == 0 && survey.growing == 0 && saplings(containers).keySet().stream().noneMatch(item -> ((BlockItem) item).getBlock() instanceof AlienPlants.Alien alien && AlienPlants.atHome(level, alien)))
             return FarmStop.NO_AIR;
         if (items.getFirst().isEmpty() && jobs.isEmpty())
             return FarmStop.NO_DRONES;
@@ -494,14 +498,16 @@ public final class TreeFarmBlockEntity extends BaseContainerBlockEntity implemen
             key = key * 31 + MiningLaserBlockEntity.signature(container);
         if (!fresh && survey != null && key == surveyKey && now >= surveyedAt && now < surveyedAt + SURVEY_TICKS)
             return survey;
+        var ground = ground(level);
         var ring = PadScanner.scan((x, y, z) ->
         {
             var pos = new BlockPos(x, y, z);
             if (!level.hasChunkAt(pos))
                 return PadScanner.Cell.UNLOADED;
-            // A pad's floor (grass, which is not in the dirt tag, and dirt), and anything else of the dirt tag a tree turns its floor into (podzol, rooted dirt).
+            // A pad's floor (grass, which is not in the dirt tag, and dirt), anything else of the dirt tag a tree turns its floor into (podzol, rooted dirt),
+            // and on an airless world its own ground, which its alien saplings grow on.
             var state = level.getBlockState(pos);
-            if (com.nullandkale.nullspace.gameplay.pads.PadFloor.cell(state) != null || state.is(BlockTags.DIRT))
+            if (com.nullandkale.nullspace.gameplay.pads.PadFloor.cell(state) != null || state.is(BlockTags.DIRT) || ground != null && state.is(ground))
                 return PadScanner.Cell.DIRT;
             return state.is(Blocks.COBBLESTONE) ? PadScanner.Cell.BORDER : PadScanner.Cell.OTHER;
         }, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), 1, 0);
@@ -547,10 +553,33 @@ public final class TreeFarmBlockEntity extends BaseContainerBlockEntity implemen
         }
         if (sapling)
             return Spot.GROWING;
-        return replaceable(level.getBlockState(site.at())) && Blocks.OAK_SAPLING.defaultBlockState().canSurvive(level, site.at()) ? Spot.EMPTY : Spot.BLOCKED;
+        return replaceable(level.getBlockState(site.at())) && floor(level, site.at()) ? Spot.EMPTY : Spot.BLOCKED;
     }
 
-    /** What to plant on an empty site from the saplings available: four of a giant kind as a 2×2 where it fits, otherwise one that grows alone; null for none. */
+    /** The airless world's own ground a farm's floor may be made of here (sand, snow, basalt, gravel, mud), or null on any other world. */
+    private static Block ground(ServerLevel level)
+    {
+        var type = AlienPlants.type(level);
+        return type == null ? null : AlienPlants.GROUND.get(type);
+    }
+
+    /** Whether a sapling could be planted at {@code cell}: on the farm's floor, dirt or this world's own ground. */
+    private static boolean floor(ServerLevel level, BlockPos cell)
+    {
+        if (Blocks.OAK_SAPLING.defaultBlockState().canSurvive(level, cell))
+            return true;
+        var ground = ground(level);
+        return ground != null && level.getBlockState(cell.below()).is(ground);
+    }
+
+    /** Whether a sapling planted at {@code cell} would stand and grow there: an alien one only on its own world, any other only with air. */
+    private static boolean grows(ServerLevel level, Item item, BlockPos cell)
+    {
+        var state = ((BlockItem) item).getBlock().defaultBlockState();
+        return replaceable(level.getBlockState(cell)) && state.canSurvive(level, cell) && !PlantAir.starved(level, cell, state);
+    }
+
+    /** What to plant on an empty site from the saplings available that would grow there: four of a giant kind as a 2×2 where it fits, otherwise one that grows alone; null for none. */
     private static Map.Entry<Item, List<BlockPos>> planting(ServerLevel level, TreeGrid.Site site, Map<Item, Integer> available)
     {
         if (site.wide())
@@ -558,14 +587,14 @@ public final class TreeFarmBlockEntity extends BaseContainerBlockEntity implemen
             var wide = site.cells(true);
             boolean room = true;
             for (var cell : wide)
-                room &= replaceable(level.getBlockState(cell)) && Blocks.OAK_SAPLING.defaultBlockState().canSurvive(level, cell);
+                room &= replaceable(level.getBlockState(cell)) && floor(level, cell);
             if (room)
                 for (var entry : available.entrySet())
-                    if (giant(entry.getKey()) && entry.getValue() >= 4)
+                    if (giant(entry.getKey()) && entry.getValue() >= 4 && wide.stream().allMatch(cell -> grows(level, entry.getKey(), cell)))
                         return Map.entry(entry.getKey(), wide);
         }
         for (var entry : available.entrySet())
-            if (!giantOnly(entry.getKey()) && entry.getValue() >= 1)
+            if (!giantOnly(entry.getKey()) && entry.getValue() >= 1 && grows(level, entry.getKey(), site.at()))
                 return Map.entry(entry.getKey(), List.of(site.at()));
         return null;
     }
@@ -582,7 +611,7 @@ public final class TreeFarmBlockEntity extends BaseContainerBlockEntity implemen
         return item == net.minecraft.world.item.Items.DARK_OAK_SAPLING || item == net.minecraft.world.item.Items.PALE_OAK_SAPLING;
     }
 
-    /** A sapling a farm plants: a sapling block that grows on dirt from a random tick (a mangrove's propagule grows roots the farm cannot fell, so it is not one). */
+    /** A sapling a farm plants: a sapling block that grows from a random tick (a mangrove's propagule grows roots the farm cannot fell, so it is not one, and a cinder fungus grows only with bone meal). */
     static boolean plantable(ItemStack stack)
     {
         return stack.getItem() instanceof BlockItem block && block.getBlock() instanceof SaplingBlock && !(block.getBlock() instanceof MangrovePropaguleBlock);

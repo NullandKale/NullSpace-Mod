@@ -18,16 +18,16 @@ import net.minecraft.world.item.Items;
 /**
  * What the endgame testbed ship's chests hold (see {@code docs/design/endgame-testbed.md}). The ship's rooms mark each chest as a {@code stock}
  * point with a kind, and the room entities pass fills it when the ship is delivered: netherite gear and totems, the late game's magic,
- * materials, food, every item of this mod (three chests, in the order the items were registered), seeds, saplings and fuel for the farm machines,
+ * materials, food, every item of this mod (four chests, in the order the items were registered), seeds, saplings and fuel for the farm machines,
  * and a chest of treasure from the vessel loot tables.
  */
 public final class TestbedStock
 {
     /** The kinds of chest the ship has. */
-    public static final List<String> KINDS = List.of("gear", "magic", "materials", "food", "space1", "space2", "space3", "seeds", "fuel", "treasure");
+    public static final List<String> KINDS = List.of("gear", "magic", "materials", "food", "space1", "space2", "space3", "space4", "seeds", "fuel", "treasure");
 
-    /** The chests that hold every item of this mod: {@code space1} to {@code space3}. */
-    public static final int SPACE_CHESTS = 3;
+    /** The chests that hold every item of this mod: {@code space1} to {@code space4}. */
+    public static final int SPACE_CHESTS = 4;
 
     /** How many of each of this mod's items its chests hold: a stack, or this many of a thing that stacks higher. */
     private static final int EACH = 16;
@@ -123,7 +123,7 @@ public final class TestbedStock
                 add(out, Items.HONEY_BOTTLE, 16);
                 add(out, Items.APPLE, 32);
             }
-            case "space1", "space2", "space3" ->
+            case "space1", "space2", "space3", "space4" ->
             {
                 var all = everything();
                 int page = kind.charAt(5) - '1';

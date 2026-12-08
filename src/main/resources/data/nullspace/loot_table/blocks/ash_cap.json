@@ -8,7 +8,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "minecraft:brown_mushroom"
+          "name": "nullspace:ash_cap"
         }
       ],
       "rolls": 1

@@ -9,11 +9,15 @@ import java.util.List;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BoneMealItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -21,10 +25,15 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SaplingBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The alien plants (docs/design/planet-resources.md#plants): they grow on a world of their own type, with no air, and nowhere else, not even with air; a
- * sapling grows its tree at home; their logs make their relative's vanilla planks; the gallery shows each world's plants with a grown tree.
+ * sapling grows its tree at home; their logs make the vanilla planks their colour matches and burn as wood; a bush is picked for its own berries, which are
+ * food and plant it; caps make mushroom stew; the gallery shows each world's plants with a grown tree and each log's planks.
  */
 public final class AlienPlantsGameTest
 {
@@ -88,23 +97,70 @@ public final class AlienPlantsGameTest
         ctx.succeed();
     }
 
-    @GameTest(maxTicks = 100)
-    public void theLogsAreLogsAndMakeTheirRelativesPlanks(GameTestHelper ctx)
+    private static ItemStack crafted(GameTestHelper ctx, List<ItemStack> items)
     {
         var level = ctx.getLevel();
-        var logs = List.of(new Object[]{AlienPlants.RUSTWOOD_LOG, Items.ACACIA_PLANKS}, new Object[]{AlienPlants.FROSTPINE_LOG, Items.SPRUCE_PLANKS}, new Object[]{AlienPlants.CINDER_STEM, Items.CRIMSON_PLANKS}, new Object[]{AlienPlants.GHOSTBIRCH_LOG, Items.BIRCH_PLANKS}, new Object[]{AlienPlants.BLIGHTWOOD_LOG, Items.OAK_PLANKS});
+        var input = CraftingInput.of(items.size(), 1, items);
+        return level.getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level).map(recipe -> recipe.value().assemble(input)).orElse(ItemStack.EMPTY);
+    }
+
+    @GameTest(maxTicks = 100)
+    public void theLogsAreLogsMakeThePlanksTheirColourMatchesAndBurn(GameTestHelper ctx)
+    {
+        var logs = List.of(new Object[]{AlienPlants.RUSTWOOD_LOG, Items.ACACIA_PLANKS}, new Object[]{AlienPlants.FROSTPINE_LOG, Items.PALE_OAK_PLANKS}, new Object[]{AlienPlants.CINDER_STEM, Items.DARK_OAK_PLANKS}, new Object[]{AlienPlants.GHOSTBIRCH_LOG, Items.BIRCH_PLANKS}, new Object[]{AlienPlants.BLIGHTWOOD_LOG, Items.BAMBOO_PLANKS});
         for (var pair : logs)
         {
             var log = (net.minecraft.world.level.block.Block) pair[0];
-            ctx.assertTrue(log.defaultBlockState().is(BlockTags.LOGS) && new ItemStack(log).is(ItemTags.LOGS), log + " is a log");
-            var input = CraftingInput.of(1, 1, List.of(new ItemStack(log)));
-            var recipe = level.getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level);
-            ctx.assertTrue(recipe.isPresent() && recipe.get().value().assemble(input).is((net.minecraft.world.item.Item) pair[1]) && recipe.get().value().assemble(input).getCount() == 4, log + " makes four " + pair[1] + ": " + recipe.map(r -> r.value().assemble(input).toString()).orElse("no recipe"));
+            ctx.assertTrue(log.defaultBlockState().is(BlockTags.LOGS) && new ItemStack(log).is(ItemTags.LOGS) && new ItemStack(log).is(ItemTags.LOGS_THAT_BURN), log + " is a log that burns, so it makes charcoal");
+            var made = crafted(ctx, List.of(new ItemStack(log)));
+            ctx.assertTrue(made.is((net.minecraft.world.item.Item) pair[1]) && made.getCount() == 4, log + " makes four " + pair[1] + ": " + made);
+            ctx.assertTrue(new ItemStack(log).has(DataComponents.COOKING_FUEL) && new ItemStack(Items.OAK_LOG).get(DataComponents.COOKING_FUEL).equals(new ItemStack(log).get(DataComponents.COOKING_FUEL)), log + " burns in a furnace as long as an oak log");
         }
+        ctx.assertTrue(new ItemStack(AlienPlants.GHOSTBIRCH_SAPLING).has(DataComponents.COOKING_FUEL) && new ItemStack(AlienPlants.GHOSTBIRCH_LEAVES).has(DataComponents.COMPOSTABLE), "Saplings burn and leaves compost, as vanilla's do");
         for (var kind : AlienPlants.KINDS)
             if (kind.home() != BodyType.LAVA)
                 ctx.assertTrue(kind.crown().defaultBlockState().is(BlockTags.LEAVES) && kind.sapling().defaultBlockState().is(BlockTags.SAPLINGS), kind.name() + " has leaves and a sapling in vanilla's tags");
         ctx.assertTrue(AlienPlants.CINDER_WART_BLOCK.defaultBlockState().is(BlockTags.WART_BLOCKS) && AlienPlants.CINDER_WART_BLOCK.defaultBlockState().is(BlockTags.MINEABLE_WITH_HOE), "The cinder wart is a wart block, taken with a hoe");
+        ctx.succeed();
+    }
+
+    @GameTest(maxTicks = 100)
+    public void aRipeBushIsPickedForItsOwnBerriesWhichAreFoodAndPlantIt(GameTestHelper ctx)
+    {
+        var level = ctx.getLevel();
+        var player = ctx.makeMockServerPlayerInLevel();
+        var bushes = List.of(new Object[]{AlienPlants.RUST_BERRY_BUSH, AlienPlants.RUST_BERRIES}, new Object[]{AlienPlants.FROST_BERRY_BUSH, AlienPlants.FROST_BERRIES}, new Object[]{AlienPlants.DUSK_BERRY_BUSH, AlienPlants.DUSK_BERRIES});
+        for (int i = 0; i < bushes.size(); i++)
+        {
+            var bush = (net.minecraft.world.level.block.Block) bushes.get(i)[0];
+            var berries = (net.minecraft.world.item.Item) bushes.get(i)[1];
+            var at = ctx.absolutePos(new BlockPos(1 + i * 2, 2, 1));
+            level.setBlock(at.below(), Blocks.GRAVEL.defaultBlockState(), 2);
+            level.setBlock(at, bush.defaultBlockState().setValue(SweetBerryBushBlock.AGE, SweetBerryBushBlock.MAX_AGE), 2);
+            level.getBlockState(at).useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
+            int picked = 0;
+            for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, new AABB(at).inflate(2)))
+            {
+                ctx.assertTrue(item.getItem().is(berries), bush + " gives only its own berries: " + item.getItem());
+                picked += item.getItem().getCount();
+                item.discard();
+            }
+            ctx.assertTrue(picked >= 2 && picked <= 3 && level.getBlockState(at).getValue(SweetBerryBushBlock.AGE) == 1, bush + " was picked for two or three, as vanilla's is, and is young again: " + picked);
+            ctx.assertTrue(level.getBlockState(at).getCloneItemStack(level, at, false).is(berries), "Picking the bush's block gives its berries");
+            ctx.assertTrue(berries instanceof BlockItem item && item.getBlock() == bush && new ItemStack(berries).has(DataComponents.FOOD) && new ItemStack(berries).get(DataComponents.FOOD).equals(new ItemStack(Items.SWEET_BERRIES).get(DataComponents.FOOD)), berries + " plant " + bush + " and feed as sweet berries do");
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), 2);
+            level.setBlock(at.below(), Blocks.AIR.defaultBlockState(), 2);
+        }
+        ctx.succeed();
+    }
+
+    @GameTest(maxTicks = 100)
+    public void capsMakeMushroomStewWithEachOtherOrVanillasMushrooms(GameTestHelper ctx)
+    {
+        var bowl = new ItemStack(Items.BOWL);
+        ctx.assertTrue(crafted(ctx, List.of(new ItemStack(AlienPlants.EMBER_CAP), new ItemStack(AlienPlants.ASH_CAP), bowl)).is(Items.MUSHROOM_STEW), "An ember cap and an ash cap make mushroom stew, on the lava world");
+        ctx.assertTrue(crafted(ctx, List.of(new ItemStack(AlienPlants.BLIGHT_CAP), new ItemStack(AlienPlants.MURK_CAP), bowl)).is(Items.MUSHROOM_STEW), "A blight cap and a murk cap make mushroom stew, on the Toxic world");
+        ctx.assertTrue(crafted(ctx, List.of(new ItemStack(AlienPlants.EMBER_CAP), new ItemStack(Items.BROWN_MUSHROOM), bowl)).is(Items.MUSHROOM_STEW), "A cap and a vanilla mushroom make it too");
         ctx.succeed();
     }
 
@@ -131,6 +187,8 @@ public final class AlienPlantsGameTest
         int shown = 0;
         for (var kind : AlienPlants.KINDS)
             shown += kind.blocks().size() + (kind.bush() != null ? 1 : 0);
+        for (int i = 0; i < AlienPlants.KINDS.size(); i++)
+            ctx.assertTrue(level.getBlockState(built.planks().get(i)).is(PlantGallery.planks(level, AlienPlants.KINDS.get(i).log())), AlienPlants.KINDS.get(i).name() + "'s planks stand beside its log: " + level.getBlockState(built.planks().get(i)));
         ctx.assertTrue(built.shown().size() == shown && built.shown().stream().allMatch(at -> level.getBlockState(at).getBlock() instanceof AlienPlants.Alien), "Every alien block stands in a front row, the bushes young and ripe: " + built.shown().size() + " of " + shown);
         var again = PlantGallery.build(server);
         ctx.assertTrue(again.origin().equals(built.origin()) && level.getBlockState(again.trees().getFirst()).is(AlienPlants.KINDS.getFirst().log()), "A second build replaces the first in the same place");

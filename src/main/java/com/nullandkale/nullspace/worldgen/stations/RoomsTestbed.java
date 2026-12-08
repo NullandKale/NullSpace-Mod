@@ -133,9 +133,10 @@ final class RoomsTestbed
     }
 
     /**
-     * The vault, the testbed's store of everything: down the left wall a chest of materials and three of every item of this mod, then gear and magic,
+     * The vault, the testbed's store of everything: down the left wall a chest of materials and four of every item of this mod, then gear and magic,
      * and behind them a bank of bookshelves; an enchanting table two cells from the shelves on two sides (sixteen shelves, so the table has its full
-     * power); down the right wall the treasure chest by the door, the air supply, then smithing, anvil, grindstone, stonecutter and two brewing stands.
+     * power); down the right wall the treasure chest by the door, the air supply, then smithing, anvil, grindstone, stonecutter and two brewing stands,
+     * and after them any chest the left wall had no room for.
      * In the back right corner the ship's Drone Bay, set into the hull so its drones launch into space, with four drones in its slot and a double chest in
      * front of it, which takes what the drones bring from rocks. The shipyard fills the marked chests when the ship is delivered ({@code TestbedStock}); the
      * bay's chest stays empty for the rocks.
@@ -183,10 +184,15 @@ final class RoomsTestbed
             k.put(right, 2 + i, 0, benches[i].get(k.left));
         if (k.put(right, 0, 0, Fx.CHEST.get(k.left)))
             k.mark(right, 0, 0, "stock", "treasure");
-        String[] left = {"materials", "space1", "space2", "space3", "gear", "magic"};
-        for (int i = 0; i < left.length; i++)
-            if (k.put(0, i, 0, Fx.CHEST.get(k.right)))
-                k.mark(0, i, 0, "stock", left[i]);
+        String[] left = {"materials", "space1", "space2", "space3", "space4", "gear", "magic"};
+        // Down the left wall as far as the bookshelves; what does not fit there goes on down the right wall, after the brewing stands.
+        int placed = 0;
+        for (int v = 0; v < k.d && placed < left.length; v++)
+            if (k.put(0, v, 0, Fx.CHEST.get(k.right)))
+                k.mark(0, v, 0, "stock", left[placed++]);
+        for (int v = 2 + benches.length; v < k.d && placed < left.length; v++)
+            if (k.put(right, v, 0, Fx.CHEST.get(k.left)))
+                k.mark(right, v, 0, "stock", left[placed++]);
         k.frame(Side.DOOR, c + 2, 1, "minecraft:enchanted_book");
     }
 

@@ -24,11 +24,11 @@ public enum FarmStop
             case IN_THE_WAY -> "A ship or station is in the way below";
             case ABOARD -> "Farm machines work on the ground, not aboard a ship or station";
             case NOBODY_NEAR -> "Stopped: nobody is near, and its chunk loading is off";
-            case RING_BROKEN -> "Place it on a cobblestone ring round a dirt or grass floor, and keep the ring whole";
+            case RING_BROKEN -> "Place it on a cobblestone ring round a dirt or grass floor (or this world's own ground), and keep the ring whole";
             case PAD_RING -> "This ring is a registered landing pad: build the farm its own ring";
-            case NO_AIR -> "Nothing grows here: plants need air";
+            case NO_AIR -> "Nothing grows here: plants need air, except this world's own alien saplings";
             case NO_DRONES -> "Load drones: they plant and fell the trees";
-            case NO_SAPLINGS -> "Nothing to plant: put saplings in a chest touching it (dark and pale oak need four)";
+            case NO_SAPLINGS -> "Nothing to plant: put saplings that grow here in a chest touching it (dark and pale oak need four; a cinder fungus needs bone meal)";
             case NO_CONTAINER -> "Put a chest touching it: saplings come from it and the wood goes into it";
             case GROWING -> "Waiting for its saplings to grow";
             case NOT_ABOARD -> "Build it into a ship or station: its drones mine rocks in space";

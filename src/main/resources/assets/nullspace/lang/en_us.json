@@ -110,5 +110,8 @@
   "block.nullspace.blightwood_sapling": "Blightwood Sapling",
   "block.nullspace.blight_cap": "Blight Cap",
   "block.nullspace.murk_cap": "Murk Cap",
-  "block.nullspace.blight_grass": "Blight Grass"
+  "block.nullspace.blight_grass": "Blight Grass",
+  "item.nullspace.rust_berries": "Rust Berries",
+  "item.nullspace.frost_berries": "Frost Berries",
+  "item.nullspace.dusk_berries": "Dusk Berries"
 }

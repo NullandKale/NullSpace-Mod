@@ -3,11 +3,15 @@
 Usage: python scripts/art/generate_alien_plants.py <minecraft-client.jar> <minecraft-common.jar> [contact-sheet.png]
 
 Every texture is a vanilla plant's, recoloured, never repainted: the leaves and grasses vanilla tints from grey get their own colour, the rest have their
-greens (and a bush's berries) moved to a new hue. It writes, under src/main/resources:
-  assets/nullspace/textures/block/<id>.png, blockstates, block and item models, and the lang entries;
-  data/nullspace/loot_table/blocks/<id>.json   the vanilla relative's loot with the alien block where the relative drops itself (the caps keep
-                                               vanilla mushrooms and the bushes vanilla berries, which are food);
-  data/minecraft/tags/...                      the logs into their relative's log tag (so they make its vanilla planks), leaves, saplings, the wart;
+greens (and a bush's berries) moved to a new hue. A log's cut end has the colour of the planks it makes, its rim the bark's. It writes, under
+src/main/resources:
+  assets/nullspace/textures/block/<id>.png (and item/<berries>.png), blockstates, block and item models, and the lang entries;
+  data/nullspace/loot_table/blocks/<id>.json   the vanilla relative's loot with the alien block where the relative drops itself: a bush its own
+                                               berries, a cap itself; grass and ferns only themselves, with shears (no wheat seeds);
+  data/nullspace/loot_table/harvest/<bush>.json   the berries picked from a bush;
+  data/minecraft/tags/...                      the logs into the log tag of the wood whose planks match them (WOOD), leaves, saplings, the wart,
+                                               the caps into the mushrooms (so they make mushroom stew);
+  data/nullspace/recipe/                       planks from a log whose wood has no log tag (blightwood's bamboo planks);
   data/nullspace/worldgen/feature/alien/ and placed_feature/alien/   the trees, the fungus and the patches.
 generate_planet_surfaces.py lists each type's placed features (ALIEN) in its airless biomes. A contact sheet of vanilla against alien is written when a
 path is given.
@@ -46,13 +50,18 @@ def greens(to, saturation=1.0, value=1.0, berries=None):
     return ("greens", to, saturation, value, berries)
 
 
+def end(planks, bark):
+    """A log's cut end: the rings in the colour of `planks` (a vanilla planks texture), the one-pixel rim recoloured as the bark is."""
+    return ("end", planks, bark)
+
+
 # Each block: (id, name, kind, vanilla relative, textures as (vanilla texture, our texture suffix, recolour)).
 #   kind: log, leaves, sapling, bush, fungus, small, cap, wart.
 # The colours: Desert rust, Ice frost blue, Lava ember and char, Barren grey-violet, Toxic sickly yellow-green.
 PLANTS = [
     # Desert
     ("rustwood_log", "Rustwood Log", "log", "acacia_log",
-     [("acacia_log", "", hue(tint=(16, .45), value=.95)), ("acacia_log_top", "_top", hue(tint=(18, .55)))]),
+     [("acacia_log", "", hue(tint=(16, .45), value=.95)), ("acacia_log_top", "_top", end("acacia_planks", hue(tint=(16, .45), value=.95)))]),
     ("rustwood_leaves", "Rustwood Leaves", "leaves", "acacia_leaves", [("acacia_leaves", "", tint((178, 76, 42)))]),
     ("rustwood_sapling", "Rustwood Sapling", "sapling", "acacia_sapling", [("acacia_sapling", "", greens(14, 1.1, 1.0))]),
     ("rust_berry_bush", "Rust Berry Bush", "bush", "sweet_berry_bush",
@@ -60,7 +69,7 @@ PLANTS = [
     ("rust_bramble", "Rust Bramble", "small", "dead_bush", [("dead_bush", "", hue(tint=(10, .6)))]),
     # Ice
     ("frostpine_log", "Frostpine Log", "log", "spruce_log",
-     [("spruce_log", "", hue(tint=(210, .1), saturation=.35, value=1.7)), ("spruce_log_top", "_top", hue(tint=(205, .1), saturation=.45, value=1.35))]),
+     [("spruce_log", "", hue(tint=(210, .1), saturation=.35, value=1.7)), ("spruce_log_top", "_top", end("pale_oak_planks", hue(tint=(210, .1), saturation=.35, value=1.7)))]),
     ("frostpine_leaves", "Frostpine Leaves", "leaves", "spruce_leaves", [("spruce_leaves", "", tint((150, 196, 224)))]),
     ("frostpine_sapling", "Frostpine Sapling", "sapling", "spruce_sapling", [("spruce_sapling", "", greens(200, .55, 1.25))]),
     ("frost_berry_bush", "Frost Berry Bush", "bush", "sweet_berry_bush",
@@ -68,7 +77,7 @@ PLANTS = [
     ("frost_fern", "Frost Fern", "small", "fern", [("fern", "", tint((156, 200, 220)))]),
     # Lava
     ("cinder_stem", "Cinder Stem", "log", "crimson_stem",
-     [("crimson_stem", "", hue(tint=(18, .4), value=.6)), ("crimson_stem_top", "_top", hue(tint=(22, .5), value=.7))]),
+     [("crimson_stem", "", hue(tint=(18, .4), value=.6)), ("crimson_stem_top", "_top", end("dark_oak_planks", hue(tint=(18, .4), value=.6)))]),
     ("cinder_wart_block", "Cinder Wart Block", "wart", "nether_wart_block", [("nether_wart_block", "", hue(tint=(28, .85), value=1.15))]),
     ("cinder_fungus", "Cinder Fungus", "fungus", "crimson_fungus", [("crimson_fungus", "", hue(hue=28, value=1.05))]),
     ("cinder_roots", "Cinder Roots", "small", "crimson_roots", [("crimson_roots", "", hue(tint=(24, .7), value=1.1))]),
@@ -76,7 +85,7 @@ PLANTS = [
     ("ash_cap", "Ash Cap", "cap", "brown_mushroom", [("brown_mushroom", "", hue(grey=True, value=1.15))]),
     # Barren
     ("ghostbirch_log", "Ghostbirch Log", "log", "birch_log",
-     [("birch_log", "", hue(tint=(265, .12), value=.92)), ("birch_log_top", "_top", hue(tint=(265, .2)))]),
+     [("birch_log", "", hue(tint=(265, .12), value=.92)), ("birch_log_top", "_top", end("birch_planks", hue(tint=(265, .12), value=.92)))]),
     ("ghostbirch_leaves", "Ghostbirch Leaves", "leaves", "birch_leaves", [("birch_leaves", "", tint((152, 134, 176)))]),
     ("ghostbirch_sapling", "Ghostbirch Sapling", "sapling", "birch_sapling", [("birch_sapling", "", greens(270, .4, 1.1))]),
     ("dusk_berry_bush", "Dusk Berry Bush", "bush", "sweet_berry_bush",
@@ -84,7 +93,7 @@ PLANTS = [
     ("dusk_grass", "Dusk Grass", "small", "short_grass", [("short_grass", "", tint((142, 126, 160)))]),
     # Toxic
     ("blightwood_log", "Blightwood Log", "log", "oak_log",
-     [("oak_log", "", hue(tint=(62, .45), value=.85)), ("oak_log_top", "_top", hue(tint=(66, .5)))]),
+     [("oak_log", "", hue(tint=(62, .45), value=.85)), ("oak_log_top", "_top", end("bamboo_planks", hue(tint=(62, .45), value=.85)))]),
     ("blightwood_leaves", "Blightwood Leaves", "leaves", "oak_leaves", [("oak_leaves", "", tint((172, 190, 58)))]),
     ("blightwood_sapling", "Blightwood Sapling", "sapling", "oak_sapling", [("oak_sapling", "", greens(66, 1.1, 1.1))]),
     ("blight_cap", "Blight Cap", "cap", "red_mushroom", [("red_mushroom", "", greens(None, 1.0, 1.0, berries=78))]),
@@ -92,9 +101,18 @@ PLANTS = [
     ("blight_grass", "Blight Grass", "small", "short_grass", [("short_grass", "", tint((162, 176, 72)))]),
 ]
 
-# The logs' vanilla log tags, which make the relative's planks.
-LOG_TAGS = {"rustwood_log": "acacia_logs", "frostpine_log": "spruce_logs", "cinder_stem": "crimson_stems", "ghostbirch_log": "birch_logs",
-            "blightwood_log": "oak_logs"}
+# The planks each log makes, chosen by colour (the log's cut end is recoloured to match), and the vanilla log tag that makes them; None where that
+# wood's planks come from no log tag (bamboo), so a recipe of our own makes them and the log goes into logs_that_burn itself.
+WOOD = {"rustwood_log": ("acacia_planks", "acacia_logs"), "frostpine_log": ("pale_oak_planks", "pale_oak_logs"),
+        "cinder_stem": ("dark_oak_planks", "dark_oak_logs"), "ghostbirch_log": ("birch_planks", "birch_logs"), "blightwood_log": ("bamboo_planks", None)}
+
+# Vanilla tag files under data/minecraft/tags that hold only our logs; each run rewrites them, and removes one no log uses any more.
+OWNED_LOG_TAGS = ["acacia_logs", "birch_logs", "crimson_stems", "dark_oak_logs", "oak_logs", "pale_oak_logs", "spruce_logs", "logs_that_burn"]
+
+# Each berry bush's berries: (item id, name), recoloured from vanilla's sweet berries as the bush's berries are. They are food as sweet berries are,
+# and plant their bush.
+BERRIES = {"rust_berry_bush": ("rust_berries", "Rust Berries"), "frost_berry_bush": ("frost_berries", "Frost Berries"),
+           "dusk_berry_bush": ("dusk_berries", "Dusk Berries")}
 
 # The trees: (feature name, vanilla tree feature, log, leaves, sapling).
 TREES = [("rustwood_tree", "acacia", "rustwood_log", "rustwood_leaves", "rustwood_sapling"),
@@ -161,12 +179,43 @@ def recolour(image, job):
     return out
 
 
+def luminance(pixel):
+    return .299 * pixel[0] + .587 * pixel[1] + .114 * pixel[2]
+
+
+def log_end(client, before, job):
+    """The rings take the planks' average colour, each as bright against it as the vanilla ring was against its own average; the rim is bark."""
+    _, planks, bark = job
+    plank = Image.open(io.BytesIO(client.read("assets/minecraft/textures/block/%s.png" % planks))).convert("RGBA")
+    shown = [p for p in plank.getdata() if p[3] > 0]
+    colour = [sum(p[i] for p in shown) / len(shown) for i in range(3)]
+    before = before.convert("RGBA")
+    out = recolour(before, bark)
+    src, dst = before.load(), out.load()
+    inner = [src[x, y] for y in range(1, before.height - 1) for x in range(1, before.width - 1)]
+    mean = sum(luminance(p) for p in inner) / len(inner)
+    for y in range(1, before.height - 1):
+        for x in range(1, before.width - 1):
+            r, g, b, a = src[x, y]
+            k = luminance((r, g, b)) / mean
+            dst[x, y] = tuple(max(0, min(255, round(c * k))) for c in colour) + (a,)
+    return out
+
+
 def textures(client, sheet):
     for block, _, _, _, jobs in PLANTS:
         for vanilla, suffix, job in jobs:
             before = Image.open(io.BytesIO(client.read("assets/minecraft/textures/block/%s.png" % vanilla)))
-            after = recolour(before, job)
+            after = log_end(client, before, job) if job[0] == "end" else recolour(before, job)
             target = os.path.join(ASSETS, "textures", "block", block + suffix + ".png")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            after.save(target)
+            sheet.append((before.convert("RGBA"), after))
+        if block in BERRIES:
+            # The berries take the ripe bush's recolour.
+            before = Image.open(io.BytesIO(client.read("assets/minecraft/textures/item/sweet_berries.png")))
+            after = recolour(before, jobs[-1][2])
+            target = os.path.join(ASSETS, "textures", "item", BERRIES[block][0] + ".png")
             os.makedirs(os.path.dirname(target), exist_ok=True)
             after.save(target)
             sheet.append((before.convert("RGBA"), after))
@@ -204,6 +253,11 @@ def models():
                 write_json(os.path.join(ASSETS, "models", "item", block + ".json"), {"parent": "minecraft:item/generated", "textures": {"layer0": tex}})
                 write_json(item, {"model": {"type": "minecraft:model", "model": "nullspace:item/" + block}})
         lang["block.nullspace." + block] = name
+        if block in BERRIES:
+            berries, berries_name = BERRIES[block]
+            write_json(os.path.join(ASSETS, "models", "item", berries + ".json"), {"parent": "minecraft:item/generated", "textures": {"layer0": "nullspace:item/" + berries}})
+            write_json(os.path.join(ASSETS, "items", berries + ".json"), {"model": {"type": "minecraft:model", "model": "nullspace:item/" + berries}})
+            lang["item.nullspace." + berries] = berries_name
     path = os.path.join(ASSETS, "lang", "en_us.json")
     with open(path, encoding="utf-8") as f:
         current = json.load(f)
@@ -227,13 +281,22 @@ def loot(common):
     vanilla_sapling = {"acacia_leaves": "acacia_sapling", "spruce_leaves": "spruce_sapling", "birch_leaves": "birch_sapling", "oak_leaves": "oak_sapling"}
     for block, _, kind, relative, _ in PLANTS:
         table = json.loads(common.read("data/minecraft/loot_table/blocks/%s.json" % relative))
-        names = {"minecraft:blocks/" + relative: "nullspace:blocks/" + block}
-        if kind != "cap":
-            # The block itself where the relative drops itself; a bush's state condition names its block. A cap drops a vanilla mushroom.
-            names["minecraft:" + relative] = "nullspace:" + block
+        # The block itself where the relative drops itself (a cap drops itself); a bush's state condition names its block.
+        names = {"minecraft:blocks/" + relative: "nullspace:blocks/" + block, "minecraft:" + relative: "nullspace:" + block}
         if kind == "leaves":
             names["minecraft:" + vanilla_sapling[relative]] = "nullspace:" + saplings[block]
-        write_json(os.path.join(DATA, "nullspace", "loot_table", "blocks", block + ".json"), renamed(table, names))
+        if block in BERRIES:
+            names["minecraft:sweet_berries"] = "nullspace:" + BERRIES[block][0]
+            harvest = json.loads(common.read("data/minecraft/loot_table/harvest/sweet_berry_bush.json"))
+            picked = dict(names, **{"minecraft:harvest/sweet_berry_bush": "nullspace:harvest/" + block})
+            write_json(os.path.join(DATA, "nullspace", "loot_table", "harvest", block + ".json"), renamed(harvest, picked))
+        table = renamed(table, names)
+        if relative in ("short_grass", "fern"):
+            # Wheat seeds would plant wheat, which no airless world grows: grass and ferns drop only themselves, with shears.
+            for pool in table["pools"]:
+                for entry in pool["entries"]:
+                    entry["children"] = [child for child in entry.get("children", []) if child.get("name") != "minecraft:wheat_seeds"]
+        write_json(os.path.join(DATA, "nullspace", "loot_table", "blocks", block + ".json"), table)
 
 
 def add_tag(path, values):
@@ -252,9 +315,21 @@ def tags():
     by_kind = {}
     for block, _, kind, _, _ in PLANTS:
         by_kind.setdefault(kind, []).append("nullspace:" + block)
-    for log, tag in LOG_TAGS.items():
+    logs = {tag: [] for tag in OWNED_LOG_TAGS}
+    for log, (planks, tag) in WOOD.items():
+        logs[tag or "logs_that_burn"].append("nullspace:" + log)
+        if tag is None:
+            write_json(os.path.join(DATA, "nullspace", "recipe", "%s_from_%s.json" % (planks, log)),
+                       {"type": "minecraft:crafting_shapeless", "category": "building", "group": "planks", "ingredients": ["nullspace:" + log],
+                        "result": {"count": 4, "id": "minecraft:" + planks}})
+    for tag, values in logs.items():
         for registry in ("block", "item"):
-            add_tag(os.path.join(DATA, "minecraft", "tags", registry, tag + ".json"), ["nullspace:" + log])
+            path = os.path.join(DATA, "minecraft", "tags", registry, tag + ".json")
+            if values:
+                write_json(path, {"values": values})
+            elif os.path.exists(path):
+                os.remove(path)
+    add_tag(os.path.join(DATA, "minecraft", "tags", "item", "mushrooms.json"), by_kind["cap"])
     for registry in ("block", "item"):
         add_tag(os.path.join(DATA, "minecraft", "tags", registry, "leaves.json"), by_kind["leaves"])
         add_tag(os.path.join(DATA, "minecraft", "tags", registry, "saplings.json"), by_kind["sapling"])

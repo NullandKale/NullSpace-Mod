@@ -8,7 +8,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "minecraft:red_mushroom"
+          "name": "nullspace:blight_cap"
         }
       ],
       "rolls": 1

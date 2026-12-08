@@ -15,7 +15,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "minecraft:sweet_berries"
+          "name": "nullspace:rust_berries"
         }
       ],
       "modifier": [
@@ -49,7 +49,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "minecraft:sweet_berries"
+          "name": "nullspace:rust_berries"
         }
       ],
       "modifier": [

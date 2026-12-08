@@ -1,11 +1,13 @@
 package com.nullandkale.nullspace.gameplay.farms;
 
+import com.nullandkale.nullspace.content.AlienPlants;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
+import com.nullandkale.nullspace.model.galaxy.GalaxyPlan.BodyType;
 import com.nullandkale.nullspace.testing.TestPads;
 import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
@@ -33,7 +35,8 @@ import net.minecraft.world.phys.AABB;
 /**
  * The Tree Farm and its drones (docs/design/planet-farms.md#tree-farm, docs/development/0.10.0-build-plan.md#commit-2-drones-and-the-tree-farm): a grown
  * tree felled whole into the chest and a sapling planted in its place, four giant saplings planted as a 2×2 and the giant felled, every stop and its reason,
- * no work without air, the ring refused both ways, the simulation ticket on its ring's chunks, and drones home through a restart, one lost when killed.
+ * no work without air, alien saplings farmed on their own world's ground without air, the ring refused both ways, the simulation ticket on its ring's
+ * chunks, and drones home through a restart, one lost when killed.
  */
 public final class TreeFarmGameTest
 {
@@ -80,6 +83,12 @@ public final class TreeFarmGameTest
     /** Builds a farm's blocks: stone under it all, the cobblestone ring and a grass and dirt floor, clear air above, the farm with its drones, the chest and a generator with coal. */
     private static void build(ServerLevel level, Farm farm, int drones, int coal)
     {
+        build(level, farm, drones, coal, null);
+    }
+
+    /** As {@link #build(ServerLevel, Farm, int, int)}, with a floor of {@code cover} instead of grass and dirt when it is given. */
+    private static void build(ServerLevel level, Farm farm, int drones, int coal, Block cover)
+    {
         var pad = farm.pad();
         var space = farm.space();
         for (int x = (int) space.minX; x < space.maxX; x++)
@@ -89,7 +98,7 @@ public final class TreeFarmGameTest
                 boolean inside = x >= pad.minX() && x <= pad.maxX() && z >= pad.minZ() && z <= pad.maxZ();
                 level.setBlock(floor.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
                 // The floor is grass and dirt, as a player's would be; grass is not in the dirt tag, so both must count.
-                var ground = (x + z) % 2 == 0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
+                Block ground = cover != null ? cover : (x + z) % 2 == 0 ? Blocks.GRASS_BLOCK : Blocks.DIRT;
                 level.setBlock(floor, (inside ? ground : pad.onRing(x, z) ? Blocks.COBBLESTONE : Blocks.STONE).defaultBlockState(), Block.UPDATE_CLIENTS);
                 for (int y = pad.y() + 1; y < space.maxY; y++)
                     level.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -354,6 +363,45 @@ public final class TreeFarmGameTest
                 ctx.assertTrue(entity.getItem(0).getCount() == 2 && count(farm.chest(ares), Items.BIRCH_SAPLING) == 4, "No drone went out and nothing was planted");
                 ares.setBlock(farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 ctx.succeed();
+            });
+        });
+    }
+
+    @GameTest(maxTicks = 2400)
+    public void onItsOwnAirlessWorldAFarmPlantsTheAlienSaplingsOnThatGroundAndFellsTheirTrees(GameTestHelper ctx)
+    {
+        var server = ctx.getLevel().getServer();
+        ServerLevel ares = server.getLevel(PlanetSurfaces.dimension(server, "sol_ares"));
+        ctx.assertTrue(ares != null && !PlanetSurfaces.breathable(ares) && AlienPlants.GROUND.get(BodyType.DESERT) == Blocks.SAND, "Ares exists, a Desert world with no air and sand for ground");
+        var farm = farm(ctx, ares, TestPlaces.ground(ctx, 160).offset(80, 0, 80), 7);
+        TestWaits.loaded(ctx, () ->
+        {
+            build(ares, farm, 1, 16, Blocks.SAND);
+            // Birch saplings first in the chest: they would starve without air, so the farm passes them over for the rustwood, Ares's own.
+            farm.chest(ares).setItem(0, new ItemStack(Items.BIRCH_SAPLING, 4));
+            farm.chest(ares).setItem(1, new ItemStack(AlienPlants.RUSTWOOD_SAPLING, 2));
+            var entity = farm.entity(ares);
+            ctx.assertTrue(entity.problem(ares) == null, "A ring round Ares's sand is a farm's ring, and with Ares's own saplings it has work without air: " + entity.problem(ares));
+            var site = farm.sites().getFirst().at();
+            FarmMachines.start(ares, farm.at()).orElseThrow();
+            TestWaits.describing(ctx, () -> "a rustwood sapling planted: " + entity.out() + " out, status " + entity.status() + ", site " + ares.getBlockState(site));
+            TestWaits.until(ctx, () -> entity.out() == 0 && ares.getBlockState(site).is(AlienPlants.RUSTWOOD_SAPLING), () ->
+            {
+                ctx.assertTrue(count(farm.chest(ares), Items.BIRCH_SAPLING) == 4, "No birch was planted: " + count(farm.chest(ares), Items.BIRCH_SAPLING) + " left of 4");
+                var sapling = (SaplingBlock) AlienPlants.RUSTWOOD_SAPLING;
+                sapling.advanceTree(ares, site, ares.getBlockState(site).setValue(SaplingBlock.STAGE, 1), ares.getRandom());
+                int logs = 0;
+                for (var pos : BlockPos.betweenClosed((int) farm.space().minX, (int) farm.space().minY, (int) farm.space().minZ, (int) farm.space().maxX - 1, (int) farm.space().maxY - 1, (int) farm.space().maxZ - 1))
+                    logs += ares.getBlockState(pos).is(AlienPlants.RUSTWOOD_LOG) ? 1 : 0;
+                int grown = logs;
+                ctx.assertTrue(grown >= 4, "A rustwood grew on the site: " + grown + " logs");
+                TestWaits.describing(ctx, () -> "the rustwood felled: " + entity.out() + " out, felled " + entity.felled());
+                TestWaits.until(ctx, () -> entity.felled() >= 1 && entity.out() == 0, () ->
+                {
+                    ctx.assertTrue(count(farm.chest(ares), AlienPlants.RUSTWOOD_LOG.asItem()) == grown, "Every rustwood log is in the chest: " + count(farm.chest(ares), AlienPlants.RUSTWOOD_LOG.asItem()) + " of " + grown);
+                    ares.setBlock(farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    ctx.succeed();
+                });
             });
         });
     }
