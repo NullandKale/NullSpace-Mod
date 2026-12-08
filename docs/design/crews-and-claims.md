@@ -1,6 +1,6 @@
 # Crews and claims
 
-**Status (December 7): decided with the owner, not built.** Multiplayer works like vanilla multiplayer with a bare-minimum Factions layer on top: crews, power, and claims on ships, stations and habs. Raiding is possible but is not the goal; what made the Factions plugin interesting was how it met ordinary Minecraft play, and here the ordinary play is ours: air, breaches, power, fuel, pads, docking, cannons and turrets. How it fits the game's stages and the other work is in [player stories](player-stories.md#f-crews-and-claims) and [habs and what space is for](habs-and-rewards.md).
+**Status (December 8): crews, power and claims on player ships are built ([as built](#ships-as-built)); habs come next, then stations, wrecks and dungeons with the warp core.** Until then stations keep their own owner and builder list. Multiplayer works like vanilla multiplayer with a bare-minimum Factions layer on top: crews, power, and claims on ships, stations and habs. Raiding is possible but is not the goal; what made the Factions plugin interesting was how it met ordinary Minecraft play, and here the ordinary play is ours: air, breaches, power, fuel, pads, docking, cannons and turrets. How it fits the game's stages and the other work is in [player stories](player-stories.md#f-crews-and-claims) and [habs and what space is for](habs-and-rewards.md).
 
 ## Crews
 
@@ -95,3 +95,56 @@ Sol's station and the Terra Harbor arrival hall ([`TerraHarbor`](../../src/main/
 - **A friends' server:** a game rule keeps every player's power full, so crews are shared ownership and nothing ever opens.
 - **A competitive server:** the defaults.
 - Land outside our structures is a claims mod's business, as on any vanilla server.
+
+## Ships, as built
+
+Built December 8 for player ships. The numbers are in [`ClaimRules`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/ClaimRules.java), each player's power in [`Power`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/Power.java), the crews in [`Crews`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/Crews.java) and [`CrewCommand`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/CrewCommand.java), and the claims in [`ShipClaims`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/ShipClaims.java).
+
+### What is claimed
+
+- Claims are on on a dedicated server or a world opened to LAN. A ship is claimed while it has an owner and is not stored: every ship that already had one is claimed, started, delivered or flown.
+- The claim belongs to the owner's crew, so an owner who changes crew takes their ships along. An owner in no crew gets a crew of one named after them.
+- On a server where everyone starts in one shared wreck, the first player to join owns it (the owner's choice). The others need an invite to the owner's crew to build in, use or fly it. Where each player starts in a ship of their own, it is theirs.
+
+### Who may do what
+
+| Who | May |
+| --- | --- |
+| The owner's crew | Break and place blocks, open containers, use machines, fly |
+| The owner only | Store, recall, scrap, unclaim, sign the title over. Players who could recall a ship before claims existed cannot while claims are on |
+| A crew that may raid it | As its crew, but not the owner's part |
+| Outsiders | Nothing on a private ship; the doors of a public one |
+| Operators | As its crew |
+
+An outsider who is refused reads, above the hotbar, who holds the claim and at what. Hitting players aboard follows the server's PvP setting, not the claim; item frames, armour stands and animals aboard are protected as blocks are.
+
+### Ending and claiming
+
+- The claim ends when the Ship Controller is broken or blown up, when its owner unclaims, or when the minute's check finds the controller gone. The owner is cleared, the title is void, and the ship is open to everyone, marked unclaimed.
+- Flying an ownerless ship makes its pilot the owner, but not an unclaimed one: only the controller's **Claim ship** button claims it. Claiming needs a controller, the player aboard, and no travel or docking under way; the claimant gets a new title.
+- **Claim ship** and **Unclaim** are on the controller's More tab. In single player neither they nor the claim line appear.
+
+### Charge, and the friends' server
+
+A member of the crew tends a claim while online and aboard. The charge fills in 2 hours with one there and runs down over 48 without, a minute at a time while the server runs. The `nullspace:full_power` game rule keeps every player at 10 and turns raiding off altogether: otherwise a crew of three would always outweigh a crew of one.
+
+### Explosions
+
+- A mob's explosion never breaks a claimed block, and neither does an outsider's. Its crew's, and those of a crew that may raid it, break as usual.
+- An explosion with no entity behind it (a crash landing, a bed) is the world's own and breaks what it breaks.
+- A TNT lit by redstone, a dispenser or another blast is charged to the player who placed its block, or else to the owner of the claimed ship it was lit in, so a raiding ship's cannon fires for its crew ([`ClaimTntMixin`](../../src/main/java/com/nullandkale/nullspace/core/mixin/ClaimTntMixin.java)).
+- Every explosion still takes air.
+- Not yet: a blast held in the queue for a ship that is travelling loses who made it, and when it lands it breaks the ship's blocks as the world's own would.
+
+### Turrets
+
+A turret on a claimed ship also shoots players outside its crew who are not in creative or spectator, while the server has PvP on ([`Turrets`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/Turrets.java)). On an unclaimed ship it shoots no players.
+
+### What it shows
+
+- The controller's **Claim** line, under its status: "Claimed by X: holds at N (charge P%)", and to the right of the tabs the reader's "Your crew: M", with "You can raid it" when that crew may. An unclaimed ship reads "Unclaimed: open to everyone" and "Your crew: M. You can claim this".
+- `/crew`: the crew, each member's power (the leader and the offline marked), its total of its most, and every claim with what it holds at and its charge.
+
+### `/crew`
+
+A crew's name is one word of up to 16 letters, digits, - or _. A player creates or joins one only from no crew or a crew of one, and a crew left empty is gone. When the leader leaves, the longest-standing member leads and keeps leading if the old leader comes back. There is no field guide page: the guide is at its 100-page limit.
