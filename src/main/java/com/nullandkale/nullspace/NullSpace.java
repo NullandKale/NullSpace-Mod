@@ -72,6 +72,7 @@ public final class NullSpace implements ModInitializer
         ModBlocks.initialize();
         com.nullandkale.nullspace.content.BrokenMachines.initialize();
         com.nullandkale.nullspace.content.SpaceMaterials.initialize();
+        com.nullandkale.nullspace.content.AlienPlants.initialize();
         com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.initialize();
         com.nullandkale.nullspace.gameplay.farms.FarmBlocks.initialize();
         com.nullandkale.nullspace.gameplay.pads.PadPackages.initialize();
@@ -137,6 +138,7 @@ public final class NullSpace implements ModInitializer
         com.nullandkale.nullspace.gameplay.shipyard.MaterialsGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.FarmGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.PadGallery.initialize();
+        com.nullandkale.nullspace.gameplay.shipyard.PlantGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.SoundGallery.initialize();
         com.nullandkale.nullspace.gameplay.shipyard.HabGallery.initialize();
         SpaceStart.initialize();

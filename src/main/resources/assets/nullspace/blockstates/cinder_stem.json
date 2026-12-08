@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "nullspace:block/cinder_stem_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "nullspace:block/cinder_stem"
+    },
+    "axis=z": {
+      "model": "nullspace:block/cinder_stem_horizontal",
+      "x": 90
+    }
+  }
+}

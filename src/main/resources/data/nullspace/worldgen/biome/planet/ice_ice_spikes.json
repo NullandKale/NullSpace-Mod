@@ -160,7 +160,11 @@
       "minecraft:spring_water",
       "minecraft:spring_lava"
     ],
-    [],
+    [
+      "nullspace:alien/frostpine_tree",
+      "nullspace:alien/frost_berry_bush",
+      "nullspace:alien/frost_fern"
+    ],
     [
       "minecraft:freeze_top_layer"
     ]

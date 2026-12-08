@@ -122,7 +122,8 @@ public final class CrashStart
         if (!world(store).getBooleanOr("damaged:" + shipId, false))
         {
             report = CrashDamage.apply(level, ship, seed, vacuum);
-            NullSpace.LOGGER.info("Crash start for ship {} on {}: {}", shipId, planet, report);
+            int tools = CrashDamage.loseTools(level, ship);
+            NullSpace.LOGGER.info("Crash start for ship {} on {}: {}, {} framed tools lost", shipId, planet, report, tools);
             hangBuckets(level, ship);
             var before = store.before();
             world(store).putBoolean("damaged:" + shipId, true);

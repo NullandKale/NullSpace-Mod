@@ -17,7 +17,7 @@
 - Soft locks need analysis and more thought ([below](#soft-locks)).
 - **Food is the limit on how long a player has before they must leave the first planet.**
 - **A crashed player respawns on their ship:** every start sets an initial spawn point on the ship.
-- **Wood on an airless planet comes from expanding the ship.** The kit's sapling needs a taller room with air; building one is expected of the player.
+- **Wood on an airless planet comes from its alien trees** (December 7, [plants](planet-resources.md#plants)). The kit's sapling still needs a taller room with air.
 - **A cabin keeps its air, and can lose it when doors are opened.** That is correct. Finding fuel is a need.
 - **Canisters start empty**, and fill in 30 seconds in an Air Supply ([machine power model](ship-fuel-and-power-design.md#the-machine-power-model)). A crashed player on an airless planet fills one before going outside.
 - **Recall cannot recover a crashed ship** that was never registered on a pad, and that is expected.
@@ -108,7 +108,7 @@ From reading the starts, the respawn code and the recipes, and one run of the op
 
 | Need | Orbit start | Crash on a breathable planet | Crash on an airless planet |
 | --- | --- | --- | --- |
-| Wood | safe: the ship already flies, so nothing needs wood at first | safe: trees | expected: expand the ship to give the sapling room (see below) |
+| Wood | safe: the ship already flies, so nothing needs wood at first | safe: trees | safe: the world's alien trees (see below) |
 | First tool | safe: tools in the ship | slow: punch a tree | slow: the first planks come from the grown tree |
 | Stone | safe: cobblestone in the ship | safe | safe once there is a pickaxe: the kit's water and lava make cobblestone |
 | Food | slow: 16 bread, then what the player finds | safe: animals and crops | slow: 16 bread and rotten flesh; the owner has set food aside for now |
@@ -116,7 +116,7 @@ From reading the starts, the respawn code and the recipes, and one run of the op
 | Coming back after dying | built: the respawn point is on the ship | built: the respawn point is on the ship | built |
 | Fuel to fly | safe | safe: wood and coal | safe once there is a pickaxe: coal ore is plentiful ([fuel results](ship-fuel-and-power-design.md#investigation-results-november-25)) |
 
-**Wood on an airless planet: the player expands the ship (the owner's decision).** The tallest clear space anywhere inside a crashed Rivet Spark is 3 blocks, and the kit's oak sapling planted on dirt in front of the helm did not grow in 200 growth attempts. With plants needing oxygen it cannot grow outside either. The only other wood is the broken Pad Computer's salvage, about 4 planks (a binomial roll), barely one wooden pickaxe; the repair needs about 12 planks for its machines alone (circuit boards, pistons, the Pad Computer). The ship's own crafting table, barrel and bed give back only themselves. Today a player escapes this only because plants still grow outside on airless planets. With no tools at all, the first extra room has to be made by hand, for example by breaking through the floor and digging into the ground below so the room's air reaches a deeper pit; checking that this works is part of building it.
+**Wood on an airless planet: superseded December 7 by the alien plants.** Every airless type now grows its own tree (a huge fungus on a lava world), whose logs make vanilla planks ([plants](planet-resources.md#plants)). What follows is the earlier analysis and decision. **The player expands the ship (the owner's decision then).** The tallest clear space anywhere inside a crashed Rivet Spark is 3 blocks, and the kit's oak sapling planted on dirt in front of the helm did not grow in 200 growth attempts. With plants needing oxygen it cannot grow outside either. The only other wood is the broken Pad Computer's salvage, about 4 planks (a binomial roll), barely one wooden pickaxe; the repair needs about 12 planks for its machines alone (circuit boards, pistons, the Pad Computer). The ship's own crafting table, barrel and bed give back only themselves. Today a player escapes this only because plants still grow outside on airless planets. With no tools at all, the first extra room has to be made by hand, for example by breaking through the floor and digging into the ground below so the room's air reaches a deeper pit; checking that this works is part of building it.
 
 **Coming back after dying: fixed with an initial spawn point on the ship (the owner's decision; built, [the spawn point](#the-spawn-point)).** Neither start sets a respawn point; a player respawns at their ship only after sleeping in its bed ([`ShipRespawns`](../../src/main/java/com/nullandkale/nullspace/gameplay/crew/ShipRespawns.java)). A player who knows nothing will often die before sleeping, and then respawns at the world spawn on Terra, which after a crash on another planet may be in another star system. The wreck has no registered pad, so the recall list ([ship recall](ship-recall.md)) likely does not offer it. Their inventory also stays where they died.
 

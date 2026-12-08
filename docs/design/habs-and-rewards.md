@@ -187,7 +187,7 @@ A turret that kills hostile mobs near a base and gathers their drops and experie
 
 **Decided December 7.**
 
-1. **Alien plants** ([planet resources](planet-resources.md)): independent, and they end the airless crash's want of wood.
+1. **Alien plants** ([planet resources](planet-resources.md#plants)): independent, and they end the airless crash's want of wood. *Built December 7.*
 2. **Crews, power, claims, protection and turrets** ([crews and claims](crews-and-claims.md)), ships first since their heart exists; with the word "aboard" and neutral ground.
 3. **Habs:** the Station Core as controller, made habs, the tree rules, turrets and green fluid by floor.
 4. **The warp core and stations:** relighting, the core block, station claims, player-built stations rebuilt, the harbor pieces.

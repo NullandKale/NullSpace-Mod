@@ -168,7 +168,12 @@
       "minecraft:spring_water",
       "minecraft:spring_lava"
     ],
-    [],
+    [
+      "nullspace:alien/blightwood_tree",
+      "nullspace:alien/blight_cap",
+      "nullspace:alien/murk_cap",
+      "nullspace:alien/blight_grass"
+    ],
     [
       "minecraft:freeze_top_layer"
     ]

@@ -192,7 +192,7 @@ Every number in this design is a placeholder; this is how they get set. Each lev
 | Drone trip | 20 seconds at the rock, flying at 10 blocks a second each way, 8 drones | D8 |
 | Field size, regrowth | about 1,300 rocks; back in about a week of in-game days | D9 |
 | Chunk-loaded machines | 5 per player on a server | D3 |
-| Pad Package rarity | one chest in 16 of a found vessel's bridge and cargo hold, one treasure chest in 6 | D9 |
+| Pad Package rarity | one treasure chest in 3 from danger 1, nowhere else (December 7; was also one bridge or cargo chest in 16) | D9 |
 
 ## Review galleries
 

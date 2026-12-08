@@ -184,7 +184,11 @@
     ],
     [],
     [
-      "minecraft:spring_lava"
+      "minecraft:spring_lava",
+      "nullspace:alien/cinder_fungus",
+      "nullspace:alien/cinder_roots",
+      "nullspace:alien/ember_cap",
+      "nullspace:alien/ash_cap"
     ],
     []
   ],

@@ -107,9 +107,6 @@ public final class SiteThreats
         return new DifficultyInstance(Difficulty.HARD, 0L, (long) (3_600_000L * share), 0F);
     }
 
-    /** The extra chance, at full difficulty, that a suit piece is the armored one (about 20 percent at danger 1, 45 at 2, 75 at 3). */
-    static final float EXTRA_ARMOR = .75F;
-
     /** Ticks aboard after which the time bonus is complete (six minutes). */
     public static final int FULL_HEAT = 7200;
     /** Ticks aboard between one reinforcement and the next (two minutes). */
@@ -284,8 +281,9 @@ public final class SiteThreats
     }
 
     /**
-     * Dresses a mob in the suit: wherever vanilla gave it a piece of armor it wears the armored suit (with the same enchantments),
-     * the other pieces are the plain suit, and a skeleton without a weapon gets a bow. The suited crew types call it as they
+     * Dresses a mob in the suit: wherever vanilla gave it a piece of armor it wears the armored suit, the other pieces are the plain suit, and a
+     * skeleton without a weapon gets a bow. Suits are never enchanted. Up to 0.10.1 each piece had a second chance at the armored suit that grew with
+     * danger, and kept vanilla's armor enchantments, so a danger 3 zombie took a dozen hits from a netherite sword (playtest, December 7). The suited crew types call it as they
      * spawn ({@link com.nullandkale.nullspace.content.entity.SuitedCrew}).
      */
     public static void suit(Mob mob, DifficultyInstance difficulty)
@@ -296,12 +294,7 @@ public final class SiteThreats
         for (int i = 0; i < slots.size(); i++)
         {
             var vanilla = mob.getItemBySlot(slots.get(i));
-            // Vanilla's own armor roll is low, so each piece also gets a second chance that grows with the difficulty.
-            boolean armor = !vanilla.isEmpty() || mob.getRandom().nextFloat() < difficulty.getSpecialMultiplier() * EXTRA_ARMOR;
-            var suit = new ItemStack(armor ? armored.get(i) : plain.get(i));
-            var enchantments = vanilla.get(net.minecraft.core.component.DataComponents.ENCHANTMENTS);
-            if (enchantments != null && !enchantments.isEmpty())
-                suit.set(net.minecraft.core.component.DataComponents.ENCHANTMENTS, enchantments);
+            var suit = new ItemStack(vanilla.isEmpty() ? plain.get(i) : armored.get(i));
             mob.setItemSlot(slots.get(i), suit);
             mob.setDropChance(slots.get(i), 0.08F);
         }

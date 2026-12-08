@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "nullspace:block/rustwood_log_top",
+    "side": "nullspace:block/rustwood_log"
+  }
+}

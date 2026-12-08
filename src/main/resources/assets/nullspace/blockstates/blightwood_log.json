@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "nullspace:block/blightwood_log_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "nullspace:block/blightwood_log"
+    },
+    "axis=z": {
+      "model": "nullspace:block/blightwood_log_horizontal",
+      "x": 90
+    }
+  }
+}

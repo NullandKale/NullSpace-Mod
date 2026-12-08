@@ -168,7 +168,11 @@
       "minecraft:spring_water",
       "minecraft:spring_lava"
     ],
-    [],
+    [
+      "nullspace:alien/rustwood_tree",
+      "nullspace:alien/rust_berry_bush",
+      "nullspace:alien/rust_bramble"
+    ],
     [
       "minecraft:freeze_top_layer"
     ]

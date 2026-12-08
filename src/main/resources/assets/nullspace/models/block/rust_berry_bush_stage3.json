@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "nullspace:block/rust_berry_bush_stage3"
+  }
+}

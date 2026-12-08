@@ -184,7 +184,12 @@
       "nullspace:signature/ore_debris_small"
     ],
     [],
-    [],
+    [
+      "nullspace:alien/cinder_fungus",
+      "nullspace:alien/cinder_roots",
+      "nullspace:alien/ember_cap",
+      "nullspace:alien/ash_cap"
+    ],
     []
   ],
   "has_precipitation": false,

@@ -214,7 +214,7 @@ public final class JourneySignalGameTest
         int[] armored = new int[2], enchanted = new int[2];
         var dangers = new int[]{1, 3};
         for (int d = 0; d < 2; d++)
-            for (int i = 0; i < 150; i++)
+            for (int i = 0; i < 300; i++)
             {
                 var mob = SiteThreats.crew(space, i % 2 == 0 ? net.minecraft.world.entity.EntityTypes.ZOMBIE : net.minecraft.world.entity.EntityTypes.SKELETON, SiteThreats.difficulty(dangers[d], d == 1 ? SiteThreats.FULL_HEAT : 0));
                 ctx.assertTrue(mob.getCustomName() == null && !mob.isBaby() && !mob.isPassenger() && !mob.isVehicle(), "Crew carry no tag and are never a baby or a jockey");
@@ -228,9 +228,10 @@ public final class JourneySignalGameTest
                     enchanted[d] += piece.isEnchanted() ? 1 : 0;
                 }
             }
-        // 150 crew with four pieces each: about 20 percent armored at danger 1, about 75 at danger 3.
-        ctx.assertTrue(armored[1] > armored[0] * 2 && armored[1] > 300 && armored[0] < 300, "Danger 3 crew wear far more of the armored suit: " + armored[0] + " against " + armored[1]);
-        ctx.assertTrue(enchanted[1] > enchanted[0] && enchanted[1] > 0, "Danger 3 suits carry enchantments: " + enchanted[0] + " against " + enchanted[1]);
+        // 300 crew with four pieces each. Only vanilla's own armor roll gives the armored suit: about one crew in 25 at danger 1 and one in 7 at danger 3
+        // (expected about 40 pieces against 150), so most crew wear the plain suit (playtest, December 7: they were far too tough).
+        ctx.assertTrue(armored[1] > armored[0] && armored[1] < 400, "Danger 3 crew wear more of the armored suit, and most still wear the plain one: " + armored[0] + " against " + armored[1] + " of 1200");
+        ctx.assertTrue(enchanted[0] == 0 && enchanted[1] == 0, "Suits are never enchanted: " + enchanted[0] + " and " + enchanted[1]);
         ctx.succeed();
     }
 

@@ -170,6 +170,9 @@ public final class PlanetEscapeGameTest
                 sources.get("wood").add("kit sapling, grown in a room with air");
             if (!airless && features.stream().anyMatch(f -> f.contains("tree")))
                 sources.get("wood").add("trees");
+            // An airless world's alien tree, or the lava world's huge fungus, whose stems make crimson planks (AlienPlants).
+            if (airless && features.stream().anyMatch(f -> f.startsWith("nullspace:alien/") && (f.endsWith("_tree") || f.endsWith("_fungus"))))
+                sources.get("wood").add("alien trees");
             if (ground.contains("minecraft:sand") || ground.contains("minecraft:red_sand"))
                 sources.get("sand").add("ground");
             if (water && features.contains("minecraft:disk_sand"))
@@ -178,8 +181,8 @@ public final class PlanetEscapeGameTest
                 sources.get("fuel").add("coal ore");
             if (sea.equals("minecraft:lava"))
                 sources.get("fuel").add("lava sea");
-            if (!airless && features.stream().anyMatch(f -> f.contains("tree")))
-                sources.get("fuel").add("wood");
+            if (features.stream().anyMatch(f -> f.contains("tree")))
+                sources.get("fuel").add(airless ? "alien wood" : "wood");
             for (var need : sources.keySet())
                 if (drops.contains(need))
                     sources.get(need).add("our mobs");

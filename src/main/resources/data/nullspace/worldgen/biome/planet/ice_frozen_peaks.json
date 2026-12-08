@@ -168,7 +168,11 @@
       "minecraft:spring_lava",
       "minecraft:spring_lava_frozen"
     ],
-    [],
+    [
+      "nullspace:alien/frostpine_tree",
+      "nullspace:alien/frost_berry_bush",
+      "nullspace:alien/frost_fern"
+    ],
     [
       "minecraft:freeze_top_layer"
     ]

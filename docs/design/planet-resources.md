@@ -19,7 +19,7 @@ NullSpace adds the ship and the places; Minecraft supplies the things. A planet 
 
 **Plants**
 
-- **No plants on airless planets** until alien plants exist: nothing generates there, glow lichen included.
+- **No vanilla plants on airless planets:** none generates there, glow lichen included. Each airless type has its own alien plants instead ([plants](#plants)).
 - **Plants need oxygen.** Nothing grows in space or on an airless planet. Plants in a ship or hab room with air grow normally.
 
 **Toxic**
@@ -88,11 +88,27 @@ Every type keeps iron, copper, redstone and coal, so a crash can always be repai
 
 ## Plants
 
-No plant generates on an airless planet: trees, grass, flowers, dead bushes, cactus, sugar cane, pumpkins, mushrooms and glow lichen all go. No plant grows without oxygen: on an airless planet, in space, or in a ship or hab room without air. A plant in a room with air grows as normal.
+None of vanilla's plants generates on an airless planet: trees, grass, flowers, dead bushes, cactus, sugar cane, pumpkins, mushrooms and glow lichen all go. No vanilla plant grows without oxygen: on an airless planet, in space, or in a ship or hab room without air. A plant in a room with air grows as normal. The alien plants below are the exception.
 
-Without plants, an airless planet offers no food and no wood of its own; both come from the ship. That is part of the [soft-lock analysis](first-hour.md#soft-locks).
+Before the alien plants, an airless planet offered no food and no wood of its own; both came from the ship ([soft-lock analysis](first-hour.md#soft-locks)).
 
-**Alien plants (decided December 7, not built).** Each airless type (Desert, Ice, Lava, Barren, Toxic) gets two to four alien plants: vanilla plants recoloured, as our mobs are recoloured vanilla mobs. Each drops what its vanilla relative drops, so there are still no new items. They grow without air, but only on their own world's ground, so they cannot be taken home to farm without air. One of each type's plants is a tree that drops logs, which ends the airless crash's want of wood and gives airless outposts food. Outside a claim they are anyone's ([crews and claims](crews-and-claims.md)). They make the alien worlds look different from each other on foot as well.
+**Alien plants (decided December 7).** Each airless type (Desert, Ice, Lava, Barren, Toxic) gets two to four alien plants: vanilla plants recoloured, as our mobs are recoloured vanilla mobs. Each drops what its vanilla relative drops, so there are still no new items. They grow without air, but only on their own world's ground, so they cannot be taken home to farm without air. One of each type's plants is a tree that drops logs, which ends the airless crash's want of wood and gives airless outposts food. Outside a claim they are anyone's ([crews and claims](crews-and-claims.md)). They make the alien worlds look different from each other on foot as well.
+
+*Built (December 7):* [`AlienPlants`](../../src/main/java/com/nullandkale/nullspace/content/AlienPlants.java) registers 27 blocks; [`generate_alien_plants.py`](../../scripts/art/generate_alien_plants.py) recolours vanilla's textures (the grey leaves and grasses get their own tint, the rest have their greens and berries moved to a new hue) and writes their models, loot, tags and worldgen, and the planet generation script lists each type's plants in its airless biomes.
+
+| World | Tree | Small plants |
+| --- | --- | --- |
+| Desert | Rustwood, an acacia with rust-red leaves | Rust Berry Bush, Rust Bramble (the dead bush's kin) |
+| Ice | Frostpine, a spruce with pale blue needles | Frost Berry Bush, Frost Fern |
+| Lava | Cinder Fungus, a huge fungus of charred stems and an ember wart, grown on basalt | Cinder Roots, Ember Cap and Ash Cap (the red and brown mushrooms' kin) |
+| Barren | Ghostbirch, a birch with grey-violet leaves | Dusk Berry Bush, Dusk Grass |
+| Toxic | Blightwood, an oak with sickly yellow-green leaves | Blight Cap and Murk Cap (the mushrooms' kin), Blight Grass |
+
+- **Where they grow:** on a world of their own type, with air or without, and nowhere else, not even in a room with air; elsewhere they stay as they are ([`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java) asks `AlienPlants.atHome`). They stand on any solid ground (sand, snow, packed ice, basalt, gravel, stone, mud). A sapling grows its tree as vanilla's does, from random ticks or bone meal; the cinder fungus grows only with bone meal, on basalt, as vanilla's grows on its nylium.
+- **What they drop:** what the vanilla relative drops, with the alien block where the relative drops itself. Leaves drop the alien sapling and sticks, and blightwood leaves apples; the caps drop vanilla mushrooms and the bushes vanilla sweet berries, which are food; grass and ferns drop wheat seeds. A bush has no item of its own, as vanilla's has none.
+- **Wood:** each log is in its relative's log tag, so it makes that tree's vanilla planks (rustwood acacia, frostpine spruce, ghostbirch birch, blightwood oak, the cinder stem crimson).
+- **How many** (Claude's numbers, to tune in playtest): rustwood and ghostbirch one tree in three chunks, frostpine and blightwood one a chunk, the cinder fungus three tries a chunk (only on basalt), a berry patch in one chunk in twelve, two patches of grass, ferns or roots a chunk, a few brambles a chunk, and a patch of each cap in one chunk in four.
+- **Review:** `/nullspace shipyard plants` builds a plot for each world on its ground, with the tree grown by the world's own feature and every block on a labelled row, the bushes young and ripe ([`PlantGallery`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/PlantGallery.java)). It stands on Terra, which is no alien plant's home, so nothing in it grows.
 
 *Built (chunks 2 and 3):* the generation script clears every airless biome's plants, in every step, keeping only its springs. [`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java) decides where a plant may grow; [`PlantAirMixin`](../../src/main/java/com/nullandkale/nullspace/core/mixin/PlantAirMixin.java) stops random-tick growth, [`BoneMealAirMixin`](../../src/main/java/com/nullandkale/nullspace/core/mixin/BoneMealAirMixin.java) bone meal, and the golden apple tree grows no apples without air ([`TreeBlockEntity`](../../src/main/java/com/nullandkale/nullspace/gameplay/trees/TreeBlockEntity.java)).
 
@@ -183,7 +199,6 @@ Where each comes from:
 
 ## Decided, not built yet
 
-- **Alien plants** on airless planets ([plants](#plants)).
 - **Other mods, later:** convention biome tags (`c:is_desert` and the like) on planet biomes, and what other mods' creatures do on airless planets.
 
 ## Open

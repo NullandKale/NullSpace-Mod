@@ -66,7 +66,7 @@ ROOMS = {
     "cargo": table(pool(FUEL, 1, 1), pool([item("copper_ingot", 3, 2, 8),
                                             item("iron_ingot", 2, 1, 4), item("glass", 2, 2, 6),
                                             item("string", 1, 2, 6), item("paper", 1, 2, 6)],
-                                           2, 3), pad_package(16)),
+                                           2, 3)),
     "workshop": table(pool([item("iron_ingot", 3, 2, 6), item("redstone", 3, 2, 10),
                             item("nullspace:circuit_board", 2, 1, 2),
                             item("nullspace:air_canister", 1)], 2, 3)),
@@ -110,7 +110,8 @@ def treasure(danger):
     if danger >= 1:
         pools.append(pool(GOOD[danger], 1, 2 if danger == 3 else danger))
         pools.append(pool(TOP[danger], 1, 1))
-        pools.append(pad_package(6))
+        # Only the treasure chest holds a Pad Package, one in three, so a vessel has at most one (playtest, December 7: five in one derelict).
+        pools.append(pad_package(3))
     return table(*pools)
 
 

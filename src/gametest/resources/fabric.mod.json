@@ -102,6 +102,7 @@
       "com.nullandkale.nullspace.gameplay.shipyard.MaterialsGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.FarmGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.PadGalleryGameTest",
+      "com.nullandkale.nullspace.content.AlienPlantsGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.SoundGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.shipyard.HabGalleryGameTest",
       "com.nullandkale.nullspace.gameplay.trees.GoldenTreeGameTest",

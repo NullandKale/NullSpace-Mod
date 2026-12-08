@@ -8,9 +8,11 @@ import java.util.*;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -24,7 +26,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
  * the player is told by the blocks themselves what to build and where it goes. The ship computer is never touched.</li>
  * <li><b>Hull wounds.</b> A few balls of hull are torn out of the outside of the lower half of the ship, scorched at the edges, and
  * whatever hung on the torn blocks falls away. The helm, the doors, the docking hardware and every machine are never cut, and
- * nothing with an inventory or a second half is carved, so the wreck is a ship that was hurt, not one that is unplayable.</li>
+ * nothing with an inventory or a second half is carved, so the wreck is a ship that was hurt, not one that is unplayable. A medium ship takes one
+ * tear more than its size alone gives, a large one two.</li>
  * </ul>
  */
 public final class CrashDamage
@@ -170,7 +173,8 @@ public final class CrashDamage
         pool.sort(Comparator.comparingLong(BlockPos::asLong));
         Collections.shuffle(pool, random);
         int radius = hull > 700 ? 2 : 1;
-        int wanted = Math.max(3, Math.min(6, hull / 200));
+        // A bigger ship falls harder: one tear more for a medium ship, two for a large one (playtest, December 7).
+        int wanted = Math.max(3, Math.min(6, hull / 200)) + Math.clamp(shipClass, 0, 2);
         var centers = new ArrayList<BlockPos>();
         for (var candidate : pool)
         {
@@ -244,6 +248,23 @@ public final class CrashDamage
         // A double chest that lost a half to the crash is a single chest again.
         com.nullandkale.nullspace.worldgen.blueprint.ChestPairs.settle(level, WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max());
         return new Report(e, g, a, centers.size(), removed.size(), stripped, List.copyOf(wrecks), List.copyOf(centers));
+    }
+
+    /**
+     * A crash start begins with no tools: the tools hung in frames aboard (a workshop's pickaxe) are gone, so the first pickaxe is made. Up to 0.10.1 a large
+     * ship's workshop frame handed over an iron pickaxe. Only a crash start calls this; a player's own ship that crashes later keeps what they hung up. Returns
+     * how many were taken.
+     */
+    public static int loseTools(ServerLevel level, CompoundTag ship)
+    {
+        int tools = 0;
+        for (var frame : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)))
+            if (frame.getItem().has(DataComponents.TOOL))
+            {
+                frame.discard();
+                tools++;
+            }
+        return tools;
     }
 
     /** How many of {@code machines} machines of one kind are broken: half, rounded up, and no more than {@link #MOST_BROKEN}. */

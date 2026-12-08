@@ -225,6 +225,13 @@ try {
         return (($now - $last).TotalMinutes -ge 3)
     }
     $maxRestarts = 5
+    # ABORT: a worker that has been started again five times and still dies is not losing one class to a crash: something kills every JVM (a server that
+    # cannot load its data, a client that cannot start), and the other workers are crash-looping the same way. Stop the whole run and name the first error
+    # in that worker's log, instead of launching thirty-odd more JVMs (2026-12-07: broken worldgen data crashed every server at start-up).
+    function Stop-CrashLoop($part, [string] $why) {
+        $first = @(Select-String -LiteralPath (Join-Path $part.work 'test.log') -Pattern '(ERROR|Exception|Caused by)' -ErrorAction SilentlyContinue | Where-Object { $_.Line -notmatch 'server\.properties|ClassNotFoundException: net/blay09' } | Select-Object -First 3 | ForEach-Object { $_.Line.Trim() })
+        throw ("Aborted: {0} {1} after {2} restarts, so every worker is likely crash-looping. Logs: {3}" -f $part.name, $why, $maxRestarts, $part.work) + $(if ($first.Count) { "`n    " + ($first -join "`n    ") } else { '' })
+    }
     foreach ($slot in $slots) { Start-Part $slot }
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     # Wait for EVERY slot. A worker that exits with a failure is only noted: the others are left to finish, because the whole list of failures is the
@@ -237,7 +244,8 @@ try {
             if ($part.process.HasExited) {
                 Complete-Part $part
                 $state = Get-QueueState $slot.queue
-                if ($state.unclaimed.Count -and $slot.restarts -lt $maxRestarts) {
+                if ($state.unclaimed.Count -and $slot.restarts -ge $maxRestarts) { Stop-CrashLoop $part ("ended with {0} class(es) still untaken" -f $state.unclaimed.Count) }
+                if ($state.unclaimed.Count) {
                     $slot.restarts++
                     Write-Warning ("{0} ended with {1} class(es) still untaken in its bag; starting a new JVM for it" -f $part.name, $state.unclaimed.Count)
                     Start-Part $slot
@@ -247,7 +255,8 @@ try {
             }
             if ($slot.kind -eq 'client') {
                 # WATCHDOG: a client that froze while starting is killed and started again.
-                if ((Test-PartStalled $part ([DateTime]::UtcNow)) -and $slot.restarts -lt $maxRestarts) {
+                if (Test-PartStalled $part ([DateTime]::UtcNow)) {
+                    if ($slot.restarts -ge $maxRestarts) { Stop-CrashLoop $part 'froze at start-up again' }
                     Write-Warning "$($part.name) has done nothing for minutes (a start-up freeze): restarting it."
                     Stop-Process -Id $part.process.Id -Force -ErrorAction SilentlyContinue
                     $null = $part.process.WaitForExit(15000)

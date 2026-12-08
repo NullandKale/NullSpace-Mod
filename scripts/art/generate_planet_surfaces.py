@@ -24,6 +24,9 @@ import os
 import sys
 import zipfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from generate_alien_plants import placed_features  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "src", "main", "resources", "data", "nullspace")
 
@@ -238,8 +241,8 @@ UNDERGROUND_STRUCTURES, UNDERGROUND_ORES, UNDERGROUND_DECORATION, VEGETAL_DECORA
 
 
 def features(b, kind, breathable):
-    """The biome's feature steps: scaled ores, the type's signature ores, ores for the lava worlds, and for the airless worlds the surface geodes
-    and no plants at all (until alien plants exist), keeping only their springs."""
+    """The biome's feature steps: scaled ores, the type's signature ores, ores for the lava worlds, and for the airless worlds the surface geodes,
+    none of vanilla's plants (keeping only their springs) and the type's own alien plants (generate_alien_plants.py)."""
     steps = [list(step) for step in b["features"]]
     steps += [[] for _ in range(DECORATION_STEPS - len(steps))]
     scaled = {f"minecraft:{name}": f"nullspace:{name}" for name in SCALED_ORES}
@@ -257,6 +260,7 @@ def features(b, kind, breathable):
         steps[UNDERGROUND_STRUCTURES] += ["nullspace:amethyst_geode_surface", "nullspace:green_geode"]
         steps[VEGETAL_DECORATION] = [feature for feature in steps[VEGETAL_DECORATION] if "spring" in feature]
         steps = [[feature for feature in step if not any(word in feature for word in PLANT_WORDS)] for step in steps]
+        steps[VEGETAL_DECORATION] += placed_features(kind)
     return steps
 
 

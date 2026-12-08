@@ -71,7 +71,11 @@ final class PlacedSupplies
         if (orbit)
             ctx.assertTrue(stowed(level, ship, Items.IRON_PICKAXE) == 1 && stowed(level, ship, Items.IRON_AXE) == 1 && stowed(level, ship, Items.COBBLESTONE) == 32, "The orbit start's tools and cobblestone are aboard");
         else
+        {
             ctx.assertTrue(stowed(level, ship, Items.IRON_PICKAXE) == 0 && stowed(level, ship, Items.IRON_AXE) == 0, "A crash has no tools");
+            long framed = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().has(net.minecraft.core.component.DataComponents.TOOL)).count();
+            ctx.assertTrue(framed == 0, "A crash has no tools hung in frames either: " + framed);
+        }
         long canisters = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().is(ModBlocks.AIR_CANISTER) && f.getItem().getDamageValue() == f.getItem().getMaxDamage()).count();
         if (canister)
             ctx.assertTrue(canisters >= players, "An empty canister hangs in a frame for each player where there is no air: " + canisters);

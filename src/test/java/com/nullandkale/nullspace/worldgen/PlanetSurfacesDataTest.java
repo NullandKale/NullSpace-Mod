@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The generated planet data ({@code scripts/art/generate_planet_surfaces.py}) against the planet design (docs/design/planet-resources.md): every
  * type can be escaped (iron, copper, redstone and coal ore in every type's biomes, and sand in its ground, under its water or from its crews), every
- * type has signature ores, and airless types grow no plants.
+ * type has signature ores, and airless types grow none of vanilla's plants, only their own alien plants (scripts/art/generate_alien_plants.py).
  */
 class PlanetSurfacesDataTest
 {
@@ -92,15 +92,28 @@ class PlanetSurfacesDataTest
         }
     }
 
+    /** Each airless type's alien plants, as the biomes list them: a tree (a fungus on a lava world) and its small plants. */
+    private static final Map<String, List<String>> ALIEN = Map.of("desert", List.of("rustwood_tree", "rust_berry_bush", "rust_bramble"), "ice", List.of("frostpine_tree", "frost_berry_bush", "frost_fern"), "lava", List.of("cinder_fungus", "cinder_roots", "ember_cap", "ash_cap"), "barren", List.of("ghostbirch_tree", "dusk_berry_bush", "dusk_grass"), "toxic", List.of("blightwood_tree", "blight_cap", "murk_cap", "blight_grass"));
+
     @Test
-    void airlessTypesGrowNoPlants() throws IOException
+    void airlessTypesGrowOnlyTheirOwnAlienPlants() throws IOException
     {
         for (var type : BIOMES.keySet())
         {
             if (BREATHABLE.contains(type))
                 continue;
-            for (var feature : features(type))
-                assertFalse(PLANT_WORDS.stream().anyMatch(feature::contains), type + " is airless and has no plants, but lists " + feature);
+            var features = features(type);
+            for (var feature : features)
+                if (PLANT_WORDS.stream().anyMatch(feature::contains))
+                    assertTrue(feature.startsWith("nullspace:alien/") && ALIEN.get(type).contains(feature.substring("nullspace:alien/".length())), type + " is airless and grows only its own alien plants, but lists " + feature);
+            for (var plant : ALIEN.get(type))
+            {
+                assertTrue(features.contains("nullspace:alien/" + plant), type + " grows its " + plant);
+                var placed = json("worldgen/placed_feature/alien/" + plant + ".json");
+                String feature = placed.get("feature").getAsString();
+                assertTrue(feature.startsWith("nullspace:"), plant + " places our own feature: " + feature);
+                json("worldgen/feature/" + feature.substring("nullspace:".length()) + ".json");
+            }
         }
     }
 }

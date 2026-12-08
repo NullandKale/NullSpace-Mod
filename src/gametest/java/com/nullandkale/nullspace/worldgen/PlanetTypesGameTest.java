@@ -15,8 +15,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * A visit to each planet type's terrain (docs/design/planet-resources.md): the airless types grow no plants at all, the breathable types keep
- * theirs, and each type's signature ores are there. Generates a patch of every type's template surface.
+ * A visit to each planet type's terrain (docs/design/planet-resources.md): the airless types grow none of vanilla's plants, only their own alien plants,
+ * the breathable types keep theirs, and each type's signature ores are there. Generates a patch of every type's template surface.
  */
 public final class PlanetTypesGameTest
 {
@@ -40,7 +40,7 @@ public final class PlanetTypesGameTest
         {
             var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse("nullspace:surface_" + type + "_a")));
             ctx.assertTrue(level != null, "The " + type + " template surface exists");
-            int plants = 0, signature = 0;
+            int plants = 0, alien = 0, signature = 0;
             for (int cx = 0; cx < 4; cx++)
                 for (int cz = 0; cz < 4; cz++)
                     level.getChunk(cx, cz);
@@ -51,17 +51,19 @@ public final class PlanetTypesGameTest
                     for (int y = level.getMinY(); y <= top; y++)
                     {
                         var state = level.getBlockState(new BlockPos(x, y, z));
-                        if (plant(state))
+                        if (state.getBlock() instanceof com.nullandkale.nullspace.content.AlienPlants.Alien)
+                            alien++;
+                        else if (plant(state))
                             plants++;
                         else if (SIGNATURE.get(type).contains(state.getBlock()))
                             signature++;
                     }
                 }
-            report.append(type).append(": plants ").append(plants).append(", signature ore blocks ").append(signature).append("; ");
+            report.append(type).append(": plants ").append(plants).append(", alien plants ").append(alien).append(", signature ore blocks ").append(signature).append("; ");
             if (BREATHABLE.contains(type))
                 ctx.assertTrue(plants > 0, type + " has air and keeps its plants: " + report);
             else
-                ctx.assertTrue(plants == 0, type + " has no air and grows no plants: " + report);
+                ctx.assertTrue(plants == 0 && alien > 0, type + " has no air and grows none of vanilla's plants, only its own alien plants: " + report);
             ctx.assertTrue(signature > 0, type + " has its signature ores: " + report);
         }
         com.nullandkale.nullspace.NullSpace.LOGGER.info("Planet types: {}", report);

@@ -25,17 +25,23 @@ class PadPackageDataTest
         return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
+    /** Only a treasure chest holds one, one in three, so no vessel has more than one (playtest, December 7: five came out of one derelict). */
     @Test
-    void itIsFoundInCommandAndCargoRoomsAndTreasureChests()
+    void itIsFoundOnlyInTreasureChests()
     {
-        assertTrue(read("/data/nullspace/loot_table/site/cargo.json").toString().contains(PACKAGE), "a journey site's cargo");
         for (int danger = 1; danger <= 3; danger++)
-            assertTrue(read("/data/nullspace/loot_table/site/treasure_" + danger + ".json").toString().contains(PACKAGE), "a treasure chest of danger " + danger);
+        {
+            var treasure = read("/data/nullspace/loot_table/site/treasure_" + danger + ".json");
+            assertTrue(treasure.toString().contains(PACKAGE), "a treasure chest of danger " + danger);
+            for (var pool : treasure.getAsJsonArray("pools"))
+                if (pool.toString().contains(PACKAGE))
+                    assertEquals(0.3333, pool.getAsJsonObject().getAsJsonArray("conditions").get(0).getAsJsonObject().get("chance").getAsDouble(), 1e-4, "one treasure chest in three");
+        }
         assertFalse(read("/data/nullspace/loot_table/site/treasure_0.json").toString().contains(PACKAGE), "not the safest zones' treasure");
-        for (var room : new String[]{"bridge", "cargo_hold"})
-            for (int tier = 1; tier <= 3; tier++)
-                assertTrue(read("/data/nullspace/loot_table/site/derelict/" + room + "_" + tier + ".json").toString().contains(PACKAGE), "a found vessel's " + room + " at tier " + tier);
-        assertFalse(read("/data/nullspace/loot_table/site/derelict/armory_3.json").toString().contains(PACKAGE), "not every room");
+        assertFalse(read("/data/nullspace/loot_table/site/cargo.json").toString().contains(PACKAGE), "not a journey site's cargo");
+        for (var room : new String[]{"bridge", "cargo_hold", "armory"})
+            for (int tier = 0; tier <= 3; tier++)
+                assertFalse(read("/data/nullspace/loot_table/site/derelict/" + room + "_" + tier + ".json").toString().contains(PACKAGE), "not a found vessel's " + room + " at tier " + tier);
     }
 
     @Test

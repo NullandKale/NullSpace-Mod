@@ -156,7 +156,11 @@
       "minecraft:spring_water",
       "minecraft:spring_lava"
     ],
-    [],
+    [
+      "nullspace:alien/ghostbirch_tree",
+      "nullspace:alien/dusk_berry_bush",
+      "nullspace:alien/dusk_grass"
+    ],
     [
       "minecraft:freeze_top_layer"
     ]
