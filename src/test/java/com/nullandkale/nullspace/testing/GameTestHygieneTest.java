@@ -1035,6 +1035,51 @@ class GameTestHygieneTest
         assertEquals(0, blindLookups(new Source("Weightless", withoutComments("void f() {\n    level.getAllEntities();\n}"))).size());
     }
 
+    /**
+     * Server-wide state a test cannot own: how many ships or computers the server holds, which chunks are loaded, which journals are unresolved. Other tests
+     * and the game change it between any two ticks and inside any server-wide call (a ship's docking list loads the hull of every vessel near it), so a test
+     * that counted it, or saw a chunk cold in one tick and judged it in a later one, failed only when the wrong test ran beside it: the release CI of 0.10.2.
+     * Find this test's own records by id or owner ({@code ComputerService.running} for a computer), judge a load within the one call with
+     * {@code TestPlaces.loads}, and act only on what the test made.
+     */
+    private static final Pattern SERVER_WIDE = Pattern.compile("\\.ships\\(\\)\\.size\\(\\)|usage\\([^)]*\\)\\.machines\\(\\)|UnresolvedJournals\\.all\\([^;]*startsWith\\(");
+    /** A server level's loaded chunks; a client's own level (a graphical test waiting for its view to load) is its own. */
+    private static final Pattern LOADED_CHUNK = Pattern.compile("\\.hasChunkAt\\(|\\.hasChunk\\(");
+    /** Tests that read server-wide state on purpose, each with why. */
+    private static final Map<String, String> SERVER_WIDE_READERS = Map.of("TestPlaces", "the helper that judges a load within one call", "ComputerServiceBoundaryGameTest", "tests the server-wide limit of 256 computers; every count is read within the test's one tick", "PadLifecycleGameTest", "its pad stands on a ground square of its own that only the pad's own inspection reaches, and the check follows that operation", "HabGalleryGameTest", "waits for its own hab's chunks to unload after releasing its own holds; the hab stands on its own ground");
+
+    static List<String> serverWideReads(Source source)
+    {
+        var out = new ArrayList<String>();
+        if (SERVER_WIDE_READERS.containsKey(source.name()) || source.name().startsWith("Perf") || FIXTURES_AND_HELPERS.contains(source.name()))
+            return out;
+        var call = SERVER_WIDE.matcher(source.text());
+        while (call.find())
+            out.add(source.name() + ": reads server-wide state (" + call.group() + " at character " + call.start() + ") that other tests change; find this test's own records by id or owner");
+        boolean client = source.name().contains("Client") || source.name().contains("Multiplayer");
+        var loaded = LOADED_CHUNK.matcher(source.text());
+        while (!client && loaded.find())
+            out.add(source.name() + ": judges which chunks are loaded (" + loaded.group() + " at character " + loaded.start() + "), which other tests change between ticks; use TestPlaces.loads around the one call");
+        return out;
+    }
+
+    @Test
+    void testsJudgeOnlyWhatTheyOwn() throws IOException
+    {
+        none(sources().stream().flatMap(s -> serverWideReads(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void theOwnershipRuleSeesServerWideReads()
+    {
+        assertEquals(1, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    int before = WorldStore.get(server).ships().size();\n}"))).size());
+        assertEquals(1, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    ctx.assertTrue(ComputerService.usage(server).machines() == 2, \"x\");\n}"))).size());
+        assertEquals(1, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    boolean cold = !level.hasChunkAt(corner);\n}"))).size());
+        assertEquals(1, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    UnresolvedJournals.all(server).stream().filter(e -> e.ships().stream().anyMatch(s -> s.startsWith(\"ship-\")));\n}"))).size());
+        assertEquals(0, serverWideReads(new Source("SomeClientGameTest", withoutComments("void f() {\n    ClientWaits.waitFor(context, c -> c.level.hasChunkAt(base));\n}"))).size());
+        assertEquals(0, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    ctx.assertFalse(TestPlaces.loads(level, corner, () -> ComputerService.flush(server)), \"x\");\n}"))).size());
+    }
+
     // The rules above are only worth their name while they find what they are for.
 
     @Test

@@ -30,8 +30,8 @@ import net.minecraft.server.level.ServerLevel;
  * <p>A pad in the way is removed when the test that made it has finished. Which test that was is not known, but it was one of the tests running when the pad
  * first appeared: each pad is noted with those tests (by a tick hook, from the first time this class is used, and at once by a registration here), and once
  * all of them are done its owner is done. Batches run one after another, so a pad left by an earlier batch is always free to remove, even when that test left
- * its chunk forced and its computer standing. A pad is also free, as before, when its computer is gone or sits in a chunk that is not loaded (a pad that
- * appeared before this class was first used is noted late, with tests that may not include its owner). A pad of a test that is still running is never
+ * its chunk forced and its computer standing. A pad is also free when its computer is gone from a loaded chunk (a pad that appeared before this class was
+ * first used is noted late, with tests that may not include its owner); a pad in a chunk that is not loaded is never taken for free. A pad of a test that is still running is never
  * removed: the registration is then refused and this throws, naming why.
  */
 public final class TestPads
@@ -99,14 +99,18 @@ public final class TestPads
         SEEN.keySet().retainAll(present);
     }
 
-    /** Whether the test that made this pad has finished. */
+    /**
+     * Whether the test that made this pad has finished: all the tests running when it appeared are done, or its computer is gone from a loaded chunk. A pad in
+     * a chunk that is not loaded is not taken for finished: a running test's pad on cold ground is that test's (PadLifecycleGameTest's queued inspection),
+     * and which chunks are loaded is other tests' business.
+     */
     private static boolean finished(MinecraftServer server, PadRegistry.Pad entry)
     {
         var owners = SEEN.get(key(entry.dimension(), entry.computer()));
         if (owners != null && !owners.isEmpty() && owners.stream().map(WeakReference::get).allMatch(info -> info == null || info.isDone()))
             return true;
         var level = WorldStore.level(server, entry.dimension());
-        return level == null || !level.hasChunkAt(entry.computer()) || !level.getBlockState(entry.computer()).is(PadComputers.BLOCK);
+        return level == null || level.hasChunkAt(entry.computer()) && !level.getBlockState(entry.computer()).is(PadComputers.BLOCK);
     }
 
     @SuppressWarnings("unchecked")

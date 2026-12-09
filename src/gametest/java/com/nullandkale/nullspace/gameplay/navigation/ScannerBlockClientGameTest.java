@@ -121,7 +121,8 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
             });
             c.takeScreenshot("nullspace-scanner-destination-at-controller");
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            int before = world.getServer().computeOnServer(server -> WorldStore.get(server).ships().size());
+            var before = world.getServer().computeOnServer(server -> WorldStore.get(server).ships().stream().map(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "")).collect(java.util.stream.Collectors.toSet()));
+            String owner = world.getServer().computeOnServer(server -> world.getConnection().getServerPlayer().getUUID().toString());
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -136,7 +137,7 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
             {
                 ClientWaits.waitFor(c, mc -> mc.player.isShiftKeyDown());
                 c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
-                ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).ships().size() == before + 1);
+                ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).ships().stream().map(t -> (net.minecraft.nbt.CompoundTag) t).anyMatch(t -> !before.contains(t.getStringOr("id", "")) && com.nullandkale.nullspace.gameplay.station.StationAccess.station(t) && t.getStringOr("owner", "").equals(owner)));
             }
             finally
             {

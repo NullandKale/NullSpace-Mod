@@ -283,9 +283,10 @@ public final class JournalGameTest
                 ctx.assertTrue(TransferLocks.areaBusy(planet, area), "A journal set aside keeps its area locked");
                 var source = server.createCommandSourceStack();
                 server.getCommands().performPrefixedCommand(source, "nullspace recovery list");
-                for (var each : UnresolvedJournals.all(server).stream().filter(e -> e.ships().stream().anyMatch(s -> s.startsWith("ship-"))).toList())
+                var mine = java.util.Set.of("ship-missing-dimension", "ship-newer-version", "ship-broken-hull");
+                for (var each : UnresolvedJournals.all(server).stream().filter(e -> e.ships().stream().anyMatch(mine::contains)).toList())
                     server.getCommands().performPrefixedCommand(source, "nullspace recovery discard " + each.id());
-                ctx.assertTrue(UnresolvedJournals.all(server).stream().noneMatch(e -> e.ships().stream().anyMatch(s -> s.startsWith("ship-"))), "discard resolves every journal and releases its locks");
+                ctx.assertTrue(UnresolvedJournals.all(server).stream().noneMatch(e -> e.ships().stream().anyMatch(mine::contains)), "discard resolves every journal and releases its locks");
                 ctx.assertTrue(!TransferLocks.areaBusy(planet, area), "The area is free again");
                 ctx.assertTrue(!Files.exists(missingFile) && Files.exists(quarantine.resolve(brokenFile.getFileName() + ".discarded")), "A discarded journal is kept under another name");
                 ctx.assertTrue(Journals.nextSequence(store.directory) > sequence + 2, "A discarded journal keeps its sequence number, so a new one never reuses it");

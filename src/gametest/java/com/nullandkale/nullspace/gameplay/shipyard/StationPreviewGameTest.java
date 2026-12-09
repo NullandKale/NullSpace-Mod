@@ -43,7 +43,7 @@ public final class StationPreviewGameTest
         ctx.assertTrue(stations.getCommand() != null, "Adding preview selectors preserves the original station-gallery command");
         for (var literal : List.of("preview", "compare", "variants"))
             ctx.assertTrue(stations.getChild(literal) != null, "The " + literal + " command is registered");
-        int count = WorldStore.get(server).ships().size();
+        var recordsBefore = WorldStore.get(server).ships().stream().map(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "")).collect(java.util.stream.Collectors.toSet());
         ctx.assertTrue(dispatcher.execute("nullspace shipyard stations preview halcyon research standard derelict -419", source) == 1, "The registered preview command accepts the complete reproducible brief");
         var marker = server.getWorldPath(LevelResource.ROOT).resolve("nullspace-station-preview.nbt");
         var receipt = WorldStore.read(marker);
@@ -52,7 +52,7 @@ public final class StationPreviewGameTest
         var origin = BlockPos.of(receipt.getLongOr("origin", 0));
         var out = StationStructure.build(StationPlanner.generate(spec));
         ctx.assertTrue(server.overworld().getBlockState(origin.offset(out.core())).is(ModBlocks.STATION_CORE), "The preview actually places the generated station core");
-        ctx.assertTrue(WorldStore.get(server).ships().size() == count, "A gallery preview does not add an ambient site or ownership record");
+        ctx.assertTrue(WorldStore.get(server).ships().stream().allMatch(t -> recordsBefore.contains(((net.minecraft.nbt.CompoundTag) t).getStringOr("id", ""))), "A gallery preview does not add an ambient site or ownership record");
         ctx.assertTrue(dispatcher.execute("nullspace shipyard stations compare agriculture compact operational 77", source) == 1, "Compare places the three makers from one seed");
         ctx.assertTrue(WorldStore.read(marker).getListOrEmpty("stations").size() == 3, "The receipt records all three stations");
         ctx.assertTrue(dispatcher.execute("nullspace shipyard stations variants rivet cargo compact operational 5", source) == 1, "Variants places four seeds of one brief");

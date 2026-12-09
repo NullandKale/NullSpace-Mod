@@ -298,24 +298,27 @@ public final class ExpansionGameTest
         ship.putLong("controller", terminal.asLong());
         ship.putInt("width", 32);
         ship.putInt("depth", 32);
-        ctx.assertTrue(!level.hasChunkAt(missing), "Cold test needs an unloaded hull corner");
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
-        ctx.assertTrue(!ShipTopology.loaded(level, ship), "A loaded terminal alone is insufficient for world actions");
-        boolean waiting = false;
-        try
-        {
-            Piloting.automate(level, ship, terminal, "cold-computer", FlightDynamics.FORWARD, 10);
-        }
-        catch (ScriptLanguage.Unavailable expected)
-        {
-            waiting = true;
-        }
-        ctx.assertTrue(waiting, "Flight must yield before reading disconnected hull hardware");
         var player = ctx.makeMockServerPlayerInLevel();
-        player.teleportTo(level, terminal.getX() + .5, terminal.getY(), terminal.getZ() + .5, Set.of(), 0, 0, true);
-        ComputerService.open(player, terminal);
+        boolean[] waiting = {false};
+        // The whole check runs within this tick, judged by TestPlaces.loads: no other test's code runs inside it.
+        boolean loaded = com.nullandkale.nullspace.testing.TestPlaces.loads(level, missing, () ->
+        {
+            com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
+            ctx.assertTrue(!ShipTopology.loaded(level, ship), "A loaded terminal alone is insufficient for world actions");
+            try
+            {
+                Piloting.automate(level, ship, terminal, "cold-computer", FlightDynamics.FORWARD, 10);
+            }
+            catch (ScriptLanguage.Unavailable expected)
+            {
+                waiting[0] = true;
+            }
+            player.teleportTo(level, terminal.getX() + .5, terminal.getY(), terminal.getZ() + .5, Set.of(), 0, 0, true);
+            ComputerService.open(player, terminal);
+        });
+        ctx.assertTrue(waiting[0], "Flight must yield before reading disconnected hull hardware");
         ctx.assertTrue(ComputerService.session(player).equals(new UUID(0, 0)), "Partial hulls must defer equipment access");
-        ctx.assertTrue(!level.hasChunkAt(missing), "Availability queries and computer validation must never load the missing hull corner");
+        ctx.assertFalse(loaded, "Availability queries and computer validation must never load the missing hull corner");
         level.getServer().getPlayerList().remove(player);
         com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();

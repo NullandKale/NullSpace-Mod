@@ -320,10 +320,9 @@ public final class ShipControlGameTest
         var p = ctx.makeMockServerPlayerInLevel();
         try
         {
-            ctx.assertTrue(!level.hasChunkAt(base), "Remote fixture starts unloaded");
-            var ports = DockingTargets.destinations(p, own, true);
+            var ports = new java.util.ArrayList<DockingTargets.Choice>();
+            ctx.assertFalse(com.nullandkale.nullspace.testing.TestPlaces.loads(level, base, () -> ports.addAll(DockingTargets.destinations(p, own, true))), "Listing destinations must not load remote chunks");
             ctx.assertTrue(ports.stream().anyMatch(port -> port.vessel().equals(station.getStringOr("id", "")) && port.state().equals("Unverified")), "Registered remote port is selectable before loading");
-            ctx.assertTrue(!level.hasChunkAt(base), "Listing destinations must not load remote chunks");
         }
         finally
         {

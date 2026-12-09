@@ -333,14 +333,14 @@ public final class ComputerIntegrationGameTest
         ComputerService.flush(server);
         var current = WorldStore.get(server).repository().find(id);
         ctx.assertTrue(restore(current.getCompoundOrEmpty("computers").getCompoundOrEmpty("0")).files.read("/home/crew/precious").equals("stored disk\n"), "An absent stored hull is not a destroyed terminal");
-        ctx.assertTrue(ComputerService.usage(server).machines() >= 2, "The stored image actually remains in the live registry");
-        int live = ComputerService.usage(server).machines();
+        String storedId = current.getCompoundOrEmpty("computers").getCompoundOrEmpty("0").getStringOr("id", "");
+        ctx.assertTrue(!storedId.isEmpty() && ComputerService.running(server, storedId), "The stored image actually remains in the live registry");
         current.putBoolean("stored", false);
         ComputerService.flush(server);
         // Once deployed and loaded, the missing terminal is a confirmed removal: the computer leaves the registry, and its disk stays, marked, for a terminal
         // placed at that spot again.
         var record = current.getCompoundOrEmpty("computers").getCompoundOrEmpty("0");
-        ctx.assertTrue(ComputerService.usage(server).machines() == live - 1, "A confirmed removal frees the computer's slot: " + ComputerService.usage(server).machines() + " of " + live);
+        ctx.assertTrue(!ComputerService.running(server, storedId), "A confirmed removal frees the computer's slot");
         ctx.assertTrue(record.getBooleanOr("terminalRemoved", false) && restore(record).files.read("/home/crew/precious").equals("stored disk\n"), "A confirmed removal keeps the disk, marked as without a terminal");
         ctx.succeed();
     }
@@ -354,7 +354,6 @@ public final class ComputerIntegrationGameTest
         var terminal = base.offset(3, 3, 6);
         level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
         var missing = base.offset(31, 0, 31);
-        ctx.assertTrue(!level.hasChunkAt(missing), "Test starts with a genuinely cold hull corner");
         var ship = new CompoundTag();
         String id = UUID.randomUUID().toString();
         ship.putString("id", id);
@@ -363,6 +362,8 @@ public final class ComputerIntegrationGameTest
         ship.putLong("controller", base.offset(6, 3, 3).asLong());
         ship.putInt("width", 32);
         ship.putInt("depth", 32);
+        // Far from every other test's vessels in the scene: a ship's docking list loads the hull of every vessel near it (StationSpace.chunks).
+        com.nullandkale.nullspace.testing.TestPlaces.sceneAt(ship, com.nullandkale.nullspace.testing.TestPlaces.farScene(server));
         var computer = new VirtualComputer((n, a) -> 0);
         computer.files.write("/home/crew/cold.py", "x = 41\nx = x + 1\nship.supply('off')\nx = x + 1\nwhile True:\n    sleep(1)\n");
         computer.run("/home/crew/cold.py", ScriptLanguage.Syntax.PYTHON, true);
@@ -371,24 +372,15 @@ public final class ComputerIntegrationGameTest
         map.put(key, disk(computer));
         ship.put("computers", map);
         com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
-        // Other tests and services may load this corner between ticks (the navigation catalog reads every vessel's ports), so each scheduler call is judged
-        // on its own, synchronously: one that found the corner cold must leave it cold. Nothing else runs inside the call.
+        // Each scheduler call is judged on its own, within the call (TestPlaces.loads): what is loaded between ticks is other tests' business.
         var loadedByScheduler = new java.util.concurrent.atomic.AtomicBoolean();
-        Runnable replaced = () ->
-        {
-            boolean cold = !level.hasChunkAt(missing);
-            ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
-            if (cold && level.hasChunkAt(missing))
-                loadedByScheduler.set(true);
-        };
         Runnable flush = () ->
         {
-            boolean cold = !level.hasChunkAt(missing);
-            ComputerService.flush(server);
-            if (cold && level.hasChunkAt(missing))
+            if (com.nullandkale.nullspace.testing.TestPlaces.loads(level, missing, () -> ComputerService.flush(server)))
                 loadedByScheduler.set(true);
         };
-        replaced.run();
+        if (com.nullandkale.nullspace.testing.TestPlaces.loads(level, missing, () -> ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY)))
+            loadedByScheduler.set(true);
         // The job runs its pure computation and stops at its world instruction (pc 2, x 42), where it stays while the hull is cold.
         TestWaits.until(ctx, () ->
         {

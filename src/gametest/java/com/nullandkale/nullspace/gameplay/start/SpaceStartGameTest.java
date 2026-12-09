@@ -104,13 +104,14 @@ public final class SpaceStartGameTest
         ctx.assertTrue(PadRegistry.read(server).stream().anyMatch(p -> p.dimension().equals(surface.identifier().toString()) && PadRegistry.check(server.getLevel(surface), p).state() == PadRegistry.State.READY), "The first starting planet already has a usable landing destination, before any FTL jump: " + planet.id() + " " + PadRegistry.read(server).stream().filter(p -> p.dimension().equals(surface.identifier().toString())).map(p -> p.bounds() + "=" + PadRegistry.check(server.getLevel(surface), p).state()).toList());
         ctx.assertTrue(LocalSpaces.address(ship).equals(SpaceStart.planet(server, player.getUUID())), "Random starting planet is stable for the same player and world");
         String id = ship.getStringOr("id", "");
-        int before = WorldStore.get(server).ships().size();
+        java.util.function.LongSupplier owned = () -> WorldStore.get(server).ships().stream().filter(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("owner", "").equals(player.getUUID().toString())).count();
+        long before = owned.getAsLong();
         var hull = WorldStore.pos(ship, "base").offset(9, 0, 12);
         ctx.assertTrue(!player.level().getBlockState(hull).isAir(), "Fixture removes an actual deck block");
         player.level().setBlock(hull, Blocks.AIR.defaultBlockState(), 18);
         player.getInventory().clearContent();
         SpaceStart.start(player, new WorldStartSettings(true, "rivet_ranger"));
-        ctx.assertTrue(WorldStore.get(server).ships().size() == before, "Rejoin or changed server preset never grants another ship");
+        ctx.assertTrue(owned.getAsLong() == before, "Rejoin or changed server preset never grants another ship");
         ctx.assertTrue(WorldStore.get(server).repository().find(id) == ship, "Existing ship identity is retained");
         ctx.assertTrue(player.level().getBlockState(hull).isAir(), "Rejoining never repairs or rebuilds player changes");
         ctx.assertTrue(player.getInventory().isEmpty() && PlacedSupplies.suits((net.minecraft.server.level.ServerLevel) player.level(), ship) == 1, "Rejoining never refills or places supplies again");
@@ -141,10 +142,11 @@ public final class SpaceStartGameTest
         var player = ctx.makeMockServerPlayerInLevel();
         var level = player.level();
         var position = player.position();
-        int before = WorldStore.get(level.getServer()).ships().size();
+        java.util.function.LongSupplier owned = () -> WorldStore.get(level.getServer()).ships().stream().filter(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("owner", "").equals(player.getUUID().toString())).count();
+        long before = owned.getAsLong();
         ctx.assertTrue(SpaceStart.start(player, WorldStartSettings.DEFAULT) == null, "Disabled start has no ship");
         ctx.assertTrue(player.level() == level && player.position().equals(position), "Vanilla position is preserved");
-        ctx.assertTrue(WorldStore.get(level.getServer()).ships().size() == before, "Vanilla start creates no vessels");
+        ctx.assertTrue(owned.getAsLong() == before, "Vanilla start creates no vessels");
         ctx.succeed();
     }
 

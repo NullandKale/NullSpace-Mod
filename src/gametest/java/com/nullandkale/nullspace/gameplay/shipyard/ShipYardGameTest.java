@@ -363,12 +363,12 @@ public final class ShipYardGameTest
             var oldPad = pads.id(ship.getStringOr("homeId", ""));
             var replacement = new PadRegistry.Pad(UUID.randomUUID().toString(), "Re-registered yard", oldPad.dimension(), oldPad.computer(), oldPad.bounds());
             pads.replace(pads.all().stream().map(p -> p.id().equals(oldPad.id()) ? replacement : p).toList());
-            int count = WorldStore.get(server).ships().size();
+            java.util.function.LongSupplier records = () -> WorldStore.get(server).ships().stream().filter(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(id)).count();
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 var resolved = ShipTopology.resolve(level, helm);
                 var inspected = ShipService.preflight(level, helm);
-                ctx.assertTrue(resolved == ship && inspected.vessel() == ship && resolved.getStringOr("id", "").equals(id) && resolved.getStringOr("homeId", "").equals(replacement.id()) && resolved.getCompoundOrEmpty("systems").equals(savedSystems) && WorldStore.get(server).ships().size() == count, "Repeated engineering/preflight lookup keeps one upgraded identity after" + " re-registration");
+                ctx.assertTrue(resolved == ship && inspected.vessel() == ship && resolved.getStringOr("id", "").equals(id) && resolved.getStringOr("homeId", "").equals(replacement.id()) && resolved.getCompoundOrEmpty("systems").equals(savedSystems) && records.getAsLong() == 1, "Repeated engineering/preflight lookup keeps one upgraded identity after" + " re-registration");
             }
             WorldStore.get(server).save();
             var disk = WorldStore.read(WorldStore.get(server).storeFile());

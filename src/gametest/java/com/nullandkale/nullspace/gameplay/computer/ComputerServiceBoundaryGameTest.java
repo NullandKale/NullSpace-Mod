@@ -132,10 +132,10 @@ public final class ComputerServiceBoundaryGameTest
                 ctx.getLevel().setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
             ctx.assertTrue(ComputerService.usage(server).machines() == 256, "The regression must begin with a full runtime registry");
             ComputerService.flush(server);
-            int survivors = 256 - created;
-            ctx.assertTrue(created > 0 && ComputerService.usage(server).machines() == survivors, "Confirmed removals retire exactly this fixture's machines while preserving unrelated cold computers");
-            // A broken terminal's computer keeps its disk, marked as standing nowhere (ComputerService's "terminalRemoved"), for a terminal placed there again.
             var section = WorldStore.get(server).section("standaloneComputers");
+            var mine = keys.subList(0, created).stream().map(k -> section.getCompoundOrEmpty(k).getStringOr("id", "")).toList();
+            ctx.assertTrue(created > 0 && mine.stream().noneMatch(String::isEmpty) && mine.stream().noneMatch(m -> ComputerService.running(server, m)), "Confirmed removals retire every machine of this fixture");
+            // A broken terminal's computer keeps its disk, marked as standing nowhere (ComputerService's "terminalRemoved"), for a terminal placed there again.
             ctx.assertTrue(keys.subList(0, created).stream().allMatch(k -> section.getCompoundOrEmpty(k).getBooleanOr("terminalRemoved", false) && section.getCompoundOrEmpty(k).get("image") instanceof net.minecraft.nbt.CompoundTag), "Removed computers keep their saved disks, marked as without a terminal");
             String firstId = section.getCompoundOrEmpty(keys.get(0)).getStringOr("id", "");
             ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
@@ -143,11 +143,11 @@ public final class ComputerServiceBoundaryGameTest
             blocks.add(fresh);
             keys.add(key(ctx, fresh));
             ctx.assertTrue(!openAndClose(player, fresh).equals(NONE), "Slots of broken terminals must be reusable by new terminals");
-            ctx.assertTrue(ComputerService.usage(server).machines() == survivors + 1, "Rehydration loads no computer whose terminal was broken");
+            ctx.assertTrue(ComputerService.running(server, section.getCompoundOrEmpty(key(ctx, fresh)).getStringOr("id", "")) && mine.stream().noneMatch(m -> ComputerService.running(server, m)), "Rehydration loads no computer whose terminal was broken");
             // A terminal placed back where the first one stood gets that computer, its disk included.
             var again = terminal(ctx, 0);
             ctx.assertTrue(!openAndClose(player, again).equals(NONE), "A terminal placed where a broken one stood opens");
-            ctx.assertTrue(ComputerService.usage(server).machines() == survivors + 2, "It takes one slot again");
+            ctx.assertTrue(ComputerService.running(server, firstId), "It takes one slot again");
             ctx.assertTrue(section.getCompoundOrEmpty(keys.get(0)).getStringOr("id", "").equals(firstId) && !section.getCompoundOrEmpty(keys.get(0)).getBooleanOr("terminalRemoved", false), "It is the same computer, no longer marked as removed");
         }
         finally

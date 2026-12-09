@@ -126,6 +126,21 @@ public final class TestPlaces
         return new net.minecraft.world.phys.Vec3(10_000_000 + n * 1000, 0, 10_000_000);
     }
 
+    /**
+     * Whether {@code call} loaded the chunk at {@code at}, which must not be loaded before it. Which chunks are loaded is server-wide state that other tests
+     * and the game change between any two ticks (a ship's docking list loads the hull of every vessel near it), so a test that its code loads nothing judges
+     * each call this way, within the call, where no other test's code runs, and never compares what it saw in one tick with a later one. The place must be
+     * the test's own and out of every other test's reach (a fresh {@link #ground} square or {@link #coldSpace}, a vessel at {@link #farScene}): a chunk
+     * already loaded throws, as a place that was not cold.
+     */
+    public static boolean loads(net.minecraft.server.level.ServerLevel level, BlockPos at, Runnable call)
+    {
+        if (level.hasChunkAt(at))
+            throw new IllegalStateException("The chunk at " + at.toShortString() + " is already loaded: a test about cold chunks needs a place of its own that nothing else reaches");
+        call.run();
+        return level.hasChunkAt(at);
+    }
+
     /** Moves a vessel across the scene to {@code x}, {@code z}, keeping its height (and so its lane) and its turn. */
     public static void sceneXZ(net.minecraft.nbt.CompoundTag vessel, double x, double z)
     {

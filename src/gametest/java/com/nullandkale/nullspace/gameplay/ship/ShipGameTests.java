@@ -327,9 +327,11 @@ public final class ShipGameTests
             ctx.assertTrue(PadRegistry.inspectState(level.getServer(), pad).state() == PadRegistry.State.READY, "Empty clear pad must show ready");
             level.setBlock(pad.computer(), Blocks.AIR.defaultBlockState(), 18);
             ctx.assertTrue(PadRegistry.inspectState(level.getServer(), pad).state() == PadRegistry.State.UNAVAILABLE, "Missing computer must show unavailable");
-            var far = base.offset(100000, 0, 100000);
+            var far = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, base.getY());
             var unknown = new PadRegistry.Pad("unknown", "Unloaded", pad.dimension(), far, new PadScanner.Pad(far.getX(), far.getX() + 7, far.getY(), far.getZ(), far.getZ() + 7));
-            ctx.assertTrue(PadRegistry.inspectState(level.getServer(), unknown).state() == PadRegistry.State.UNKNOWN && !level.hasChunkAt(far), "Listing must not generate remote terrain");
+            var state = new PadRegistry.State[1];
+            ctx.assertFalse(com.nullandkale.nullspace.testing.TestPlaces.loads(level, far, () -> state[0] = PadRegistry.inspectState(level.getServer(), unknown).state()), "Listing must not generate remote terrain");
+            ctx.assertTrue(state[0] == PadRegistry.State.UNKNOWN, "An unloaded pad is UNKNOWN: " + state[0]);
             ctx.succeed();
         });
     }

@@ -474,6 +474,13 @@ public final class ComputerService
     public record Usage(int tick, int instructions, int deviceCalls, int inspections, int machines)
     {}
 
+    /** Whether the computer with this id is in the live registry. Reading it does not create runtime state. */
+    public static boolean running(MinecraftServer server, String id)
+    {
+        var r = KEY.existing(server);
+        return r != null && r.machines.containsKey(id);
+    }
+
     public static Usage usage(MinecraftServer server)
     {
         var r = KEY.existing(server);
