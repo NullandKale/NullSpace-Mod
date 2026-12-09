@@ -187,7 +187,7 @@ public final class ExpansionClientGameTest implements FabricClientGameTest
                 addCameraShip(level, otherBase, 14);
                 // Outside entity tracking range: the scene frame must provide this actor.
                 for (var at : BlockPos.betweenClosed(otherBase.offset(0, 3, 1), otherBase.offset(0, 5, 5)))
-                    level.setBlock(at, Blocks.GLASS.defaultBlockState(), 18);
+                    com.nullandkale.nullspace.testing.TestBlocks.set(level, at, Blocks.GLASS.defaultBlockState());
                 var skeleton = net.minecraft.world.entity.EntityTypes.SKELETON.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 skeleton.setNoAi(true);
                 skeleton.setPos(otherBase.getX() + 2.5, otherBase.getY() + 3, otherBase.getZ() + 3.5);

@@ -97,7 +97,7 @@ public final class ConditionGameTest
         for (var loot : plan.points("loot"))
             ctx.assertTrue(level.getBlockEntity(base.offset(loot.pos())) instanceof RandomizableContainerBlockEntity c && c.getLootTable() != null, "The barrel at " + loot.pos() + " has a loot table");
         for (var at : plan.blocks().keySet())
-            level.setBlock(base.offset(at), Blocks.AIR.defaultBlockState(), 18);
+            com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(at), Blocks.AIR.defaultBlockState());
         ctx.succeed();
     }
 }

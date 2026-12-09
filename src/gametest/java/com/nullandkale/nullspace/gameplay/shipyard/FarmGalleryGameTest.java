@@ -48,7 +48,7 @@ public final class FarmGalleryGameTest
             if (built != null)
             {
                 for (var machine : new BlockPos[]{built.farm(), built.laser(), built.scoop()})
-                    level.setBlock(machine, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    com.nullandkale.nullspace.testing.TestBlocks.set(level, machine, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 var box = new AABB(built.origin()).inflate(FarmGallery.WIDTH + FarmGallery.CLEAR);
                 com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Drone.class, box).forEach(Drone::discard);
                 com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, box).forEach(ItemEntity::discard);

@@ -774,7 +774,7 @@ public final class ShipGameTests
         var controller = ShipTestFixture.build(level, base);
         for (int x = 1; x <= 5; x++)
             for (int y = 3; y <= 5; y++)
-                level.setBlock(base.offset(x, y, 2), Blocks.STONE.defaultBlockState(), 18);
+                com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(x, y, 2), Blocks.STONE.defaultBlockState());
         var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH).setValue(DoorBlock.OPEN, false);
         level.setBlock(base.offset(3, 3, 2), door.setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER), 18);
         level.setBlock(base.offset(3, 4, 2), door.setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 18);

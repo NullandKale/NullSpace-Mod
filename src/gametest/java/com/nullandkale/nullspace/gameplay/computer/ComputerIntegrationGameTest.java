@@ -245,7 +245,7 @@ public final class ComputerIntegrationGameTest
         for (int i = 0; i < 20; i++)
         {
             var terminal = base.offset(1 + i % 5, 3, 1 + i / 5);
-            level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
+            com.nullandkale.nullspace.testing.TestBlocks.set(level, terminal, ModBlocks.TERMINAL.defaultBlockState());
             var computer = new VirtualComputer((n, a) -> 0);
             computer.files.write("/home/crew/cpu.py", "x = 0\nwhile True:\n    x = x + 1\n");
             computer.files.write("/home/crew/io.py", "n = 0\nwhile True:\n    ship.pressure(4,2,3)\n    n = n + 1\n");

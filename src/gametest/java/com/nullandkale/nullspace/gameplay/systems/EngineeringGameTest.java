@@ -28,8 +28,8 @@ public final class EngineeringGameTest
         var level = ctx.getLevel();
         var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
-        level.setBlock(base.offset(0, 3, 1), Blocks.STONE.defaultBlockState(), 18);
-        level.setBlock(base.offset(6, 3, 1), Blocks.STONE.defaultBlockState(), 18);
+        com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(0, 3, 1), Blocks.STONE.defaultBlockState());
+        com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(6, 3, 1), Blocks.STONE.defaultBlockState());
         for (int x : new int[]{1, 2, 4, 5})
             level.setBlock(base.offset(x, 3, 6), (switch (x)
             {

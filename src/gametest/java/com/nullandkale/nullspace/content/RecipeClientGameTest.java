@@ -126,8 +126,14 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 SurvivalCrafting.starter(p, at);
                 var home = ShipLab.ensure(server);
                 var level = server.overworld();
-                level.setBlock(home.offset(0, 3, 1), Blocks.STONE.defaultBlockState(), 18);
-                level.setBlock(home.offset(6, 3, 1), Blocks.STONE.defaultBlockState(), 18);
+                // The lab's own generator (stocked with coal) and air supply give way to the crafted ones: emptied first, or the coal spills and lands at
+                // random, one run in many across the hull's edge where the launch refuses it.
+                for (var lab : java.util.List.of(home.offset(0, 3, 1), home.offset(6, 3, 1)))
+                {
+                    if (level.getBlockEntity(lab) instanceof net.minecraft.world.Container container)
+                        container.clearContent();
+                    level.setBlock(lab, Blocks.STONE.defaultBlockState(), 18);
+                }
                 Block[] hardware = {ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.AIR_SUPPLY};
                 SurvivalCrafting.take(p, PadComputers.BLOCK.asItem());
                 SurvivalCrafting.take(p, ModBlocks.COMPUTER.asItem());

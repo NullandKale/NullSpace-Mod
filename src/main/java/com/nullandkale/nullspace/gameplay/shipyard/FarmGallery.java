@@ -97,6 +97,12 @@ public final class FarmGallery
         var box = new AABB(x - 2, y - 3, z - 2, x + WIDTH + 2, y + CLEAR + 2, z + DEPTH + 2);
         com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Drone.class, box).forEach(Drone::discard);
         com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).forEach(ItemFrame::discard);
+        // A rebuild empties the last build's machines and chests first: overwritten, they would spill what they hold over the field.
+        for (int cx = (x - 2) >> 4; cx <= (x + WIDTH + 2) >> 4; cx++)
+            for (int cz = (z - 2) >> 4; cz <= (z + DEPTH + 2) >> 4; cz++)
+                for (var entity : level.getChunk(cx, cz).getBlockEntities().values())
+                    if (entity instanceof net.minecraft.world.Container container && box.contains(net.minecraft.world.phys.Vec3.atCenterOf(entity.getBlockPos())))
+                        container.clearContent();
         // A field of grass over dirt and stone, with clear sky over it: the trees grow tall.
         for (int dx = 0; dx < WIDTH; dx++)
             for (int dz = 0; dz < DEPTH; dz++)

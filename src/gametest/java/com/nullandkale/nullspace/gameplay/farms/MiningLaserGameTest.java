@@ -146,8 +146,8 @@ public final class MiningLaserGameTest
         var bedrock = laser(ctx, square.offset(240, 0, 40), 0, true, 8);
         TestWaits.loaded(ctx, () ->
         {
-            level.setBlock(noChest.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            level.setBlock(noGenerator.east(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            com.nullandkale.nullspace.testing.TestBlocks.set(level, noChest.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            com.nullandkale.nullspace.testing.TestBlocks.set(level, noGenerator.east(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             var chest = entity(level, full).output(level);
             for (int i = 0; i < chest.getContainerSize(); i++)
                 chest.setItem(i, new ItemStack(Items.DIRT, 64));

@@ -52,8 +52,8 @@ public final class SystemsClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server ->
             {
                 var level = server.overworld();
-                level.setBlock(base.offset(10, 6, 20), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
-                level.setBlock(base.offset(10, 6, 21), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(10, 6, 20), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+                com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(10, 6, 21), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
                 for (int x = 14; x <= 19; x++)
                     level.setBlock(base.offset(x, 6, 21), new net.minecraft.world.level.block.Block[]{ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.AIR_SUPPLY, ModBlocks.LOCAL_SCANNER, ModBlocks.LOCAL_SCANNER, ModBlocks.MONITOR}[x - 14].defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);
                 level.setBlock(base.offset(21, 6, 21), ModBlocks.MONITOR.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);

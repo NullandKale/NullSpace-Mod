@@ -169,6 +169,15 @@ public final class SphereLab
 
     public static void buildShip(ServerLevel level, BlockPos b)
     {
+        // A rebuild empties the last build's containers first: overwritten, they would spill what they hold through the lab.
+        for (int cx = b.getX() >> 4; cx <= (b.getX() + 31) >> 4; cx++)
+            for (int cz = b.getZ() >> 4; cz <= (b.getZ() + 31) >> 4; cz++)
+                for (var entity : level.getChunk(cx, cz).getBlockEntities().values())
+                {
+                    var at = entity.getBlockPos().subtract(b);
+                    if (entity instanceof net.minecraft.world.Container container && at.getX() >= 0 && at.getX() < 32 && at.getY() >= 0 && at.getY() <= 32 && at.getZ() >= 0 && at.getZ() < 32)
+                        container.clearContent();
+                }
         for (int x = 0; x < 32; x++)
             for (int y = 1; y <= 32; y++)
                 for (int z = 0; z < 32; z++)

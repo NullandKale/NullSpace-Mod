@@ -176,7 +176,7 @@ public final class TreeFarmGameTest
                     ctx.assertTrue(farm.generator(level).available() < fuel, "Its flight burned the generator's fuel");
                     ctx.assertTrue(entity.buffer().isEmpty(), "Nothing waits with nowhere to go");
                     ctx.assertTrue(FarmMachines.ticketed(level, farm.at()).isEmpty(), "A farm not switched on holds no ticket");
-                    level.setBlock(farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    com.nullandkale.nullspace.testing.TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.assertTrue(FarmMachines.record(level, farm.at()).isEmpty(), "A broken farm's record is gone");
                     ctx.succeed();
                 });
@@ -210,7 +210,7 @@ public final class TreeFarmGameTest
                     ctx.assertTrue(treeBlocks(level, farm.space(), true) == 0, "Every log of the giant is taken, branches too: " + treeBlocks(level, farm.space(), true));
                     ctx.assertTrue(treeBlocks(level, farm.space(), false) == 0, "and every leaf: " + treeBlocks(level, farm.space(), false));
                     ctx.assertTrue(count(farm.chest(level), Items.JUNGLE_LOG) == logs, "and every log is in the chest: " + count(farm.chest(level), Items.JUNGLE_LOG) + " of " + logs);
-                    level.setBlock(farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    com.nullandkale.nullspace.testing.TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.succeed();
                 });
             });
@@ -334,7 +334,7 @@ public final class TreeFarmGameTest
                         for (int i = 0; i < farms.size(); i++)
                         {
                             FarmMachines.toggle(level, farms.get(i).at(), players.get(i), "tree-farm-stop-test");
-                            level.setBlock(farms.get(i).at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                            com.nullandkale.nullspace.testing.TestBlocks.set(level, farms.get(i).at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                         }
                         ctx.succeed();
                     });
@@ -361,7 +361,7 @@ public final class TreeFarmGameTest
             {
                 ctx.assertTrue(run.note().equals(FarmStop.NO_AIR.text()) && entity.status() == FarmStop.NO_AIR, "It stops for want of air: " + run.note());
                 ctx.assertTrue(entity.getItem(0).getCount() == 2 && count(farm.chest(ares), Items.BIRCH_SAPLING) == 4, "No drone went out and nothing was planted");
-                ares.setBlock(farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                com.nullandkale.nullspace.testing.TestBlocks.set(ares, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 ctx.succeed();
             });
         });
@@ -399,7 +399,7 @@ public final class TreeFarmGameTest
                 TestWaits.until(ctx, () -> entity.felled() >= 1 && entity.out() == 0, () ->
                 {
                     ctx.assertTrue(count(farm.chest(ares), AlienPlants.RUSTWOOD_LOG.asItem()) == grown, "Every rustwood log is in the chest: " + count(farm.chest(ares), AlienPlants.RUSTWOOD_LOG.asItem()) + " of " + grown);
-                    ares.setBlock(farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    com.nullandkale.nullspace.testing.TestBlocks.set(ares, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.succeed();
                 });
             });
@@ -438,7 +438,7 @@ public final class TreeFarmGameTest
                 TestWaits.until(ctx, () -> FarmMachines.ticketed(level, farm.at()).stream().allMatch(chunk -> level.shouldTickBlocksAt(chunk.pack()) && !level.isPositionEntityTicking(chunk.getMiddleBlockPosition(farm.pad().y()))), () ->
                 {
                     FarmMachines.toggle(level, farm.at(), player, "tree-farm-ticket-test");
-                    level.setBlock(farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    com.nullandkale.nullspace.testing.TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.assertTrue(FarmMachines.ticketed(level, farm.at()).isEmpty(), "A broken farm's ticket goes");
                     ctx.succeed();
                 });
@@ -479,7 +479,7 @@ public final class TreeFarmGameTest
                     ctx.assertTrue(entity.getItem(0).getCount() == 1, "One drone is home and the killed one is lost: " + entity.getItem(0));
                     ctx.assertTrue(drones(level, farm) == 0, "No drone entity is left after the work");
                     ctx.assertTrue(treeBlocks(level, farm.space(), true) == 0, "Both trees are felled");
-                    level.setBlock(farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    com.nullandkale.nullspace.testing.TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.succeed();
                 });
             });

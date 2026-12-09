@@ -209,7 +209,7 @@ public final class ShipSystemsGameTest
             wrongHardware = true;
         }
         ctx.assertTrue(wrongHardware, "Engine cannot invoke a supply reset");
-        level.setBlock(generator, ModBlocks.AIR_SUPPLY.defaultBlockState(), 18);
+        com.nullandkale.nullspace.testing.TestBlocks.set(level, generator, ModBlocks.AIR_SUPPLY.defaultBlockState());
         boolean replaced = false;
         try
         {
@@ -278,8 +278,8 @@ public final class ShipSystemsGameTest
         for (int x = 14; x <= 19; x++)
             level.setBlock(base.offset(x, 6, 21), new Block[]{ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.AIR_SUPPLY, ModBlocks.LOCAL_SCANNER, ModBlocks.LOCAL_SCANNER, ModBlocks.MONITOR}[x - 14].defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);
         var console = helm; // The ship controller also runs systems actions.
-        level.setBlock(base.offset(10, 6, 20), Blocks.AIR.defaultBlockState(), 18);
-        level.setBlock(base.offset(10, 6, 21), Blocks.AIR.defaultBlockState(), 18);
+        com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(10, 6, 20), Blocks.AIR.defaultBlockState());
+        com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(10, 6, 21), Blocks.AIR.defaultBlockState());
         FuelSystem.provision(level, base.offset(14, 6, 21), 64);
         var ship = ShipTopology.resolve(level, console);
         String id = ship.getStringOr("id", "");
@@ -413,7 +413,7 @@ public final class ShipSystemsGameTest
                                     level.setBlock(helm, helmState, 18);
                                     var supply = base.offset(14, 6, 21);
                                     var supplyState = level.getBlockState(supply);
-                                    level.setBlock(supply, Blocks.AIR.defaultBlockState(), 18);
+                                    com.nullandkale.nullspace.testing.TestBlocks.set(level, supply, Blocks.AIR.defaultBlockState());
                                     ctx.assertTrue(ShipSystems.power(level, vessel, PowerBus.System.ENGINES) > 0 && SystemsConsole.summary(level, vessel).contains("Generators can give 0"), "Generator destruction must recompute against surviving charged batteries immediately: engines " + ShipSystems.power(level, vessel, PowerBus.System.ENGINES) + ", " + SystemsConsole.summary(level, vessel));
                                     for (var cell : batteries)
                                         level.setBlock(WorldStore.pos(vessel, "base").offset(BlockPos.of(cell.getLongOr("position", 0))), Blocks.AIR.defaultBlockState(), 18);
