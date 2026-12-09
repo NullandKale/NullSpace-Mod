@@ -1040,7 +1040,7 @@ class GameTestHygieneTest
      * and the game change it between any two ticks and inside any server-wide call (a ship's docking list loads the hull of every vessel near it), so a test
      * that counted it, or saw a chunk cold in one tick and judged it in a later one, failed only when the wrong test ran beside it: the release CI of 0.10.2.
      * Find this test's own records by id or owner ({@code ComputerService.running} for a computer), judge what its own code asks to load with
-     * {@code ChunkRequests.loads}, and act only on what the test made.
+     * {@code ChunkRequests.whoLoads}, and act only on what the test made.
      */
     private static final Pattern SERVER_WIDE = Pattern.compile("\\.ships\\(\\)\\.size\\(\\)|usage\\([^)]*\\)\\.machines\\(\\)|UnresolvedJournals\\.all\\([^;]*startsWith\\(");
     /** A server level's loaded chunks; a client's own level (a graphical test waiting for its view to load) is its own. */
@@ -1059,7 +1059,7 @@ class GameTestHygieneTest
         boolean client = source.name().contains("Client") || source.name().contains("Multiplayer");
         var loaded = LOADED_CHUNK.matcher(source.text());
         while (!client && loaded.find())
-            out.add(source.name() + ": judges which chunks are loaded (" + loaded.group() + " at character " + loaded.start() + "), which other tests change between ticks; judge what the call asks to load with ChunkRequests.loads");
+            out.add(source.name() + ": judges which chunks are loaded (" + loaded.group() + " at character " + loaded.start() + "), which other tests change between ticks; judge what the call asks to load with ChunkRequests.whoLoads");
         return out;
     }
 
@@ -1110,7 +1110,7 @@ class GameTestHygieneTest
         assertEquals(1, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    boolean cold = !level.hasChunkAt(corner);\n}"))).size());
         assertEquals(1, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    UnresolvedJournals.all(server).stream().filter(e -> e.ships().stream().anyMatch(s -> s.startsWith(\"ship-\")));\n}"))).size());
         assertEquals(0, serverWideReads(new Source("SomeClientGameTest", withoutComments("void f() {\n    ClientWaits.waitFor(context, c -> c.level.hasChunkAt(base));\n}"))).size());
-        assertEquals(0, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    ctx.assertFalse(ChunkRequests.loads(corner, () -> ComputerService.flush(server)), \"x\");\n}"))).size());
+        assertEquals(0, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    ctx.assertTrue(ChunkRequests.whoLoads(corner, () -> ComputerService.flush(server)).isEmpty(), \"x\");\n}"))).size());
     }
 
     // The rules above are only worth their name while they find what they are for.

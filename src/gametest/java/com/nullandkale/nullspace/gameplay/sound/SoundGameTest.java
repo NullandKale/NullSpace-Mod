@@ -161,7 +161,7 @@ public final class SoundGameTest
         ctx.assertTrue(Synths.silence(level, synthAt).isEmpty(), "The ship powers its Synth: " + Synths.silence(level, synthAt));
         ctx.assertTrue(Synths.command(level, ship, helm, List.of("play")).equals("Playing (loop)"), "A loop starts");
         String key = "synth:" + level.dimension().identifier() + ":" + synthAt.asLong();
-        java.util.function.Supplier<String> state = () -> "synth playing=" + synth.playing() + " silence='" + Synths.silence(level, synthAt) + "' listener at " + listener.blockPosition() + " in " + listener.level().dimension().identifier() + " muffle=" + Hearing.muffle(listener.level(), listener.getEyePosition(), Vec3.atCenterOf(synthAt)) + " sent=" + ShipSounds.playing(listener) + " recent=" + ShipSounds.recent(server);
+        java.util.function.Supplier<String> state = () -> "synth playing=" + synth.playing() + " silence='" + Synths.silence(level, synthAt) + "' listener at " + listener.blockPosition() + " in " + listener.level().dimension().identifier() + " muffle=" + Hearing.muffle(listener.level(), listener.getEyePosition(), Vec3.atCenterOf(synthAt)) + " sent=" + ShipSounds.playing(listener) + " recent=" + ShipSounds.heard(server, listener.getUUID());
         // The loop is sent on the ship sounds' next pass, and stopped on the one after the stop.
         TestWaits.describing(ctx, state);
         TestWaits.nextPass(ctx, "ship-sounds", () ->
@@ -174,8 +174,8 @@ public final class SoundGameTest
                 // A one-shot plays on a redstone pulse, and the listener in the back room hears it through the closed door.
                 Synths.command(level, ship, helm, List.of("loop", "off"));
                 level.setBlock(synthAt.above(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
-                var heard = ShipSounds.recent(server);
-                ctx.assertTrue(heard.contains("synth-listener patch muffle " + Hearing.rooms(RoomAcoustics.DOOR)), "The pulse plays the patch, muffled by the door: " + heard);
+                var heard = ShipSounds.heard(server, listener.getUUID());
+                ctx.assertTrue(heard.contains("patch muffle " + Hearing.rooms(RoomAcoustics.DOOR)), "The pulse plays the patch, muffled by the door: " + heard);
                 level.setBlock(synthAt.above(), Blocks.AIR.defaultBlockState(), 3);
                 // A loop plays while the signal is on.
                 Synths.command(level, ship, helm, List.of("loop", "on"));
@@ -307,7 +307,7 @@ public final class SoundGameTest
         TestWaits.nextPass(ctx, "ship-sounds", () ->
         {
             ctx.assertTrue(ShipSounds.playing(aboard).contains(key), "The crew hear the hum: " + ShipSounds.playing(aboard));
-            ctx.assertTrue(ShipSounds.recent(server).contains("hum-aboard ship.hum muffle 0.0"), "The crew hear the hum clear, wherever they stand: " + ShipSounds.recent(server));
+            ctx.assertTrue(ShipSounds.heard(server, aboard.getUUID()).contains("ship.hum muffle 0.0"), "The crew hear the hum clear, wherever they stand: " + ShipSounds.heard(server, aboard.getUUID()));
             ctx.assertTrue(!ShipSounds.playing(outside).contains(key), "Someone outside on EVA hears nothing: " + ShipSounds.playing(outside));
             // The hum plays as the gallery plays it, its own low rumble: a brightness of 1 opened it into a hiss all over the ship (the live session of November 27).
             var hums = new java.util.ArrayList<ShipSounds.Loop>();
@@ -347,7 +347,7 @@ public final class SoundGameTest
             ctx.assertTrue(ShipSounds.playing(listener).contains(key), "The engines hum while they thrust: " + ShipSounds.playing(listener));
             var hum = EngineSounds.hum(level, ship);
             ctx.assertTrue(hum != null && hum.at().distanceTo(Vec3.atCenterOf(base.offset(0, 3, 3))) < .01 && hum.volume() > .7 && hum.pitch() > 1, "The hum comes from the engine and follows its thrust: " + hum);
-            ctx.assertTrue(ShipSounds.recent(server).contains("engine-listener engine.hum muffle " + Hearing.rooms(RoomAcoustics.DOOR)), "The back room hears it through the door: " + ShipSounds.recent(server));
+            ctx.assertTrue(ShipSounds.heard(server, listener.getUUID()).contains("engine.hum muffle " + Hearing.rooms(RoomAcoustics.DOOR)), "The back room hears it through the door: " + ShipSounds.heard(server, listener.getUUID()));
             ctx.assertTrue(ShipSounds.playing(listener).stream().noneMatch(k -> k.startsWith("ship.hum:")), "A hull on a world does not hum: " + ShipSounds.playing(listener));
             ship.putInt("thrustDemand", 0);
             // The systems' next step takes the demand away; the hum stops on the ship sounds' next pass.
@@ -357,7 +357,7 @@ public final class SoundGameTest
                 ctx.assertTrue(!ShipSounds.playing(listener).contains(key), "The hum stops with the thrust: " + ShipSounds.playing(listener));
                 // A blow outside the hull, which on a world with air would otherwise come through it as through a wall.
                 ShipSounds.hull(level, ship, Vec3.atCenterOf(base.offset(3, 4, -1)), "hull.impact");
-                ctx.assertTrue(ShipSounds.recent(server).getLast().equals("engine-listener hull.impact muffle " + Hearing.rooms(RoomAcoustics.WALL)), "The crew hear the blow through the hull: " + ShipSounds.recent(server));
+                ctx.assertTrue(ShipSounds.heard(server, listener.getUUID()).getLast().equals("hull.impact muffle " + Hearing.rooms(RoomAcoustics.WALL)), "The crew hear the blow through the hull: " + ShipSounds.heard(server, listener.getUUID()));
                 server.getPlayerList().remove(listener);
                 com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
                 ctx.succeed();

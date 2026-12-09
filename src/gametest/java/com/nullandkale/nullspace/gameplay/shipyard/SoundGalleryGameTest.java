@@ -67,7 +67,7 @@ public final class SoundGalleryGameTest
         TestWaits.nextPass(ctx, "ship-sounds", () ->
         {
             ctx.assertTrue(ShipSounds.playing(listener).contains(key), "The lever starts the loop: " + ShipSounds.playing(listener));
-            ctx.assertTrue(ShipSounds.recent(server).contains("gallery-listener engine.hum muffle 0.0"), "The lever plays the engine cue itself: " + ShipSounds.recent(server));
+            ctx.assertTrue(ShipSounds.heard(server, listener.getUUID()).contains("engine.hum muffle 0.0"), "The lever plays the engine cue itself: " + ShipSounds.heard(server, listener.getUUID()));
             var pulled = level.getBlockState(engineAt.above());
             ((LeverBlock) pulled.getBlock()).pull(pulled, level, engineAt.above(), null);
             ctx.assertTrue(!((SynthBlockEntity) level.getBlockEntity(engineAt)).playing(), "The lever stops it again");
@@ -79,18 +79,18 @@ public final class SoundGalleryGameTest
             listener.teleportTo(level, clampAt.getX() + .5, origin.getY() + 1, origin.getZ() + SoundGallery.DEPTH / 2.0, Set.of(), 0, 0, true);
             var button = level.getBlockState(clampAt.above());
             ((ButtonBlock) button.getBlock()).press(button, level, clampAt.above(), null);
-            ctx.assertTrue(ShipSounds.recent(server).getLast().equals("gallery-listener dock.clamp muffle 0.0"), "The button plays the clamp: " + ShipSounds.recent(server));
+            ctx.assertTrue(ShipSounds.heard(server, listener.getUUID()).getLast().equals("dock.clamp muffle 0.0"), "The button plays the clamp: " + ShipSounds.heard(server, listener.getUUID()));
             // A borrowed Minecraft sound: the iron ship door closing, played as the game plays it.
             press(ctx, level, listener, origin, north, northX, SoundGallery.NORTH_Z, "ship door", "iron, closing");
-            ctx.assertTrue(ShipSounds.recent(server).getLast().equals("gallery-listener minecraft:block.iron_trapdoor.close muffle 0.0"), "The button plays the door's own sound: " + ShipSounds.recent(server));
+            ctx.assertTrue(ShipSounds.heard(server, listener.getUUID()).getLast().equals("minecraft:block.iron_trapdoor.close muffle 0.0"), "The button plays the door's own sound: " + ShipSounds.heard(server, listener.getUUID()));
             // The hearing row: a hit on the hull and a ship door as through a wall, and the explosion as heard through a hull.
             var southX = SoundGallery.hearingColumns();
             press(ctx, level, listener, origin, south, southX, SoundGallery.SOUTH_Z, "hull.impact", "a wall");
-            ctx.assertTrue(ShipSounds.recent(server).getLast().equals("gallery-listener hull.impact muffle " + Hearing.rooms(RoomAcoustics.WALL)), "It is heard as through a wall: " + ShipSounds.recent(server));
+            ctx.assertTrue(ShipSounds.heard(server, listener.getUUID()).getLast().equals("hull.impact muffle " + Hearing.rooms(RoomAcoustics.WALL)), "It is heard as through a wall: " + ShipSounds.heard(server, listener.getUUID()));
             press(ctx, level, listener, origin, south, southX, SoundGallery.SOUTH_Z, "ship door shut", "a wall");
-            ctx.assertTrue(ShipSounds.recent(server).getLast().equals("gallery-listener minecraft:block.iron_trapdoor.close muffle " + Hearing.rooms(RoomAcoustics.WALL)), "The door is heard quieter, as through a wall: " + ShipSounds.recent(server));
+            ctx.assertTrue(ShipSounds.heard(server, listener.getUUID()).getLast().equals("minecraft:block.iron_trapdoor.close muffle " + Hearing.rooms(RoomAcoustics.WALL)), "The door is heard quieter, as through a wall: " + ShipSounds.heard(server, listener.getUUID()));
             press(ctx, level, listener, origin, south, southX, SoundGallery.SOUTH_Z, "explosion", "through a hull");
-            ctx.assertTrue(ShipSounds.recent(server).getLast().equals("gallery-listener nullspace:muffled_explosion muffle 0.0"), "Through a hull an explosion is its muffled recording: " + ShipSounds.recent(server));
+            ctx.assertTrue(ShipSounds.heard(server, listener.getUUID()).getLast().equals("nullspace:muffled_explosion muffle 0.0"), "Through a hull an explosion is its muffled recording: " + ShipSounds.heard(server, listener.getUUID()));
             // A second visit builds the hall again in the same place.
             ctx.assertTrue(SoundGallery.build(server).equals(origin) && level.getBlockEntity(engineAt) instanceof SynthBlockEntity again && !again.playing(), "A second build replaces the first");
             server.getPlayerList().remove(listener);

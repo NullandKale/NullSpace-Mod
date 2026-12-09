@@ -90,7 +90,7 @@ public final class ShipSounds
         double range = 16 * Math.max(1, loudness);
         for (var p : level.players())
             if (p.position().distanceTo(at) < range)
-                log(level.getServer(), p.getUUID(), p.getPlainTextName() + " " + sound + " muffle " + Math.round(muffle * 100) / 100f);
+                log(level.getServer(), p.getUUID(), sound + " muffle " + Math.round(muffle * 100) / 100f);
     }
 
     /** Plays a cue once at a place, for everyone near enough who can hear it. */
@@ -162,64 +162,67 @@ public final class ShipSounds
 
     private static void send(ServerPlayer p, SoundPackets.Play packet)
     {
-        log(p.level().getServer(), p.getUUID(), p.getPlainTextName() + " " + (packet.patch() == null ? packet.cue() : "patch") + " muffle " + Math.round(packet.muffle() * 100) / 100f);
+        log(p.level().getServer(), p.getUUID(), (packet.patch() == null ? packet.cue() : "patch") + " muffle " + Math.round(packet.muffle() * 100) / 100f);
         if (ServerPlayNetworking.canSend(p, SoundPackets.Play.TYPE))
             ServerPlayNetworking.send(p, packet);
     }
 
-    /** One sound the server decided to send, numbered in the order it was sent. */
-    private record Logged(long number, UUID player, String line)
+    /** One sound the server decided to send to a player ({@code cue muffle m}), numbered in the order it was sent. */
+    private record Logged(long number, String line)
     {}
 
-    /** The last sounds the server decided to send, newest last ({@code player cue muffle m}), for diagnosing what someone heard. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.ArrayDeque<Logged>> RECENT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-log", server -> new java.util.ArrayDeque<>()));
+    /** How many sounds a player's log keeps, and how many players' logs are kept (those who heard something last). */
+    private static final int KEPT_EACH = 256, KEPT_PLAYERS = 64;
+
+    /**
+     * The last sounds the server decided to send each player, newest last, for diagnosing what someone heard. Kept for each player: one log for the whole
+     * server kept its last 512, so a busy ship elsewhere pushed out what a player had just heard, and a reader of the newest line read another player's.
+     */
+    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, java.util.ArrayDeque<Logged>>> RECENT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-log", server -> new java.util.LinkedHashMap<>(16, .75f, true)
+    {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, java.util.ArrayDeque<Logged>> eldest)
+        {
+            return size() > KEPT_PLAYERS;
+        }
+    }));
 
     /** How many sounds have been logged since the server started; the next one gets this number. */
     private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.concurrent.atomic.AtomicLong> LOGGED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-count", server -> new java.util.concurrent.atomic.AtomicLong()));
 
     private static void log(MinecraftServer server, UUID player, String line)
     {
-        var log = RECENT.state(server);
+        var logs = RECENT.state(server);
         long number = LOGGED.state(server).getAndIncrement();
-        synchronized (log)
+        synchronized (logs)
         {
-            log.addLast(new Logged(number, player, line));
-            while (log.size() > 512)
+            var log = logs.computeIfAbsent(player, id -> new java.util.ArrayDeque<>());
+            log.addLast(new Logged(number, line));
+            while (log.size() > KEPT_EACH)
                 log.removeFirst();
         }
     }
 
-    public static List<String> recent(MinecraftServer server)
-    {
-        return recentSince(server, 0);
-    }
-
-    /** A mark to read back only the sounds logged after it ({@link #recentSince}), so a test is not misled by what earlier tests heard. */
+    /** A mark to read back only the sounds logged after it ({@link #heardSince}). */
     public static long mark(MinecraftServer server)
     {
         return LOGGED.state(server).get();
     }
 
-    /** The sounds logged since {@code mark}, newest last, of those still kept. */
-    public static List<String> recentSince(MinecraftServer server, long mark)
+    /** The sounds the server sent one player ({@code cue muffle m}), newest last, of those kept. */
+    public static List<String> heard(MinecraftServer server, UUID player)
     {
-        var log = RECENT.state(server);
-        synchronized (log)
-        {
-            return log.stream().filter(l -> l.number() >= mark).map(Logged::line).toList();
-        }
+        return heardSince(server, 0, player);
     }
 
-    /**
-     * The sounds one player was sent since {@code mark}, newest last. Mock players in tests all share one name, so a test reads its own player's sounds by id,
-     * not by the name at the start of each line.
-     */
-    public static List<String> recentSince(MinecraftServer server, long mark, UUID player)
+    /** The sounds the server sent one player since {@code mark}, newest last. */
+    public static List<String> heardSince(MinecraftServer server, long mark, UUID player)
     {
-        var log = RECENT.state(server);
-        synchronized (log)
+        var logs = RECENT.state(server);
+        synchronized (logs)
         {
-            return log.stream().filter(l -> l.number() >= mark && player.equals(l.player())).map(Logged::line).toList();
+            var log = logs.get(player);
+            return log == null ? List.of() : log.stream().filter(l -> l.number() >= mark).map(Logged::line).toList();
         }
     }
 

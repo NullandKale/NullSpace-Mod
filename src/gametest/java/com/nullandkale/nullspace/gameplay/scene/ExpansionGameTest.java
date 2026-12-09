@@ -300,8 +300,10 @@ public final class ExpansionGameTest
         ship.putInt("depth", 32);
         var player = ctx.makeMockServerPlayerInLevel();
         boolean[] waiting = {false};
-        // What this code asks to load is judged within the call (ChunkRequests.loads), whatever else loads the corner.
-        boolean loaded = com.nullandkale.nullspace.testing.ChunkRequests.loads(missing, () ->
+        // The player arrives at the terminal first: arriving asks for the chunks around them (vanilla's player ticket), which is not the code judged here.
+        player.teleportTo(level, terminal.getX() + .5, terminal.getY(), terminal.getZ() + .5, Set.of(), 0, 0, true);
+        // What this code asks to load is judged within the call (ChunkRequests.whoLoads), whatever else loads the corner.
+        String loader = com.nullandkale.nullspace.testing.ChunkRequests.whoLoads(missing, () ->
         {
             com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
             ctx.assertTrue(!ShipTopology.loaded(level, ship), "A loaded terminal alone is insufficient for world actions");
@@ -313,12 +315,11 @@ public final class ExpansionGameTest
             {
                 waiting[0] = true;
             }
-            player.teleportTo(level, terminal.getX() + .5, terminal.getY(), terminal.getZ() + .5, Set.of(), 0, 0, true);
             ComputerService.open(player, terminal);
         });
         ctx.assertTrue(waiting[0], "Flight must yield before reading disconnected hull hardware");
         ctx.assertTrue(ComputerService.session(player).equals(new UUID(0, 0)), "Partial hulls must defer equipment access");
-        ctx.assertFalse(loaded, "Availability queries and computer validation must never load the missing hull corner");
+        ctx.assertTrue(loader.isEmpty(), "Availability queries and computer validation must never load the missing hull corner, but this did:\n" + loader);
         level.getServer().getPlayerList().remove(player);
         com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
         ctx.succeed();

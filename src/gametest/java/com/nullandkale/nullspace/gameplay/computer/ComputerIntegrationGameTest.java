@@ -374,15 +374,17 @@ public final class ComputerIntegrationGameTest
         map.put(key, disk(computer));
         ship.put("computers", map);
         com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
-        // Each scheduler call is judged by what it asks to load (ChunkRequests.loads), not by what happens to be loaded.
-        var loadedByScheduler = new java.util.concurrent.atomic.AtomicBoolean();
+        // Each scheduler call is judged by what it asks to load (ChunkRequests.whoLoads), not by what happens to be loaded.
+        var loadedByScheduler = new java.util.concurrent.atomic.AtomicReference<String>("");
         Runnable flush = () ->
         {
-            if (com.nullandkale.nullspace.testing.ChunkRequests.loads(missing, () -> ComputerService.flush(server)))
-                loadedByScheduler.set(true);
+            String loader = com.nullandkale.nullspace.testing.ChunkRequests.whoLoads(missing, () -> ComputerService.flush(server));
+            if (!loader.isEmpty())
+                loadedByScheduler.compareAndSet("", loader);
         };
-        if (com.nullandkale.nullspace.testing.ChunkRequests.loads(missing, () -> ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY)))
-            loadedByScheduler.set(true);
+        String recovery = com.nullandkale.nullspace.testing.ChunkRequests.whoLoads(missing, () -> ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY));
+        if (!recovery.isEmpty())
+            loadedByScheduler.compareAndSet("", recovery);
         // The job runs its pure computation and stops at its world instruction (pc 2, x 42), where it stays while the hull is cold.
         TestWaits.until(ctx, () ->
         {
@@ -399,7 +401,7 @@ public final class ComputerIntegrationGameTest
             var waiting = restore(live.getCompoundOrEmpty("computers").getCompoundOrEmpty(key));
             var job = waiting.processes.values().iterator().next().job();
             ctx.assertTrue(ScriptLanguage.number(job.variables.get("x")) == 42 && job.pc == 2, "Detached pure computation runs but the world instruction cannot advance while cold");
-            ctx.assertFalse(loadedByScheduler.get(), "Computer scheduling and flushing do not load the hull");
+            ctx.assertTrue(loadedByScheduler.get().isEmpty(), "Computer scheduling and flushing do not load the hull, but this did:\n" + loadedByScheduler.get());
             ShipTestFixture.build(level, base);
             level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
             level.setBlock(base.offset(1, 3, 6), ModBlocks.GENERATOR.defaultBlockState(), 18);

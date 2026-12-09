@@ -186,11 +186,10 @@ public final class DockingPresetGameTest
 
     private static String lastDockSound(net.minecraft.server.MinecraftServer server, net.minecraft.server.level.ServerPlayer player)
     {
-        String prefix = player.getPlainTextName() + " ";
-        var log = ShipSounds.recentSince(server, visitMark, player.getUUID());
+        var log = ShipSounds.heardSince(server, visitMark, player.getUUID());
         for (int i = log.size() - 1; i >= 0; i--)
-            if (log.get(i).startsWith(prefix + "dock."))
-                return log.get(i).substring(prefix.length()).split(" ")[0];
+            if (log.get(i).startsWith("dock."))
+                return log.get(i).split(" ")[0];
         return "";
     }
 
@@ -264,13 +263,13 @@ public final class DockingPresetGameTest
         // The first step in: the engines burn (their plume and hum) and a maneuvering jet puffs, heard through the hull.
         DockingManeuver.stepNow(server, ship);
         ctx.assertTrue(ship.getIntOr("thrustDemand", 0) > 0 && !EngineEffects.exhausts(level, ship).isEmpty() && EngineSounds.hum(level, ship) != null, preset.name() + " burns its engines as it closes in: demand " + ship.getIntOr("thrustDemand", 0) + ", " + ship.getStringOr("flightStatus", ""));
-        ctx.assertTrue(ShipSounds.recent(server).getLast().contains("rcs.puff"), preset.name() + " fires a maneuvering jet: " + ShipSounds.recent(server));
+        ctx.assertTrue(ShipSounds.heardSince(server, visitMark, player.getUUID()).getLast().contains("rcs.puff"), preset.name() + " fires a maneuvering jet: " + ShipSounds.heardSince(server, visitMark, player.getUUID()));
         // The final approach glides in, easing up and down: stepped until it clamps, each step changing the ship (its pose, its dock), however many it takes.
         TestWaits.stepUntil(ctx, () -> DockingManeuver.stepNow(server, ship), () -> ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), ship::copy, preset.name() + " clamping");
         ctx.assertTrue(ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), preset.name() + " clamps: " + ship.getStringOr("flightStatus", ""));
         ctx.assertTrue(ship.getIntOr("thrustDemand", 0) == 0, preset.name() + " shuts its engines once clamped");
         // The clamp waits for the hull to join the berth: played now, the move behind the loading screen would leave it behind.
-        ctx.assertTrue(ship.getCompoundOrEmpty("dock").getBooleanOr("clampSound", false) && !lastDockSound(server, player).equals("dock.clamp"), preset.name() + " holds its clamp sound until it has joined: " + ShipSounds.recent(server));
+        ctx.assertTrue(ship.getCompoundOrEmpty("dock").getBooleanOr("clampSound", false) && !lastDockSound(server, player).equals("dock.clamp"), preset.name() + " holds its clamp sound until it has joined: " + ShipSounds.heardSince(server, visitMark, player.getUUID()));
         // Clamped, it asks to join; the mock player has no client to show the fade, so the move goes ahead at once.
         DockingManeuver.stepNow(server, ship);
         TestWaits.until(ctx, () -> find(server, id) != null && find(server, id).getCompoundOrEmpty("dock").getBooleanOr("joined", false) && !TransferLocks.busy(server, find(server, id)) || find(server, id) != null && !find(server, id).getCompoundOrEmpty("dock").getBooleanOr("join", true), () ->
@@ -280,7 +279,7 @@ public final class DockingPresetGameTest
             var dock = visitor.getCompoundOrEmpty("dock");
             ctx.assertTrue(dock.getBooleanOr("joined", false), preset.name() + " joins the berth: " + visitor.getStringOr("flightStatus", ""));
             DockingManeuver.stepNow(server, visitor);
-            ctx.assertTrue(!visitor.getCompoundOrEmpty("dock").contains("clampSound") && lastDockSound(server, player).equals("dock.clamp"), preset.name() + "'s crew hear the clamp beside the berth: " + ShipSounds.recent(server));
+            ctx.assertTrue(!visitor.getCompoundOrEmpty("dock").contains("clampSound") && lastDockSound(server, player).equals("dock.clamp"), preset.name() + "'s crew hear the clamp beside the berth: " + ShipSounds.heardSince(server, visitMark, player.getUUID()));
             var area = WorldStore.bounds(visitor).box();
             var hostArea = WorldStore.bounds(host).box();
             ctx.assertTrue(!area.intersects(hostArea) && area.inflate(.5).intersects(hostArea), preset.name() + " stands just outside the station's area: " + area + " beside " + hostArea);
@@ -339,7 +338,7 @@ public final class DockingPresetGameTest
                         var gone = apart.getCompoundOrEmpty("dock");
                         DockingManeuver.stepNow(server, apart);
                         ctx.assertTrue(gone.getStringOr("state", "").equals(emergency ? "EMERGENCY_BACKOFF" : "UNDOCKING"), preset.name() + " leaves the berth: " + gone + " " + apart.getStringOr("flightStatus", ""));
-                        ctx.assertTrue(!gone.contains("releaseSound") && lastDockSound(server, player).equals("dock.release"), preset.name() + "'s crew hear the release once they are back in their own area: " + ShipSounds.recent(server));
+                        ctx.assertTrue(!gone.contains("releaseSound") && lastDockSound(server, player).equals("dock.release"), preset.name() + "'s crew hear the release once they are back in their own area: " + ShipSounds.heardSince(server, visitMark, player.getUUID()));
                         var own = WorldStore.pos(apart, "base");
                         ctx.assertTrue(apart.getIntOr("width", 0) == 32 && own.getX() % TravelService.SPACE_SPACING == 0 && own.getZ() == 0 && own.getY() == 96, preset.name() + " is back in an area of its own: " + own);
                         ctx.assertTrue(WorldStore.bounds(apart).box().contains(player.position()), preset.name() + " carries its crew away: " + player.position());

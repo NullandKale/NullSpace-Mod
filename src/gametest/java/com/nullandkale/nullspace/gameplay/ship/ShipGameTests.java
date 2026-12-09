@@ -330,7 +330,8 @@ public final class ShipGameTests
             var far = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, base.getY());
             var unknown = new PadRegistry.Pad("unknown", "Unloaded", pad.dimension(), far, new PadScanner.Pad(far.getX(), far.getX() + 7, far.getY(), far.getZ(), far.getZ() + 7));
             var state = new PadRegistry.State[1];
-            ctx.assertFalse(com.nullandkale.nullspace.testing.ChunkRequests.loads(far, () -> state[0] = PadRegistry.inspectState(level.getServer(), unknown).state()), "Listing must not generate remote terrain");
+            String loader = com.nullandkale.nullspace.testing.ChunkRequests.whoLoads(far, () -> state[0] = PadRegistry.inspectState(level.getServer(), unknown).state());
+            ctx.assertTrue(loader.isEmpty(), "Listing must not generate remote terrain, but this loaded it:\n" + loader);
             ctx.assertTrue(state[0] == PadRegistry.State.UNKNOWN, "An unloaded pad is UNKNOWN: " + state[0]);
             ctx.succeed();
         });

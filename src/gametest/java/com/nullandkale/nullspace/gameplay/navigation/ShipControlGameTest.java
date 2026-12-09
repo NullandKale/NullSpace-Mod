@@ -321,7 +321,8 @@ public final class ShipControlGameTest
         try
         {
             var ports = new java.util.ArrayList<DockingTargets.Choice>();
-            ctx.assertFalse(com.nullandkale.nullspace.testing.ChunkRequests.loads(base, () -> ports.addAll(DockingTargets.destinations(p, own, true))), "Listing destinations must not load remote chunks");
+            String loader = com.nullandkale.nullspace.testing.ChunkRequests.whoLoads(base, () -> ports.addAll(DockingTargets.destinations(p, own, true)));
+            ctx.assertTrue(loader.isEmpty(), "Listing destinations must not load remote chunks, but this did:\n" + loader);
             ctx.assertTrue(ports.stream().anyMatch(port -> port.vessel().equals(station.getStringOr("id", "")) && port.state().equals("Unverified")), "Registered remote port is selectable before loading");
         }
         finally
