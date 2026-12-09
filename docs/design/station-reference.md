@@ -72,7 +72,7 @@ Choosing a design needs the station ready and not travelling, no other registere
 
 - Stations use the shared power bus, finite atmosphere, equipment diagnostics, computers and camera feeds. They need no engines, ship controller, surface pad or launch inspection.
 - Closing a bulkhead blocks gas without disconnecting the surrounding power bus. Real blocks and room pressure determine safety, and the doorway graph only provides routes.
-- Rendering supports up to **twelve nearby vessels** within a total budget of **sixty-four 32-block sections**, so one full station and eight visiting ships fit. Section boundaries never clip collision, boarding or gas flow.
+- Rendering supports up to **twelve vessels within 4096 blocks** within a total budget of **sixty-four 32-block sections**, so one full station and eight visiting ships fit. Section boundaries never clip collision, boarding or gas flow.
 - The claim's crew can rename the station and switch docking access on its Station tab ([stations](stations.md#the-station-core)). Public docking grants no building or storage rights.
 - A station keeps its identity, hull and contents if its core breaks. An authorized builder can place and use a replacement core.
 - The first powered port turns the temporary construction connection into an ordinary dock. Until then, **Return to construction ship** is available at the core.
