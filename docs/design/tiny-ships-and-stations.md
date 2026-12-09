@@ -355,7 +355,7 @@ These are bounded review items. The manufacturer methods and multi-floor model a
 | [Useful first section](recovery-stations-and-ship-design.md#building-a-station-that-produces-a-useful-first-place) | Enclosed first place, preview and cost already intended; deployment currently starts with an exposed platform and tile/kit choices |
 | [Station pieces and systems](station-modules-and-systems.md) | Shared parts/systems exist, with uniform tile/two-story generation |
 | [Procedural generation](procedural-generation.md#site-catalog) | Existing growing encounter and derelict ships do not complete this station-purpose/derelict catalog |
-| [Manufacturers and harbors](procedural-ships.md#harbors-not-built) | Existing identities underpin the three methods; full reference harbors/traffic queues unbuilt |
+| [Manufacturers and harbors](procedural-ships.md#harbors) | Existing identities underpin the three methods; the three harbors are the player station designs; traffic queues unbuilt |
 | [Station reference](station-reference.md) | Current access, construction, rendering and system rules, not completion of this design |
 
 The growing-station drawing is only a route illustration. Purpose, manufacturer, capacity and condition stay independent throughout generation and play.

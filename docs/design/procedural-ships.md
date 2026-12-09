@@ -54,9 +54,11 @@ Generation has a fixed attempt budget. An impossible brief returns a clear failu
 
 The *design graph* says which rooms should connect and why. The *walking graph* says whether a player can really use those routes, including doors, stairs, headroom and landings. The *pressure compartments* say what is sealed with the doors closed and which outlets supply it. Once a ship is delivered, the placed blocks are authoritative: breaking walls or moving equipment updates topology and air, and generation data never restores the original layout. Keep a full-block pressure shell, since stairs and slabs can shape the exterior trim around it, and every pod and engine must remain face-connected to the ship.
 
-## Harbors (not built)
+## Harbors
 
-**Decided December 7:** harbors are not a new kind of station. Their piers, rings and docking arms become more pieces for the station generator and for player-built stations ([stations](stations.md#decided-december-7-not-built)), so generated stations vary more. The design below is kept as the source of those pieces.
+**Built December 8:** the three manufacturer harbors are laid out by the station planner ([`StationMethods`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/StationMethods.java)) and are the designs a player's station is built to ([`StationPlans`](../../src/main/java/com/nullandkale/nullspace/gameplay/station/StationPlans.java), [stations](stations.md#build-your-own-station)): Rivet's cargo piers with 4 berths, Halcyon's docking ring with 8, Bastion's docking arms with 8. A plan with fewer berths than its design promises is passed over for the next attempt. Twelve berths, the large-station target below, do not fit in 128 blocks with 34-block approaches. Berth reservations, holding points and queues, below, are not built.
+
+**Decided December 7:** harbors are not a new kind of station. Their piers, rings and docking arms become more pieces for the station generator and for player-built stations ([stations](stations.md#built-december-8)), so generated stations vary more. The design below is kept as the source of those pieces.
 
 The design calls for one reference station per manufacturer, each showing its habits at station scale and each with a multi-ship harbor. These are destinations with useful interiors, not enlarged ships or recolored Waypoints. Today a region has a Waypoint Station, a compact three-wing Manufacturer Exchange, and a generic eight-berth ring is available to builders (see [stations](stations.md)). The three manufacturer harbors are a later project.
 

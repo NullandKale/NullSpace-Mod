@@ -1,6 +1,6 @@
 # Habs, dungeons and what space is for
 
-Status: most of this is built (see [what is built and what is not](#what-is-built-and-what-is-not)). Written November 16 from a design talk and revised with the owner on December 7, when bases, claims and the warp core were settled: a hab's controller is the Station Core, players make their own habs from a dungeon's sapling, and claiming follows [crews and claims](crews-and-claims.md). Decided points are marked **Decided**; my readings and first guesses are marked **Proposed**. How the first work was split is in [the work plan](rewards-work-plan.md).
+Status: all of the December 7 batch is built (see [what is built and what is not](#what-is-built-and-what-is-not)). Written November 16 from a design talk and revised with the owner on December 7, when bases, claims and the warp core were settled: a hab's controller is the Station Core, players make their own habs from a dungeon's sapling, and claiming follows [crews and claims](crews-and-claims.md). Decided points are marked **Decided**; my readings and first guesses are marked **Proposed**. How the first work was split is in [the work plan](rewards-work-plan.md).
 
 ## Why
 
@@ -91,7 +91,7 @@ Not a prize but the price of a station. It is a custom beacon built from colored
 
 **Decided December 7.** A lit core is the heart a station needs to be claimed ([crews and claims](crews-and-claims.md#hearts)). Every generated station has one, burnt out, and a nether star relights it; a player station's core is crafted around a nether star ([warp core](warp-core.md)).
 
-**Decided.** A core can be stolen from a generated station. Taking it breaks containment, so a ton of breach monsters spawn all over the station until the player gets out or seals the gap ([warp core](warp-core.md) has the leak rule). **Proposed.** A stolen core keeps its color and works in the player's own station, so a theft is a full alternative to the nether star.
+**Decided.** A core can be stolen from a generated station. Taking it breaks containment, so a ton of breach monsters spawn all over the station until the player gets out or seals the gap ([warp core](warp-core.md) has the leak rule). **Built December 8.** A lit core broken out comes away lit, its nether star kept, and works in any station, so a theft is a full alternative to the nether star. Its color comes from the glass its beam passes, not the core. A generated station's core is burnt out: breaking one out cracks nothing, and it needs a nether star to relight ([warp core](warp-core.md#as-built-december-8)).
 
 ### Golden apple tree (hab)
 
@@ -175,13 +175,14 @@ A turret that kills hostile mobs near a base and gathers their drops and experie
 
 ## What is built and what is not
 
-| Built | Not built (decided December 7) |
-| --- | --- |
-| Ships, stations, the shipyard, docking, air, power and fuel; hab shells, rooms, layouts, powered doors, the depth ramp, loot, the hab gallery; habs placed in the world; the Station Core as a hab's controller, with the tree on the Ship Systems page; player-made habs ([habs](habs.md)) | The warp core ([warp core](warp-core.md)) |
-| Crash start, planets by type, derelicts with loot and threats; explosions take air, in habs too; security turrets and green fluid placed per floor of a hab | Player-built stations rebuilt on today's station layouts ([stations](stations.md)) |
-| Space mobs with salvage drops on airless planets; the golden apple tree and the enchanted tree; alien plants ([planet resources](planet-resources.md)) | Claims on stations, wrecks and dungeons ([crews and claims](crews-and-claims.md)) |
-| Three upgrade tiers for the Scanner and other machines; Scanner ore finding; ancient debris on lava worlds | |
-| The repair bay, the salvage turret, the space wither (back a day after each kill) and the portable beacon (the beacon helmet); crews, power and claims on ships and habs ([crews and claims](crews-and-claims.md)) | |
+| Built |
+| --- |
+| Ships, stations, the shipyard, docking, air, power and fuel; hab shells, rooms, layouts, powered doors, the depth ramp, loot, the hab gallery; habs placed in the world; the Station Core as a hab's controller, with the tree on the Ship Systems page; player-made habs ([habs](habs.md)) |
+| Crash start, planets by type, derelicts with loot and threats; explosions take air, in habs too; security turrets and green fluid placed per floor of a hab |
+| Space mobs with salvage drops on airless planets; the golden apple tree and the enchanted tree; alien plants ([planet resources](planet-resources.md)) |
+| Three upgrade tiers for the Scanner and other machines; Scanner ore finding; ancient debris on lava worlds |
+| The repair bay, the salvage turret, the space wither (back a day after each kill) and the portable beacon (the beacon helmet); crews, power and claims on ships and habs ([crews and claims](crews-and-claims.md)) |
+| The warp core ([warp core](warp-core.md#as-built-december-8)); player-built stations on the harbor designs ([stations](stations.md#build-your-own-station)); claims on stations, wrecks and dungeons ([crews and claims](crews-and-claims.md#stations-as-built)) |
 
 ## Order to build in
 
@@ -190,7 +191,7 @@ A turret that kills hostile mobs near a base and gathers their drops and experie
 1. **Alien plants** ([planet resources](planet-resources.md#plants)): independent, and they end the airless crash's want of wood. *Built December 7.*
 2. **Crews, power, claims, protection and turrets** ([crews and claims](crews-and-claims.md)), ships first since their heart exists; with the word "aboard" and neutral ground. *Built December 8.*
 3. **Habs:** the Station Core as controller, made habs, the tree rules, turrets and green fluid by floor. *Built December 8* ([habs](habs.md#the-controller)).
-4. **The warp core and stations:** relighting, the core block, station claims, player-built stations rebuilt, the harbor pieces.
+4. **The warp core and stations:** relighting, the core block, station claims, player-built stations rebuilt, the harbor pieces. *Built December 8* ([warp core](warp-core.md#as-built-december-8), [stations](stations.md#build-your-own-station)).
 
 ## Open questions
 

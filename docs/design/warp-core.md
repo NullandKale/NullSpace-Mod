@@ -1,6 +1,6 @@
 # Warp core
 
-Status: decided with the owner on December 7, not built. Written November 14 from a design talk; [the design](#the-design-decided-december-7) settles the questions that were open.
+Status: built December 8 ([as built](#as-built-december-8)). Written November 14 from a design talk; [the design](#the-design-decided-december-7) settled the questions that were open on December 7.
 
 ## Why
 
@@ -36,3 +36,16 @@ Stations are taken or built, and claimed with a heart ([crews and claims](crews-
 6. **The color** is set by the stained glass the beam passes through, and is for looks only.
 7. **Stations only;** a ship carries no core.
 8. **A raid that breaks a core out** gets it as an item with its nether star kept: the prize. Breaking it out cracks containment as above. Stealing a generated station's core does the same, as decided November 16.
+
+## As built (December 8)
+
+The Warp Core block and its rules are in [`WarpCores`](../../src/main/java/com/nullandkale/nullspace/gameplay/warpcore/WarpCores.java); the beam is traced by [`WarpCoreBlockEntity`](../../src/main/java/com/nullandkale/nullspace/gameplay/warpcore/WarpCoreBlockEntity.java).
+
+- **The recipe** ([`warp_core.json`](../../src/main/resources/data/nullspace/recipe/warp_core.json)): three glass on top; machine casing, nether star, machine casing in the middle; three obsidian on the bottom.
+- **A lit core** gives its station 128 power with no fuel, used before any generator burns. Every four seconds it gives Haste I and Regeneration I to the claim's crew aboard, or to everyone aboard while the station is unclaimed.
+- **The beam** goes straight up through glass and stops at a solid block. Stained glass sets its color; it is violet by default.
+- **Containment fails** when any cell of the beam is breathable air in the station's air system. Breach monsters, the violet slime and blaze tinted the beam's color, then come through as from a vanilla spawner: at most 6 in the room, and ones that wander out do not count, so a leak has to be sealed with glass or a block.
+- **A lit core broken out** comes away as a lit item, nether star kept, and leaves a **cracked socket** that leaks the same way until any block fills it. A burnt-out core leaves no crack.
+- **Generated stations** have a burnt-out core in engineering under a glass shaft ([`StationBlueprint`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/StationBlueprint.java)). A derelict's shaft is cracked: the glass just above its core is missing. A nether star used on a burnt-out core relights it.
+- **A player's station** is deployed with a lit core, which stands in its arrival hall once that is built ([stations](stations.md#build-your-own-station)). The core is the station's heart ([crews and claims](crews-and-claims.md#stations-as-built)).
+- **Sol's station** is a protected wreck: it keeps its crews and loot, nobody breaks or places blocks there, and its core never fails containment.

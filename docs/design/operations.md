@@ -42,6 +42,7 @@ Everything that runs each tick but never finishes is a continuous [server system
 | Kind | Where | Subject | Phases | Ends |
 | --- | --- | --- | --- | --- |
 | `station-build` | [`StationBuilds`](../../src/main/java/com/nullandkale/nullspace/gameplay/station/StationBuilds.java) | station id | | built |
+| `station-plan` | [`StationPlans`](../../src/main/java/com/nullandkale/nullspace/gameplay/station/StationPlans.java) | station id | | planned, the station's area grown to fit; a failure clears the design and says why |
 | `build-batch` | [`BuildJournal`](../../src/main/java/com/nullandkale/nullspace/gameplay/travel/BuildJournal.java) | journal file | | saved by the shared world save |
 | `docking`, `undocking` | [`DockingManeuver`](../../src/main/java/com/nullandkale/nullspace/gameplay/docking/DockingManeuver.java) | ship id | `CLAMPED` | berth set up: clamped, the hull joined (a `transfer` it awaits), the arm built and saved (a `build-batch` it awaits); departed |
 | `boarding` | [`Boarding`](../../src/main/java/com/nullandkale/nullspace/gameplay/docking/Boarding.java) | boarding token | `COMMITTED` | boarded; asked for while either vessel is still docking, it awaits that docking first |

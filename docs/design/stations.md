@@ -21,7 +21,9 @@ Clicking a blocked travel control asks the server for the current reason without
 
 ## Who may do what at a station
 
-A station has an owner and a **public or private** setting. Visitors can open safe internal doors, including iron doors, and use the dock controls, the Station Core and the crafting table. Visitors cannot touch the berth configuration, storage or construction, and cannot edit blocks. The owner and invited builders can do all of that. A station nobody owns, such as one the world generated around a planet or a derelict, is open to everyone: open its storage, use its machines, take it apart or build onto it. Visitors already aboard keep their way back to their ship even if public access is later switched off.
+A station's **claim** decides who may change it ([crews and claims](crews-and-claims.md#stations-as-built)): the claim's crew build, use its storage and machines and run its construction, and a crew with more power may raid it. A station nobody has claimed, such as one the world generated or a derelict, is open to everyone: open its storage, use its machines, take it apart or build onto it. Sol's station and Terra Harbor are **neutral ground**: anyone uses them, nobody changes or claims them.
+
+A claimed station is **public or private** to visitors. Visitors can open safe internal doors, including iron doors, and use the dock controls, the Station Core and the crafting table, but cannot touch storage or construction or edit blocks. Visitors already aboard keep their way back to their ship even if public access is later switched off.
 
 Another player's ship must accept the dock request at its own controller. **Cancel** stops an approach before capture. Starting or moving a ship needs power, fuel and the crew in breathable cabins, but an established joint stays clamped without power. Cabin air stays finite throughout: losing breathable air never locks the boarding route, and docking never creates oxygen.
 
@@ -39,21 +41,21 @@ Older saves replace removed equipment with solid iron blocks as areas load. For 
 
 ## Build your own station
 
-1. Bring a **Station Core**, **Station Module Kits** and a full space suit.
-2. Choose **Deploy station** at the controller. A small construction platform is placed in a clear site, and the ship docks to it.
+1. Bring a **Station Core**, a lit **Warp Core** ([warp core](warp-core.md#as-built-december-8)), **Station Module Kits** and a full space suit.
+2. Choose **Deploy station** at the controller. A small construction platform is placed in a clear site with the Station Core and the Warp Core on it, and the ship docks to it. The station is yours from its first block: its core is the claim's heart. A creative player need not carry a core.
 3. Open the dock door and walk through, wearing the suit. The tether uses the ship's finite oxygen, so keep the ship's air and power running. The ship cannot leave while builders depend on its return route.
-4. At the core choose a piece (entrance, workshop, bedroom, power room, tunnel, garden or observation dome), a tile, and press **Build room**. One kit builds one piece. Start at tile 0,0 and add neighbours: each new piece must meet an open doorway of an existing one. **Build full station** fills an empty starter for four kits.
-5. Name the station, set Public or Private, and invite builders on the same screen.
+4. At the Station Core open the **Station** tab and choose what the station grows into: **Rivet** (4 cargo piers), **Halcyon** (a docking ring of 8) or **Bastion** (8 docks on its arms). The whole station is planned once, in the background, as that maker's harbor ([procedural ships](procedural-ships.md#harbors)), and its area grows to the plan's size, at most 128 × 128, so every berth stands on the edge where a ship can reach it.
+5. Build the planned rooms from the list, one at a time, each joining what is built. A room takes one kit, or two for a large room or a long corridor. The **arrival hall** comes first: it moves the Station Core and the Warp Core off the platform into the hall, takes the platform away and brings whoever stood on it inside.
 
-Ordinary framed doors become route nodes automatically, and rooms, power and air come from the blocks you place. You can also build rooms by hand within your reserved area, and your hand-built room needs no catalog entry.
+You can also build by hand anywhere in the station's area; a block in a planned room's way holds that room back until it is cleared. Ordinary framed doors become route nodes automatically, and rooms, power and air come from the blocks you place. New rooms get air from their own powered pumps, so allow time for them to fill. The lit core gives the station its power ([`StationPlans`](../../src/main/java/com/nullandkale/nullspace/gameplay/station/StationPlans.java) plans and builds it).
 
-### Full-size stations
+Stations built from the old tile pieces keep their blocks and are built onto by hand.
 
-At the core, **Expand to 128 × 128** reserves a **128 × 32 × 128** area. It uses no kits, works on existing stations and keeps all their blocks, air, fuel and links. The new area must be clear. Use **Previous / Next section** to pick one of sixteen sections of four tiles each (tiles 0,0 to 7,7). On an empty expanded platform, **Build full station: 28 kits** builds a complete ring of 28 rooms with eight berths spaced around the perimeter.
+Screens: [the Station Core](../images/station-core.png), [a planned design](../images/station-design-planned.png), [complete ring](../images/full-station-ring.png), [seen from another ship](../images/full-station-remote.png), [far berth](../images/full-station-far-berth.png), [far-side port discovery](../images/far-station-port-discovery.png), [Waypoint ports](../images/discovered-waypoint-ports.png), [visiting in a purchased ship](../images/purchased-ship-station-visit.png), [docked blackout arrival](../images/docked-blackout-arrival.png).
 
-New rooms get air from their own powered pumps, so allow time for them to fill. Generators use finite furnace fuel as always.
+## The Station Core
 
-Screens: [expanded core](../images/expanded-station-core.png), [complete ring](../images/full-station-ring.png), [seen from another ship](../images/full-station-remote.png), [far berth](../images/full-station-far-berth.png), [Waypoint ports](../images/discovered-waypoint-ports.png), [visiting in a purchased ship](../images/purchased-ship-station-visit.png), [far-side port discovery](../images/far-station-port-discovery.png), [docked blackout arrival](../images/docked-blackout-arrival.png).
+The Station Core opens the station's **Systems** page ([`ShipSystemsTerminal`](../../src/main/java/com/nullandkale/nullspace/ui/apps/ShipSystemsTerminal.java)): its warp core under the title (lit, failed containment, burnt out or cracked sockets), problems, endurance and machines, as on a ship. Its **Station** tab has the station's name and **Rename**, **Crew only** or **Let visitors in**, **Back to my ship** for whoever came by a ship, and, for the claim's crew, the design choice and then the room list with each room's kit cost and **Build**. A hab's Station Core opens the same page with its tree ([habs and what space is for](habs-and-rewards.md#the-hab-controller)), and a derelict's offers **Claim ship** ([the derelict's claim](../images/derelict-claim.png)).
 
 ## The places you will find
 
@@ -64,10 +66,10 @@ They are saved once and persist. Visiting never repairs, restocks or refills. If
 
 For each block's screen see [equipment controls](ship-block-ui-design.md).
 
-## Decided December 7, not built
+## Built December 8
 
-- **Claims replace the owner and builder list.** A station is claimed by a crew once its warp core is lit, and the crew are its builders; protection and raiding follow [crews and claims](crews-and-claims.md). Sol's station can never be claimed and is always protected.
-- **Generated stations** are wrecks to repair and use, open to everyone until a crew relights the core and claims it ([warp core](warp-core.md)).
-- **Building your own station stays and is rebuilt** on today's ordered station layouts (straight mirrored carriers, piers for docks), with more pieces from the harbor designs (piers, rings, docking arms; [procedural ships](procedural-ships.md#harbors-not-built)). Building by hand stays. A player's station is claimable once it has a lit core.
-- **The Station Core** opens the Ship Systems page, and is also a hab's controller ([habs and what space is for](habs-and-rewards.md#the-hab-controller)).
+- **Claims replace the owner and builder list.** A station is claimed by its lit warp core, and the claim's crew are its builders; protection and raiding follow [crews and claims](crews-and-claims.md#stations-as-built). Sol's station and Terra Harbor can never be claimed and are always protected.
+- **Generated stations** are wrecks to repair and use, open to everyone until a crew relights the core and claims it ([warp core](warp-core.md#as-built-december-8)).
+- **Building your own station** is rebuilt on the ordered harbor designs ([above](#build-your-own-station)); the old tiles screen, Assemble and Expand are gone.
+- **The Station Core** opens the Systems page ([above](#the-station-core)), and is also a hab's controller.
 - **What a station gives that a hab does not:** docks, so it is where crews meet and trade by hand, and orbit in a zone, so a station in a rock field mines with its Drone Bay while its crew is away.

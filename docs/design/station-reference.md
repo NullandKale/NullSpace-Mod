@@ -58,21 +58,22 @@ Existing blocks, containers and occupants stop a placement. A piece never overwr
 
 ### Kits and limits
 
-- One piece costs one **Station Module Kit** in Survival. **Build full station** needs an empty station and consumes four kits for the starter or 28 for the ring. Creative mode consumes none.
-- A piece must adjoin an existing piece and meet an open doorway. The first goes on tile 0,0. A tile beyond the current envelope needs the area expanded first.
-- Each owner may have **32 stations**. Generated places do not count. Each station holds up to 64 piece tiles.
+- Deploying a station takes a Station Core and a lit Warp Core in Survival; a creative player needs neither kit nor core ([stations](stations.md#build-your-own-station)).
+- A planned room costs one **Station Module Kit**, or two for a room or corridor 150 blocks or more in area ([`StationPlans`](../../src/main/java/com/nullandkale/nullspace/gameplay/station/StationPlans.java)). Creative mode consumes none.
+- A room must join a room already built. The arrival hall comes first.
+- Each owner may have **32 stations**. Generated places do not count.
 - Each Station Core item starts exactly one station: its receipt is its station id, so redeeming the same core twice is refused.
 
-### Expansion
+### The station's area
 
-**Expand to 128 × 128** needs the station ready and not travelling, no other registered vessel overlapping the new area, all of that area free of blocks, and no entities in the new part. It uses no kits and changes no existing block. It conserves existing gas and fuel. New rooms fill from their own pumps. The station tether measures distance outside the build area, so distant interior rooms do not trigger a return to the core.
+Choosing a design needs the station ready and not travelling, no other registered vessel overlapping the full 128 × 128 it may grow into, all of that area free of blocks, and no entities in the new part. When the plan is ready, the area grows to the plan's size (all its blocks, at most 128 × 128), so every berth stands on its edge. Growing uses no kits and changes no existing block. It conserves existing gas and fuel. New rooms fill from their own pumps. The station tether measures distance outside the build area, so distant interior rooms do not trigger a return to the core.
 
 ## Station systems
 
 - Stations use the shared power bus, finite atmosphere, equipment diagnostics, computers and camera feeds. They need no engines, ship controller, surface pad or launch inspection.
 - Closing a bulkhead blocks gas without disconnecting the surrounding power bus. Real blocks and room pressure determine safety, and the doorway graph only provides routes.
 - Rendering supports up to **twelve nearby vessels** within a total budget of **sixty-four 32-block sections**, so one full station and eight visiting ships fit. Section boundaries never clip collision, boarding or gas flow.
-- The owner can rename the station, invite an online builder by name and switch docking access. Public docking grants no building or storage rights.
+- The claim's crew can rename the station and switch docking access on its Station tab ([stations](stations.md#the-station-core)). Public docking grants no building or storage rights.
 - A station keeps its identity, hull and contents if its core breaks. An authorized builder can place and use a replacement core.
 - The first powered port turns the temporary construction connection into an ordinary dock. Until then, **Return to construction ship** is available at the core.
 

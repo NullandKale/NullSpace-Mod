@@ -159,3 +159,16 @@ Built December 8 ([`HabClaims`](../../src/main/java/com/nullandkale/nullspace/ga
 - **An unclaimed generated hab** is open to everyone. A hab a player makes is theirs, claimed at once when its tree has grown ([made habs](habs.md#made-habs)).
 - **Charge, raiding, explosions and turrets** work as they do for ships.
 - **Single player:** there is no claim. **Take control** makes the hab the player's and stands its security down.
+
+## Stations, as built
+
+Built December 8 ([`StationClaims`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/StationClaims.java), with the hearts and protection of [`ShipClaims`](../../src/main/java/com/nullandkale/nullspace/gameplay/claims/ShipClaims.java)). A station is claimed at its Station Core, on its Systems page ([stations](stations.md#the-station-core)).
+
+- **The heart** is the station's lit [warp core](warp-core.md#as-built-december-8). The owner and builder lists are gone: the claim's crew are the station's builders. A station saved with an owner but no core became public when the world was loaded.
+- **Claiming** needs a lit core, the station's power on, finished construction and travel, and the player aboard. A burnt-out core is relit with a nether star first.
+- **A player's own station** is claimed from its first block: deploying it takes a lit Warp Core, which is its heart.
+- **Taking out the warp core** ends the claim at once, and the station is open to everyone. Unclaiming ends it too.
+- **A dungeon station's** security turrets stand down when it is claimed.
+- **A derelict ship** is claimed with its power running, and becomes a live ship of the claimer's, ready to fly.
+- **Neutral ground** (Sol's station, Terra Harbor) is never claimed: nobody breaks or places there, and explosions break none of its blocks, even in single player.
+- **Charge, raiding, explosions and turrets** work as they do for ships. **Single player:** there is no claim, and an unclaimed station is the player's to use and build.
