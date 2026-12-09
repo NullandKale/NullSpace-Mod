@@ -371,24 +371,39 @@ public final class ComputerIntegrationGameTest
         map.put(key, disk(computer));
         ship.put("computers", map);
         com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
-        ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
+        // Other tests and services may load this corner between ticks (the navigation catalog reads every vessel's ports), so each scheduler call is judged
+        // on its own, synchronously: one that found the corner cold must leave it cold. Nothing else runs inside the call.
+        var loadedByScheduler = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable replaced = () ->
+        {
+            boolean cold = !level.hasChunkAt(missing);
+            ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
+            if (cold && level.hasChunkAt(missing))
+                loadedByScheduler.set(true);
+        };
+        Runnable flush = () ->
+        {
+            boolean cold = !level.hasChunkAt(missing);
+            ComputerService.flush(server);
+            if (cold && level.hasChunkAt(missing))
+                loadedByScheduler.set(true);
+        };
+        replaced.run();
         // The job runs its pure computation and stops at its world instruction (pc 2, x 42), where it stays while the hull is cold.
         TestWaits.until(ctx, () ->
         {
-            ComputerService.flush(server);
+            flush.run();
             var job = restore(WorldStore.get(server).repository().find(id).getCompoundOrEmpty("computers").getCompoundOrEmpty(key)).processes.values().iterator().next().job();
             return job.pc == 2 && ScriptLanguage.number(job.variables.getOrDefault("x", 0)) == 42;
         }, () ->
         {
-            // Judged around the flush itself: other tests' listings (the navigation catalog reads every vessel's ports) may load this corner meanwhile.
-            // That the scheduler never loaded it shows in the job, which could not advance past its world instruction (below).
-            boolean coldBeforeFlush = !level.hasChunkAt(missing);
-            ComputerService.flush(server);
+            // That the scheduler never loaded it also shows in the job, which could not advance past its world instruction.
+            flush.run();
             var live = WorldStore.get(server).repository().find(id);
             var waiting = restore(live.getCompoundOrEmpty("computers").getCompoundOrEmpty(key));
             var job = waiting.processes.values().iterator().next().job();
             ctx.assertTrue(ScriptLanguage.number(job.variables.get("x")) == 42 && job.pc == 2, "Detached pure computation runs but the world instruction cannot advance while cold");
-            ctx.assertTrue(coldBeforeFlush && !level.hasChunkAt(missing), "Computer scheduling and flushing do not load the hull");
+            ctx.assertFalse(loadedByScheduler.get(), "Computer scheduling and flushing do not load the hull");
             ShipTestFixture.build(level, base);
             level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
             level.setBlock(base.offset(1, 3, 6), ModBlocks.GENERATOR.defaultBlockState(), 18);
