@@ -33,7 +33,7 @@ public final class SpacePopulationGameTest
         String address = GalaxyPlan.population(StarSystems.galaxy(server)).keySet().stream().filter(z -> !z.equals(LocalSpaces.HOME)).findFirst().orElseThrow();
         var source = StationGameTest.fixture(space, true);
         source.putString("localSpace", address);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "orbital-explorer"), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("orbital-explorer"), false);
         var player = new net.minecraft.server.level.ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);

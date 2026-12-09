@@ -48,6 +48,12 @@ public final class SceneService
 
     public static final int MAX_SUBJECTS = 12, MAX_RENDER_SECTIONS = 64, INTERVAL = 20;
 
+    /**
+     * How far through the scene a ship sees other vessels: its contacts and the subjects of its views. Capturing a subject loads its hull, and a view that took
+     * the nearest twelve at any distance loaded hulls millions of blocks away whenever few vessels shared the local space.
+     */
+    public static final double NEAR = 4096;
+
     /** The game time, in seconds, a ship's warp bubble last closed (it arrived or reached a signal); the stars slow to a stop for a moment after it. */
     public static final String BUBBLE_CLOSED = "ftlBubbleClosed";
 
@@ -345,14 +351,14 @@ public final class SceneService
             SceneFrames.background(p);
     }
 
-    /** The ships in a dimension that share this ship's local space, nearest first, up to the most a scene draws. */
+    /** The ships in a dimension that share this ship's local space within {@link #NEAR} (and those docked with it), nearest first, up to the most a scene draws. */
     static List<CompoundTag> neighbours(net.minecraft.server.MinecraftServer server, String dimension, CompoundTag ship)
     {
         var near = new ArrayList<CompoundTag>();
         for (var tag : WorldStore.get(server).ships())
         {
             var other = (CompoundTag) tag;
-            if (other.getStringOr("dimension", "").equals(dimension) && LocalSpaces.together(ship, other))
+            if (other.getStringOr("dimension", "").equals(dimension) && LocalSpaces.together(ship, other) && DockingManeuver.sceneDistance(ship, other) <= NEAR * NEAR)
                 near.add(other);
         }
         near.sort(Comparator.comparingDouble(other -> DockingManeuver.sceneDistance(ship, other)));

@@ -110,7 +110,7 @@ public final class ShipStorageGameTest
     public static ServerPlayer player(GameTestHelper ctx, int index)
     {
         var server = ctx.getLevel().getServer();
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "recall-" + index), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("recall-" + index), false);
         var p = new ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);

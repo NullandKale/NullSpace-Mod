@@ -101,7 +101,7 @@ public final class ConcurrentShipActionsGameTest
         var f = new ShipStorageGameTest.Fixture(ctx, index);
         var id = f.player.getUUID();
         f.close();
-        var cookie = CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(id, "parallel-" + index), false);
+        var cookie = CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile(id, "parallel-" + index), false);
         f.player = new ServerPlayer(ctx.getLevel().getServer(), ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new Connection(PacketFlow.SERVERBOUND);
         var channel = new EmbeddedChannel(connection);

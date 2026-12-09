@@ -37,7 +37,7 @@ public final class OrbitalStationGameTest
         String address = galaxy.zones().stream().filter(z -> !others.contains(z) && OrbitalStations.placed(seed, galaxy, z)).min(Comparator.comparingInt(z -> OrbitalStations.spec(seed, z).size().ordinal())).orElseThrow();
         var source = StationGameTest.fixture(space, true);
         source.putString("localSpace", address);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "orbital-visitor"), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("orbital-visitor"), false);
         var player = new net.minecraft.server.level.ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);

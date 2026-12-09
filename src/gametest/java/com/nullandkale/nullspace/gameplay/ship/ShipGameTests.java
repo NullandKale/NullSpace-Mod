@@ -223,7 +223,7 @@ public final class ShipGameTests
         // Allow the fixture chunks and their initial entity data to finish loading.
         TestWaits.loaded(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(base.offset(-2, 0, -2), base.offset(9, 33, 9)), () ->
         {
-            var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "readiness-test"), false);
+            var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("readiness-test"), false);
             var player = new net.minecraft.server.level.ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
             var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
             var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
@@ -330,7 +330,7 @@ public final class ShipGameTests
             var far = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, base.getY());
             var unknown = new PadRegistry.Pad("unknown", "Unloaded", pad.dimension(), far, new PadScanner.Pad(far.getX(), far.getX() + 7, far.getY(), far.getZ(), far.getZ() + 7));
             var state = new PadRegistry.State[1];
-            ctx.assertFalse(com.nullandkale.nullspace.testing.TestPlaces.loads(level, far, () -> state[0] = PadRegistry.inspectState(level.getServer(), unknown).state()), "Listing must not generate remote terrain");
+            ctx.assertFalse(com.nullandkale.nullspace.testing.ChunkRequests.loads(far, () -> state[0] = PadRegistry.inspectState(level.getServer(), unknown).state()), "Listing must not generate remote terrain");
             ctx.assertTrue(state[0] == PadRegistry.State.UNKNOWN, "An unloaded pad is UNKNOWN: " + state[0]);
             ctx.succeed();
         });
@@ -406,7 +406,7 @@ public final class ShipGameTests
         var controller = ShipTestFixture.build(space, base);
         var window = base.offset(3, 4, 6);
         space.setBlock(window, Blocks.AIR.defaultBlockState(), 18);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "vacuum-test"), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("vacuum-test"), false);
         var player = new net.minecraft.server.level.ServerPlayer(server, server.overworld(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);
@@ -805,7 +805,7 @@ public final class ShipGameTests
         var base = new BlockPos(location.getX(), 96, location.getZ());
         var controller = ShipTestFixture.build(space, base);
         keepFixtureLoaded(ctx, space, base);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "water-air-test"), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("water-air-test"), false);
         var player = new net.minecraft.server.level.ServerPlayer(server, server.overworld(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);

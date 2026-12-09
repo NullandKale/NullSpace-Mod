@@ -87,7 +87,7 @@ public final class CreativeSpawnsGameTest
         ctx.assertTrue(LocalSpaces.get(server, zone.id()) != null && StarSystems.destinations(server).stream().anyMatch(d -> d.id().equals(zone.id())), "The encounter is a destination");
         ctx.assertTrue(StarSystems.danger(server, zone.id()) == 2, "Its danger is the one chosen");
         source.putString("localSpace", zone.id());
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "creative-visitor"), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("creative-visitor"), false);
         var player = new net.minecraft.server.level.ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);

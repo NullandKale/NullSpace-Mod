@@ -95,7 +95,7 @@ public final class SoundGameTest
 
     private static Listener join(GameTestHelper ctx, String name)
     {
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), name), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile(name), false);
         var player = new ServerPlayer(ctx.getLevel().getServer(), ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         var channel = new EmbeddedChannel(connection);

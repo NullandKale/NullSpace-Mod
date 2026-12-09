@@ -15,7 +15,9 @@
     "TicketAccessor",
     "ChunkHolderLatePromotionMixin",
     "ChunkMapLatePromotionMixin",
-    "ContainersSpillMixin"
+    "ContainersSpillMixin",
+    "TicketStorageRequestMixin",
+    "GameTestMockPlayerNameMixin"
   ],
   "client": [
     "ClientGameTestQueueMixin",

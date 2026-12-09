@@ -50,7 +50,7 @@ public final class SoundGalleryGameTest
         var hearingX = SoundGallery.hearingColumns();
         ctx.assertTrue(hearingX[0] > hearingX[1] && hearingX[3] > hearingX[4] + SoundGallery.PITCH, "The hearing row runs east to west, so it reads from clear to a wall for someone facing it, with a gap between its groups");
         ctx.assertTrue(names.containsAll(SoundCues.names()), "Every cue has a stand; missing: " + SoundCues.names().stream().filter(n -> !names.contains(n)).toList());
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "gallery-listener"), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("gallery-listener"), false);
         var listener = new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);

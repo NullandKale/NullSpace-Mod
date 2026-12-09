@@ -51,7 +51,7 @@ public final class DockingTargets
             if (s == own || !s.getStringOr("dimension", "").equals(level.dimension().identifier().toString()) || !LocalSpaces.together(s, own) && !(remoteStations && StationAccess.station(s)) || !StationAccess.ready(s) || !StationAccess.allowed(p, s) || s.contains("dock"))
                 continue;
             // Contacts expose bounded registered ports, not arbitrary remote inventories or terrain.
-            if (!StationAccess.station(s) && SceneService.pose(s).position().distanceTo(SceneService.pose(own).position()) > 4096)
+            if (!StationAccess.station(s) && SceneService.pose(s).position().distanceTo(SceneService.pose(own).position()) > SceneService.NEAR)
                 continue;
             if (LocalSpaces.together(s, own))
                 here.add(DockingService.id(s));

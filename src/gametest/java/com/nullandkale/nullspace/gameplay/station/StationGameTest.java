@@ -91,9 +91,8 @@ public final class StationGameTest
 
     public static net.minecraft.server.level.ServerPlayer survivalPlayer(GameTestHelper ctx)
     {
-        // Each its own name: crews go by player name, so two players of one name would share a crew.
-        var id = UUID.randomUUID();
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(id, "builder" + id.toString().substring(0, 8)), false);
+        // Each its own name (TestPlayers): crews go by player name, so two players of one name would share a crew.
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("builder"), false);
         var player = new net.minecraft.server.level.ServerPlayer(ctx.getLevel().getServer(), ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);

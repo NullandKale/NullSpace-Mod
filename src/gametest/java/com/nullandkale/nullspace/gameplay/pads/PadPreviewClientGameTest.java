@@ -202,7 +202,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     }
                     var p = world.getConnection().getServerPlayer();
                     p.teleportTo(level, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
-                    var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "furnace-guard"), false);
+                    var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("furnace-guard"), false);
                     guard[0] = new net.minecraft.server.level.ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
                     connection[0] = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
                     channel[0] = new io.netty.channel.embedded.EmbeddedChannel(connection[0]);

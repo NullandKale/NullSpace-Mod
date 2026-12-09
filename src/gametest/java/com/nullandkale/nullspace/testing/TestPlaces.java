@@ -117,29 +117,17 @@ public final class TestPlaces
     }
 
     /**
-     * A point of Terra's space far from every vessel of every other test, for a vessel that must meet no other (a ship storage fixture): each asked for is a
-     * thousand blocks from the last, ten million out.
+     * A point of Terra's space far from every vessel of every other test, for a vessel that must meet no other (a ship storage fixture, a cold hull): ten
+     * million out, each asked for {@link #FAR_APART} from the last, so no two are within a ship's sight ({@code SceneService.NEAR}) of each other.
      */
     public static synchronized net.minecraft.world.phys.Vec3 farScene(MinecraftServer server)
     {
         int n = GIVEN.state(server).farPoints++;
-        return new net.minecraft.world.phys.Vec3(10_000_000 + n * 1000, 0, 10_000_000);
+        return new net.minecraft.world.phys.Vec3(10_000_000 + n * FAR_APART, 0, 10_000_000);
     }
 
-    /**
-     * Whether {@code call} loaded the chunk at {@code at}, which must not be loaded before it. Which chunks are loaded is server-wide state that other tests
-     * and the game change between any two ticks (a ship's docking list loads the hull of every vessel near it), so a test that its code loads nothing judges
-     * each call this way, within the call, where no other test's code runs, and never compares what it saw in one tick with a later one. The place must be
-     * the test's own and out of every other test's reach (a fresh {@link #ground} square or {@link #coldSpace}, a vessel at {@link #farScene}): a chunk
-     * already loaded throws, as a place that was not cold.
-     */
-    public static boolean loads(net.minecraft.server.level.ServerLevel level, BlockPos at, Runnable call)
-    {
-        if (level.hasChunkAt(at))
-            throw new IllegalStateException("The chunk at " + at.toShortString() + " is already loaded: a test about cold chunks needs a place of its own that nothing else reaches");
-        call.run();
-        return level.hasChunkAt(at);
-    }
+    /** The distance between two {@link #farScene} points: three times a ship's sight, as a thousand blocks apart left them in each other's views. */
+    static final int FAR_APART = (int) (3 * com.nullandkale.nullspace.gameplay.scene.SceneService.NEAR);
 
     /** Moves a vessel across the scene to {@code x}, {@code z}, keeping its height (and so its lane) and its turn. */
     public static void sceneXZ(net.minecraft.nbt.CompoundTag vessel, double x, double z)

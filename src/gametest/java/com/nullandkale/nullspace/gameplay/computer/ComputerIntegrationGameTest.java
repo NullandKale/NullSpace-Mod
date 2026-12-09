@@ -354,6 +354,8 @@ public final class ComputerIntegrationGameTest
         var terminal = base.offset(3, 3, 6);
         level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
         var missing = base.offset(31, 0, 31);
+        // Nothing but this test may load this hull until it builds it; if anything does, the failure names it.
+        com.nullandkale.nullspace.testing.ChunkRequests.watch(missing);
         var ship = new CompoundTag();
         String id = UUID.randomUUID().toString();
         ship.putString("id", id);
@@ -362,7 +364,7 @@ public final class ComputerIntegrationGameTest
         ship.putLong("controller", base.offset(6, 3, 3).asLong());
         ship.putInt("width", 32);
         ship.putInt("depth", 32);
-        // Far from every other test's vessels in the scene: a ship's docking list loads the hull of every vessel near it (StationSpace.chunks).
+        // Far from every other test's vessels in the scene: a ship's views and docking list load the hull of every vessel within its sight (SceneService.NEAR).
         com.nullandkale.nullspace.testing.TestPlaces.sceneAt(ship, com.nullandkale.nullspace.testing.TestPlaces.farScene(server));
         var computer = new VirtualComputer((n, a) -> 0);
         computer.files.write("/home/crew/cold.py", "x = 41\nx = x + 1\nship.supply('off')\nx = x + 1\nwhile True:\n    sleep(1)\n");
@@ -372,14 +374,14 @@ public final class ComputerIntegrationGameTest
         map.put(key, disk(computer));
         ship.put("computers", map);
         com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
-        // Each scheduler call is judged on its own, within the call (TestPlaces.loads): what is loaded between ticks is other tests' business.
+        // Each scheduler call is judged by what it asks to load (ChunkRequests.loads), not by what happens to be loaded.
         var loadedByScheduler = new java.util.concurrent.atomic.AtomicBoolean();
         Runnable flush = () ->
         {
-            if (com.nullandkale.nullspace.testing.TestPlaces.loads(level, missing, () -> ComputerService.flush(server)))
+            if (com.nullandkale.nullspace.testing.ChunkRequests.loads(missing, () -> ComputerService.flush(server)))
                 loadedByScheduler.set(true);
         };
-        if (com.nullandkale.nullspace.testing.TestPlaces.loads(level, missing, () -> ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY)))
+        if (com.nullandkale.nullspace.testing.ChunkRequests.loads(missing, () -> ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY)))
             loadedByScheduler.set(true);
         // The job runs its pure computation and stops at its world instruction (pc 2, x 42), where it stays while the hull is cold.
         TestWaits.until(ctx, () ->
@@ -391,6 +393,8 @@ public final class ComputerIntegrationGameTest
         {
             // That the scheduler never loaded it also shows in the job, which could not advance past its world instruction.
             flush.run();
+            String loader = com.nullandkale.nullspace.testing.ChunkRequests.loader(missing);
+            ctx.assertTrue(loader.isEmpty(), "Something other than this test asked to load its cold hull, which only this test may load:\n" + loader);
             var live = WorldStore.get(server).repository().find(id);
             var waiting = restore(live.getCompoundOrEmpty("computers").getCompoundOrEmpty(key));
             var job = waiting.processes.values().iterator().next().job();

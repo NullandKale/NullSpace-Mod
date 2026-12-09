@@ -300,8 +300,8 @@ public final class ExpansionGameTest
         ship.putInt("depth", 32);
         var player = ctx.makeMockServerPlayerInLevel();
         boolean[] waiting = {false};
-        // The whole check runs within this tick, judged by TestPlaces.loads: no other test's code runs inside it.
-        boolean loaded = com.nullandkale.nullspace.testing.TestPlaces.loads(level, missing, () ->
+        // What this code asks to load is judged within the call (ChunkRequests.loads), whatever else loads the corner.
+        boolean loaded = com.nullandkale.nullspace.testing.ChunkRequests.loads(missing, () ->
         {
             com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
             ctx.assertTrue(!ShipTopology.loaded(level, ship), "A loaded terminal alone is insufficient for world actions");

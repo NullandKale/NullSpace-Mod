@@ -1039,14 +1039,14 @@ class GameTestHygieneTest
      * Server-wide state a test cannot own: how many ships or computers the server holds, which chunks are loaded, which journals are unresolved. Other tests
      * and the game change it between any two ticks and inside any server-wide call (a ship's docking list loads the hull of every vessel near it), so a test
      * that counted it, or saw a chunk cold in one tick and judged it in a later one, failed only when the wrong test ran beside it: the release CI of 0.10.2.
-     * Find this test's own records by id or owner ({@code ComputerService.running} for a computer), judge a load within the one call with
-     * {@code TestPlaces.loads}, and act only on what the test made.
+     * Find this test's own records by id or owner ({@code ComputerService.running} for a computer), judge what its own code asks to load with
+     * {@code ChunkRequests.loads}, and act only on what the test made.
      */
     private static final Pattern SERVER_WIDE = Pattern.compile("\\.ships\\(\\)\\.size\\(\\)|usage\\([^)]*\\)\\.machines\\(\\)|UnresolvedJournals\\.all\\([^;]*startsWith\\(");
     /** A server level's loaded chunks; a client's own level (a graphical test waiting for its view to load) is its own. */
     private static final Pattern LOADED_CHUNK = Pattern.compile("\\.hasChunkAt\\(|\\.hasChunk\\(");
     /** Tests that read server-wide state on purpose, each with why. */
-    private static final Map<String, String> SERVER_WIDE_READERS = Map.of("TestPlaces", "the helper that judges a load within one call", "ComputerServiceBoundaryGameTest", "tests the server-wide limit of 256 computers; every count is read within the test's one tick", "PadLifecycleGameTest", "its pad stands on a ground square of its own that only the pad's own inspection reaches, and the check follows that operation", "HabGalleryGameTest", "waits for its own hab's chunks to unload after releasing its own holds; the hab stands on its own ground");
+    private static final Map<String, String> SERVER_WIDE_READERS = Map.of("ComputerServiceBoundaryGameTest", "tests the server-wide limit of 256 computers; every count is read within the test's one tick", "PadLifecycleGameTest", "its pad stands on a ground square of its own that only the pad's own inspection reaches, and the check follows that operation", "HabGalleryGameTest", "waits for its own hab's chunks to unload after releasing its own holds; the hab stands on its own ground");
 
     static List<String> serverWideReads(Source source)
     {
@@ -1059,7 +1059,7 @@ class GameTestHygieneTest
         boolean client = source.name().contains("Client") || source.name().contains("Multiplayer");
         var loaded = LOADED_CHUNK.matcher(source.text());
         while (!client && loaded.find())
-            out.add(source.name() + ": judges which chunks are loaded (" + loaded.group() + " at character " + loaded.start() + "), which other tests change between ticks; use TestPlaces.loads around the one call");
+            out.add(source.name() + ": judges which chunks are loaded (" + loaded.group() + " at character " + loaded.start() + "), which other tests change between ticks; judge what the call asks to load with ChunkRequests.loads");
         return out;
     }
 
@@ -1067,6 +1067,39 @@ class GameTestHygieneTest
     void testsJudgeOnlyWhatTheyOwn() throws IOException
     {
         none(sources().stream().flatMap(s -> serverWideReads(s).stream()).collect(Collectors.toList()));
+    }
+
+    /**
+     * A player made under a name of the test's choosing. The game keeps crews by player name (a team's members are names), and every vanilla mock player was
+     * "test-mock-player", so one test's mock player was in the crew another test's had made. Vanilla mock players are given names of their own on the test
+     * server (GameTestMockPlayerNameMixin); a test that builds a player takes its profile from {@code TestPlayers.profile}, which adds a number no other
+     * player on the server has.
+     */
+    private static final Pattern OWN_PROFILE = Pattern.compile("new\\s+(com\\.mojang\\.authlib\\.)?GameProfile\\(");
+
+    static List<String> chosenPlayerNames(Source source)
+    {
+        var out = new ArrayList<String>();
+        if (source.name().equals("TestPlayers"))
+            return out;
+        var made = OWN_PROFILE.matcher(source.text());
+        while (made.find())
+            out.add(source.name() + ": makes a player profile itself (at character " + made.start() + "), whose name another test's player may have; take it from TestPlayers.profile");
+        return out;
+    }
+
+    @Test
+    void everyPlayerATestMakesHasANameOfItsOwn() throws IOException
+    {
+        none(sources().stream().flatMap(s -> chosenPlayerNames(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
+    void theNameRuleSeesChosenNames()
+    {
+        assertEquals(1, chosenPlayerNames(new Source("SomeGameTest", withoutComments("void f() {\n    var cookie = CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), \"visitor\"), false);\n}"))).size());
+        assertEquals(1, chosenPlayerNames(new Source("SomeGameTest", withoutComments("void f() {\n    var profile = new GameProfile(id, name);\n}"))).size());
+        assertEquals(0, chosenPlayerNames(new Source("SomeGameTest", withoutComments("void f() {\n    var cookie = CommonListenerCookie.createInitial(TestPlayers.profile(\"visitor\"), false);\n}"))).size());
     }
 
     @Test
@@ -1077,7 +1110,7 @@ class GameTestHygieneTest
         assertEquals(1, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    boolean cold = !level.hasChunkAt(corner);\n}"))).size());
         assertEquals(1, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    UnresolvedJournals.all(server).stream().filter(e -> e.ships().stream().anyMatch(s -> s.startsWith(\"ship-\")));\n}"))).size());
         assertEquals(0, serverWideReads(new Source("SomeClientGameTest", withoutComments("void f() {\n    ClientWaits.waitFor(context, c -> c.level.hasChunkAt(base));\n}"))).size());
-        assertEquals(0, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    ctx.assertFalse(TestPlaces.loads(level, corner, () -> ComputerService.flush(server)), \"x\");\n}"))).size());
+        assertEquals(0, serverWideReads(new Source("SomeGameTest", withoutComments("void f() {\n    ctx.assertFalse(ChunkRequests.loads(corner, () -> ComputerService.flush(server)), \"x\");\n}"))).size());
     }
 
     // The rules above are only worth their name while they find what they are for.

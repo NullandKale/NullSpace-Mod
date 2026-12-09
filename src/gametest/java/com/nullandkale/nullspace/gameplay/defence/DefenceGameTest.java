@@ -76,7 +76,7 @@ public final class DefenceGameTest
     /** A real survival player who has joined, because the mock player is always in creative mode and so never a target. */
     private static net.minecraft.server.level.ServerPlayer joinedPlayer(GameTestHelper ctx)
     {
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "defence-test"), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("defence-test"), false);
         var player = new net.minecraft.server.level.ServerPlayer(ctx.getLevel().getServer(), ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);

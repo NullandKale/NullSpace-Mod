@@ -183,7 +183,7 @@ public final class CrashRecoveryGameTest
                 }
                 var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) authoritative.getBlockEntity(landing && committed ? landingTransform.apply(sourceMin.offset(2, 2, 2)) : min.offset(2, 2, 2));
                 ctx.assertTrue(chest.getItem(0).getCount() == 7, "Restart must preserve chest cargo");
-                var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.fromString(manifest.getStringOr("player", "")), "test-mock-player"), false);
+                var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile(UUID.fromString(manifest.getStringOr("player", "")), "returning"), false);
                 var player = new net.minecraft.server.level.ServerPlayer(server, authoritative, cookie.gameProfile(), cookie.clientInformation());
                 // 26.3 loads player data in PrepareSpawnTask, before placeNewPlayer.
                 var data = server.getPlayerList().loadPlayerData(new net.minecraft.server.players.NameAndId(cookie.gameProfile())).orElseThrow();

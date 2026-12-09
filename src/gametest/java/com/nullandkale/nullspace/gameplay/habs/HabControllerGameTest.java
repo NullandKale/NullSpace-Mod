@@ -52,8 +52,7 @@ public final class HabControllerGameTest
     private static ServerPlayer player(GameTestHelper ctx, String role)
     {
         var server = ctx.getLevel().getServer();
-        String name = (role + UUID.randomUUID().toString().replace("-", "")).substring(0, 14);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), name), false);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile(role), false);
         var p = new ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
