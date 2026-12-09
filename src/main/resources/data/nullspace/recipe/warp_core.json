@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "CNC",
+    "OOO"
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "C": "nullspace:machine_casing",
+    "N": "minecraft:nether_star",
+    "O": "minecraft:obsidian"
+  },
+  "result": {
+    "id": "nullspace:warp_core",
+    "count": 1
+  }
+}

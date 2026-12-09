@@ -57,7 +57,7 @@ public final class ProtocolBoundaryGameTest
             roundTrip(ctx, TerminalPackets.Request.CODEC, new TerminalPackets.Request(id, action, "x".repeat(32), "d".repeat(36), Integer.MAX_VALUE));
         var destinations = java.util.stream.IntStream.range(0, 128).mapToObj(i -> new TerminalPackets.Destination(UUID.randomUUID().toString(), "N".repeat(160), "S".repeat(16))).toList();
         roundTrip(ctx, TerminalPackets.Open.CODEC, new TerminalPackets.Open(new BlockPos(-30000000, -64, 30000000), "m".repeat(2048), "long_range_scanner", "v".repeat(32), id, destinations));
-        roundTrip(ctx, TerminalPackets.Open.CODEC, new TerminalPackets.Open(BlockPos.ZERO, "Station services", "station_core", "0", id, List.of(new TerminalPackets.Destination(UUID.randomUUID().toString(), "Halcyon Courier - abandoned freighter", "Available"))));
+        roundTrip(ctx, TerminalPackets.Open.CODEC, new TerminalPackets.Open(BlockPos.ZERO, "Station services", "systems", "0", id, List.of(new TerminalPackets.Destination(UUID.randomUUID().toString(), "Halcyon Courier - abandoned freighter", "Available"))));
         roundTrip(ctx, TerminalPackets.Update.CODEC, new TerminalPackets.Update(id, "u".repeat(3000), 123));
         roundTrip(ctx, TerminalPackets.Rejected.CODEC, new TerminalPackets.Rejected(id, "r".repeat(256)));
         roundTrip(ctx, TerminalPackets.Close.CODEC, new TerminalPackets.Close(id));

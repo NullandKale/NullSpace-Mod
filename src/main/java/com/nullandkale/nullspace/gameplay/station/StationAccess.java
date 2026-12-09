@@ -20,7 +20,11 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.*;
 
-/** Who may use, build on or visit a station, and the doors visitors may open. */
+/**
+ * Who may use, build on or visit a station, and the doors visitors may open. A station's claim decides (docs/design/crews-and-claims.md#claims): its
+ * builders are its owner's crew, or everyone while it is unclaimed (claims off, or nobody holds it). Neutral ground, Sol's station, is open to everyone to
+ * use and to nobody to change but an operator in creative mode.
+ */
 public final class StationAccess
 {
 
@@ -71,9 +75,25 @@ public final class StationAccess
         return s.getStringOr("owner", "").equals(p.getUUID().toString()) || p.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 
+    /** An operator in creative mode: the only player who changes neutral ground. */
+    static boolean keeper(ServerPlayer p)
+    {
+        return p.isCreative() && p.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+    }
+
+    /** Whether the player builds here: the claim's crew, or anyone while nobody holds it. Not a raider, who may break in but builds nothing of theirs. */
     public static boolean builder(ServerPlayer p, CompoundTag s)
     {
-        return !station(s) || owner(p, s) || s.getCompoundOrEmpty("builders").getBooleanOr(p.getUUID().toString(), false);
+        if (!station(s))
+            return true;
+        if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s))
+            return keeper(p);
+        if (ShipClaims.governs(s))
+        {
+            var access = ShipClaims.access(p, s);
+            return access == ShipClaims.Access.CREW || access == ShipClaims.Access.OPEN;
+        }
+        return owner(p, s);
     }
 
     public static boolean allowed(ServerPlayer p, CompoundTag s)
@@ -101,25 +121,34 @@ public final class StationAccess
         return s.getBooleanOr("salvage", false) || s.getBooleanOr("worldGenerated", false) && s.getStringOr("owner", "").isEmpty();
     }
 
-    /** Whether the player may break and place here. A player ship or a hab is its claim's to decide ({@link ShipClaims}). */
+    /** Whether the player may break and place here. A player ship, a hab or a station is its claim's to decide ({@link ShipClaims}). */
     public static boolean mayEdit(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
+        if (s == null)
+            return true;
+        if (station(s) && !ready(s))
+            return false;
+        if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s))
+            return keeper(p);
         if (ShipClaims.governs(s))
             return ShipClaims.mayEdit(p, s);
-        return s == null || (!station(s) || builder(p, s) || unowned(s)) && ready(s);
+        return !station(s) || builder(p, s) || unowned(s);
     }
 
     public static boolean mayUse(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
-        if (ShipClaims.governs(s))
-            return ShipClaims.mayUse(p, s, at);
         if (!station(s))
-            return true;
+            return !ShipClaims.governs(s) || ShipClaims.mayUse(p, s, at);
         if (!ready(s))
             return false;
-        if (unowned(s))
+        if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s) || unowned(s) && !ShipClaims.governs(s))
+            return true;
+        if (ShipClaims.hab(s))
+            return ShipClaims.mayUse(p, s, at);
+        // A claimed station's crew and raiders use everything; a visitor its doors, docks, core and workbenches, while it is public or they came by its dock.
+        if (ShipClaims.governs(s) && ShipClaims.access(p, s) != ShipClaims.Access.OUTSIDER)
             return true;
         var state = p.level().getBlockState(at);
         if (!builder(p, s) && (allowed(p, s) || returningVisitor(p, s)) && state.getBlock() instanceof DoorBlock)
@@ -135,7 +164,11 @@ public final class StationAccess
     /** Whether the player may hit this entity here: players aboard a ship are PvP's to decide, not its claim's; anything else is as editing. */
     public static boolean mayAttack(ServerPlayer p, net.minecraft.world.entity.Entity entity)
     {
-        if (entity instanceof net.minecraft.world.entity.player.Player && ShipClaims.governs(WorldStore.get(p.level().getServer()).at(p.level(), entity.blockPosition())))
+        var s = WorldStore.get(p.level().getServer()).at(p.level(), entity.blockPosition());
+        if (entity instanceof net.minecraft.world.entity.player.Player && ShipClaims.governs(s))
+            return true;
+        // Neutral ground keeps its frames and stands, but anyone may fight what wanders in.
+        if (entity instanceof net.minecraft.world.entity.Mob && com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s))
             return true;
         return mayEdit(p, entity.blockPosition());
     }
@@ -144,7 +177,9 @@ public final class StationAccess
     public static void refused(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
-        if (ShipClaims.governs(s) && ShipClaims.claimed(p.level().getServer(), s))
+        if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s))
+            p.sendOverlayMessage(Component.literal("Neutral ground: nobody can change this station"));
+        else if (ShipClaims.governs(s) && ShipClaims.claimed(p.level().getServer(), s))
             p.sendOverlayMessage(Component.literal(ShipClaims.header(p, s)));
     }
 

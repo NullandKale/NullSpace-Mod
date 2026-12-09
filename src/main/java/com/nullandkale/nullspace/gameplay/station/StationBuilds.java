@@ -186,153 +186,48 @@ public final class StationBuilds
         p.level().getServer().getPlayerList().saveAll();
     }
 
-    /**
-     * Reads {@code <piece> [x z [turns]]} (a piece id from the station catalog, or an old role name)
-     * and places it by doorway next to the saved rooms.
-     */
-    static StationLayout.Room placement(CompoundTag pieces, String[] words)
+    /** Grows a station's area to {@code size} by {@code size} from its base, keeping its blocks and systems: refused while anything is in the new area's way. */
+    static void grow(ServerPlayer player, CompoundTag station, int size)
     {
-        String piece = words[0].toLowerCase(Locale.ROOT);
-        if (StationPieces.find(piece).isEmpty())
-            throw new IllegalArgumentException("Choose a station piece: " + String.join(", ", StationPieces.ALL.stream().map(StationPieces.Definition::id).toList()) + "; optional tile x z (0..7) and turns (0..3)");
-        if (words.length != 1 && words.length != 3 && words.length != 4)
-            throw new IllegalArgumentException("Use piece x z [turns], for example tunnel_straight 1 0");
-        int x = 0, z = 0;
-        Integer turns = null;
-        try
-        {
-            if (words.length >= 3)
-            {
-                x = Integer.parseInt(words[1]);
-                z = Integer.parseInt(words[2]);
-            }
-            if (words.length == 4)
-                turns = Integer.parseInt(words[3]);
-        }
-        catch (NumberFormatException e)
-        {
-            throw new IllegalArgumentException("Use piece x z [turns] with whole numbers");
-        }
-        var existing = new ArrayList<StationLayout.Room>();
-        for (var key : pieces.keySet())
-            existing.add(StationLayout.Room.decode(key, pieces.getStringOr(key, "")));
-        return StationLayout.place(existing, piece, x, z, turns);
+        grow(player.level(), station, size, size);
     }
 
-    public static void buildRoom(ServerPlayer p, CompoundTag s, String argument, boolean generate)
+    /** Grows a station's area to {@code width} by {@code depth} from its base, keeping everything in it; refused while the new part is not clear. */
+    static void grow(net.minecraft.server.level.ServerLevel level, CompoundTag station, int width, int depth)
     {
-        StationAccess.requireBuilder(p, s);
-        if (!StationAccess.station(s) || !StationAccess.ready(s) || s.contains("dock") || TransferLocks.busy(p.level().getServer(), s))
-            throw new IllegalArgumentException("Finish construction or travel before adding a module");
-        var stack = kit(p, ModBlocks.STATION_MODULE);
-        String token = receipt(p, stack);
-        String[] words = argument.strip().split(" +");
-        StationBlueprint.Plan plan;
-        var pieces = s.getCompoundOrEmpty("roomPieces").copy();
-        var additions = new ArrayList<StationLayout.Room>();
-        if (generate)
+        width = Math.max(width, station.getIntOr("width", 32));
+        depth = Math.max(depth, station.getIntOr("depth", 32));
+        if (station.getIntOr("width", 32) >= width && station.getIntOr("depth", 32) >= depth)
+            return;
+        requireRoom(level, station, width, depth);
+        int w = width, d = depth;
+        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(level.getServer(), "expand-station", () ->
         {
-            if (!p.isCreative() && stack.getCount() < (s.getIntOr("width", 32) > 32 ? 28 : 4))
-                throw new IllegalArgumentException("Carry enough module kits: four for a starter or 28 for a full-size ring");
-            if (!pieces.isEmpty())
-                throw new IllegalArgumentException("Generated assembly requires an empty construction section; add individual room kits to" + " expand");
-            var layout = s.getIntOr("width", 32) > 32 ? StationLayout.harbor() : StationLayout.generate(s.getStringOr("id", "").hashCode());
-            plan = StationBlueprint.build(layout);
-            additions.addAll(layout.rooms());
-        }
-        else
-        {
-            var room = placement(pieces, words);
-            additions.add(room);
-            plan = StationBlueprint.build(new StationLayout.Layout(List.of(room), List.of()));
-        }
-        for (var room : additions)
-            if ((room.x() + 1) * 16 > s.getIntOr("width", 32) || (room.z() + 1) * 16 > s.getIntOr("depth", 32))
-                throw new IllegalArgumentException("Expand the station build area at its core before building this tile");
-        var out = new LinkedHashMap<>(plan.blocks());
-        var base = WorldStore.pos(s, "base");
-        var oldCore = WorldStore.pos(s, "controller").subtract(base);
-        // A new arrival room brings its own core; the station keeps the core it already has.
-        if (out.getOrDefault(plan.core(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState()).is(ModBlocks.STATION_CORE))
-            out.remove(plan.core());
-        out.put(oldCore, ModBlocks.STATION_CORE.defaultBlockState());
-        var seamExpected = new HashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
-        for (var room : additions)
-            for (var key : pieces.keySet())
-            {
-                var previous = StationLayout.Room.decode(key, pieces.getStringOr(key, ""));
-                if (!StationLayout.joined(previous, room))
-                    continue;
-                var expected = StationBlueprint.build(new StationLayout.Layout(List.of(previous), List.of())).blocks();
-                for (var cell : StationBlueprint.seam(previous, room))
-                    seamExpected.put(cell, expected.get(cell));
-                StationBlueprint.connect(out, previous, room);
-            }
-        var dockingProblem = StationConstruction.constructionProblem(p.level(), s, out);
-        if (dockingProblem.isPresent())
-        {
-            var problem = dockingProblem.get();
-            ShipDiagnostics.highlight(p, List.of(problem.position()));
-            throw ShipMessages.blockProblem(p.level(), problem.position(), problem.message());
-        }
-        var foundation = s.getBooleanOr("foundation", false) ? StationBlueprint.foundation().blocks() : Map.<BlockPos, net.minecraft.world.level.block.state.BlockState>of();
-        for (var e : out.entrySet())
-        {
-            var before = p.level().getBlockState(base.offset(e.getKey()));
-            if (!before.isAir() && !before.equals(e.getValue()) && !before.equals(foundation.get(e.getKey())) && !before.equals(seamExpected.get(e.getKey())) && !e.getKey().equals(oldCore))
-                throw new IllegalArgumentException("Module is obstructed at " + base.offset(e.getKey()).toShortString() + "; existing construction is preserved");
-            if (!e.getValue().isAir() && !before.equals(e.getValue()) && !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(p.level(), net.minecraft.world.entity.Entity.class, new AABB(base.offset(e.getKey()))).isEmpty())
-                throw new IllegalArgumentException("Move occupants out of the module footprint first");
-        }
-        var build = BuildJournal.begin(p.level(), "station-room", List.of(s.getStringOr("id", "")), out.keySet().stream().map(base::offset).toList());
-        build.step(() ->
-        {
-            s.putString("buildJournal", build.fileName());
-            s.put("stationBuild", encode(new StationBlueprint.Plan(out, oldCore, plan.docks())));
-            s.putString("buildReceipt", token);
-            s.put("piecesBefore", pieces.copy());
-            for (var room : additions)
-                pieces.putString(room.x() + "_" + room.z(), room.encode());
-            s.put("roomPieces", pieces);
-            s.putBoolean("buildPaid", false);
-            s.putBoolean("foundation", false);
-            WorldStore.get(p.level().getServer()).requestSave();
-            redeem(p, stack, token, generate ? additions.size() : 1);
+            SystemsUpgrade.resizeStation(level, station, w, d);
             return null;
         });
-        begin(p.level().getServer(), s);
     }
 
-    public static void expand(ServerPlayer player, CompoundTag station)
+    /** Refuses unless a station's area could grow to {@code width} by {@code depth}: no other vessel there, no blocks and nobody in the new part. */
+    static void requireRoom(net.minecraft.server.level.ServerLevel level, CompoundTag station, int width, int depth)
     {
-        StationAccess.requireBuilder(player, station);
-        if (!StationAccess.station(station) || !StationAccess.ready(station) || TransferLocks.busy(player.level().getServer(), station))
-            throw new IllegalArgumentException("Finish station construction and travel before expanding");
-        if (station.getIntOr("width", 32) == 128 && station.getIntOr("depth", 32) == 128)
-            return;
-        var level = player.level();
         var base = WorldStore.pos(station, "base");
         var oldBounds = WorldStore.bounds(station);
-        var bounds = new HullScan.Bounds(base, base.offset(127, 31, 127));
+        var bounds = new HullScan.Bounds(base, base.offset(width - 1, 31, depth - 1));
         for (var tag : WorldStore.get(level.getServer()).ships())
         {
             var other = (CompoundTag) tag;
             if (other != station && other.getStringOr("dimension", "").equals(station.getStringOr("dimension", "")) && WorldStore.bounds(other).box().intersects(bounds.box()))
-                throw new IllegalArgumentException("Station expansion overlaps another registered vessel");
+                throw new IllegalArgumentException("The station's full area overlaps another registered vessel");
         }
         for (int x = base.getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = base.getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
                 level.getChunk(x, z);
         for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
             if (!oldBounds.contains(at) && !level.getBlockState(at).isAir())
-                throw new IllegalArgumentException("Expansion is obstructed at " + at.toShortString() + "; existing blocks are preserved");
+                throw new IllegalArgumentException("The station's full area is obstructed at " + at.toShortString() + "; existing blocks are preserved");
         if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, bounds.box()).stream().anyMatch(e -> !oldBounds.box().contains(e.position())))
-            throw new IllegalArgumentException("Move occupants out of the new station build area before expanding");
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(level.getServer(), "expand-station", () ->
-        {
-            SystemsUpgrade.resizeStation(level, station, 128, 128);
-            return null;
-        });
+            throw new IllegalArgumentException("Move occupants out of the station's full area first");
     }
 
     /** Whether every chunk of an area has loaded its entities (they load after the chunk, on other threads). */
@@ -441,10 +336,14 @@ public final class StationBuilds
                             entity.discard();
                 }
 
+                // An arrival hall is built before the platform it replaces is taken away, and whoever stands on the platform is brought into the hall between.
+                int platformFrom = StationPlans.platformFrom(s, blocks.size());
+                if (index >= platformFrom)
+                    StationPlans.arrive(level, s);
                 StationService.PLACING.set(true);
                 try
                 {
-                    int end = Math.min(blocks.size(), index + 384);
+                    int end = Math.min(index < platformFrom ? platformFrom : blocks.size(), index + 384);
                     for (; index < end; index++)
                     {
                         var e = blocks.getCompound(index).orElseThrow();
@@ -515,6 +414,8 @@ public final class StationBuilds
                 s.remove("stationRegeneration");
                 com.nullandkale.nullspace.gameplay.ship.ShipIntegrity.stamp(level, WorldStore.pos(s, "controller"), id);
                 progress.remove(id);
+                StationPlans.arrive(level, s);
+                s.remove("builtBefore");
                 if (s.getBooleanOr("foundation", false))
                     StationConstruction.connectConstruction(server, s);
                 else

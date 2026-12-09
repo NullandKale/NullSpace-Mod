@@ -56,10 +56,12 @@ public final class Stowaways
         }
     }
 
-    public static final class VioletSlime extends Slime
+    public static final class VioletSlime extends Slime implements Breach
     {
         /** The violet of its own skin, for the bits it scatters when it lands, where a slime scatters green. */
         private static final net.minecraft.core.particles.ParticleOptions SPLASH = new net.minecraft.core.particles.DustParticleOptions(0x8a52b4, 1.2f);
+
+        private static final net.minecraft.network.syncher.EntityDataAccessor<Integer> COLOR = net.minecraft.network.syncher.SynchedEntityData.defineId(VioletSlime.class, net.minecraft.network.syncher.EntityDataSerializers.INT);
 
         public VioletSlime(EntityType<? extends Slime> type, Level level)
         {
@@ -67,21 +69,100 @@ public final class Stowaways
         }
 
         @Override
+        protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder data)
+        {
+            super.defineSynchedData(data);
+            data.define(COLOR, 0);
+        }
+
+        @Override
+        public int breachColor()
+        {
+            return entityData.get(COLOR);
+        }
+
+        @Override
+        public void breachColor(int color)
+        {
+            entityData.set(COLOR, color);
+        }
+
+        @Override
+        protected void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput output)
+        {
+            super.addAdditionalSaveData(output);
+            output.putInt("BreachColor", breachColor());
+        }
+
+        @Override
+        protected void readAdditionalSaveData(net.minecraft.world.level.storage.ValueInput input)
+        {
+            super.readAdditionalSaveData(input);
+            breachColor(input.getIntOr("BreachColor", 0));
+        }
+
+        @Override
         protected net.minecraft.core.particles.ParticleOptions getParticleType()
         {
-            return SPLASH;
+            return breachColor() == 0 ? SPLASH : new net.minecraft.core.particles.DustParticleOptions(breachColor() & 0xFFFFFF, 1.2f);
         }
     }
 
-    public static final class VioletBlaze extends Blaze
+    public static final class VioletBlaze extends Blaze implements Breach
     {
         /** The violet of its rods, for the smoke it trails where a blaze trails grey ({@code VioletBlazeSmokeMixin}). */
         public static final net.minecraft.core.particles.ParticleOptions SMOKE = new net.minecraft.core.particles.DustParticleOptions(0x9c5cbe, 1.6f);
+
+        private static final net.minecraft.network.syncher.EntityDataAccessor<Integer> COLOR = net.minecraft.network.syncher.SynchedEntityData.defineId(VioletBlaze.class, net.minecraft.network.syncher.EntityDataSerializers.INT);
 
         public VioletBlaze(EntityType<? extends Blaze> type, Level level)
         {
             super(type, level);
         }
+
+        @Override
+        protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder data)
+        {
+            super.defineSynchedData(data);
+            data.define(COLOR, 0);
+        }
+
+        @Override
+        public int breachColor()
+        {
+            return entityData.get(COLOR);
+        }
+
+        @Override
+        public void breachColor(int color)
+        {
+            entityData.set(COLOR, color);
+        }
+
+        @Override
+        protected void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput output)
+        {
+            super.addAdditionalSaveData(output);
+            output.putInt("BreachColor", breachColor());
+        }
+
+        @Override
+        protected void readAdditionalSaveData(net.minecraft.world.level.storage.ValueInput input)
+        {
+            super.readAdditionalSaveData(input);
+            breachColor(input.getIntOr("BreachColor", 0));
+        }
+    }
+
+    /**
+     * A violet slime or blaze that may have come through a warp core's failed containment ({@link com.nullandkale.nullspace.gameplay.warpcore.WarpCores}):
+     * it is drawn in the core's colour, or in its own violet when the colour is 0 (one met on a planet or in a wreck).
+     */
+    public interface Breach
+    {
+        int breachColor();
+
+        void breachColor(int color);
     }
 
     private static <T extends Entity> EntityType<T> register(String id, EntityType.EntityFactory<T> factory, EntityType<?> like, int tracking, boolean fire)

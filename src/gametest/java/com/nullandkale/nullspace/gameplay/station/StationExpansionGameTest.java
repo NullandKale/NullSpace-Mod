@@ -142,7 +142,7 @@ public final class StationExpansionGameTest
         boolean rejected = false;
         try
         {
-            StationBuilds.expand(player, station);
+            StationBuilds.grow(player, station, 128);
         }
         catch (com.nullandkale.nullspace.core.operations.NotReady loading)
         {
@@ -154,7 +154,7 @@ public final class StationExpansionGameTest
         }
         ctx.assertTrue(rejected && station.getIntOr("width", 32) == 32 && level.getBlockState(marker).is(Blocks.DIAMOND_BLOCK), "Expansion refuses occupied space without changing it");
         level.setBlock(marker, Blocks.AIR.defaultBlockState(), 18);
-        StationBuilds.expand(player, station);
+        StationBuilds.grow(player, station, 128);
         ctx.assertTrue(station.getStringOr("id", "").equals(id) && WorldStore.bounds(station).contains(base.offset(127, 31, 127)), "One stable identity owns the expanded area");
         ctx.assertTrue(quantity == ShipAir.rooms(level, station).stream().mapToLong(ShipAir.RoomReading::quantity).sum(), "Expansion conserves stored air");
         ctx.assertTrue(fuel == FuelSystem.available(level, station), "Expansion does not refill or consume fuel");

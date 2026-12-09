@@ -173,8 +173,8 @@ public final class GeneratedStationGameTest
     }
 
     /**
-     * Nobody owns a station the world generated: a visitor (no operator) opens its containers and breaks its blocks, as at a derelict. Once a player owns
-     * it, the same visitor is refused both. Orbital stations used to refuse every visitor, silently, so nothing in one seemed to work (0.9.0).
+     * Nobody owns a station the world generated: a visitor (no operator) opens its containers and breaks its blocks, as at a derelict. Once a crew claims
+     * it with a lit warp core, the same visitor, without the power to raid it, is refused both. Orbital stations used to refuse every visitor, silently, so nothing in one seemed to work (0.9.0).
      */
     private static void visitorUsesAnUnownedStation(GameTestHelper ctx, ServerLevel space, ServerPlayer visitor, CompoundTag station)
     {
@@ -186,7 +186,21 @@ public final class GeneratedStationGameTest
         ctx.assertTrue(containers.size() >= 2, "The station has containers to open: " + containers.size());
         var owned = containers.getFirst();
         var unowned = containers.getLast();
-        station.putString("owner", UUID.randomUUID().toString());
+        var owner = UUID.randomUUID();
+        var bounds = WorldStore.bounds(station);
+        BlockPos heart = null;
+        for (int y = bounds.max().getY() - 1; heart == null && y > bounds.min().getY(); y--)
+        {
+            var at = new BlockPos(bounds.min().getX() + 1, y, bounds.min().getZ() + 1);
+            if (space.getBlockState(at).isAir())
+                heart = at;
+        }
+        ctx.assertTrue(heart != null, "The station has room for a warp core");
+        space.setBlock(heart, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState(), 18);
+        station.putString("owner", owner.toString());
+        station.putLong("heart", heart.asLong());
+        com.nullandkale.nullspace.gameplay.claims.Power.set(space.getServer(), owner, 10);
+        com.nullandkale.nullspace.gameplay.claims.Power.set(space.getServer(), visitor.getUUID(), 0);
         try
         {
             ctx.assertTrue(!opens(space, visitor, owned), "A player's station keeps its containers closed to a visitor: " + space.getBlockState(owned));
@@ -195,6 +209,10 @@ public final class GeneratedStationGameTest
         finally
         {
             station.putString("owner", "");
+            station.remove("heart");
+            // Burnt out first: taking out a lit core would crack its socket.
+            space.setBlock(heart, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState().setValue(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.LIT, false), 18);
+            space.setBlock(heart, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
         }
         ctx.assertTrue(opens(space, visitor, unowned), "A visitor opens a container in an unowned station: " + space.getBlockState(unowned));
         ctx.assertTrue(visitor.gameMode.destroyBlock(unowned) && space.getBlockState(unowned).isAir(), "A visitor breaks a block in an unowned station");

@@ -10,29 +10,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 
 /**
- * Taking over a derelict: an unclaimed salvage vessel becomes the claimant's ship. Its identity,
- * blocks and depleted supplies are kept, so its generation site never produces a fresh copy;
- * claiming refills no fuel, hull or cargo. Public service stations are never claimable.
- *
- * <p>Claiming is switched off in the game: derelicts are places to explore and strip, not ships to keep. The code stays
- * so it can return; {@link #enable} turns it back on, which only the claim tests do.
+ * Taking over a derelict ship (docs/design/warp-core.md#derelict-ships): an unclaimed salvage vessel becomes the claimant's ship at its Station Core, once
+ * its power runs. Its identity, blocks and depleted supplies are kept, so its generation site never produces a fresh copy; claiming refills no fuel, hull or
+ * cargo. A derelict whose core is destroyed is taken with a Ship Controller placed aboard ({@link #claimWreck}).
  */
 public final class Claims
 {
-    /** How many callers hold claiming switched on, on one server (a setting of that server, never of the JVM). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<int[]> HOLDERS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("claims-switch", server -> new int[1]));
-
-    /**
-     * Turns claiming on for a test and back off again: every {@code enable(true)} is paired with an {@code enable(false)},
-     * and claiming stays on while any test still holds it, since tests run side by side. Off in the game.
-     */
-    public static void enable(net.minecraft.server.MinecraftServer server, boolean on)
-    {
-        var holders = HOLDERS.state(server);
-        holders[0] = on ? holders[0] + 1 : Math.max(0, holders[0] - 1);
-    }
-
-    /** An unowned, found salvage vessel, whether or not claiming is switched on. */
+    /** An unowned, found salvage vessel. */
     public static boolean derelict(CompoundTag s)
     {
         return s != null && StationAccess.station(s) && s.getBooleanOr("salvage", false) && com.nullandkale.nullspace.model.galaxy.EncounterKind.shipSalvage(s.getIntOr("encounterKind", 0)) && s.getStringOr("owner", "").isEmpty() && StationAccess.ready(s);
@@ -40,24 +24,43 @@ public final class Claims
 
     public static boolean claimable(net.minecraft.server.MinecraftServer server, CompoundTag s)
     {
-        return HOLDERS.state(server)[0] > 0 && derelict(s);
+        return derelict(s);
+    }
+
+    /** Why the player cannot take this derelict now, or "" when they can. */
+    public static String claimReason(ServerPlayer p, CompoundTag s)
+    {
+        if (!derelict(s))
+            return "This vessel is not an unclaimed derelict";
+        String name = s.getStringOr("home", "This vessel");
+        var level = p.level();
+        if (TransferLocks.busy(p) || TransferLocks.busy(level.getServer(), s))
+            return "Wait until travel and docking have finished";
+        if (!level.dimension().identifier().toString().equals(s.getStringOr("dimension", "")) || !WorldStore.bounds(s).box().inflate(1).contains(p.position()))
+            return "Step aboard " + name + " to claim it";
+        if (!level.getBlockState(WorldStore.pos(s, "controller")).is(ModBlocks.STATION_CORE))
+            return name + " is damaged: its controller is destroyed. Place a Ship Controller aboard and open it to claim the wreck";
+        if (!com.nullandkale.nullspace.gameplay.systems.ShipSystems.enabled(s) || com.nullandkale.nullspace.gameplay.systems.ShipSystems.power(level, s, com.nullandkale.nullspace.model.power.PowerBus.System.CONTROLS) < 1)
+            return "Its power is off: put fuel in one of its generators first";
+        return "";
+    }
+
+    /** The Systems page's claim row of a derelict: CLAIM, enabled when the detail (why not) is empty. */
+    public static com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination row(ServerPlayer p, CompoundTag s)
+    {
+        String reason = claimReason(p, s);
+        return new com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination("claim", "A derelict ship: claim it and it is yours to fly", "CLAIM", reason.length() > 160 ? reason.substring(0, 160) : reason);
     }
 
     public static String claim(ServerPlayer p, CompoundTag s)
     {
-        if (!claimable(p.level().getServer(), s))
-            return "This vessel is not an unclaimed derelict";
+        String reason = claimReason(p, s);
+        if (!reason.isEmpty())
+            return reason;
         String name = s.getStringOr("home", "This vessel");
-        var server = p.level().getServer();
-        if (TransferLocks.busy(p) || TransferLocks.busy(server, s))
-            return "Wait until travel and docking have finished";
-        if (!p.level().dimension().identifier().toString().equals(s.getStringOr("dimension", "")) || !WorldStore.bounds(s).box().inflate(1).contains(p.position()))
-            return "Step aboard " + name + " to claim it";
         var level = p.level();
         var controller = WorldStore.pos(s, "controller");
         var state = level.getBlockState(controller);
-        if (!state.is(ModBlocks.STATION_CORE))
-            return name + " is damaged: its controller is destroyed. Place a Ship Controller aboard and open it" + " to claim the wreck";
         // Take command: the derelict's core becomes an ordinary ship controller facing the same way.
         var job = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "claim-derelict", java.util.List.of(s.getStringOr("id", "")), java.util.List.of(controller));
         try

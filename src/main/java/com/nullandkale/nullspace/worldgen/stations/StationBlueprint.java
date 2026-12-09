@@ -200,6 +200,18 @@ public final class StationBlueprint
         return new Plan(out, core, List.of());
     }
 
+    /** Where a deployed station's warp core stands on its platform. */
+    public static final BlockPos DEPLOYED_CORE = new BlockPos(10, StationGenerator.BASE + 1, 10);
+
+    /** The platform a station is deployed as: the foundation, with the lit warp core it runs on. */
+    public static Plan deployment()
+    {
+        var foundation = foundation();
+        var out = new LinkedHashMap<>(foundation.blocks());
+        out.put(DEPLOYED_CORE, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState());
+        return new Plan(out, foundation.core(), List.of());
+    }
+
     private StationBlueprint()
     {
     }

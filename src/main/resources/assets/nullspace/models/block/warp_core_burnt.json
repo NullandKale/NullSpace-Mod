@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "nullspace:block/warp_core_burnt_top",
+    "bottom": "nullspace:block/warp_core_bottom",
+    "side": "nullspace:block/warp_core_burnt_side"
+  }
+}

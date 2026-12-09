@@ -56,9 +56,24 @@ public final class StationDeployment
         return start(p, own, StationBuilds.kit(p, ModBlocks.STATION_CORE.asItem()));
     }
 
+    /** The lit warp core a new station runs on, from the player's inventory. A creative player, who spends nothing, need not carry one. */
+    static ItemStack warpCore(ServerPlayer p)
+    {
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++)
+        {
+            var stack = p.getInventory().getItem(i);
+            if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(stack))
+                return stack;
+        }
+        if (p.isCreative())
+            return ItemStack.EMPTY;
+        throw new IllegalArgumentException("Carry a lit Warp Core too: a station runs on one, and it claims the station for you");
+    }
+
     static CompoundTag start(ServerPlayer p, CompoundTag own, ItemStack stack)
     {
         DockingManeuver.requireFree(p, own);
+        var core = warpCore(p);
         var source = DockingPorts.firstPort(p.level(), own);
         String id = StationBuilds.receipt(p, stack);
         var existing = WorldStore.get(p.level().getServer()).repository().find(id);
@@ -68,11 +83,18 @@ public final class StationDeployment
         probe.putString("id", id);
         probe.putString("localSpace", LocalSpaces.address(own));
         probe.putLong("base", StationBuilds.reserve(p.level().getServer()).asLong());
-        var s = StationBuilds.queue(p.level().getServer(), id, p.getPlainTextName() + " Station", LocalSpaces.address(own), StationConstruction.constructionSite(p.level().getServer(), own), p.getUUID().toString(), StationBlueprint.foundation(), true);
+        var s = StationBuilds.queue(p.level().getServer(), id, p.getPlainTextName() + " Station", LocalSpaces.address(own), StationConstruction.constructionSite(p.level().getServer(), own), p.getUUID().toString(), StationBlueprint.deployment(), true);
         s.putString("constructionShip", own.getStringOr("id", ""));
         s.putLong("constructionSourcePort", source.controller().subtract(WorldStore.pos(own, "base")).asLong());
+        var server = p.level().getServer();
+        if (com.nullandkale.nullspace.gameplay.claims.ClaimRules.on(server))
+            com.nullandkale.nullspace.gameplay.claims.Crews.ensure(server, p);
         com.nullandkale.nullspace.gameplay.travel.BuildJournal.resume(p.level(), s.getStringOr("buildJournal", "")).step(() ->
         {
+            // The station is its deployer's from its first block: its warp core is the claim's heart.
+            com.nullandkale.nullspace.gameplay.claims.StationClaims.hold(server, s, p, WorldStore.pos(s, "base").offset(StationBlueprint.DEPLOYED_CORE));
+            if (!p.isCreative())
+                core.shrink(1);
             StationBuilds.redeem(p, stack, id, 1);
             return null;
         });

@@ -72,8 +72,6 @@ public final class ControllerTerminal implements ControllerApplication
 
     public int field()
     {
-        if (mode.equals("station_core"))
-            return 0;
         return mode.equals("navigation") || mode.equals("shipyard") ? -1 : !equipment.isEmpty() ? -1 : ship ? 2 : 1;
     }
 

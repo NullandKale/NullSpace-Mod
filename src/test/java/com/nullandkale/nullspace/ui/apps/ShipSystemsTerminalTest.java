@@ -106,4 +106,76 @@ class ShipSystemsTerminalTest
         blocked.input(new TerminalInput.Pointer(56, 22));
         assertNull(blocked.pollAction());
     }
+
+    private static final TerminalPackets.Destination CORE = new TerminalPackets.Destination("core", "Warp core lit: 128 power, Haste and Regeneration for the crew", "LIT", "");
+    private static final TerminalPackets.Destination BUILDER = new TerminalPackets.Destination("station_rights", "BUILDER", "SETTING", "");
+    private static final TerminalPackets.Destination NAME = new TerminalPackets.Destination("station_name", "Kestrel Station", "SETTING", "");
+    private static final TerminalPackets.Destination PUBLIC = new TerminalPackets.Destination("station_access", "PUBLIC", "SETTING", "");
+
+    /** The column a label starts at on a row of the page. */
+    private static int at(ShipSystemsTerminal page, int row, String label)
+    {
+        int column = page.display().row(row).indexOf(label);
+        assertTrue(column >= 0, "Row " + row + " shows " + label + ": " + page.display().row(row));
+        return column + 1;
+    }
+
+    @Test
+    void aStationsPageShowsItsCoreAndItsStationTabChoosesTheDesign()
+    {
+        var plan = new TerminalPackets.Destination("plan", "Choose the station's design", "CHOOSE", "");
+        var page = new ShipSystemsTerminal("", List.of(ENDURANCE, ROOM, CORE, BUILDER, NAME, PUBLIC, plan));
+        var screen = page.display();
+        assertTrue(screen.row(1).contains("STATION SYSTEMS") && screen.row(1).contains("Kestrel Station"));
+        assertTrue(screen.row(2).contains("Warp core lit: 128 power"));
+        assertTrue(screen.row(24).contains("[ Close ]") && !screen.row(24).contains("Back to helm"));
+        page.input(new TerminalInput.Pointer(at(page, 3, "[ Station ]"), 3));
+        screen = page.display();
+        assertTrue(screen.row(5).contains("Kestrel Station") && screen.row(5).contains("[ Rename ]"));
+        assertTrue(screen.row(6).contains("Visitors may dock") && screen.row(6).contains("[ Crew only ]"));
+        page.input(new TerminalInput.Pointer(at(page, 10, "[ Halcyon: ring of 8 ]"), 10));
+        assertEquals(new ControllerTerminal.Action("station_design", "halcyon"), page.pollAction());
+        page.acknowledged();
+        page.input(new TerminalInput.Pointer(at(page, 6, "[ Crew only ]"), 6));
+        assertEquals(new ControllerTerminal.Action("station_access", ""), page.pollAction());
+    }
+
+    @Test
+    void aStationsNameIsTypedAndItsPlannedRoomsAreBuiltForTheirKits()
+    {
+        var plan = new TerminalPackets.Destination("plan", "Rivet cargo piers: 1 of 30 rooms built", "READY", "");
+        var room = new TerminalPackets.Destination("build_corridor_2", "Corridor, deck 1 (5 x 31)", "ROOM", "2");
+        var page = new ShipSystemsTerminal("", List.of(ENDURANCE, CORE, BUILDER, NAME, PUBLIC, plan, room));
+        page.input(new TerminalInput.Pointer(at(page, 3, "[ Station ]"), 3));
+        var screen = page.display();
+        assertTrue(screen.row(9).contains("1 of 30 rooms built"));
+        assertTrue(screen.row(10).contains("Corridor, deck 1") && screen.row(10).contains("2 kits") && screen.row(10).contains("[ Build ]"));
+        page.input(new TerminalInput.Pointer(at(page, 10, "[ Build ]"), 10));
+        assertEquals(new ControllerTerminal.Action("station_room", "corridor_2"), page.pollAction());
+        page.acknowledged();
+        // Typing goes to the name while it is edited: a refresh does not overwrite it, Escape stops editing without closing, Enter renames.
+        page.input(new TerminalInput.Pointer(12, 5));
+        assertTrue(page.editing());
+        page.input(TerminalInput.Key.SELECT_ALL);
+        page.input(new TerminalInput.Text("Harbor Nine"));
+        page.catalog(List.of(ENDURANCE, CORE, BUILDER, NAME, PUBLIC, plan, room));
+        page.input(TerminalInput.Key.ENTER);
+        assertEquals(new ControllerTerminal.Action("station_rename", "Harbor Nine"), page.pollAction());
+        assertFalse(page.editing() || page.closeRequested());
+    }
+
+    @Test
+    void aVisitorReadsTheStationTabAndADerelictOffersItsClaim()
+    {
+        var visitor = new TerminalPackets.Destination("station_rights", "VISITOR", "SETTING", "");
+        var page = new ShipSystemsTerminal("", List.of(ENDURANCE, CORE, visitor, NAME, PUBLIC));
+        page.input(new TerminalInput.Pointer(at(page, 3, "[ Station ]"), 3));
+        var screen = page.display();
+        assertTrue(!screen.row(5).contains("[ Rename ]") && !screen.row(6).contains("[ Crew only ]") && screen.row(9).contains("You are visiting"));
+        var derelict = new ShipSystemsTerminal("", List.of(ENDURANCE, new TerminalPackets.Destination("claim", "A derelict ship: claim it and it is yours to fly", "CLAIM", "")));
+        screen = derelict.display();
+        assertTrue(screen.row(1).contains("SHIP SYSTEMS") && screen.row(22).contains("[ Claim ship ]") && screen.row(24).contains("[ Close ]"));
+        derelict.input(new TerminalInput.Pointer(56, 22));
+        assertEquals(new ControllerTerminal.Action("claim", ""), derelict.pollAction());
+    }
 }

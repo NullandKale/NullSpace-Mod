@@ -49,6 +49,8 @@
       "com.nullandkale.nullspace.gameplay.systems.ShipHardwareGameTest",
       "com.nullandkale.nullspace.gameplay.navigation.ShipControlGameTest",
       "com.nullandkale.nullspace.gameplay.station.StationGameTest",
+      "com.nullandkale.nullspace.gameplay.station.StationPlansGameTest",
+      "com.nullandkale.nullspace.gameplay.warpcore.WarpCoreGameTest",
       "com.nullandkale.nullspace.NullSpaceGameTest",
       "com.nullandkale.nullspace.gameplay.ship.ShipGameTests",
       "com.nullandkale.nullspace.gameplay.travel.CrashRecoveryGameTest",

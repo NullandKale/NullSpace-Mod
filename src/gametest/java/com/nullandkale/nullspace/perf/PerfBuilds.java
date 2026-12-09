@@ -25,8 +25,7 @@ final class PerfBuilds implements PerfRun.Operation
     private final BlockPos beacon = floor.offset(-1, 1, 1);
     private final BlockPos computer;
     private CompoundTag delivered, pending;
-    private int nextRoom = 1;
-    private boolean furnished;
+    private boolean furnished, designed;
     private boolean awaitingScrap;
     private boolean awaitingCollar;
     /** What the pending step waits for: the build and its save, or the areas a refused delivery named. */
@@ -59,11 +58,12 @@ final class PerfBuilds implements PerfRun.Operation
         computer = PadRegistry.read(world.server()).stream().filter(p -> p.name().equals("Perf Delivery")).findFirst().orElseThrow().computer();
         world.builder.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
         world.builder.getInventory().add(new ItemStack(ModBlocks.STATION_MODULE, 64));
-        workshop = StationBuilds.queue(world.server(), UUID.nameUUIDFromBytes("perf-workshop".getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString(), "Perf Workshop", com.nullandkale.nullspace.model.galaxy.LocalSpaces.HOME, new Vec3(20000, 0, 20000), world.builder.getUUID().toString(), StationBlueprint.foundation(), true);
+        workshop = StationBuilds.queue(world.server(), UUID.nameUUIDFromBytes("perf-workshop".getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString(), "Perf Workshop", com.nullandkale.nullspace.model.galaxy.LocalSpaces.HOME, new Vec3(20000, 0, 20000), world.builder.getUUID().toString(), StationBlueprint.deployment(), true);
         // The workshop is fixture setup, rather than a player deploying an inventory kit.
         BuildJournal.resume(level, workshop.getStringOr("buildJournal", "")).step(() ->
         {
             workshop.putBoolean("buildPaid", true);
+            com.nullandkale.nullspace.gameplay.claims.StationClaims.hold(world.server(), workshop, world.builder, WorldStore.pos(workshop, "base").offset(StationBlueprint.DEPLOYED_CORE));
             return null;
         });
     }
@@ -89,18 +89,43 @@ final class PerfBuilds implements PerfRun.Operation
                     level.getChunk(x, z);
                 }
         }
+        if (!designed)
+        {
+            // The workshop grows as a Bastion harbor, the design with the most rooms, planned in the background.
+            standBy();
+            StationPlans.choose(world.builder, workshop, "bastion");
+            designed = true;
+            return false;
+        }
+        if (StationPlans.planned(world.server(), workshop) == null)
+            return false;
         if (!furnished)
         {
-            var level = WorldStore.level(world.server(), workshop.getStringOr("dimension", ""));
-            var base = WorldStore.pos(workshop, "base");
-            world.builder.teleportTo(level, base.getX() - 2.5, base.getY() + 1, base.getZ() - 2.5, Set.of(), 0, 0, true);
-            StationBuilds.expand(world.builder, workshop);
-            StationBuilds.buildRoom(world.builder, workshop, StationPieces.forRole(StationLayout.Role.ARRIVAL).id() + " 0 0", false);
+            standBy();
+            build();
             furnished = true;
             awaiting = building(workshop);
             return false;
         }
         return true;
+    }
+
+    /** The builder stands just off the workshop's corner, out of every room's way. */
+    private void standBy()
+    {
+        var level = WorldStore.level(world.server(), workshop.getStringOr("dimension", ""));
+        var base = WorldStore.pos(workshop, "base");
+        world.builder.teleportTo(level, base.getX() - 2.5, base.getY() + 1, base.getZ() - 2.5, Set.of(), 0, 0, true);
+    }
+
+    /** Builds the next planned room that joins what is built. */
+    private void build()
+    {
+        var planned = StationPlans.planned(world.server(), workshop);
+        var next = StationPlans.next(workshop, planned);
+        if (next.isEmpty())
+            throw new IllegalStateException("The workshop's plan is fully built; use the representative 40/100/300 sizes or shorter phases");
+        StationPlans.build(world.builder, workshop, next.getFirst().id());
     }
 
     @Override
@@ -139,16 +164,8 @@ final class PerfBuilds implements PerfRun.Operation
 
     private String room()
     {
-        if (nextRoom >= 64)
-            throw new IllegalStateException("The fixture ran out of room footprints; use the representative 40/100/300 sizes or shorter phases");
-        int row = nextRoom / 8, column = nextRoom % 8;
-        if (row % 2 == 1)
-            column = 7 - column;
-        var level = WorldStore.level(world.server(), workshop.getStringOr("dimension", ""));
-        var base = WorldStore.pos(workshop, "base");
-        world.builder.teleportTo(level, base.getX() - 2.5, base.getY() + 1, base.getZ() - 2.5, Set.of(), 0, 0, true);
-        StationBuilds.buildRoom(world.builder, workshop, StationPieces.forRole(StationLayout.Role.HABITATION).id() + " " + column + " " + row, false);
-        nextRoom++;
+        standBy();
+        build();
         pending = workshop;
         awaiting = building(workshop);
         return PerfRun.PENDING;

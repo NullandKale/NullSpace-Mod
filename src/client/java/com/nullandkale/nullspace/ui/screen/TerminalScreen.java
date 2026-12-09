@@ -7,7 +7,6 @@ import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.ui.apps.MyShipsTerminal;
 import com.nullandkale.nullspace.ui.apps.PadTerminal;
 import com.nullandkale.nullspace.ui.apps.ShipControlTerminal;
-import com.nullandkale.nullspace.ui.apps.StationCoreTerminal;
 import com.nullandkale.nullspace.ui.menu.EquipmentMenus;
 import com.nullandkale.nullspace.ui.menu.StationMenus;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
@@ -85,7 +84,7 @@ public final class TerminalScreen extends Screen
             return new com.nullandkale.nullspace.ui.apps.SynthTerminal(state.message(), state.destinations());
         if (state.mode().equals("systems"))
             return new com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal(state.message(), state.destinations());
-        return state.mode().equals("pad") ? new PadTerminal(state.message(), state.value(), state.destinations()) : state.mode().equals("station_core") ? new StationCoreTerminal(state.message(), state.destinations()) : state.mode().equals("recall") ? new MyShipsTerminal(state.message(), state.destinations()) : controller(state);
+        return state.mode().equals("pad") ? new PadTerminal(state.message(), state.value(), state.destinations()) : state.mode().equals("recall") ? new MyShipsTerminal(state.message(), state.destinations()) : controller(state);
     }
 
     private static ControllerTerminal controller(TerminalPackets.Open state)
@@ -167,8 +166,6 @@ public final class TerminalScreen extends Screen
             app.refresh(next.message());
         if (device instanceof ControllerTerminal controller)
             controller.catalog(next.destinations());
-        if (device instanceof StationCoreTerminal core)
-            core.catalog(next.destinations());
         if (device instanceof MyShipsTerminal recall)
             recall.catalog(next.destinations());
         if (device instanceof com.nullandkale.nullspace.ui.apps.SynthTerminal synth)
@@ -213,8 +210,6 @@ public final class TerminalScreen extends Screen
             ((ControllerApplication) device).update(next.message());
         if (device instanceof ControllerTerminal controller)
             controller.catalog(next.destinations());
-        if (device instanceof StationCoreTerminal core)
-            core.catalog(next.destinations());
         if (device instanceof MyShipsTerminal recall)
             recall.catalog(next.destinations());
         if (device instanceof com.nullandkale.nullspace.ui.apps.SynthTerminal synth)
@@ -339,7 +334,8 @@ public final class TerminalScreen extends Screen
 
     private boolean hasParent()
     {
-        return state != null && minecraft.level != null && (minecraft.level.getBlockEntity(state.position()) instanceof MachineBlockEntity || state.mode().equals("systems") && (ModBlocks.navigation(minecraft.level.getBlockState(state.position())) || minecraft.level.getBlockState(state.position()).is(ModBlocks.STATION_CORE)));
+        // A Station Core opens its Systems page itself, with its own Close: only a machine's page and a helm's Systems page go back to a parent.
+        return state != null && minecraft.level != null && (minecraft.level.getBlockEntity(state.position()) instanceof MachineBlockEntity || state.mode().equals("systems") && ModBlocks.navigation(minecraft.level.getBlockState(state.position())));
     }
 
     private void backToParent()
@@ -408,12 +404,7 @@ public final class TerminalScreen extends Screen
         // Ctrl+Esc belongs to the Windows shell. Reserve a chord delivered to the game instead.
         if (event.key() == InputConstants.KEY_ESCAPE && (state != null || event.hasShiftDown()))
         {
-            if (device instanceof StationCoreTerminal core && core.picking())
-            {
-                input(TerminalInput.Key.ESCAPE);
-                return true;
-            }
-            if (device instanceof MyShipsTerminal)
+            if (device instanceof MyShipsTerminal || device instanceof com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal systems && systems.editing())
             {
                 input(TerminalInput.Key.ESCAPE);
                 return true;

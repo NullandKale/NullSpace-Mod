@@ -283,7 +283,7 @@ public final class StationClientGameTest implements FabricClientGameTest
                         throw new AssertionError("Station boarding changed inventory");
                 });
             });
-            phases.run("the station core, a visitor's view and a derelict's claim", () ->
+            phases.run("the station core and a visitor's view", () ->
             {
                 aboardStation(world, ids);
                 stationCore(c, world, ids);
@@ -303,6 +303,7 @@ public final class StationClientGameTest implements FabricClientGameTest
                 }
                 undock(c, world, ids);
             });
+            phases.run("a derelict's claim", () -> derelictClaim(c, world, ids));
             phases.finish();
             ClientTestEvidence.passed(getClass());
         }
@@ -395,7 +396,10 @@ public final class StationClientGameTest implements FabricClientGameTest
         });
     }
 
-    /** The station core's rename and access, a visitor's view of a world station, and a derelict that offers a claim only while claiming is on. */
+    /**
+     * The Station Core's Systems page: the Station tab's rename and access and its design choice, a world station's page, and a derelict ship's, which
+     * offers its claim and goes on at the ship's controls.
+     */
     private static void stationCore(ClientGameTestContext c, TestSingleplayerContext world, String[] ids)
     {
         world.getServer().runOnServer(server ->
@@ -407,24 +411,32 @@ public final class StationClientGameTest implements FabricClientGameTest
         });
         ClientWaits.teleported(world);
         ClientWaits.terminal(c);
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("STATION CORE"));
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("STATION SYSTEMS"));
         ClientWaits.withoutOverlay(c);
         c.runOnClient(mc ->
         {
             var t = (TerminalScreen) mc.gui.screen();
-            ShipControlTestUi.click(t, 8, 3);
+            if (!ShipControlTestUi.clickLabel(t, "[ Station ]"))
+                throw new AssertionError("A station's Systems page has its Station tab");
+        });
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && rows(t).contains("[ Rivet: 4 cargo piers ]") && rows(t).contains("[ Rename ]"));
+        c.runOnClient(mc ->
+        {
+            var t = (TerminalScreen) mc.gui.screen();
+            ShipControlTestUi.click(t, 12, 5);
             t.keyPressed(new KeyEvent(InputConstants.KEY_A, 0, InputConstants.MOD_CONTROL));
             mc.keyboardHandler.textInput(mc.getWindow().handle(), "Test station updated");
-            ShipControlTestUi.click(t, 60, 3);
+            ShipControlTestUi.clickLabel(t, "[ Rename ]");
         });
         ClientWaits.waitFor(world.getServer(), server -> vessel(server, ids[1]).getStringOr("home", "").equals("Test station updated"));
-        // The rename re-draws the station core: the next click goes to the screen once it shows the new name, on the session the server serves.
         ClientWaits.terminal(c);
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, com.nullandkale.nullspace.ui.terminal.TerminalBuffer.ROWS).anyMatch(row -> t.buffer().row(row).contains("Test station updated")));
-        c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 4, 14));
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && rows(t).contains("Test station updated") && rows(t).contains("[ Crew only ]"));
+        c.runOnClient(mc -> ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Crew only ]"));
         ClientWaits.waitFor(world.getServer(), server -> vessel(server, ids[1]).getStringOr("access", "").equals("private"));
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && rows(t).contains("[ Let visitors in ]"));
         c.takeScreenshot("nullspace-station-core");
-        var owner = world.getServer().computeOnServer(server -> vessel(server, ids[1]).getStringOr("owner", ""));
+        // The station plays a place the world made for a moment, then is the player's again: later phases dock to it and walk through it.
+        var before = world.getServer().computeOnServer(server -> vessel(server, ids[1]).copy());
         try
         {
             world.getServer().runOnServer(server ->
@@ -441,40 +453,11 @@ public final class StationClientGameTest implements FabricClientGameTest
             });
             ClientWaits.teleported(world);
             ClientWaits.terminal(c);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("STATION VISITOR"));
-            c.takeScreenshot("nullspace-encounter-station-visitor");
-            world.getServer().runOnServer(server ->
-            {
-                vessel(server, ids[1]).putBoolean("salvage", true);
-                vessel(server, ids[1]).putInt("encounterKind", 1);
-                StationService.open(world.getConnection().getServerPlayer(), WorldStore.pos(vessel(server, ids[1]), "controller"), "");
-            });
-            // Claiming is off in the game: a derelict is a wreck with no claim button.
-            ClientWaits.terminal(c);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("DERELICT VESSEL"));
-            c.runOnClient(mc ->
-            {
-                if (ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Claim vessel ]"))
-                    throw new AssertionError("A derelict must not offer claiming while it is switched off");
-            });
-            c.takeScreenshot("nullspace-derelict-no-claim");
-            world.getServer().runOnServer(server ->
-            {
-                com.nullandkale.nullspace.gameplay.ownership.Claims.enable(server, true);
-                StationService.open(world.getConnection().getServerPlayer(), WorldStore.pos(vessel(server, ids[1]), "controller"), "");
-            });
-            ClientWaits.terminal(c);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("UNCLAIMED VESSEL"));
-            c.takeScreenshot("nullspace-derelict-claim-explanation");
-            c.runOnClient(mc ->
-            {
-                if (!ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Claim vessel ]"))
-                    throw new AssertionError("A derelict must offer claiming as its main action");
-            });
-            ClientWaits.waitFor(world.getServer(), server -> vessel(server, ids[1]).getStringOr("owner", "").equals(world.getConnection().getServerPlayer().getUUID().toString()) && server.getLevel(TravelService.SPACE).getBlockState(WorldStore.pos(vessel(server, ids[1]), "controller")).is(ModBlocks.COMPUTER));
-            ClientWaits.terminal(c);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SHIP CONTROLLER"));
-            ClientWaits.waitFor(world.getServer(), server -> !TransferLocks.busy(world.getConnection().getServerPlayer()));
+            // A place the world made is not planned by its visitors: its page has no design to choose.
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("STATION SYSTEMS") && rows(t).contains("[ Station ]"));
+            c.runOnClient(mc -> ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Station ]"));
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && rows(t).contains("[ Rename ]") && !rows(t).contains("[ Rivet: 4 cargo piers ]"));
+            c.takeScreenshot("nullspace-encounter-station");
             c.runOnClient(mc -> mc.gui.screen().onClose());
             ClientWaits.waitFor(c, mc -> mc.gui.screen() == null);
         }
@@ -482,12 +465,61 @@ public final class StationClientGameTest implements FabricClientGameTest
         {
             world.getServer().runOnServer(server ->
             {
-                com.nullandkale.nullspace.gameplay.ownership.Claims.enable(server, false);
                 var station = vessel(server, ids[1]);
-                if (station.getStringOr("owner", "").isEmpty())
-                    station.putString("owner", owner);
+                for (var key : java.util.List.of("owner", "worldGenerated", "encounterKind", "access"))
+                    if (before.contains(key))
+                        station.put(key, before.get(key).copy());
+                    else
+                        station.remove(key);
             });
         }
+    }
+
+    /**
+     * A derelict ship offers its claim at its controller, and claiming it makes it a live ship of the player's. Last of the class: the claim turns the
+     * test station into a ship for good.
+     */
+    private static void derelictClaim(ClientGameTestContext c, TestSingleplayerContext world, String[] ids)
+    {
+        // Back aboard the station first, as its crew: the ship the player left by undocking is where they would otherwise be returned to.
+        aboardStation(world, ids);
+        ClientWaits.teleported(world);
+        world.getServer().runOnServer(server ->
+        {
+            var p = world.getConnection().getServerPlayer();
+            var station = vessel(server, ids[1]);
+            station.putString("owner", "");
+            station.putBoolean("worldGenerated", true);
+            station.putBoolean("salvage", true);
+            station.putInt("encounterKind", 1);
+            var core = WorldStore.pos(station, "controller");
+            p.teleportTo(p.level(), core.getX() + .5, core.getY(), core.getZ() + 1.5, Set.of(), 0, 0, true);
+            StationService.open(p, core, "");
+        });
+        ClientWaits.teleported(world);
+        ClientWaits.terminal(c);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SHIP SYSTEMS") && rows(t).contains("[ Claim ship ]"));
+        c.takeScreenshot("nullspace-derelict-claim");
+        c.runOnClient(mc ->
+        {
+            if (!ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Claim ship ]"))
+                throw new AssertionError("A powered derelict offers its claim");
+        });
+        ClientWaits.waitFor(world.getServer(), server -> vessel(server, ids[1]).getStringOr("owner", "").equals(world.getConnection().getServerPlayer().getUUID().toString()) && server.getLevel(TravelService.SPACE).getBlockState(WorldStore.pos(vessel(server, ids[1]), "controller")).is(ModBlocks.COMPUTER));
+        ClientWaits.terminal(c);
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SHIP CONTROLLER"));
+        ClientWaits.waitFor(world.getServer(), server -> !TransferLocks.busy(world.getConnection().getServerPlayer()));
+        c.runOnClient(mc -> mc.gui.screen().onClose());
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() == null);
+    }
+
+    /** Every row of the terminal's screen, as one text. */
+    private static String rows(TerminalScreen t)
+    {
+        var out = new StringBuilder();
+        for (int row = 0; row < com.nullandkale.nullspace.ui.terminal.TerminalBuffer.ROWS; row++)
+            out.append(t.buffer().row(row)).append(' ');
+        return out.toString();
     }
 
     /** Back aboard the ship: inventory kept, Undock moves the hull to an area of its own with the crew, the release is heard there, and it backs away. */

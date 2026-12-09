@@ -56,6 +56,8 @@ public final class SystemsView
         ShipSystems.power(level, ship, PowerBus.System.CONTROLS);
         if (com.nullandkale.nullspace.gameplay.habs.HabVessels.is(ship))
             rows.add(tree(level, ship, r));
+        else if (com.nullandkale.nullspace.gameplay.station.StationAccess.station(ship) && !com.nullandkale.nullspace.gameplay.ownership.Claims.derelict(ship))
+            rows.add(core(level, ship, r));
         var problems = problems(level, ship, r);
         for (int i = 0; i < problems.size() && i < 24; i++)
             rows.add(new Destination("problem_" + i, clip(problems.get(i).text(), 160), "PROBLEM"));
@@ -117,6 +119,28 @@ public final class SystemsView
         return new Destination("tree", name + more + ": " + apples + " of " + most + " apples, the next in " + minutes + (minutes == 1 ? " minute" : " minutes"), "GROWING");
     }
 
+    /**
+     * A station's warp core for the page ({@code core}): its heart's, or the first one's, state. LIT gives its power and the crew's Haste and Regeneration;
+     * BREACH has air in its beam; BURNT is out until a nether star relights it; NONE has no core. Cracked sockets are told after it (CRACKED).
+     */
+    static Destination core(ServerLevel level, CompoundTag ship, ShipRuntime r)
+    {
+        var cracks = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.cracks(ship).size();
+        String cracked = cracks == 0 ? "" : ". " + cracks + (cracks == 1 ? " cracked socket lets" : " cracked sockets let") + " monsters through: put a block in it";
+        if (r.cores.isEmpty())
+            return new Destination("core", clip("No warp core: a lit one gives " + com.nullandkale.nullspace.gameplay.warpcore.WarpCores.POWER + " power and claims the station" + cracked, 160), cracks > 0 ? "CRACKED" : "NONE");
+        var heart = ship.contains("heart") && r.cores.contains(WorldStore.pos(ship, "heart")) ? WorldStore.pos(ship, "heart") : r.cores.getFirst();
+        String more = r.cores.size() > 1 ? " (and " + (r.cores.size() - 1) + " more)" : "";
+        if (!level.hasChunkAt(heart))
+            return new Destination("core", "The warp core is out of reach: come closer to read it", "NONE");
+        if (!com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(level.getBlockState(heart)))
+            return new Destination("core", clip("Warp core" + more + " burnt out: use a nether star on it to relight it" + cracked, 160), cracks > 0 ? "CRACKED" : "BURNT");
+        var leak = level.getBlockEntity(heart) instanceof com.nullandkale.nullspace.gameplay.warpcore.WarpCoreBlockEntity be && !com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(ship) ? com.nullandkale.nullspace.gameplay.warpcore.WarpCores.leak(level, ship, be) : null;
+        if (leak != null)
+            return new Destination("core", clip("Warp core" + more + ": CONTAINMENT FAILED, air in its beam lets monsters through. Seal the beam with glass" + cracked, 160), "BREACH");
+        return new Destination("core", clip("Warp core" + more + " lit: " + com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores) + " power, Haste and Regeneration for the crew" + cracked, 160), cracks > 0 ? "CRACKED" : "LIT");
+    }
+
     /** One machine for the page: its device id (8 characters), place, kind, switch, level, and what it draws now. */
     record Machine(String id, BlockPos at, MachinePower.Kind kind, boolean on, int level, int draw, boolean inUse)
     {}
@@ -149,12 +173,24 @@ public final class SystemsView
         var out = new ArrayList<Problem>();
         var generators = r.equipment.stream().filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR)).toList();
         int fuel = FuelSystem.available(level, ship), stored = r.batteryDevices.stream().mapToInt(b -> b.getIntOr("energy", 0)).sum();
+        // A lit warp core powers a station with no fuel at all.
+        int cores = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores);
         if (ShipSystems.state(ship).getBooleanOr("supplyDisabled", false))
             out.add(new Problem("The ship's supply is off: no generator or battery feeds the machines. Restart it at a generator.", generators));
-        else if (fuel == 0 && stored == 0)
+        else if (cores == 0 && fuel == 0 && stored == 0)
             out.add(new Problem("No power: the generators have no fuel and the batteries are empty. Load fuel into a generator.", generators));
-        else if (fuel == 0)
+        else if (cores == 0 && fuel == 0)
             out.add(new Problem("The generators have no fuel: the ship runs on its batteries until they empty.", generators));
+        if (!com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(ship))
+            for (var at : r.cores)
+                if (level.getBlockEntity(at) instanceof com.nullandkale.nullspace.gameplay.warpcore.WarpCoreBlockEntity be && com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(be.getBlockState()))
+                {
+                    var leak = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.leak(level, ship, be);
+                    if (leak != null)
+                        out.add(new Problem("Warp core containment failed: its beam holds air, and monsters come through it. Seal the beam with glass.", List.of(leak)));
+                }
+        for (var crack : com.nullandkale.nullspace.gameplay.warpcore.WarpCores.cracks(ship))
+            out.add(new Problem("A cracked warp core socket lets monsters through until a block is put in it.", List.of(crack)));
         var rooms = ShipAir.rooms(level, ship);
         for (var room : rooms)
             if (room.leaks() > 0)
@@ -204,9 +240,14 @@ public final class SystemsView
         String batteries = capacity > 0 ? ", batteries " + stored + " of " + capacity : "";
         if (draw == 0)
             return "Power: nothing draws now (fuel " + fuel + batteries + ")";
+        // A lit warp core's power burns nothing and never runs out: only the draw beyond it is the fuel's and the batteries'.
+        int cores = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores);
+        if (cores >= draw)
+            return "Power without end: the warp core gives " + cores + ", machines draw " + draw + " (fuel " + fuel + batteries + ")";
+        int burned = draw - cores;
         // A generator burns one fuel unit per POWER_PER_FUEL_UNIT x (4 + tier) / 4 power (PowerSystem.tick); the batteries add what they hold.
         double tier = r.equipment.stream().filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR)).mapToInt(p -> FuelSystem.tier(level, p)).average().orElse(0);
-        double ticks = fuel * FuelSystem.POWER_PER_FUEL_UNIT * (4 + tier) / 4 / draw + stored / (double) draw;
+        double ticks = fuel * FuelSystem.POWER_PER_FUEL_UNIT * (4 + tier) / 4 / burned + stored / (double) burned;
         long minutes = Math.round(ticks / 20 / 60);
         return "Power for " + (minutes >= 120 ? "about " + minutes / 60 + " hours" : minutes < 1 ? "under a minute" : "about " + minutes + " minutes") + " at this draw (fuel " + fuel + batteries + ")";
     }

@@ -155,6 +155,17 @@ public final class ShipSystems
         return r.trees;
     }
 
+    /** The vessel's warp cores, lit or burnt out, as its systems found them; none before its systems are set up. */
+    public static List<BlockPos> cores(ServerLevel level, CompoundTag ship)
+    {
+        if (!enabled(ship))
+            return List.of();
+        var r = runtime(level, ship);
+        if (r.dirty)
+            rebuild(level, ship, r, false);
+        return r.cores;
+    }
+
     static ShipRuntime runtime(ServerLevel level, CompoundTag ship)
     {
         var runtimes = live(level.getServer());
@@ -236,6 +247,7 @@ public final class ShipSystems
         r.turrets = List.of();
         r.bays = List.of();
         r.trees = List.of();
+        r.cores = List.of();
         r.devices.clear();
         r.batteryDevices = List.of();
         r.flows = List.of();

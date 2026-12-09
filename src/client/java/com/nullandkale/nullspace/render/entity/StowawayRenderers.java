@@ -38,6 +38,25 @@ public final class StowawayRenderers
     private static final Identifier PALE_SILVERFISH = texture("pale_silverfish");
     private static final Identifier VIOLET_SLIME = texture("violet_slime");
     private static final Identifier VIOLET_BLAZE = texture("violet_blaze");
+    /** The slime and the blaze in grey, for one that came through a warp core's failed containment: drawn tinted in the core's colour. */
+    private static final Identifier BREACH_SLIME = texture("breach_slime");
+    private static final Identifier BREACH_BLAZE = texture("breach_blaze");
+
+    /** The colour to multiply a breach monster by: opaque, or white for one in its own violet. */
+    private static int tint(int color)
+    {
+        return color == 0 ? -1 : 0xFF000000 | color;
+    }
+
+    private static final class TintedSlimeState extends SlimeRenderState
+    {
+        int color;
+    }
+
+    private static final class TintedBlazeState extends LivingEntityRenderState
+    {
+        int color;
+    }
 
     public static void register()
     {
@@ -155,15 +174,36 @@ public final class StowawayRenderers
                 {
                     if (state.isInvisible)
                         return;
-                    collector.order(1).submitModel(outer, state, pose, RenderTypes.entityTranslucent(VIOLET_SLIME), light, LivingEntityRenderer.getOverlayCoords(state, 0F), state.outlineColor);
+                    int color = state instanceof TintedSlimeState tinted ? tinted.color : 0;
+                    collector.order(1).submitModel(outer, state, pose, RenderTypes.entityTranslucent(color == 0 ? VIOLET_SLIME : BREACH_SLIME), light, LivingEntityRenderer.getOverlayCoords(state, 0F), tint(color), null, state.outlineColor);
                 }
             });
         }
 
         @Override
+        public SlimeRenderState createRenderState()
+        {
+            return new TintedSlimeState();
+        }
+
+        @Override
+        public void extractRenderState(net.minecraft.world.entity.monster.cubemob.Slime slime, SlimeRenderState state, float partialTicks)
+        {
+            super.extractRenderState(slime, state, partialTicks);
+            if (state instanceof TintedSlimeState tinted)
+                tinted.color = slime instanceof Stowaways.Breach breach ? breach.breachColor() : 0;
+        }
+
+        @Override
+        protected int getModelTint(SlimeRenderState state)
+        {
+            return state instanceof TintedSlimeState tinted ? tint(tinted.color) : -1;
+        }
+
+        @Override
         public Identifier getTextureLocation(SlimeRenderState state)
         {
-            return VIOLET_SLIME;
+            return state instanceof TintedSlimeState tinted && tinted.color != 0 ? BREACH_SLIME : VIOLET_SLIME;
         }
     }
 
@@ -175,9 +215,29 @@ public final class StowawayRenderers
         }
 
         @Override
+        public LivingEntityRenderState createRenderState()
+        {
+            return new TintedBlazeState();
+        }
+
+        @Override
+        public void extractRenderState(net.minecraft.world.entity.monster.Blaze blaze, LivingEntityRenderState state, float partialTicks)
+        {
+            super.extractRenderState(blaze, state, partialTicks);
+            if (state instanceof TintedBlazeState tinted)
+                tinted.color = blaze instanceof Stowaways.Breach breach ? breach.breachColor() : 0;
+        }
+
+        @Override
+        protected int getModelTint(LivingEntityRenderState state)
+        {
+            return state instanceof TintedBlazeState tinted ? tint(tinted.color) : -1;
+        }
+
+        @Override
         public Identifier getTextureLocation(LivingEntityRenderState state)
         {
-            return VIOLET_BLAZE;
+            return state instanceof TintedBlazeState tinted && tinted.color != 0 ? BREACH_BLAZE : VIOLET_BLAZE;
         }
     }
 

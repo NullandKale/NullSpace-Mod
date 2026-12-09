@@ -56,6 +56,8 @@ public final class StationGameTest
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.STATION_CORE, 2));
         player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(ModBlocks.STATION_CORE));
+        // A station is deployed with a lit warp core: one for each station this test starts.
+        player.getInventory().add(new ItemStack(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE, 2));
         var floor = player.blockPosition().below();
         var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false);
         var existing = WorldStore.get(server).ships().stream().map(t -> ((CompoundTag) t).getStringOr("id", "")).collect(java.util.stream.Collectors.toSet());
@@ -87,9 +89,11 @@ public final class StationGameTest
         }
     }
 
-    private static net.minecraft.server.level.ServerPlayer survivalPlayer(GameTestHelper ctx)
+    public static net.minecraft.server.level.ServerPlayer survivalPlayer(GameTestHelper ctx)
     {
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "station-builder"), false);
+        // Each its own name: crews go by player name, so two players of one name would share a crew.
+        var id = UUID.randomUUID();
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(id, "builder" + id.toString().substring(0, 8)), false);
         var player = new net.minecraft.server.level.ServerPlayer(ctx.getLevel().getServer(), ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);
@@ -322,15 +326,16 @@ public final class StationGameTest
         var other = ctx.makeMockServerPlayerInLevel();
         try
         {
-            s.putString("owner", p.getUUID().toString());
+            claim(level, s, p);
+            s.putString("access", "public");
             p.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 5.5);
             other.teleportTo(p.getX(), p.getY(), p.getZ());
             ctx.assertTrue(StationAccess.mayEdit(p, base.offset(4, 3, 4)) && !StationAccess.mayEdit(other, base.offset(4, 3, 4)), "Public docking does not grant edit rights");
-            var open = ComputerTerminal.issue(p, WorldStore.pos(s, "controller"), "", "station_core", "");
+            var open = ComputerTerminal.issue(p, WorldStore.pos(s, "controller"), "", "systems", "");
             boolean denied = false;
             try
             {
-                ComputerTerminal.authorize(other, new TerminalPackets.Request(open.session(), ComputerTerminal.Action.STATION_GENERATE, "", ""));
+                ComputerTerminal.authorize(other, new TerminalPackets.Request(open.session(), ComputerTerminal.Action.STATION_DESIGN, "rivet", ""));
             }
             catch (com.nullandkale.nullspace.core.operations.NotReady loading)
             {
@@ -426,17 +431,7 @@ public final class StationGameTest
             ctx.assertTrue(own.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), "Your ship is docked to the derelict: " + own.getStringOr("flightStatus", "") + " / " + own.getCompoundOrEmpty("dock").getStringOr("state", "none"));
             var center = WorldStore.bounds(found).box().getCenter();
             p.teleportTo(level, center.x, center.y, center.z, Set.of(), 0, 0, true);
-            // Claiming is switched off in the game; it is switched on only for the claim itself, within this tick, so no other test sees it on.
-            String claimed;
-            Claims.enable(ctx.getLevel().getServer(), true);
-            try
-            {
-                claimed = Claims.claim(p, found);
-            }
-            finally
-            {
-                Claims.enable(ctx.getLevel().getServer(), false);
-            }
+            String claimed = Claims.claim(p, found);
             ctx.assertTrue(claimed.startsWith("You claimed"), "Claim while docked: " + claimed);
             p.teleportTo(level, start.x, start.y, start.z, Set.of(), 0, 0, true);
             DockingService.action(p, own, WorldStore.pos(own, "controller"), "DOCK_UNDOCK");
@@ -467,7 +462,6 @@ public final class StationGameTest
         var level = server.getLevel(TravelService.SPACE);
         var wreck = derelict(level, com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96));
         var p = survivalPlayer(ctx);
-        Claims.enable(ctx.getLevel().getServer(), true);
         try
         {
             var core = WorldStore.pos(wreck, "controller");
@@ -484,7 +478,6 @@ public final class StationGameTest
         }
         finally
         {
-            Claims.enable(ctx.getLevel().getServer(), false);
             server.getPlayerList().remove(p);
             cleanup(level, wreck);
         }
@@ -780,8 +773,26 @@ public final class StationGameTest
         }
     }
 
-    @GameTest(maxTicks = 1800)
-    public void survivalConstructionStartsInSpaceAndBuildsConnectedModules(GameTestHelper ctx)
+    /**
+     * Claims a test's station for a player as deploying does: a lit warp core is its heart. The core stands in the station's top corner, out in the vacuum,
+     * so its beam holds no air and nothing comes through it.
+     */
+    public static void claim(ServerLevel level, CompoundTag s, net.minecraft.server.level.ServerPlayer p)
+    {
+        var core = WorldStore.pos(s, "base").offset(0, s.getIntOr("height", 32) - 2, 0);
+        level.setBlock(core, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState(), 18);
+        com.nullandkale.nullspace.gameplay.claims.StationClaims.hold(level.getServer(), s, p, core);
+    }
+
+    /** Whether a local position stands over a planned room's floor plan. */
+    private static boolean over(com.nullandkale.nullspace.worldgen.stations.StationPlan.Room room, BlockPos local)
+    {
+        var o = room.outer();
+        return local.getX() >= o.x0() && local.getX() <= o.x1() && local.getZ() >= o.z0() && local.getZ() <= o.z1();
+    }
+
+    @GameTest(maxTicks = 2400)
+    public void survivalConstructionDeploysWithAWarpCoreAndBuildsPlannedRooms(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
@@ -792,16 +803,33 @@ public final class StationGameTest
         p.teleportTo(level, start.x, start.y, start.z, Set.of(), 0, 0, true);
         p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
         p.getInventory().add(new ItemStack(ModBlocks.STATION_CORE));
-        p.getInventory().add(new ItemStack(ModBlocks.STATION_MODULE, 4));
+        p.getInventory().add(new ItemStack(ModBlocks.STATION_MODULE, 8));
         p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
         p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(ModBlocks.CHEST));
         p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, new ItemStack(ModBlocks.LEGS));
         p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new ItemStack(ModBlocks.BOOTS));
+        boolean refused = false;
+        try
+        {
+            StationDeployment.start(p, ship);
+        }
+        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        {
+            throw loading;
+        }
+        catch (IllegalArgumentException expected)
+        {
+            refused = expected.getMessage().contains("Warp Core");
+        }
+        ctx.assertTrue(refused && p.getInventory().countItem(ModBlocks.STATION_CORE.asItem()) == 1, "A station is not deployed without a lit warp core, and its Station Core is kept");
+        p.getInventory().add(new ItemStack(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE));
         var station = StationDeployment.start(p, ship);
+        ctx.assertTrue(p.getInventory().countItem(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.asItem()) == 0 && station.getStringOr("owner", "").equals(p.getUUID().toString()) && station.contains("heart"), "Deploying takes the lit warp core, and the station is the deployer's from its first block");
         var source = DockingPorts.firstPort(level, ship);
         // The foundation is built first; the ship's construction dock is made when it is done, and then flown.
         TestWaits.after(ctx, java.util.List.of(() -> StationBuilds.begin(server, station), () -> DockingManeuver.begin(server, ship)), () ->
         {
+            ctx.assertTrue(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(level.getBlockState(WorldStore.pos(station, "heart"))) && com.nullandkale.nullspace.gameplay.claims.ShipClaims.claimed(server, station), "The platform carries the lit warp core, the heart of the deployer's claim");
             ctx.assertTrue(ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), "Construction berth captures automatically: " + ship.getStringOr("flightStatus", ""));
             var anchor = source.anchors().getFirst();
             p.teleportTo(anchor.getX() + .5, anchor.getY(), anchor.getZ() + .5);
@@ -815,23 +843,47 @@ public final class StationGameTest
                 Boarding.ready(p, new TravelPackets.Ready(token, true));
                 TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
                 {
-                    // Each module is built over several ticks, as fast as its chunks allow: the next starts once its build operation (and the save that
-                    // releases it) has finished.
-                    StationBuilds.buildRoom(p, station, "arrival 0 0", false);
-                    whenIdle(ctx, server, station, () ->
+                    StationPlans.choose(p, station, "rivet");
+                    TestWaits.after(ctx, () ->
                     {
-                        ctx.assertTrue(StationAccess.ready(station), "Arrival module finishes without losing the construction return" + " route");
-                        StationBuilds.buildRoom(p, station, "engineering 1 0", false);
+                        var planned = StationPlans.planned(server, station);
+                        ctx.assertTrue(station.getIntOr("width", 0) == planned.plan().width() && station.getIntOr("depth", 0) == planned.plan().depth(), "The plan grows the station's area to its own size, so its berths stand on the edge");
+                        var first = StationPlans.next(station, planned);
+                        ctx.assertTrue(first.size() == 1 && first.getFirst().id().equals(planned.plan().arrival()), "The arrival hall is the only room to build first");
+                        StationPlans.build(p, station, first.getFirst().id());
                         whenIdle(ctx, server, station, () ->
                         {
-                            StationBuilds.buildRoom(p, station, "tunnel_straight 0 1", false);
+                            var hall = first.getFirst();
+                            var stationBase = WorldStore.pos(station, "base");
+                            ctx.assertTrue(level.getBlockState(WorldStore.pos(station, "controller")).is(ModBlocks.STATION_CORE) && WorldStore.pos(station, "controller").equals(stationBase.offset(planned.blocks().core())), "The Station Core moves into the arrival hall");
+                            ctx.assertTrue(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(level.getBlockState(WorldStore.pos(station, "heart"))) && over(hall, WorldStore.pos(station, "heart").subtract(stationBase)), "The warp core moves into the arrival hall and stays the claim's heart");
+                            ctx.assertTrue(level.getBlockState(stationBase.offset(StationBlueprint.DEPLOYED_CORE)).isAir() && level.getBlockState(stationBase.offset(6, com.nullandkale.nullspace.worldgen.shipgen.StationGenerator.BASE, 6)).isAir(), "The platform is taken away");
+                            ctx.assertTrue(over(hall, p.blockPosition().subtract(stationBase)), "Whoever stood on the platform is brought into the hall");
+                            var next = StationPlans.next(station, planned);
+                            ctx.assertTrue(!next.isEmpty(), "Rooms that join the hall can be built next");
+                            var room = next.getFirst();
+                            int kits = p.getInventory().countItem(ModBlocks.STATION_MODULE);
+                            StationPlans.build(p, station, room.id());
                             whenIdle(ctx, server, station, () ->
                             {
-                                StationBuilds.buildRoom(p, station, "dome_garden 1 1", false);
-                                whenIdle(ctx, server, station, () -> finishModules(ctx, server, level, p, ship, station));
+                                try
+                                {
+                                    ctx.assertTrue(p.getInventory().countItem(ModBlocks.STATION_MODULE) == kits - StationPlans.cost(room), "A room takes its kits exactly once");
+                                    ctx.assertTrue(station.getCompoundOrEmpty("builtRooms").size() == 2, "Two planned rooms are built");
+                                    ctx.assertTrue(ShipSystems.power(level, station, PowerBus.System.CONTROLS) > 0, "Station systems run on the warp core without a helm or engines");
+                                    ctx.assertTrue(p.getInventory().countItem(ModBlocks.STATION_CORE.asItem()) == 0, "The Station Core is consumed exactly once");
+                                    ctx.assertTrue(StationGraph.inspect(level, station).nodes().size() >= 1, "Planned rooms have real doorway nodes");
+                                    ctx.succeed();
+                                }
+                                finally
+                                {
+                                    server.getPlayerList().remove(p);
+                                    cleanup(level, ship);
+                                    cleanup(level, station);
+                                }
                             });
                         });
-                    });
+                    }, () -> StationPlans.planning(server, station));
                 });
             });
         });
@@ -857,31 +909,5 @@ public final class StationGameTest
             TestWaits.after(ctx, () -> whenIdle(ctx, server, station, then), () -> build, () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
         else
             TestWaits.nextPass(ctx, "docking", () -> whenIdle(ctx, server, station, then));
-    }
-
-    private static void finishModules(GameTestHelper ctx, net.minecraft.server.MinecraftServer server, ServerLevel level, net.minecraft.server.level.ServerPlayer p, CompoundTag ship, CompoundTag station)
-    {
-        {
-            try
-            {
-                var rooms = station.getCompoundOrEmpty("roomPieces");
-                ctx.assertTrue(rooms.getStringOr("0_1", "").equals("tunnel_straight") && rooms.getStringOr("1_1", "").equals("dome_garden"), "A tunnel and a dome are placed by doorway: " + rooms);
-                for (int x : new int[]{3, 12})
-                    for (int y : new int[]{2, 9})
-                        ctx.assertTrue(level.getBlockState(WorldStore.pos(station, "base").offset(x, y, 15)).getBlock() instanceof net.minecraft.world.level.block.DoorBlock && level.getBlockState(WorldStore.pos(station, "base").offset(x, y, 16)).isAir(), "The tunnel opens into the entrance through a door at x " + x + ", height " + y);
-                ctx.assertTrue(StationAccess.ready(station) && DockingPorts.ports(level, station).size() == 2, "Engineering joins the existing module through a valid" + " bulkhead");
-                ctx.assertTrue(ShipSystems.power(level, station, PowerBus.System.CONTROLS) > 0, "Station systems run without a helm or engines");
-                ctx.assertTrue(p.getInventory().countItem(ModBlocks.STATION_CORE.asItem()) == 0 && p.getInventory().countItem(ModBlocks.STATION_MODULE) == 0, "Core and module kits are consumed exactly once: core=" + p.getInventory().countItem(ModBlocks.STATION_CORE.asItem()) + " kits=" + p.getInventory().countItem(ModBlocks.STATION_MODULE) + " creative=" + p.isCreative());
-                var graph = StationGraph.inspect(level, station);
-                ctx.assertTrue(graph.nodes().size() >= 3, "Player-assembled rooms have real doorway nodes");
-                ctx.succeed();
-            }
-            finally
-            {
-                server.getPlayerList().remove(p);
-                cleanup(level, ship);
-                cleanup(level, station);
-            }
-        }
     }
 }

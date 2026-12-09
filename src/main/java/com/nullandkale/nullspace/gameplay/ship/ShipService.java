@@ -58,7 +58,7 @@ public final class ShipService
 
     public static int act(ServerPlayer player, BlockPos pos, String action, String destination)
     {
-        boolean systemAction = java.util.Set.of("systems", "upgrade", "close_doors", "open_doors", "systems_locate", "configure", "claim", "unclaim").contains(action);
+        boolean systemAction = java.util.Set.of("systems", "upgrade", "close_doors", "open_doors", "systems_locate", "configure", "claim", "unclaim", "station_design", "station_room", "station_rename", "station_access", "station_refresh", "dock_return").contains(action);
         // A station's or a hab's Station Core opens the same Ship Systems page, and only that.
         var used = player.level().getBlockState(pos);
         if (!player.level().hasChunkAt(pos) || !(ModBlocks.navigation(used) || systemAction && used.is(ModBlocks.STATION_CORE)) || player.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) > 64 || !player.mayInteract(player.level(), pos))

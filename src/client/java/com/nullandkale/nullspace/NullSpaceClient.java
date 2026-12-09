@@ -78,6 +78,7 @@ public final class NullSpaceClient implements ClientModInitializer
         com.nullandkale.nullspace.render.entity.DroneRenderer.register();
         com.nullandkale.nullspace.render.entity.SpaceWitherRenderer.register();
         com.nullandkale.nullspace.render.block.TurretRenderer.register();
+        com.nullandkale.nullspace.render.block.WarpCoreRenderer.register();
         com.nullandkale.nullspace.render.block.LaserBeamRenderer.register();
         net.minecraft.client.gui.screens.MenuScreens.register(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.MENU, com.nullandkale.nullspace.ui.screen.FarmScreen::new);
         com.nullandkale.nullspace.render.entity.StowawayRenderers.register();

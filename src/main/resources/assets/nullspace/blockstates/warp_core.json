@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=true": {
+      "model": "nullspace:block/warp_core"
+    },
+    "lit=false": {
+      "model": "nullspace:block/warp_core_burnt"
+    }
+  }
+}

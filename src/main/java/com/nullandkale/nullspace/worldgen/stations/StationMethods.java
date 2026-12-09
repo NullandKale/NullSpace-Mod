@@ -205,7 +205,8 @@ final class StationMethods
         b.arrival = hub.id();
         // A hab's arms leave the hall in all four directions, so it fills a square and not a strip.
         var arms = b.big ? List.of(heading, heading.getOpposite(), heading.getClockWise(), heading.getCounterClockWise()) : centred ? List.of(heading, heading.getOpposite()) : List.of(heading);
-        boolean piers = !b.big && b.spec.size() != StationSpec.Size.COMPACT && b.rng.nextInt(4) > 0;
+        // A harbor always has its piers.
+        boolean piers = b.harbor() || !b.big && b.spec.size() != StationSpec.Size.COMPACT && b.rng.nextInt(4) > 0;
         // A hab's arms cross, and its bays are deep: the first stretch of each arm stays bare so crossed arms clear each other's rooms.
         return decks(b, hub, arms, items, armLevels(b), b.big ? 26 : 0, piers);
     }
@@ -387,7 +388,98 @@ final class StationMethods
             arms.add(axis.getClockWise());
             arms.add(axis.getCounterClockWise());
         }
-        return decks(b, hub, arms, items, armLevels(b), b.big ? 26 : cross ? 12 : 0, false);
+        // A harbor's arms stop short of the edge, leaving room for the docking ring round their ends.
+        if (b.harbor())
+            b.armScale = List.of(RING_ARMS);
+        if (!decks(b, hub, arms, items, armLevels(b), b.big ? 26 : cross ? 12 : 0, false))
+            return false;
+        if (b.harbor())
+            ring(b, hub, arms);
+        return true;
+    }
+
+    /** How much of its length a harbor's arm keeps, so the docking ring and its docks fit inside the station. */
+    private static final double RING_ARMS = .72;
+
+    /**
+     * Halcyon's docking ring: a wide hall across the end of every spoke at one distance from the hub, the four halls making a square ring open at its
+     * corners, each with two docks on its outer side. A spoke whose rooms end short is carried out to the ring by a bare corridor, so the ring is
+     * symmetric. Only all four halls or none: a lopsided ring is not built.
+     */
+    private static void ring(StationBuilder b, Room hub, List<Direction> arms)
+    {
+        int cx = hub.x() + hub.w() / 2, cz = hub.z() + hub.d() / 2;
+        var ends = new ArrayList<Room>();
+        int reach = 0;
+        for (var dir : arms)
+        {
+            Room end = hub;
+            for (var door : b.doors)
+                if (door.a().equals(hub.id()) && door.through() == dir)
+                    for (var r : b.rooms)
+                        if (r.id().equals(door.b()) && r.use() == Use.CORRIDOR && r.y() == 0)
+                            end = r;
+            ends.add(end);
+            reach = Math.max(reach, distance(end, dir, cx, cz));
+        }
+        var added = new ArrayList<Room>();
+        var halls = new ArrayList<Room>();
+        int lane = lane(b), half = reach - 3;
+        boolean ok = half >= 12;
+        for (int i = 0; i < arms.size() && ok; i++)
+        {
+            var dir = arms.get(i);
+            var end = ends.get(i);
+            int gap = reach - distance(end, dir, cx, cz);
+            if (gap > 0)
+            {
+                var spoke = b.attachCentered(end, dir, Use.CORRIDOR, lane(b), gap + 1, 1, 0, null);
+                if (spoke == null)
+                {
+                    ok = false;
+                    break;
+                }
+                added.add(spoke);
+                end = spoke;
+            }
+            var hall = b.attachCentered(end, dir, Use.CORRIDOR, 2 * half + 1, lane, 1, 0, null);
+            if (hall == null)
+            {
+                ok = false;
+                break;
+            }
+            added.add(hall);
+            halls.add(hall);
+        }
+        if (!ok)
+        {
+            for (int i = added.size() - 1; i >= 0; i--)
+                b.undo(added.get(i));
+            return;
+        }
+        // Two docks on each hall's outer side, a quarter of the way in from each end.
+        for (int i = 0; i < halls.size(); i++)
+        {
+            var hall = halls.get(i);
+            boolean alongX = hall.w() >= hall.d();
+            var outward = arms.get(i);
+            int start = alongX ? hall.x() : hall.z(), length = alongX ? hall.w() : hall.d();
+            for (int quarter : new int[]{length / 4, length - length / 4})
+                b.dockAt(hall, outward, start + quarter - StationBuilder.DOCK_WIDTH / 2);
+        }
+    }
+
+    /** How far the far wall of {@code room} is from the hub's centre toward {@code dir}. */
+    private static int distance(Room room, Direction dir, int cx, int cz)
+    {
+        var o = room.outer();
+        return switch (dir)
+        {
+            case EAST -> o.x1() - cx;
+            case WEST -> cx - o.x0();
+            case SOUTH -> o.z1() - cz;
+            default -> cz - o.z0();
+        };
     }
 
     // ---- A hab's other forms: plazas and suites round a hub ----
@@ -685,6 +777,7 @@ final class StationMethods
             return false;
         b.arrival = arrival.id();
         var pending = new ArrayList<>(items);
+        var docking = new ArrayList<Room>();
         // A hab's wings run along the chain: the rooms of one wing come one after another.
         if (b.wings != null)
             pending.sort(java.util.Comparator.comparing((Item i) -> !i.required()).thenComparingInt(i -> b.wings.indexOf(HabPlanner.Wing.of(i.use()))));
@@ -717,7 +810,11 @@ final class StationMethods
                 boolean dockHall = current == arrival || b.big ? false : compact ? i == halls - 1 : (i + phase) % stride == 0;
                 if (dockHall && !compact && level == 0)
                     for (var side : alongX ? List.of(Direction.NORTH, Direction.SOUTH) : List.of(Direction.WEST, Direction.EAST))
-                        b.attachCentered(current, side, Use.CORRIDOR, lane(b), pierLength, 1, 0, null);
+                    {
+                        var arm = b.attachCentered(current, side, Use.CORRIDOR, lane(b), pierLength, 1, 0, null);
+                        if (arm != null)
+                            docking.add(arm);
+                    }
                 if (dockHall || pending.isEmpty())
                     continue;
                 var sides = alongX ? List.of(Direction.NORTH, Direction.SOUTH) : List.of(Direction.WEST, Direction.EAST);
@@ -737,6 +834,17 @@ final class StationMethods
         }
         for (var left : pending)
             ok &= !left.required();
+        // A harbor's docking arms carry docks along their sides too, out past the rooms of the halls beside them, on the side facing up the chain.
+        if (b.harbor())
+            for (var arm : docking)
+            {
+                boolean alongZ = arm.d() >= arm.w();
+                boolean outward = alongZ ? arm.z() > line : arm.x() > line;
+                int from = alongZ ? arm.z() : arm.x(), length = alongZ ? arm.d() : arm.w();
+                int pos = outward ? from + length - StationBuilder.DOCK_WIDTH - 3 : from + 3;
+                for (var side : alongZ ? List.of(Direction.WEST, Direction.EAST) : List.of(Direction.NORTH, Direction.SOUTH))
+                    b.dockAt(arm, side, pos);
+            }
         return ok;
     }
 

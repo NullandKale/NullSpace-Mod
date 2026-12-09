@@ -31,8 +31,9 @@ import net.minecraft.world.level.ServerExplosion;
 import net.minecraft.world.level.block.DoorBlock;
 
 /**
- * Claims on player ships and habs (docs/design/crews-and-claims.md#claims). A ship is claimed while claims are on, it has an owner and its heart, the Ship
- * Controller, stands; a hab while it has an owner and its heart, the golden apple tree it was claimed with, lives ({@link HabClaims}): it belongs to its owner's crew, so a player who changes crew takes their ships along. The crew build, use and fly it; only the owner
+ * Claims on player ships, habs and stations (docs/design/crews-and-claims.md#claims). A ship is claimed while claims are on, it has an owner and its heart,
+ * the Ship Controller, stands; a hab while it has an owner and its heart, the golden apple tree it was claimed with, lives ({@link HabClaims}); a station
+ * while it has an owner and its heart, the lit warp core it was claimed with, burns ({@link StationClaims}). A claim belongs to its owner's crew, so a player who changes crew takes their ships along. The crew build, use and fly it; only the owner
  * stores, recalls, scraps, unclaims or signs the title over. A crew with more power than the claim holds at may raid it: for them it is open. To everyone
  * else it is protected: no breaking, placing, containers or machines, and their explosions break none of its blocks. A public ship lets outsiders open
  * its doors. Destroying the controller, or unclaiming, ends the claim and voids the title; whoever claims it next owns it.
@@ -70,22 +71,31 @@ public final class ShipClaims
         return s != null && s.getBooleanOr("hab", false);
     }
 
-    /** A place whose claim decides who may build and use it: a player ship or a hab. */
-    public static boolean governs(CompoundTag s)
+    /**
+     * A station that is claimed with a warp core: a player's own, a place the world made or a wreck. Not neutral ground (Sol's station), a hab, or a
+     * derelict ship (taken at its core as a ship, {@link com.nullandkale.nullspace.gameplay.ownership.Claims}).
+     */
+    public static boolean station(CompoundTag s)
     {
-        return ship(s) || hab(s);
+        return s != null && StationAccess.station(s) && !hab(s) && !com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s) && !com.nullandkale.nullspace.model.galaxy.EncounterKind.shipSalvage(s.getIntOr("encounterKind", 0));
     }
 
-    /** Where the place's heart is: a ship's Ship Controller, or the trunk core of the tree a hab was claimed with. */
+    /** A place whose claim decides who may build and use it: a player ship, a hab or a station. */
+    public static boolean governs(CompoundTag s)
+    {
+        return ship(s) || hab(s) || station(s);
+    }
+
+    /** Where the place's heart is: a ship's Ship Controller, the trunk core of the tree a hab was claimed with, or a station's warp core. */
     static String heartKey(CompoundTag s)
     {
-        return hab(s) ? "heart" : "controller";
+        return ship(s) ? "controller" : "heart";
     }
 
     /** The heart as its crew hear of it. */
     static String heartName(CompoundTag s)
     {
-        return hab(s) ? "golden apple tree" : "Ship Controller";
+        return hab(s) ? "golden apple tree" : station(s) ? "warp core" : "Ship Controller";
     }
 
     /** Whether the place's heart stands. An unloaded one is taken as standing: a claim ends only when the heart is seen gone. A tree that stopped growing still lives. */
@@ -98,12 +108,14 @@ public final class ShipClaims
         if (!level.hasChunkAt(at))
             return true;
         var state = level.getBlockState(at);
+        if (station(s))
+            return com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(state);
         return hab(s) ? com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()) : ModBlocks.navigation(state);
     }
 
     public static boolean claimed(MinecraftServer server, CompoundTag s)
     {
-        return ClaimRules.on(server) && !s.getStringOr("owner", "").isEmpty() && (ship(s) && !ShipTitles.stored(s) || hab(s));
+        return ClaimRules.on(server) && !s.getStringOr("owner", "").isEmpty() && (ship(s) && !ShipTitles.stored(s) || hab(s) || station(s) && s.contains("heart"));
     }
 
     static UUID owner(CompoundTag s)
@@ -272,7 +284,7 @@ public final class ShipClaims
         return "Unclaimed. " + s.getStringOr("home", "This ship") + " is open to everyone; its title is void";
     }
 
-    /** Ends a claim: no owner, a void title (a ship's), no heart (a hab's), open to everyone until someone claims it. Its crew hear why. */
+    /** Ends a claim: no owner, a void title (a ship's), no heart (a hab's or a station's), open to everyone until someone claims it. Its crew hear why. */
     public static void end(MinecraftServer server, CompoundTag s, String why)
     {
         var members = members(server, s);
@@ -363,10 +375,14 @@ public final class ShipClaims
     {
         var level = explosion.level();
         var server = level.getServer();
-        if (!ClaimRules.on(server) || explosion.getDirectSourceEntity() == null && explosion.getIndirectSourceEntity() == null || blocks.isEmpty())
+        if (blocks.isEmpty() || explosion.getDirectSourceEntity() == null && explosion.getIndirectSourceEntity() == null)
+            return;
+        var store = WorldStore.get(server);
+        // Neutral ground breaks for nobody's explosion, with claims on or off.
+        blocks.removeIf(pos -> com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(store.at(level, pos)));
+        if (!ClaimRules.on(server) || blocks.isEmpty())
             return;
         var attacker = attacker(explosion);
-        var store = WorldStore.get(server);
         var verdicts = new HashMap<String, Boolean>();
         var ended = new HashMap<String, CompoundTag>();
         blocks.removeIf(pos ->
@@ -386,7 +402,8 @@ public final class ShipClaims
     /** What a claim's crew hear when its heart goes: "Kestrel's Ship Controller was blown up. The claim has ended and its title is void". */
     static String ended(CompoundTag s, String how)
     {
-        return s.getStringOr("home", hab(s) ? "Your hab" : "Your ship") + "'s " + heartName(s) + how + ". The claim has ended" + (hab(s) ? " and the hab is open to everyone" : " and its title is void");
+        String place = hab(s) ? "hab" : station(s) ? "station" : "ship";
+        return s.getStringOr("home", "Your " + place) + "'s " + heartName(s) + how + ". The claim has ended" + (ship(s) ? " and its title is void" : " and the " + place + " is open to everyone");
     }
 
     private static String placedKey(ServerLevel level, BlockPos pos)
@@ -416,11 +433,11 @@ public final class ShipClaims
     {
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, be) ->
         {
-            if (!(world instanceof ServerLevel level) || !ModBlocks.navigation(state) && !com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()))
+            if (!(world instanceof ServerLevel level) || !ModBlocks.navigation(state) && !com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()) && !state.is(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE))
                 return;
             var s = WorldStore.get(level.getServer()).at(level, pos);
             if (s != null && claimed(level.getServer(), s) && s.contains(heartKey(s)) && pos.equals(WorldStore.pos(s, heartKey(s))))
-                end(level.getServer(), s, ended(s, (hab(s) ? " was cut down by " : " was destroyed by ") + player.getPlainTextName()));
+                end(level.getServer(), s, ended(s, (hab(s) ? " was cut down by " : station(s) ? " was taken out by " : " was destroyed by ") + player.getPlainTextName()));
         });
         UseBlockCallback.EVENT.register((player, world, hand, hit) ->
         {

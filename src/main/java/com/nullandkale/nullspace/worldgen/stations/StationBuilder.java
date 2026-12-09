@@ -101,6 +101,36 @@ final class StationBuilder
     }
 
     /** True when the arrival hall carries stair flights: it is more than one deck tall. */
+    /**
+     * A harbor: a large station whose purpose is docking, laid out by its maker's harbor design (docs/design/procedural-ships.md#harbors): Rivet's
+     * straight cargo piers, Halcyon's docking ring on spokes, Bastion's docking arms. A player's own station is one.
+     */
+    boolean harbor()
+    {
+        return spec.purpose() == StationSpec.Purpose.HARBOR && spec.size() == StationSpec.Size.LARGE && !big && wings == null;
+    }
+
+    /** Adds a dock to {@code anchor}'s {@code side} wall at {@code pos} with its berth, when its approach is clear of every room and berth; null when not. */
+    Room dockAt(Room anchor, Direction side, int pos)
+    {
+        var dock = attachAt(anchor, side, Use.DOCK, DOCK_WIDTH, DOCK_DEPTH, 1, anchor.y(), null, pos);
+        if (dock == null)
+            return null;
+        var berth = berth(dock, side);
+        boolean clear = true;
+        for (var r : rooms)
+            clear &= !berth.approach().intersects(r.outer());
+        for (var other : berths)
+            clear &= !berth.approach().intersects(other.approach());
+        if (!clear)
+        {
+            undo(dock);
+            return null;
+        }
+        berths.add(berth);
+        return dock;
+    }
+
     boolean tall()
     {
         return maxLevels >= 2;

@@ -1,10 +1,6 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
-import com.nullandkale.nullspace.ui.apps.StationCoreTerminal;
-import com.nullandkale.nullspace.ui.terminal.ControllerTerminal;
-import com.nullandkale.nullspace.ui.terminal.TerminalInput;
-import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 
 import java.util.*;
 
@@ -41,27 +37,5 @@ class StationExpansionTest
             assertTrue(room.origin().getX() + 16 <= 128);
             assertTrue(room.origin().getZ() + 16 <= 128);
         }
-    }
-
-    @Test
-    void sectionPickerAddressesRoomsBeyondOriginalFourTiles()
-    {
-        var terminal = new StationCoreTerminal("Station", List.of(new TerminalPackets.Destination("station_area", "4", "STATION_AREA")));
-        terminal.input(new TerminalInput.Pointer(25, 4));
-        terminal.input(new TerminalInput.Pointer(4, 12));
-        assertEquals(new ControllerTerminal.Action("station_module", "arrival 2 0"), terminal.pollAction());
-        terminal.acknowledged();
-        terminal.input(new TerminalInput.Pointer(43, 12));
-        assertEquals(new ControllerTerminal.Action("station_generate", ""), terminal.pollAction());
-        assertTrue(terminal.display().row(12).contains("28 kits"));
-    }
-
-    @Test
-    void oldStationCanRequestExpansionWithoutChangingNameOrRoom()
-    {
-        var terminal = new StationCoreTerminal("Old station", List.of());
-        terminal.input(new TerminalInput.Pointer(50, 4));
-        assertEquals(new ControllerTerminal.Action("station_expand", ""), terminal.pollAction());
-        assertTrue(terminal.display().row(3).contains("Old station"));
     }
 }

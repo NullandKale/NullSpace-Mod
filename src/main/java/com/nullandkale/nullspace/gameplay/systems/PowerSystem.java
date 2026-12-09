@@ -172,7 +172,10 @@ final class PowerSystem
         int chargeRate = batteries.stream().mapToInt(b -> Math.min(chargeStep(level, ship, b), FuelSystem.capacity(level, batteryPos(ship, b)) - b.getIntOr("energy", 0))).sum();
         int dischargeRate = batteries.stream().mapToInt(b -> Math.min(chargeStep(level, ship, b), b.getIntOr("energy", 0))).sum();
         int output = r.equipment.stream().filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR) && active(r, p)).mapToInt(p -> FuelSystem.generatorOutput(FuelSystem.tier(level, p))).sum();
-        int supply = s.getBooleanOr("supplyDisabled", false) ? 0 : Math.min(output, FuelSystem.available(level, ship));
+        // A lit warp core gives its station power with no fuel, before any generator burns.
+        int cores = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores);
+        int supply = (s.getBooleanOr("supplyDisabled", false) ? 0 : Math.min(output, FuelSystem.available(level, ship))) + cores;
+        output += cores;
         int wanted = loads.stream().mapToInt(l -> Math.min(l.allowance(), l.demand())).sum();
         return new Allocation(PowerBus.tick(supply, energy, Math.max(capacity, energy), chargeRate, dischargeRate, loads), batteries, energy, wanted, output);
     }
@@ -181,7 +184,8 @@ final class PowerSystem
     {
         var allocation = allocate(level, ship, r);
         r.power = allocation.result();
-        int used = r.power.generated() - r.power.curtailed();
+        // The warp cores' power is used first and burns nothing; the generators burn fuel for the rest.
+        int used = Math.max(0, r.power.generated() - r.power.curtailed() - com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores));
         for (var position : r.equipment)
             if (used > 0 && level.getBlockState(position).is(ModBlocks.GENERATOR) && active(r, position))
             {

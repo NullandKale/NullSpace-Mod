@@ -32,7 +32,7 @@ public final class EncounterStations
     public static StationBlueprint.Plan build(StationSpec spec, int danger, com.nullandkale.nullspace.worldgen.condition.DerelictHistory history)
     {
         var layout = StationPlanner.generate(spec);
-        return com.nullandkale.nullspace.worldgen.condition.DerelictDamage.apply(layout, 0, StationStructure.build(layout), spec.seed(), danger, history).plan();
+        return StationStructure.crackShaft(com.nullandkale.nullspace.worldgen.condition.DerelictDamage.apply(layout, 0, StationStructure.build(layout), spec.seed(), danger, history).plan());
     }
 
     private EncounterStations()

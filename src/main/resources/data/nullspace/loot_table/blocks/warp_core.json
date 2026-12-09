@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "nullspace:warp_core",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "nullspace:warp_core",
+              "properties": [
+                "lit"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

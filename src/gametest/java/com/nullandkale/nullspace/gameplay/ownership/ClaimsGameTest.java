@@ -74,34 +74,31 @@ public final class ClaimsGameTest
                 TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current));
                 return;
             }
-            ctx.assertTrue(Claims.derelict(current) && !Claims.claimable(ctx.getLevel().getServer(), current) && Claims.claim(f.player, current).startsWith("This vessel is not"), "Claiming is switched off in the game");
-            Claims.enable(ctx.getLevel().getServer(), true);
-            try
-            {
-                ctx.assertTrue(Claims.claimable(ctx.getLevel().getServer(), current), "An unclaimed derelict can be claimed");
-                // A world-generated service station is an ownerless record without the salvage flag.
-                // Check the record only: a second physical station would share other tests' space.
-                var publicStation = current.copy();
-                publicStation.remove("salvage");
-                ctx.assertTrue(!Claims.claimable(ctx.getLevel().getServer(), publicStation), "A public service station is never claimable just because it has no owner");
-                ctx.assertTrue(Claims.claim(f.player, current).startsWith("Step aboard"), "Claiming needs the player physically aboard");
-                int supplies = items(space, current);
-                var center = WorldStore.bounds(current).box().getCenter();
-                f.player.teleportTo(space, center.x, center.y, center.z, Set.of(), 0, 0, true);
-                String result = Claims.claim(f.player, current);
-                ctx.assertTrue(result.startsWith("You claimed"), result);
-                // Verify the authoritative repository, not just a possibly detached fixture object.
-                var claimed = WorldStore.get(server).repository().find(id);
-                ctx.assertTrue(claimed != null && claimed.getStringOr("kind", "").equals("ship") && claimed.getStringOr("owner", "").equals(f.player.getUUID().toString()), "The same derelict record becomes the claimant's ship");
-                ctx.assertTrue(space.getBlockState(WorldStore.pos(claimed, "controller")).is(ModBlocks.COMPUTER), "Take command: the derelict's core becomes a ship controller");
-                ctx.assertTrue(ShipTitles.holds(f.player, claimed), "The claimant receives its title");
-                ctx.assertTrue(items(space, claimed) == supplies, "Claiming refills nothing: supplies are exactly as found");
-                ctx.assertTrue(!Claims.claimable(ctx.getLevel().getServer(), claimed) && Claims.claim(f.player, claimed).startsWith("This vessel is not"), "A claimed ship cannot be claimed again");
-            }
-            finally
-            {
-                Claims.enable(server, false);
-            }
+            ctx.assertTrue(Claims.claimable(ctx.getLevel().getServer(), current), "An unclaimed derelict can be claimed");
+            // A world-generated service station is an ownerless record without the salvage flag.
+            // Check the record only: a second physical station would share other tests' space.
+            var publicStation = current.copy();
+            publicStation.remove("salvage");
+            ctx.assertTrue(!Claims.claimable(ctx.getLevel().getServer(), publicStation), "A public service station is never claimable just because it has no owner");
+            ctx.assertTrue(Claims.claim(f.player, current).startsWith("Step aboard"), "Claiming needs the player physically aboard");
+            var center = WorldStore.bounds(current).box().getCenter();
+            f.player.teleportTo(space, center.x, center.y, center.z, Set.of(), 0, 0, true);
+            ctx.assertTrue(Claims.claim(f.player, current).startsWith("Its power is off"), "A derelict is claimed with its power running");
+            com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade.upgrade(space, current);
+            for (var at : BlockPos.betweenClosed(WorldStore.bounds(current).min(), WorldStore.bounds(current).max()))
+                if (space.getBlockState(at).is(ModBlocks.GENERATOR))
+                    com.nullandkale.nullspace.gameplay.systems.FuelSystem.provision(space, at.immutable(), 8);
+            com.nullandkale.nullspace.gameplay.systems.ShipSystems.stepNow(space, current);
+            int supplies = items(space, current);
+            String result = Claims.claim(f.player, current);
+            ctx.assertTrue(result.startsWith("You claimed"), result);
+            // Verify the authoritative repository, not just a possibly detached fixture object.
+            var claimed = WorldStore.get(server).repository().find(id);
+            ctx.assertTrue(claimed != null && claimed.getStringOr("kind", "").equals("ship") && claimed.getStringOr("owner", "").equals(f.player.getUUID().toString()), "The same derelict record becomes the claimant's ship");
+            ctx.assertTrue(space.getBlockState(WorldStore.pos(claimed, "controller")).is(ModBlocks.COMPUTER), "Take command: the derelict's core becomes a ship controller");
+            ctx.assertTrue(ShipTitles.holds(f.player, claimed), "The claimant receives its title");
+            ctx.assertTrue(items(space, claimed) == supplies, "Claiming refills nothing: supplies are exactly as found");
+            ctx.assertTrue(!Claims.claimable(ctx.getLevel().getServer(), claimed) && Claims.claim(f.player, claimed).startsWith("This vessel is not"), "A claimed ship cannot be claimed again");
             f.close();
             ctx.succeed();
         };

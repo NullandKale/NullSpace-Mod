@@ -152,6 +152,17 @@ public final class ShipAir
         return result;
     }
 
+    /** The number of the air room a cell is in, as the vessel's systems see it; -1 outside every room. */
+    public static int roomNumber(ServerLevel level, CompoundTag ship, BlockPos pos)
+    {
+        if (!ShipSystems.enabled(ship) || !WorldStore.bounds(ship).contains(pos))
+            return -1;
+        var r = ShipSystems.runtime(level, ship);
+        if (r.dirty)
+            ShipSystems.rebuild(level, ship, r, false);
+        return r.atmosphere == null ? -1 : r.atmosphere.roomAt()[ShipSystems.local(ship, pos)];
+    }
+
     public static RoomReading roomAt(ServerLevel level, CompoundTag ship, BlockPos pos)
     {
         if (!ShipSystems.enabled(ship) || !WorldStore.bounds(ship).contains(pos))

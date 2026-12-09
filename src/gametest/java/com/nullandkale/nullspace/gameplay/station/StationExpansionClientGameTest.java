@@ -24,7 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
-/** Real expansion/build buttons, full-size construction, remote rendering and far-side boarding. */
+/** The real design and build buttons, a whole Halcyon harbor built room by room, remote rendering and far-side boarding. */
 public final class StationExpansionClientGameTest implements FabricClientGameTest
 {
     @Override
@@ -41,9 +41,10 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
             {
                 var p = world.getConnection().getServerPlayer();
                 p.setGameMode(GameType.CREATIVE);
-                station[0] = StationBuilds.queue(server, UUID.randomUUID().toString(), "Full-size Harbor", "sol_terra", new Vec3(-3000, 0, -2800), p.getUUID().toString(), StationBlueprint.foundation(), true);
+                station[0] = StationBuilds.queue(server, UUID.randomUUID().toString(), "Full-size Harbor", "sol_terra", new Vec3(-3000, 0, -2800), p.getUUID().toString(), StationBlueprint.deployment(), true);
                 station[0].putBoolean("buildPaid", true);
-                p.getInventory().add(new ItemStack(ModBlocks.STATION_MODULE, 28));
+                com.nullandkale.nullspace.gameplay.claims.StationClaims.hold(server, station[0], p, WorldStore.pos(station[0], "base").offset(StationBlueprint.DEPLOYED_CORE));
+                p.getInventory().add(new ItemStack(ModBlocks.STATION_MODULE, 64));
             });
             built(world, station);
             world.getServer().runOnServer(server ->
@@ -55,19 +56,43 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
             });
             ClientWaits.teleported(world);
             ClientWaits.terminal(c);
-            c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 50, 4));
-            ClientWaits.waitFor(world.getServer(), server -> station[0].getIntOr("width", 32) == 128);
-            ClientWaits.terminal(c);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(4).contains("1/16"));
-            c.takeScreenshot("nullspace-expanded-station-core");
-            c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 43, 12));
-            ClientWaits.waitFor(world.getServer(), server -> station[0].contains("stationBuild"));
-            c.runOnClient(mc -> mc.gui.screen().onClose());
-            built(world, station);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("STATION SYSTEMS"));
+            c.runOnClient(mc -> ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Station ]"));
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && ShipControlTestUi.clickLabel(t, "[ Halcyon: ring of 8 ]"));
+            // The plan is made in the background; the area then grows to the plan's size, so every berth stands on its edge.
+            ClientWaits.waitFor(world.getServer(), server -> station[0].contains("planAttempt") && StationPlans.planned(server, station[0]) != null);
             world.getServer().runOnServer(server ->
             {
-                if (station[0].getCompoundOrEmpty("roomPieces").size() != 28)
-                    throw new AssertionError("All 28 room kits must be recorded");
+                var plan = StationPlans.planned(server, station[0]).plan();
+                if (station[0].getIntOr("width", 32) != plan.width() || station[0].getIntOr("depth", 32) != plan.depth())
+                    throw new AssertionError("The station's area is its plan's size: " + station[0].getIntOr("width", 32) + " x " + station[0].getIntOr("depth", 32) + " for a plan of " + plan.width() + " x " + plan.depth());
+            });
+            ClientWaits.operation(world.getServer(), server -> StationPlans.planning(server, station[0]));
+            // The page lists the arrival hall to build first, for its kits.
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, com.nullandkale.nullspace.ui.terminal.TerminalBuffer.ROWS).anyMatch(row -> t.buffer().row(row).contains("[ Build ]")));
+            c.takeScreenshot("nullspace-station-design-planned");
+            c.runOnClient(mc -> ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Build ]"));
+            ClientWaits.waitFor(world.getServer(), server -> station[0].contains("stationBuild"));
+            // The page the server sends back with the build's status comes first: closed before it, the reply would open it again over the views below.
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Building the arrival"));
+            c.runOnClient(mc -> mc.gui.screen().onClose());
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() == null);
+            built(world, station);
+            // The rest of the harbor, a room at a time as its builders would, each joining what is built.
+            while (world.getServer().computeOnServer(server -> !StationPlans.next(station[0], StationPlans.planned(server, station[0])).isEmpty()))
+            {
+                world.getServer().runOnServer(server ->
+                {
+                    var p = world.getConnection().getServerPlayer();
+                    StationPlans.build(p, station[0], StationPlans.next(station[0], StationPlans.planned(server, station[0])).getFirst().id());
+                });
+                built(world, station);
+            }
+            world.getServer().runOnServer(server ->
+            {
+                var planned = StationPlans.planned(server, station[0]);
+                if (station[0].getCompoundOrEmpty("builtRooms").size() != planned.plan().rooms().size() || DockingPorts.ports(server.getLevel(TravelService.SPACE), station[0]).size() < 8)
+                    throw new AssertionError("The whole Halcyon harbor is built, with its eight berths: " + station[0].getCompoundOrEmpty("builtRooms").size() + " of " + planned.plan().rooms().size() + " rooms");
             });
             var base = world.getServer().computeOnServer(server -> WorldStore.pos(station[0], "base"));
             // The far-side berth: the easternmost port, whichever tile the generated ring puts it on.
@@ -83,6 +108,12 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
             var shipBase = world.getServer().computeOnServer(server -> WorldStore.pos(ship[0], "base"));
             // Each phase starts from the state it needs, made by a fixture when the phase before it did not leave it there, so one run shows every broken step.
             var phases = new com.nullandkale.nullspace.testing.ClientPhases(c, getClass());
+            // The harbor's outermost berths, which the view from above must show.
+            var corners = world.getServer().computeOnServer(server ->
+            {
+                var ports = DockingPorts.ports(server.getLevel(TravelService.SPACE), station[0]).stream().map(DockingPorts.Port::controller).toList();
+                return List.of(ports.stream().min(Comparator.comparingInt(BlockPos::getX)).orElseThrow(), ports.stream().max(Comparator.comparingInt(BlockPos::getX)).orElseThrow(), ports.stream().min(Comparator.comparingInt(BlockPos::getZ)).orElseThrow(), ports.stream().max(Comparator.comparingInt(BlockPos::getZ)).orElseThrow());
+            });
             phases.run("the whole ring seen from above", () ->
             {
                 world.getServer().runOnServer(server ->
@@ -99,7 +130,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 });
                 ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.isSpectator() && mc.player.distanceToSqr(64, 188, -36) < 1);
                 c.getInput().lookAt(base.offset(64, 4, 64));
-                ClientWaits.waitFor(c, mc -> mc.level != null && java.util.stream.Stream.of(base.offset(8, 4, 8), base.offset(120, 4, 8), base.offset(8, 4, 120), base.offset(120, 4, 120)).allMatch(at ->
+                ClientWaits.waitFor(c, mc -> mc.level != null && corners.stream().allMatch(at ->
                 {
                     long section = net.minecraft.core.SectionPos.asLong(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
                     return mc.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers());
@@ -151,13 +182,13 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
             {
                 farBerth(c, world, shipId, stationId, base.offset(far), doors);
                 StationClientGameTest.walkThrough(c, world, shipId, doors[0], stationId, doors[1]);
-                ClientWaits.waitFor(c, mc -> mc.player != null && mc.level != null && mc.player.getX() > base.getX() + 96 && mc.player.getX() < base.getX() + 128 && mc.level.hasChunkAt(base.offset(far).above()));
+                ClientWaits.waitFor(c, mc -> mc.player != null && mc.level != null && mc.player.getX() > base.getX() + far.getX() - 24 && mc.player.getX() < base.getX() + 128 && mc.level.hasChunkAt(base.offset(far).above()));
                 ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-full-station-far-berth");
                 world.getServer().runOnServer(server ->
                 {
                     var p = world.getConnection().getServerPlayer();
-                    if (!WorldStore.bounds(WorldStore.get(server).repository().find(stationId)).contains(p.blockPosition()) || p.getX() < base.getX() + 96)
+                    if (!WorldStore.bounds(WorldStore.get(server).repository().find(stationId)).contains(p.blockPosition()) || p.getX() < base.getX() + far.getX() - 24)
                         throw new AssertionError("Boarded far side of station");
                 });
             });

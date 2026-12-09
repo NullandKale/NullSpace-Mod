@@ -113,5 +113,7 @@
   "block.nullspace.blight_grass": "Blight Grass",
   "item.nullspace.rust_berries": "Rust Berries",
   "item.nullspace.frost_berries": "Frost Berries",
-  "item.nullspace.dusk_berries": "Dusk Berries"
+  "item.nullspace.dusk_berries": "Dusk Berries",
+  "block.nullspace.warp_core": "Warp Core",
+  "block.nullspace.warp_core.burnt": "Burnt-out Warp Core"
 }

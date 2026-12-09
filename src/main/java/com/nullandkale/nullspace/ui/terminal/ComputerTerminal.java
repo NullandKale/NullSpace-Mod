@@ -59,16 +59,15 @@ public final class ComputerTerminal
         DEVICE_REFRESH, DEVICE_ENABLE, DEVICE_DISABLE, DEVICE_RESET, DEVICE_ALLOCATE, DEVICE_CHANNEL, DEVICE_VIEW, // one device
         PILOT, CHASE, NAVIGATION, FAST_TRAVEL, HELM, // flying and navigation
         PREVIEW_PAD, PREVIEW_SHIP, SHIP_QUOTE, SHIP_BUY, DOCKS, // previews, shipyard purchase, docks list
-        STATION_ARGUMENT, STATION_REFRESH, STATION_SYSTEMS, STATION_WAYPOINT, STATION_START, STATION_MODULE, STATION_GENERATE, STATION_RENAME, STATION_INVITE, STATION_ACCESS, STATION_DOOR, // station core
+        STATION_REFRESH, STATION_START, STATION_RENAME, STATION_ACCESS, STATION_DESIGN, STATION_ROOM, // the docks, and a station's own rows on its Systems page
         DOCK_NEXT, DOCK_REQUEST, DOCK_ACCEPT, DOCK_CANCEL, DOCK_INNER, DOCK_OUTER, DOCK_BOARD, DOCK_CONSTRUCTION, DOCK_RETURN, DOCK_UNDOCK, DOCK_EMERGENCY, // docking
         MACHINE_BACK, // back to the machine screen
-        STATION_REMOVE, STATION_EXPAND, // station builders and build area
         PAD_PROBLEM, PAD_ADVANCED, // pad diagnostics
         RECALL_LIST, RECALL_SHIP, RECALL_CANCEL, RECALL_BACK, // recall
         CONTROLLER_BACK, // back to the controller screen
-        SHIP_STORE, SHIP_TITLE, STATION_CLAIM, SHIP_SHOW, SHIP_SCRAP, // storage, titles, claims, scrapping
+        SHIP_STORE, SHIP_TITLE, SHIP_SHOW, SHIP_SCRAP, // storage, titles, scrapping
         SYNTH_SET, SYNTH_PRESET, SYNTH_PLAY, SYNTH_STOP, // the Synth block
-        CLAIM, UNCLAIM // a hab, taken at its Station Core
+        CLAIM, UNCLAIM // a hab, a station or a derelict ship, taken at its Station Core
     }
 
     static final class Session
@@ -189,12 +188,13 @@ public final class ComputerTerminal
             {
                 for (var row : SystemsView.rows(player.level(), own, pos))
                     session.destinations.put(row.id(), row);
-                // A hab is taken at its core: who holds it and the button depend on who reads the page.
-                if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.hab(own) && ShipSystems.enabled(own))
-                {
-                    var claim = com.nullandkale.nullspace.gameplay.claims.HabClaims.row(player, own);
+                // A hab, a station or a derelict is taken at its core: who holds it and the button depend on who reads the page.
+                var claim = claimRow(player, own);
+                if (claim != null)
                     session.destinations.put(claim.id(), claim);
-                }
+                if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.station(own))
+                    for (var row : stationRows(player, own))
+                        session.destinations.put(row.id(), row);
             }
         }
         else if (EquipmentMenus.supports(mode))
@@ -218,40 +218,40 @@ public final class ComputerTerminal
             var pad = PadRegistry.read(player.level().getServer()).stream().filter(p -> p.computer().equals(pos) && p.dimension().equals(player.level().dimension().identifier().toString())).findFirst();
             pad.ifPresent(p -> session.destinations.put("recall_pad", new Destination("recall_pad", p.name(), ShipStorage.active(player) ? "ACTIVE" : "IDLE")));
         }
-        if (mode.equals("station_core"))
-        {
-            session.destinations.clear();
-            var station = WorldStore.get(player.level().getServer()).at(player.level(), pos);
-            if (station != null)
-            {
-                boolean encounter = station.getBooleanOr("worldGenerated", false) && station.getStringOr("owner", "").isEmpty();
-                session.destinations.put("station_view", new Destination("station_view", Claims.derelict(station) ? "Derelict" : !encounter && StationAccess.builder(player, station) ? "Construction" : "Visitor", "SETTING"));
-                session.destinations.put("station_rights", new Destination("station_rights", StationAccess.owner(player, station) ? "Owner" : "Builder", "SETTING"));
-                if (Claims.claimable(player.level().getServer(), station))
-                    session.destinations.put("station_claim", new Destination("station_claim", "Claim", "CLAIMABLE"));
-                session.destinations.put("station_name", new Destination("station_name", station.getStringOr("home", "Station"), "SETTING"));
-                session.destinations.put("station_access", new Destination("station_access", station.getStringOr("access", "private").equals("public") ? "Allowed" : "Not allowed", "SETTING"));
-                if (!station.getStringOr("constructionShip", "").isEmpty())
-                    session.destinations.put("construction_return", new Destination("construction_return", "My ship", "SETTING"));
-                for (var online : player.level().getServer().getPlayerList().getPlayers().stream().limit(60).toList())
-                    session.destinations.put("player_" + online.getUUID().toString().replace("-", ""), new Destination(online.getUUID().toString().replace("-", ""), online.getPlainTextName(), "PLAYER"));
-                for (var id : station.getCompoundOrEmpty("builders").keySet())
-                {
-                    if (session.destinations.size() >= 60)
-                        break;
-                    var name = station.getCompoundOrEmpty("builderNames").getStringOr(id, id.substring(0, 8));
-                    session.destinations.put(id, new Destination(id, name, "BUILDER"));
-                }
-                session.destinations.put("station_area", new Destination("station_area", Integer.toString(station.getIntOr("width", 32) / 32), "STATION_AREA"));
-                var rooms = station.getCompoundOrEmpty("roomPieces");
-                for (var cell : rooms.keySet())
-                    session.destinations.put(cell, new Destination(cell, rooms.getStringOr(cell, "Room"), "ROOM"));
-            }
-        }
         if (old != null && old != session)
             ShipSystems.cancel(player, old.position);
         sessions(player.level().getServer()).put(player.getUUID(), session);
         return new Open(pos, message.length() > 2048 ? message.substring(0, 2048) : message, mode, value, session.id, List.copyOf(session.destinations.values()));
+    }
+
+    /** The claim row of a place taken at its core: a hab, a station or a derelict ship. Null for a ship, whose claim is at its helm. */
+    private static Destination claimRow(ServerPlayer player, net.minecraft.nbt.CompoundTag own)
+    {
+        if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.hab(own))
+            return ShipSystems.enabled(own) ? com.nullandkale.nullspace.gameplay.claims.HabClaims.row(player, own) : null;
+        if (Claims.derelict(own))
+            return Claims.row(player, own);
+        if (StationAccess.station(own))
+            return com.nullandkale.nullspace.gameplay.claims.StationClaims.row(player, own);
+        return null;
+    }
+
+    /**
+     * A station's own rows on its Systems page: whether the reader builds here ({@code station_rights}), its name, whether visitors may dock, the way back
+     * to the construction ship, and for its builders where its design stands and the rooms that can be built next ({@code StationPlans}).
+     */
+    private static List<Destination> stationRows(ServerPlayer player, net.minecraft.nbt.CompoundTag station)
+    {
+        var out = new ArrayList<Destination>();
+        boolean builder = StationAccess.builder(player, station);
+        out.add(new Destination("station_rights", builder ? "BUILDER" : "VISITOR", "SETTING"));
+        out.add(new Destination("station_name", station.getStringOr("home", "Station"), "SETTING"));
+        out.add(new Destination("station_access", station.getStringOr("access", "private").equals("public") ? "PUBLIC" : "PRIVATE", "SETTING"));
+        if (!station.getStringOr("constructionShip", "").isEmpty() || StationAccess.returningVisitor(player, station))
+            out.add(new Destination("construction_return", "My ship", "SETTING"));
+        if (builder)
+            out.addAll(com.nullandkale.nullspace.gameplay.station.StationPlans.rows(player, station));
+        return out;
     }
 
     /** Engineering requests that can change a ship need the revision the player last saw. Reads and navigation do not. */
@@ -271,7 +271,7 @@ public final class ComputerTerminal
     {
         var allowed = EnumSet.noneOf(Action.class);
         if (StationMenus.supports(mode))
-            StationMenus.entries(mode).stream().filter(e -> !e.verb().equals("station_argument")).forEach(e -> allowed.add(Action.valueOf(e.verb().toUpperCase(Locale.ROOT))));
+            StationMenus.entries(mode).forEach(e -> allowed.add(Action.valueOf(e.verb().toUpperCase(Locale.ROOT))));
         else if (EquipmentMenus.supports(mode))
             EquipmentMenus.entries(mode).forEach(e -> allowed.add(Action.valueOf(e.verb().toUpperCase(Locale.ROOT))));
         else
@@ -283,7 +283,7 @@ public final class ComputerTerminal
                 case "ship" -> EnumSet.of(Action.INSPECT, Action.LAUNCH, Action.LAND, Action.DESTINATIONS, Action.SYSTEMS, Action.FIRE, Action.PILOT, Action.CHASE, Action.NAVIGATION);
                 case "navigation" -> EnumSet.of(Action.FAST_TRAVEL, Action.HELM);
                 case "synth" -> EnumSet.of(Action.SYNTH_SET, Action.SYNTH_PRESET, Action.SYNTH_PLAY, Action.SYNTH_STOP);
-                default -> EnumSet.of(Action.SYSTEMS, Action.UPGRADE, Action.CLOSE_DOORS, Action.OPEN_DOORS, Action.SYSTEMS_LOCATE, Action.CONFIGURE, Action.CLAIM, Action.UNCLAIM);
+                default -> EnumSet.of(Action.SYSTEMS, Action.UPGRADE, Action.CLOSE_DOORS, Action.OPEN_DOORS, Action.SYSTEMS_LOCATE, Action.CONFIGURE, Action.CLAIM, Action.UNCLAIM, Action.STATION_DESIGN, Action.STATION_ROOM, Action.STATION_RENAME, Action.STATION_ACCESS, Action.STATION_REFRESH, Action.DOCK_RETURN);
             });
         return allowed;
     }
@@ -510,10 +510,7 @@ public final class ComputerTerminal
                 int revision = station ? server.getTickCount() : ship == null ? 0 : ShipSystems.revision(player.level(), ship);
                 if (active.get(entry.getKey()) != session)
                     continue;
-                if (session.mode.equals("station_core"))
-                    ServerPlayNetworking.send(player, new Refresh(issue(player, session.position, message, session.mode, Integer.toString(revision))));
-                else
-                    ServerPlayNetworking.send(player, new Refresh(issue(player, session.position, message, session.mode, Integer.toString(revision))));
+                ServerPlayNetworking.send(player, new Refresh(issue(player, session.position, message, session.mode, Integer.toString(revision))));
                 session.expires = server.getTickCount() + 1200;
             }
         });

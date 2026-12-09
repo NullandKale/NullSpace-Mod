@@ -42,6 +42,8 @@ final class ShipRuntime
 
     /** The golden apple trees of the vessel (their trunk cores), which give it air, found when it is rebuilt. */
     List<BlockPos> trees = List.of();
+    /** The warp cores of the vessel, lit or burnt out, found when it is rebuilt; only a station's give power. */
+    List<BlockPos> cores = List.of();
     List<Atmosphere.Room> rooms = List.of();
     Atmosphere.Topology atmosphere;
     /** The air's last step: where it moved, and the cells in front of the working Air Supplies (for AirSounds). */

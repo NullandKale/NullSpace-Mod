@@ -25,6 +25,9 @@ public final class SystemsConsole
 {
     static final String UPGRADE_QUERY = "upgrade readiness";
 
+    /** A station's own controls on its Systems page ({@code StationService.systemsAction}). */
+    private static final Set<ComputerTerminal.Action> STATION_OWN = EnumSet.of(ComputerTerminal.Action.STATION_DESIGN, ComputerTerminal.Action.STATION_ROOM, ComputerTerminal.Action.STATION_RENAME, ComputerTerminal.Action.STATION_ACCESS, ComputerTerminal.Action.STATION_REFRESH, ComputerTerminal.Action.DOCK_RETURN);
+
     /**
      * Closes every ship door on explicit request. Doors owned by docking or disabled are left
      * alone; returns the doors that could not close, for example ones held open by redstone.
@@ -152,10 +155,40 @@ public final class SystemsConsole
         var connected = ShipSystems.connected(level, ship);
         if (action != ComputerTerminal.Action.UPGRADE && !connected.contains(controller))
             throw new IllegalArgumentException("This controller is disconnected from the ship");
-        if (action == ComputerTerminal.Action.CLAIM || action == ComputerTerminal.Action.UNCLAIM)
+        boolean station = com.nullandkale.nullspace.gameplay.station.StationAccess.station(ship) && !com.nullandkale.nullspace.gameplay.claims.ShipClaims.hab(ship);
+        // A station's visitors read its page; changing its machines and doors is for whoever may change the station.
+        if (station && !readOnly && !STATION_OWN.contains(action) && action != ComputerTerminal.Action.CLAIM && action != ComputerTerminal.Action.UNCLAIM && !com.nullandkale.nullspace.gameplay.station.StationAccess.mayEdit(player, controller))
+            throw new IllegalArgumentException("Only the station's crew can change its systems");
+        if (STATION_OWN.contains(action))
         {
-            // Taking a hab checks its own power; unclaiming needs none.
-            response = action == ComputerTerminal.Action.CLAIM ? com.nullandkale.nullspace.gameplay.claims.HabClaims.claim(player, ship) : com.nullandkale.nullspace.gameplay.claims.HabClaims.unclaim(player, ship);
+            if (!station)
+                throw new IllegalArgumentException("Only a station has these controls");
+            response = com.nullandkale.nullspace.gameplay.station.StationService.systemsAction(player, controller, action, argument);
+            r.revision++;
+            // Returning to the construction ship boards it: the boarding takes the player, not this page.
+            if (com.nullandkale.nullspace.gameplay.docking.Boarding.busy(player))
+                return;
+        }
+        else if (action == ComputerTerminal.Action.CLAIM || action == ComputerTerminal.Action.UNCLAIM)
+        {
+            // Taking a hab, a station or a derelict checks its own power; unclaiming needs none.
+            boolean claim = action == ComputerTerminal.Action.CLAIM;
+            if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.hab(ship))
+                response = claim ? com.nullandkale.nullspace.gameplay.claims.HabClaims.claim(player, ship) : com.nullandkale.nullspace.gameplay.claims.HabClaims.unclaim(player, ship);
+            else if (com.nullandkale.nullspace.gameplay.ownership.Claims.derelict(ship))
+            {
+                if (!claim)
+                    throw new IllegalArgumentException("A derelict is not claimed");
+                response = com.nullandkale.nullspace.gameplay.ownership.Claims.claim(player, ship);
+                // Claimed: the core is now a Ship Controller. Go on at the ship's controls.
+                if (!com.nullandkale.nullspace.gameplay.station.StationAccess.station(ship))
+                {
+                    com.nullandkale.nullspace.gameplay.navigation.ShipControl.open(player, WorldStore.pos(ship, "controller"), response);
+                    return;
+                }
+            }
+            else
+                response = claim ? com.nullandkale.nullspace.gameplay.claims.StationClaims.claim(player, ship) : com.nullandkale.nullspace.gameplay.claims.StationClaims.unclaim(player, ship);
             r.revision++;
         }
         else if (action == ComputerTerminal.Action.UPGRADE)

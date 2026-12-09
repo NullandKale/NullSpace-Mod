@@ -74,8 +74,15 @@ public final class ShipHardwareGameTest
             var forged = new MachineMenu(3, player.getInventory(), (MachineBlockEntity) level.getBlockEntity(engine));
             forged.edit(player, 15, "999");
             ctx.assertTrue(EquipmentPanel.requestedAllocation(level, engine) == before - 1, "Forged power changes cannot exceed the allowed step");
+            // A station claimed by someone else, its lit warp core the heart, and the player without the power to raid it.
             ship.putString("kind", "station");
-            ship.putString("owner", UUID.randomUUID().toString());
+            var owner = UUID.randomUUID();
+            ship.putString("owner", owner.toString());
+            var heart = WorldStore.pos(ship, "base").offset(0, ship.getIntOr("height", 32) - 2, 0);
+            level.setBlock(heart, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState(), 18);
+            ship.putLong("heart", heart.asLong());
+            com.nullandkale.nullspace.gameplay.claims.Power.set(level.getServer(), owner, 10);
+            com.nullandkale.nullspace.gameplay.claims.Power.set(level.getServer(), player.getUUID(), 0);
             var visitor = new MachineMenu(4, player.getInventory(), (MachineBlockEntity) level.getBlockEntity(engine));
             visitor.edit(player, 15, "1");
             ctx.assertTrue(EquipmentPanel.requestedAllocation(level, engine) == before - 1, "Visitors cannot change station power allocations");

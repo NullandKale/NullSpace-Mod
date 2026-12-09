@@ -77,6 +77,7 @@ final class DeviceInventory
         r.equipment = scanned.stream().filter(p -> device(level.getBlockState(p).getBlock())).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
         r.turrets = scanned.stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.SALVAGE_TURRET)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
         r.bays = scanned.stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.REPAIR_BAY)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
+        r.cores = scanned.stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
         r.trees = scanned.stream().filter(p -> com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(level.getBlockState(p).getBlock())).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
         r.base = base;
         r.devices.clear();
@@ -94,7 +95,7 @@ final class DeviceInventory
     /** True for a block a large vessel keeps in its candidates: it is something the systems act on. */
     static boolean candidate(net.minecraft.world.level.block.state.BlockState state)
     {
-        return device(state.getBlock()) || state.is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.SALVAGE_TURRET) || state.is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.REPAIR_BAY) || com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock());
+        return device(state.getBlock()) || state.is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.SALVAGE_TURRET) || state.is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.REPAIR_BAY) || com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()) || state.is(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE);
     }
 
     /** Finds a large vessel's own blocks and its candidates: the candidates were saved with it, and are found among its blocks only when it has none saved. */

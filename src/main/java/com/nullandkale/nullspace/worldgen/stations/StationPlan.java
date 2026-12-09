@@ -21,6 +21,12 @@ public record StationPlan(StationSpec spec, int width, int depth, int height, Li
     public static final int PITCH = 7;
     public static final int MAX_WIDTH = 128, MAX_HEIGHT = 32;
 
+    /** The same plan moved {@code dx} east and {@code dz} south; its extent grows by the move, since it still starts at the origin. */
+    public StationPlan shift(int dx, int dz)
+    {
+        return new StationPlan(spec, width + dx, depth + dz, height, rooms.stream().map(r -> r.shift(dx, dz)).toList(), doors.stream().map(d -> d.shift(dx, dz)).toList(), berths.stream().map(b -> b.shift(dx, dz)).toList(), arrival);
+    }
+
     /** What a room is for. The planner places volumes by use; batch 5 fills them. */
     public enum Use
     {

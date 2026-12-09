@@ -126,18 +126,17 @@
       "id": "stations",
       "title": "Stations and docks",
       "pages": [
-        "Select a station berth and Engage. Wait for approach, capture and collar completion. Open the connected dock door and walk through to board.",
-        "Return through the same port. For an encounter, Continue journey handles departure. For ordinary docking, Undock from your visiting ship. Public stations cannot be claimed.",
-        "To build a station, carry a Station Core, suit and module kits. Deploy the core in space using its placement action. Build and connect rooms from the core controls."
+        "Select a berth and Engage. When the collar joins, walk through the dock door to board; return the same way and Undock. Sol's station is neutral: nobody claims or changes it.",
+        "To build a station, carry a Station Core, a lit Warp Core and module kits, and deploy the core in space. At the Station Core pick a design, then build its rooms with kits.",
+        "A lit Warp Core powers a station without fuel and heals its crew; a nether star relights one. Seal its beam with glass, or monsters come through. A lit core claims a station."
       ]
     },
     {
       "id": "salvage",
       "title": "Claim a salvage ship",
       "pages": [
-        "Board an unclaimed salvage vessel and open its Station Core. Choose Claim. A damaged core can be replaced with a Ship Controller; open it aboard the wreck to claim it.",
-        "Claiming keeps the same hull, cargo, fuel and damage. You receive its title. Your previous ship stays where you left it; claiming does not scrap or replace it.",
-        "Return through the connected port to use your original ship. To recover either owned ship later, use My ships at a surface Pad Computer. Get everyone off both ships before storage."
+        "Board an unclaimed salvage vessel, fuel a generator and open its Station Core. Choose Claim ship. A damaged core can be replaced with a Ship Controller; open it aboard the wreck to claim it.",
+        "Claiming keeps the hull, cargo, fuel and damage, and gives you its title. Your old ship stays where it was; recover either from My ships at a surface Pad Computer."
       ]
     },
     {

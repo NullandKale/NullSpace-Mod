@@ -151,6 +151,14 @@ public final class StationProfiles
                 hi = 8;
             }
         }
+        // A harbor aims for its maker's design: four cargo piers, a ring of eight, a dozen on docking arms.
+        if (spec.purpose() == StationSpec.Purpose.HARBOR && spec.size() == StationSpec.Size.LARGE)
+            return switch (spec.maker())
+            {
+                case RIVET -> 4;
+                case HALCYON -> 8;
+                case BASTION -> 12;
+            };
         int span = hi - lo + 1;
         int roll = rng.nextInt(span);
         return spec.purpose() == StationSpec.Purpose.HARBOR ? Math.max(lo + roll, (lo + hi + 1) / 2) : lo + roll;

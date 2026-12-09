@@ -8,8 +8,6 @@ import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.docking.DockingTargets;
 import com.nullandkale.nullspace.gameplay.docking.StationConstruction;
-import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
-import com.nullandkale.nullspace.gameplay.ownership.Claims;
 import com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
@@ -49,6 +47,12 @@ public final class StationService
     static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> PROGRESS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("station-build-progress", server -> new java.util.HashMap<>()));
     static final ThreadLocal<Boolean> PLACING = ThreadLocal.withInitial(() -> false);
 
+    /** Whether a station build is placing blocks on this thread: what it replaces is not broken by anyone. */
+    public static boolean placing()
+    {
+        return PLACING.get();
+    }
+
     public static CompoundTag at(ServerPlayer p, BlockPos at)
     {
         if (!p.isAlive() || !p.level().hasChunkAt(at) || p.distanceToSqr(Vec3.atCenterOf(at)) > 64 || !p.mayInteract(p.level(), at) || TransferLocks.busy(p))
@@ -69,18 +73,24 @@ public final class StationService
     {
         var state = level.getBlockState(at);
         if (state.is(ModBlocks.STATION_CORE))
-            return "station_core";
+            return "systems";
         if (state.is(ModBlocks.DOCKING_BASE))
             return "docking_port";
         return ModBlocks.navigation(state) ? "docks" : "";
     }
 
+    /** Opens a station controller's screen: a Station Core's Systems page, an airlock's or the docks list. */
     public static void open(ServerPlayer p, BlockPos at, String notice)
     {
         var s = at(p, at);
         String mode = mode(p.level(), at);
         if (mode.isEmpty())
             throw new IllegalArgumentException("Station controller missing");
+        if (mode.equals("systems"))
+        {
+            ComputerTerminal.send(p, at, notice.isEmpty() ? SystemsConsole.summary(p.level(), s) : notice, mode, Integer.toString(ShipSystems.revision(p.level(), s)));
+            return;
+        }
         String text = notice.isEmpty() ? status(p, s, at) : notice;
         ComputerTerminal.send(p, at, text, mode, "0");
     }
@@ -162,109 +172,20 @@ public final class StationService
         return "Station fuel, air outlets and docking frames have no detected obstruction or leak";
     }
 
+    /** The docks and airlock screens' actions; a Station Core's go through its Systems page ({@link #systemsAction}). */
     public static void action(ServerPlayer p, BlockPos at, ComputerTerminal.Action action, String argument)
     {
         var s = at(p, at);
-        var before = Set.of("STATION_INVITE", "STATION_REMOVE", "STATION_ACCESS").contains(action.name()) ? WorldStore.get(p.level().getServer()).snapshot() : null;
         String notice = "";
         switch (action.name())
         {
-            case "STATION_CLAIM" ->
-            {
-                notice = Claims.claim(p, s);
-                if (!StationAccess.station(s))
-                {
-                    // Claimed: the core is now a ship controller. Continue at the ship's controls.
-                    ShipControl.open(p, WorldStore.pos(s, "controller"), notice);
-                    return;
-                }
-            }
             case "STATION_REFRESH" ->
-            {
-                if (p.level().getBlockState(at).is(ModBlocks.STATION_CORE))
-                    notice = showProblem(p, s);
-            }
-            case "STATION_SYSTEMS" ->
-            {
-                StationAccess.requireBuilder(p, s);
-                SystemsConsole.action(p, at, ComputerTerminal.Action.SYSTEMS);
-                return;
-            }
-            case "STATION_WAYPOINT" ->
-            {
-                notice = "Stations are discovered automatically. Choose Destination > Ports.";
-            }
+                {
+                }
             case "STATION_START" ->
             {
                 StationDeployment.start(p, s);
                 notice = "Station deployed. Automatic construction docking starts when its platform is ready.";
-            }
-            case "STATION_MODULE", "STATION_GENERATE" ->
-            {
-                StationBuilds.buildRoom(p, s, argument, action.name().equals("STATION_GENERATE"));
-                notice = "Module construction started.";
-            }
-            case "STATION_EXPAND" ->
-            {
-                StationBuilds.expand(p, s);
-                notice = "Station build area expanded to 128 x 32 x 128. Existing blocks and systems are" + " preserved.";
-            }
-            case "STATION_RENAME" ->
-            {
-                StationAccess.requireBuilder(p, s);
-                if (argument.isBlank())
-                    throw new IllegalArgumentException("Enter a station name");
-                com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "rename-station", () ->
-                {
-                    s.putString("home", argument);
-                    return null;
-                });
-            }
-            case "STATION_INVITE" ->
-            {
-                if (!StationAccess.owner(p, s))
-                    throw new IllegalArgumentException("Only the owner can invite builders");
-                var target = p.level().getServer().getPlayerList().getPlayerByName(argument);
-                if (target == null)
-                    throw new IllegalArgumentException("That player must be online");
-                var builders = s.getCompoundOrEmpty("builders");
-                builders.putBoolean(target.getUUID().toString(), true);
-                s.put("builders", builders);
-                var names = s.getCompoundOrEmpty("builderNames");
-                names.putString(target.getUUID().toString(), target.getPlainTextName());
-                s.put("builderNames", names);
-            }
-            case "STATION_REMOVE" ->
-            {
-                if (!StationAccess.owner(p, s))
-                    throw new IllegalArgumentException("Only the owner can remove builders");
-                var builders = s.getCompoundOrEmpty("builders");
-                builders.keySet().stream().filter(id -> id.replace("-", "").equals(argument)).findFirst().ifPresent(id ->
-                {
-                    builders.remove(id);
-                    s.getCompoundOrEmpty("builderNames").remove(id);
-                });
-            }
-            case "STATION_ACCESS" ->
-            {
-                if (!StationAccess.owner(p, s))
-                    throw new IllegalArgumentException("Only the owner can change station access");
-                s.putString("access", s.getStringOr("access", "private").equals("public") ? "private" : "public");
-            }
-            case "STATION_DOOR" ->
-            {
-                if (!StationAccess.allowed(p, s) && !StationAccess.returningVisitor(p, s))
-                    throw new IllegalArgumentException("Station access is private");
-                var door = at.below(2);
-                if (DockingPorts.cycleOwnedInner(p, s, door))
-                    break;
-                if (DockingPorts.ownsDoor(p.level(), door))
-                    throw new IllegalArgumentException("This door is owned by docking");
-                if (ShipSystems.power(p.level(), s, PowerBus.System.DOORS) == 0)
-                    throw new IllegalArgumentException("Doors have no power");
-                if (!ShipDoors.framed(p.level(), door) || ShipDoors.powered(p.level(), door))
-                    throw new IllegalArgumentException("Door is missing, unframed or overridden by redstone");
-                ShipDoors.setOpen(p.level(), door, !ShipDoors.open(p.level().getBlockState(door)));
             }
             default ->
             {
@@ -272,11 +193,53 @@ public final class StationService
                 return;
             }
         }
-        if (before != null)
-            com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(p.level().getServer(), "station-access", before);
         WorldStore.get(p.level().getServer()).requestSave();
         if (StationAccess.ready(s))
             open(p, at, notice);
+    }
+
+    /**
+     * A station's own actions on its Systems page (docs/design/stations.md#the-station-core): choose the design, build a planned room, rename, open or close
+     * it to visitors, show what is wrong, and return to the construction ship. Returns what the page says.
+     */
+    public static String systemsAction(ServerPlayer p, BlockPos at, ComputerTerminal.Action action, String argument)
+    {
+        var s = at(p, at);
+        String notice;
+        switch (action)
+        {
+            case STATION_DESIGN -> notice = StationPlans.choose(p, s, argument);
+            case STATION_ROOM -> notice = StationPlans.build(p, s, argument);
+            case STATION_REFRESH -> notice = showProblem(p, s);
+            case STATION_RENAME ->
+            {
+                StationAccess.requireBuilder(p, s);
+                String name = argument.strip();
+                if (name.isEmpty())
+                    throw new IllegalArgumentException("Enter a station name");
+                com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "rename-station", () ->
+                {
+                    s.putString("home", name);
+                    return null;
+                });
+                notice = "Renamed " + name;
+            }
+            case STATION_ACCESS ->
+            {
+                StationAccess.requireBuilder(p, s);
+                var before = WorldStore.get(p.level().getServer()).snapshot();
+                s.putString("access", s.getStringOr("access", "private").equals("public") ? "private" : "public");
+                com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(p.level().getServer(), "station-access", before);
+                notice = s.getStringOr("access", "private").equals("public") ? "Visitors may dock and walk in" : "Only the station's crew may dock";
+            }
+            case DOCK_RETURN ->
+            {
+                notice = DockingService.perform(p, s, at, "DOCK_RETURN");
+            }
+            default -> throw new IllegalArgumentException("Not a station action");
+        }
+        WorldStore.get(p.level().getServer()).requestSave();
+        return notice;
     }
 
     public static void changed(ServerLevel level, BlockPos at, boolean replaced)
@@ -307,6 +270,16 @@ public final class StationService
             for (var tag : List.copyOf(store.ships()))
             {
                 var s = (CompoundTag) tag;
+                // A player's station from before warp cores has an owner and no heart: it is nobody's until someone claims it with a lit core.
+                if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.station(s) && !s.getStringOr("owner", "").isEmpty() && !s.contains("heart"))
+                {
+                    s.putString("owner", "");
+                    s.putString("access", "public");
+                    s.remove("builders");
+                    s.remove("builderNames");
+                    s.remove("claimCharge");
+                    store.requestSave();
+                }
                 if (s.contains("stationBuild") && !s.getBooleanOr("buildPaid", true))
                 {
                     if (!s.contains("systems"))
@@ -314,8 +287,10 @@ public final class StationService
                     else
                     {
                         s.remove("stationBuild");
-                        s.put("roomPieces", s.getCompoundOrEmpty("piecesBefore"));
+                        if (s.contains("piecesBefore"))
+                            s.put("roomPieces", s.getCompoundOrEmpty("piecesBefore"));
                         s.remove("piecesBefore");
+                        StationPlans.unpaid(s);
                     }
                 }
             }
@@ -340,6 +315,7 @@ public final class StationService
                 server.getPlayerList().saveAll();
         });
         com.nullandkale.nullspace.core.operations.Operations.register(StationBuilds.BUILD);
+        com.nullandkale.nullspace.core.operations.Operations.register(StationPlans.PLAN);
         UseBlockCallback.EVENT.register((player, world, hand, hit) ->
         {
             if (StationDeployment.stationStartGesture(player, world, hand) && StationDeployment.stationStartTarget(world, hit.getBlockPos()))

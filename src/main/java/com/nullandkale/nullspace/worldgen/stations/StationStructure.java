@@ -23,6 +23,40 @@ public final class StationStructure
 {
     private static final int STEPS = StationPlan.PITCH, ROUNDS = 12;
 
+    /** The mark of a station's warp core among its points: a wreck's shaft is cracked from it ({@link #crackShaft}). */
+    public static final String WARP_CORE = "warp_core";
+
+    /**
+     * A station's warp core (docs/design/warp-core.md) at {@code at} in {@code room}, lit or burnt out, with its beam's way up a sealed glass column
+     * through every deck above it to the hull, so the beam holds no air while the core is lit.
+     */
+    static void warpCore(Map<BlockPos, BlockState> out, Set<BlockPos> occupied, List<Piece.Point> points, BlockPos at, String room, boolean lit)
+    {
+        int top = at.getY();
+        for (var key : out.keySet())
+            if (key.getX() == at.getX() && key.getZ() == at.getZ())
+                top = Math.max(top, key.getY());
+        out.put(at, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState().setValue(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.LIT, lit));
+        occupied.add(at);
+        for (int y = at.getY() + 1; y <= top; y++)
+        {
+            var cell = new BlockPos(at.getX(), y, at.getZ());
+            out.put(cell, Blocks.GLASS.defaultBlockState());
+            occupied.add(cell);
+        }
+        points.add(new Piece.Point(at, WARP_CORE, room));
+    }
+
+    /** A wreck's core shaft is cracked: the glass just above its core is gone, so the beam leaks once the room has air, until it is sealed. */
+    public static StationBlueprint.Plan crackShaft(StationBlueprint.Plan plan)
+    {
+        var blocks = new LinkedHashMap<>(plan.blocks());
+        for (var point : plan.points())
+            if (point.name().equals(WARP_CORE) && blocks.getOrDefault(point.pos().above(), Blocks.AIR.defaultBlockState()).is(Blocks.GLASS))
+                blocks.put(point.pos().above(), Blocks.AIR.defaultBlockState());
+        return new StationBlueprint.Plan(blocks, plan.core(), plan.docks(), plan.points());
+    }
+
     public static StationBlueprint.Plan build(StationPlan plan)
     {
         return build(plan, false);
@@ -53,6 +87,20 @@ public final class StationStructure
 
     /** As above, where the doors in {@code open} are openings with no door, which the rooms they join are furnished around. */
     static StationBlueprint.Plan build(StationPlan plan, boolean ship, int groundY, boolean ladders, java.util.Set<Door> open)
+    {
+        return build(plan, ship, groundY, ladders, open, false);
+    }
+
+    /**
+     * A player's own station: its warp core, lit, stands in the arrival hall behind the Station Core, its beam going up a glass column to the roof,
+     * since it is the station's heart from the first room built; its engineering room has no core of its own.
+     */
+    public static StationBlueprint.Plan buildPlayer(StationPlan plan)
+    {
+        return build(plan, false, Integer.MIN_VALUE, false, java.util.Set.of(), true);
+    }
+
+    private static StationBlueprint.Plan build(StationPlan plan, boolean ship, int groundY, boolean ladders, java.util.Set<Door> open, boolean player)
     {
         var palette = ShipBlocks.palette(plan.spec().maker());
         var style = StationStyle.of(plan.spec().maker(), plan.spec().seed());
@@ -99,7 +147,7 @@ public final class StationStructure
             furnished.add(room.id());
         }
         mark = lap(laps, "furnish", mark);
-        BlockPos core = null;
+        BlockPos core = null, playerCore = null;
         // A hab's controller is the Station Core on the dais of its controller room, on a deep floor: reaching it is the dungeon's goal, so its entry hall has none.
         var controllerRooms = hab ? plan.rooms(Use.CONTROLLER_ROOM) : List.<Room>of();
         for (var room : plan.rooms())
@@ -123,6 +171,8 @@ public final class StationStructure
                     }
                 machine(out, core, ModBlocks.STATION_CORE, facing);
                 occupied.add(core);
+                if (player)
+                    playerCore = core.relative(facing.getOpposite());
             }
             else if (room.id().equals(plan.arrival()) && !cells.isEmpty())
             {
@@ -188,6 +238,19 @@ public final class StationStructure
         mark = lap(laps, "cameras", mark);
         roofs(out, plan, style, groundY);
         mark = lap(laps, "roofs", mark);
+        // A station (not a vessel or a hab) has its warp core: burnt out in its engineering room, or a player's own, lit, in its arrival hall.
+        if (player && playerCore != null)
+            warpCore(out, occupied, points, playerCore, plan.arrival(), true);
+        else if (!ship && !hab && !player)
+        {
+            var rooms = plan.rooms(Use.ENGINEERING);
+            if (!rooms.isEmpty())
+            {
+                var room = rooms.getFirst();
+                var i = room.interior();
+                warpCore(out, occupied, points, new BlockPos((i.x0() + i.x1()) / 2, room.standY(), (i.z0() + i.z1()) / 2), room.id(), false);
+            }
+        }
         // An Air Supply breathes into the cell it faces, so no torch may stand there.
         for (var e : new ArrayList<>(out.entrySet()))
             if (e.getValue().is(ModBlocks.AIR_SUPPLY))
