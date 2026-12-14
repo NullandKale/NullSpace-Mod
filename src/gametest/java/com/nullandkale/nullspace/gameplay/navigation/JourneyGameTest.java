@@ -5,32 +5,48 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.Boarding;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
-import com.nullandkale.nullspace.gameplay.docking.DockingService;
-import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.ownership.Claims;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationBuilds;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.ConcurrentShipActionsGameTest;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelPackets;
+import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.galaxy.EncounterKind;
 import com.nullandkale.nullspace.model.galaxy.JourneyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
+import com.nullandkale.nullspace.worldgen.condition.DerelictHistory;
+import com.nullandkale.nullspace.worldgen.encounters.DerelictLoot;
 import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
+import com.nullandkale.nullspace.worldgen.encounters.SitePoints;
+import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.world.phys.Vec3;
+
+import io.netty.util.ReferenceCountUtil;
 
 public final class JourneyGameTest
 {
@@ -50,7 +66,7 @@ public final class JourneyGameTest
         own.putString("localSpace", journey.getStringOr("corridor", ""));
         String siteId = journey.getStringOr("encounter", "");
         target.putString("localSpace", siteId);
-        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(target, 0, 200);
+        TestPlaces.sceneXZ(target, 0, 200);
         var site = WorldStore.get(server).section("encounters").getCompoundOrEmpty(siteId);
         site.putString("vessel", target.getStringOr("id", ""));
         site.putString("state", "placed");
@@ -83,7 +99,7 @@ public final class JourneyGameTest
                     }
                     finally
                     {
-                        com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(c.fixture().id) || ((CompoundTag) t).getStringOr("id", "").equals(target.getStringOr("id", "")));
+                        TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(c.fixture().id) || ((CompoundTag) t).getStringOr("id", "").equals(target.getStringOr("id", "")));
                         WorldStore.get(server).section("encounters").remove(siteId);
                         c.close();
                     }
@@ -123,8 +139,8 @@ public final class JourneyGameTest
             try
             {
                 ctx.assertTrue(vessel != null && StationAccess.ready(vessel), "The signal's vessel is built before the ship arrives");
-                ctx.assertTrue(record.getIntOr("danger", -1) == 3 && record.getIntOr("kind", -1) == 2 && record.getLongOr("seed", 0) == 777 && record.getStringOr("design", "").equals("halcyon_swift") && record.getIntOr("history", -1) == com.nullandkale.nullspace.worldgen.condition.DerelictHistory.POWER_FAILURE.ordinal(), "The site keeps every chosen setting: " + record);
-                ctx.assertTrue(vessel.getIntOr("encounterDanger", -1) == 3 && vessel.getStringOr("encounterDesign", "").equals("halcyon_swift") && vessel.getIntOr("encounterHistory", -1) == com.nullandkale.nullspace.worldgen.condition.DerelictHistory.POWER_FAILURE.ordinal(), "The vessel is built from them");
+                ctx.assertTrue(record.getIntOr("danger", -1) == 3 && record.getIntOr("kind", -1) == 2 && record.getLongOr("seed", 0) == 777 && record.getStringOr("design", "").equals("halcyon_swift") && record.getIntOr("history", -1) == DerelictHistory.POWER_FAILURE.ordinal(), "The site keeps every chosen setting: " + record);
+                ctx.assertTrue(vessel.getIntOr("encounterDanger", -1) == 3 && vessel.getStringOr("encounterDesign", "").equals("halcyon_swift") && vessel.getIntOr("encounterHistory", -1) == DerelictHistory.POWER_FAILURE.ordinal(), "The vessel is built from them");
                 var level = c.fixture().space;
                 int power = 0;
                 for (var at : BlockPos.betweenClosed(WorldStore.bounds(vessel).min(), WorldStore.bounds(vessel).max()))
@@ -137,7 +153,7 @@ public final class JourneyGameTest
             }
             finally
             {
-                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(c.fixture().id) || ((CompoundTag) t).getStringOr("id", "").equals(record.getStringOr("vessel", "")));
+                TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(c.fixture().id) || ((CompoundTag) t).getStringOr("id", "").equals(record.getStringOr("vessel", "")));
                 WorldStore.get(server).section("encounters").remove(siteId);
                 WorldStore.get(server).section("journeyRegions").remove(siteId);
                 WorldStore.get(server).section("journeyRegions").remove(journey.getStringOr("corridor", ""));
@@ -249,7 +265,7 @@ public final class JourneyGameTest
         var vessels = new ArrayList<CompoundTag>();
         for (int kind = 0; kind < JourneyPlan.KINDS; kind++)
         {
-            var vessel = StationBuilds.queue(server, UUID.randomUUID().toString(), "Encounter fixture " + kind, LocalSpaces.HOME, new net.minecraft.world.phys.Vec3(0, 0, 2000 + kind * 300), "", EncounterSites.plan(kind, kind), false);
+            var vessel = StationBuilds.queue(server, UUID.randomUUID().toString(), "Encounter fixture " + kind, LocalSpaces.HOME, new Vec3(0, 0, 2000 + kind * 300), "", EncounterSites.plan(kind, kind), false);
             vessel.putBoolean("salvage", true);
             vessel.putInt("encounterKind", kind);
             vessel.putLong("encounterSeed", kind);
@@ -267,7 +283,7 @@ public final class JourneyGameTest
                     vessels.set(i, current);
             }
             // Builds run one at a time, so the last encounter can take a while on large ships.
-            if (vessels.stream().anyMatch(s -> !StationAccess.ready(s) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, s.getStringOr("id", ""))))
+            if (vessels.stream().anyMatch(s -> !StationAccess.ready(s) || BuildJournal.pending(server, s.getStringOr("id", ""))))
                 return;
             done[0] = true;
             for (var vessel : vessels)
@@ -284,7 +300,7 @@ public final class JourneyGameTest
                     if (!(level.getBlockEntity(at) instanceof Container chest))
                         continue;
                     // Loot tables roll when a player first opens the container.
-                    if (chest instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity r)
+                    if (chest instanceof RandomizableContainerBlockEntity r)
                         r.unpackLootTable(c.player());
                     ctx.assertTrue(StationAccess.mayUse(c.player(), at) && StationAccess.mayEdit(c.player(), at), "Salvage supplies and hardware are accessible in survival");
                     for (int i = 0; i < chest.getContainerSize(); i++)
@@ -318,13 +334,13 @@ public final class JourneyGameTest
                         {
                             var stack = supplies.getItem(i);
                             hasFuel |= stack.is(Items.COAL) || stack.is(Items.CHARCOAL);
-                            hasFood |= stack.has(net.minecraft.core.component.DataComponents.FOOD);
+                            hasFood |= stack.has(DataComponents.FOOD);
                         }
                         if (room.use() == ShipRooms.Use.ENGINEERING)
                             ctx.assertTrue(hasFuel, "Fuel belongs beside engineering");
                         if (room.use() == ShipRooms.Use.GALLEY)
                         {
-                            var held = new java.util.ArrayList<String>();
+                            var held = new ArrayList<String>();
                             for (int i = 0; i < supplies.getContainerSize(); i++)
                                 held.add(supplies.getItem(i).toString());
                             ctx.assertTrue(hasFood, "Food belongs in the galley, " + room.name() + " holds " + held);
@@ -361,7 +377,7 @@ public final class JourneyGameTest
         return total;
     }
 
-    private static void removeVessels(net.minecraft.server.MinecraftServer server, List<String> ids)
+    private static void removeVessels(MinecraftServer server, List<String> ids)
     {
         var store = WorldStore.get(server);
         for (String id : ids)
@@ -379,7 +395,7 @@ public final class JourneyGameTest
                 level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
             }
         }
-        com.nullandkale.nullspace.testing.TestVessels.removeIf(store, t -> ids.contains(((CompoundTag) t).getStringOr("id", "")));
+        TestVessels.removeIf(store, t -> ids.contains(((CompoundTag) t).getStringOr("id", "")));
         store.requestSave();
     }
 
@@ -392,8 +408,8 @@ public final class JourneyGameTest
         {
             // As the game's receiver does: a jump's progress goes to navigation, a hull move's (a docking join or separation) to travel.
             if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && !progress.done() && !NavigationService.ready(c.player(), new TravelPackets.Ready(progress.id(), !progress.dimension().isEmpty())))
-                com.nullandkale.nullspace.gameplay.travel.TravelService.ready(c.player(), new TravelPackets.Ready(progress.id(), !progress.dimension().isEmpty()));
-            io.netty.util.ReferenceCountUtil.release(packet);
+                TravelService.ready(c.player(), new TravelPackets.Ready(progress.id(), !progress.dimension().isEmpty()));
+            ReferenceCountUtil.release(packet);
         }
         for (var tag : WorldStore.get(c.player().level().getServer()).list("stationBoarding"))
         {
@@ -412,14 +428,14 @@ public final class JourneyGameTest
     @GameTest(maxTicks = 6000)
     public void existingStationSignalCanBeBoardedAndResumedAfterReload(GameTestHelper ctx) throws Exception
     {
-        journeyFlow(ctx, com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id, 45);
+        journeyFlow(ctx, EncounterKind.ABANDONED_STATION.id, 45);
     }
 
     /**
      * What keeps a visited signal's site from fading (EncounterSites.vanish): a journey that still names it, a ship still in its region, its vessel owned or
      * not ready, or a station being built anywhere (the check waits for that). For a flow stuck waiting on the fade (the release check of November 28).
      */
-    private static String whyNotFaded(net.minecraft.server.MinecraftServer server, String site)
+    private static String whyNotFaded(MinecraftServer server, String site)
     {
         var store = WorldStore.get(server);
         var referenced = new ArrayList<String>();
@@ -481,14 +497,14 @@ public final class JourneyGameTest
             {
                 var site = WorldStore.get(server).section("encounters").getCompoundOrEmpty(siteId[0]);
                 var vessel = WorldStore.get(server).repository().find(site.getStringOr("vessel", ""));
-                if (vessel == null || !StationAccess.ready(vessel) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, vessel.getStringOr("id", "")))
+                if (vessel == null || !StationAccess.ready(vessel) || BuildJournal.pending(server, vessel.getStringOr("id", "")))
                     return;
                 vesselId[0] = vessel.getStringOr("id", "");
-                if (encounterKind == com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id)
+                if (encounterKind == EncounterKind.ABANDONED_STATION.id)
                 {
-                    var spec = com.nullandkale.nullspace.worldgen.stations.StationSpec.read(vessel.getCompoundOrEmpty("stationSpec"));
-                    ctx.assertTrue(spec.equals(com.nullandkale.nullspace.worldgen.stations.StationSpec.read(site.getCompoundOrEmpty("stationSpec"))), "Reload preserves the exact planned station brief");
-                    ctx.assertTrue(StationAccess.station(vessel) && !com.nullandkale.nullspace.gameplay.ownership.Claims.claimable(ctx.getLevel().getServer(), vessel), "The station cannot be converted through salvage-ship claiming");
+                    var spec = StationSpec.read(vessel.getCompoundOrEmpty("stationSpec"));
+                    ctx.assertTrue(spec.equals(StationSpec.read(site.getCompoundOrEmpty("stationSpec"))), "Reload preserves the exact planned station brief");
+                    ctx.assertTrue(StationAccess.station(vessel) && !Claims.claimable(ctx.getLevel().getServer(), vessel), "The station cannot be converted through salvage-ship claiming");
                 }
                 ctx.assertTrue(JourneyService.stopReason(server, ship).isEmpty(), "Built signal is available to investigate");
                 Jumps.investigate(c.player(), WorldStore.pos(ship, "controller"));
@@ -541,13 +557,13 @@ public final class JourneyGameTest
                     level.setBlock(rubble.above(), Blocks.AIR.defaultBlockState(), 18);
                 }
                 BlockPos suppliesAt;
-                if (encounterKind == com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id)
-                    suppliesAt = com.nullandkale.nullspace.worldgen.encounters.DerelictLoot.spots(com.nullandkale.nullspace.worldgen.encounters.SitePoints.read(vessel)).stream().filter(spot -> spot.use().equals("engineering")).findFirst().orElseThrow().pos();
+                if (encounterKind == EncounterKind.ABANDONED_STATION.id)
+                    suppliesAt = DerelictLoot.spots(SitePoints.read(vessel)).stream().filter(spot -> spot.use().equals("engineering")).findFirst().orElseThrow().pos();
                 else
                     suppliesAt = ShipRooms.rooms(EncounterSites.design(vessel.getIntOr("encounterKind", 1), vessel.getLongOr("encounterSeed", 1))).stream().filter(r -> r.use() == ShipRooms.Use.ENGINEERING).findFirst().orElseThrow().supplies();
                 var fuelLocker = WorldStore.pos(vessel, "base").offset(suppliesAt);
                 var supplies = (Container) level.getBlockEntity(fuelLocker);
-                if (supplies instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity r)
+                if (supplies instanceof RandomizableContainerBlockEntity r)
                     r.unpackLootTable(c.player());
                 int slot = -1;
                 for (int i = 0; supplies != null && i < supplies.getContainerSize(); i++)
@@ -557,7 +573,7 @@ public final class JourneyGameTest
                         break;
                     }
                 ctx.assertTrue(StationAccess.mayUse(c.player(), fuelLocker), "A visitor can use the engineering locker");
-                ctx.assertTrue(slot >= 0, "Engineering's fuel locker contains fuel: design=" + vessel.getStringOr("encounterDesign", "") + ", seed=" + vessel.getLongOr("encounterSeed", 0) + ", stocked=" + vessel.getBooleanOr("encounterStocked", false) + ", block=" + level.getBlockState(fuelLocker) + ", items=" + (supplies == null ? "missing" : java.util.stream.IntStream.range(0, supplies.getContainerSize()).mapToObj(i -> supplies.getItem(i).toString()).toList()));
+                ctx.assertTrue(slot >= 0, "Engineering's fuel locker contains fuel: design=" + vessel.getStringOr("encounterDesign", "") + ", seed=" + vessel.getLongOr("encounterSeed", 0) + ", stocked=" + vessel.getBooleanOr("encounterStocked", false) + ", block=" + level.getBlockState(fuelLocker) + ", items=" + (supplies == null ? "missing" : IntStream.range(0, supplies.getContainerSize()).mapToObj(i -> supplies.getItem(i).toString()).toList()));
                 var fuelItem = supplies.getItem(slot).getItem();
                 c.player().getInventory().add(supplies.removeItem(slot, 1));
                 int left = 0;
@@ -566,7 +582,7 @@ public final class JourneyGameTest
                 remaining[0] = left;
                 supplies.setChanged();
                 cargo[0] = fuelLocker;
-                ctx.assertTrue(cargo[0] != null && c.player().getInventory().contains(new net.minecraft.world.item.ItemStack(fuelItem)), "Actual coal transfers from cargo into player inventory");
+                ctx.assertTrue(cargo[0] != null && c.player().getInventory().contains(new ItemStack(fuelItem)), "Actual coal transfers from cargo into player inventory");
                 WorldStore.get(server).save();
                 ctx.assertTrue(ship.getCompoundOrEmpty("journey").getIntOr("elapsed", -2) == paused[0], "Docking and looting do not consume journey progress");
                 phase[0] = 41;

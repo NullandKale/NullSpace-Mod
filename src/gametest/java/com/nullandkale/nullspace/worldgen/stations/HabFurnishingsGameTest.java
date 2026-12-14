@@ -1,13 +1,19 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.gameplay.habs.HabDoors;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
+
+import java.util.Comparator;
+import java.util.Map;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
 
 public final class HabFurnishingsGameTest
 {
@@ -41,8 +47,8 @@ public final class HabFurnishingsGameTest
                 ctx.assertTrue(barrels >= 6 && ferns == 2 && suits >= 2, maker + " " + size + ": lockers " + barrels + ", ferns " + ferns + ", suits " + suits);
                 var inside = build.entrance().relative(build.outside().getOpposite());
                 ctx.assertTrue(blocks.get(inside) != null && blocks.get(inside).is(Blocks.STONE_PRESSURE_PLATE), maker + " " + size + ": the cell behind the door is its plate");
-                var ladder = blocks.entrySet().stream().filter(e -> e.getValue().is(Blocks.LADDER)).map(java.util.Map.Entry::getKey).min(java.util.Comparator.comparingInt(BlockPos::getY)).orElseThrow();
-                var front = ladder.atY(stand).relative(blocks.get(ladder).getValue(net.minecraft.world.level.block.LadderBlock.FACING));
+                var ladder = blocks.entrySet().stream().filter(e -> e.getValue().is(Blocks.LADDER)).map(Map.Entry::getKey).min(Comparator.comparingInt(BlockPos::getY)).orElseThrow();
+                var front = ladder.atY(stand).relative(blocks.get(ladder).getValue(LadderBlock.FACING));
                 ctx.assertTrue(blocks.get(front) == null || blocks.get(front).isAir(), maker + " " + size + ": the cell in front of the ladder is clear: " + blocks.get(front));
             }
         ctx.succeed();
@@ -101,7 +107,7 @@ public final class HabFurnishingsGameTest
                             polished++;
                         else if (state.is(Blocks.BEEHIVE))
                             hives++;
-                        else if (state.getBlock() instanceof net.minecraft.world.level.block.BedBlock)
+                        else if (state.getBlock() instanceof BedBlock)
                             beds++;
                     }
             for (var point : points)
@@ -159,7 +165,7 @@ public final class HabFurnishingsGameTest
                             if (build.plan().blocks().get(new BlockPos(shaft.getX() - 1, y, shaft.getZ())) != null && build.plan().blocks().get(new BlockPos(shaft.getX() - 1, y, shaft.getZ())).is(Blocks.LADDER))
                                 ladders++;
                         ctx.assertTrue(ladders >= 8, maker + " " + seed + ": a ladder down the shaft: " + ladders);
-                        long ore = build.plan().blocks().entrySet().stream().filter(e -> e.getKey().getY() < shaft.getY() - 11).map(java.util.Map.Entry::getValue).filter(s -> s.is(Blocks.IRON_ORE) || s.is(Blocks.COPPER_ORE) || s.is(Blocks.COAL_ORE)).count();
+                        long ore = build.plan().blocks().entrySet().stream().filter(e -> e.getKey().getY() < shaft.getY() - 11).map(Map.Entry::getValue).filter(s -> s.is(Blocks.IRON_ORE) || s.is(Blocks.COPPER_ORE) || s.is(Blocks.COAL_ORE)).count();
                         ctx.assertTrue(ore > 0, maker + " " + seed + ": ore in the cave walls");
                     }
                     else
@@ -198,7 +204,7 @@ public final class HabFurnishingsGameTest
                                 var into = door.a().equals(room.id()) ? door.through().getOpposite() : door.through();
                                 var cell = door.at().relative(into);
                                 var state = blocks.get(cell);
-                                boolean clear = state == null || state.isAir() || state.is(Blocks.STONE_PRESSURE_PLATE) || state.is(com.nullandkale.nullspace.gameplay.habs.HabDoors.PANEL) || state.is(Blocks.LANTERN);
+                                boolean clear = state == null || state.isAir() || state.is(Blocks.STONE_PRESSURE_PLATE) || state.is(HabDoors.PANEL) || state.is(Blocks.LANTERN);
                                 ctx.assertTrue(clear, maker + " " + size + " " + seed + " " + room.id() + ": the cell inside a door is clear: " + state);
                                 through++;
                             }

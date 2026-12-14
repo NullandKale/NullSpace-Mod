@@ -13,7 +13,7 @@ param(
     [string] $ArtifactRoot = '',
     [switch] $KeepWorlds
 )
-# Opt-in save and journal performance test (docs/development/performance-test.md), and the farm machines' (-Scenarios farms -Machines 5,25,50) and asteroid mining's (-Scenarios rocks; both docs/development/0.10.0-build-plan.md#measurements). Never part of build, check or CI.
+# Opt-in save and journal performance test (docs/development/performance-test.md), and the farm machines' (-Scenarios farms -Machines 5,25,50) and asteroid mining's (-Scenarios rocks; both docs/history/0.10.0-build-plan.md#measurements). Never part of build, check or CI.
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ErrorActionPreference = 'Stop'
 if ($Compare.Count) {

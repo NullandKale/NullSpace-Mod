@@ -1,10 +1,16 @@
 package com.nullandkale.nullspace.testing;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.core.save.AtomicFiles;
+import com.nullandkale.nullspace.dev.TestBanner;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
+
+import net.fabricmc.loader.api.FabricLoader;
 
 import com.google.gson.*;
 
@@ -35,7 +41,7 @@ public final class ClientTestEvidence
         START_TIMES.put(name, Instant.now().toString());
         running = name;
         save();
-        com.nullandkale.nullspace.dev.TestBanner.test(test.getSimpleName());
+        TestBanner.test(test.getSimpleName());
         NullSpace.LOGGER.info("NULLSPACE_TEST_STARTED {}", name);
     }
 
@@ -54,7 +60,7 @@ public final class ClientTestEvidence
         }
         running = "";
         save();
-        com.nullandkale.nullspace.dev.TestBanner.clear();
+        TestBanner.clear();
         NullSpace.LOGGER.info("NULLSPACE_TEST_PASSED {}", test.getName());
     }
 
@@ -65,14 +71,14 @@ public final class ClientTestEvidence
         image.add("completed", new Gson().toJsonTree(COMPLETED));
         image.add("timings", TIMINGS.deepCopy());
         image.addProperty("running", running);
-        Path file = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("nullspace-test-evidence.json");
+        Path file = FabricLoader.getInstance().getGameDir().resolve("nullspace-test-evidence.json");
         try
         {
             publishReceipt(file, image.toString());
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
     }
 
@@ -81,11 +87,11 @@ public final class ClientTestEvidence
      * last complete receipt or the new one. The scripts read receipts with delete sharing, which the move lets through; a reader without it makes the move fail
      * at once, naming the file.
      */
-    public static void publishReceipt(Path file, String contents) throws java.io.IOException
+    public static void publishReceipt(Path file, String contents) throws IOException
     {
         var temporary = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(temporary, contents);
-        com.nullandkale.nullspace.core.save.AtomicFiles.promote(temporary, file);
+        AtomicFiles.promote(temporary, file);
     }
 
     private ClientTestEvidence()

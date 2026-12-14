@@ -40,9 +40,6 @@ class StationPiecesTest
         assertEquals(EnumSet.of(Direction.EAST, Direction.SOUTH), corner.doors(), "A north-east corner turned once opens east and south");
         assertEquals("tunnel_corner@1", corner.encode());
         assertEquals(corner, StationLayout.Room.decode("1_0", "tunnel_corner@1"));
-        var legacy = StationLayout.Room.decode("0_0", "ARRIVAL");
-        assertEquals("arrival", legacy.piece(), "Old saves store a role name");
-        assertEquals(0, legacy.rotation());
         assertEquals("tunnel_straight", new StationLayout.Room("2_0", "tunnel_straight", 4, 2, 0).encode(), "Four turns is no turn");
     }
 

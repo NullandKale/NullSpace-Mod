@@ -15,6 +15,7 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -25,6 +26,8 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * The machines a base defends and maintains itself with (see {@code docs/design/rewards-work-plan.md}): the salvage turret, which
@@ -80,10 +83,10 @@ public final class DefenceBlocks
             return kind.equals("salvage_turret") ? new TurretBlockEntity(pos, state) : new RepairBayBlockEntity(pos, state);
         }
 
-        private static final net.minecraft.world.phys.shapes.VoxelShape TURRET_SHAPE = Block.box(3, 0, 3, 13, 13, 13);
+        private static final VoxelShape TURRET_SHAPE = Block.box(3, 0, 3, 13, 13, 13);
 
         @Override
-        protected net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context)
+        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
         {
             return kind.equals("salvage_turret") ? TURRET_SHAPE : super.getShape(state, level, pos, context);
         }

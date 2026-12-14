@@ -5,7 +5,6 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import java.util.*;
 
 import net.minecraft.core.*;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.*;
@@ -63,8 +62,8 @@ public final class ShipBlocks
             case STAIR, SEAT -> p.stairs.defaultBlockState().setValue(StairBlock.FACING, d);
             case BARREL -> Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, d);
             case CHEST -> Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, d);
-            case CHEST_LEFT -> Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, d).setValue(ChestBlock.TYPE, net.minecraft.world.level.block.state.properties.ChestType.LEFT);
-            case CHEST_RIGHT -> Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, d).setValue(ChestBlock.TYPE, net.minecraft.world.level.block.state.properties.ChestType.RIGHT);
+            case CHEST_LEFT -> Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, d).setValue(ChestBlock.TYPE, ChestType.LEFT);
+            case CHEST_RIGHT -> Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, d).setValue(ChestBlock.TYPE, ChestType.RIGHT);
             case CRAFTING_TABLE -> Blocks.CRAFTING_TABLE.defaultBlockState();
             case FURNACE -> Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.FACING, d);
             case BLAST_FURNACE -> Blocks.BLAST_FURNACE.defaultBlockState().setValue(BlastFurnaceBlock.FACING, d);

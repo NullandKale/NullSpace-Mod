@@ -17,9 +17,29 @@ import com.nullandkale.nullspace.ui.screen.TravelScreen;
 import com.nullandkale.nullspace.ui.terminal.StreamTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.stream.StreamSupport;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.LevelResource;
+
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
+import org.lwjgl.sdl.SDLKeyboard;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class NullSpaceClientGameTest implements FabricClientGameTest
@@ -30,9 +50,9 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
         // real Minecraft callback with the left/right Shift flags supplied by native SDL events.
         context.runOnClient(client ->
         {
-            var event = new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 27, modifiers);
-            client.keyboardHandler.keyPress(client.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.PRESS, event);
-            client.keyboardHandler.keyPress(client.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.RELEASE, event);
+            var event = new KeyEvent(InputConstants.KEY_ESCAPE, 27, modifiers);
+            client.keyboardHandler.keyPress(client.getWindow().handle(), InputConstants.PRESS, event);
+            client.keyboardHandler.keyPress(client.getWindow().handle(), InputConstants.RELEASE, event);
         });
     }
 
@@ -40,11 +60,11 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
     {
         for (int modifiers : new int[]{1, 2})
         { // SDL left/right Shift modifier bits.
-            var bytes = new java.util.ArrayList<String>();
+            var bytes = new ArrayList<String>();
             int[] closed = {0};
             context.runOnClient(client ->
             {
-                var stream = new StreamTerminal(value -> bytes.add(new String(value, java.nio.charset.StandardCharsets.UTF_8)));
+                var stream = new StreamTerminal(value -> bytes.add(new String(value, StandardCharsets.UTF_8)));
                 client.gui.setScreen(new TerminalScreen(stream, () ->
                 {}, () -> closed[0]++));
             });
@@ -54,7 +74,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
             {
                 if (closed[0] != 1 || !bytes.isEmpty())
                     throw new AssertionError("Shift+Escape closes exactly once without sending guest input");
-                if (org.lwjgl.sdl.SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()))
+                if (SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()))
                     throw new AssertionError("Shift+Escape must release native text input");
             });
         }
@@ -75,23 +95,23 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
             ClientWaits.withoutOverlay(context);
             context.runOnClient(client ->
             {
-                var terminal = new TerminalScreen(new TerminalPackets.Open(new net.minecraft.core.BlockPos(0, 0, 0), ""));
+                var terminal = new TerminalScreen(new TerminalPackets.Open(new BlockPos(0, 0, 0), ""));
                 client.gui.setScreen(terminal);
 
-                var bytes = new java.util.ArrayList<String>();
-                var stream = new StreamTerminal(value -> bytes.add(new String(value, java.nio.charset.StandardCharsets.UTF_8)));
+                var bytes = new ArrayList<String>();
+                var stream = new StreamTerminal(value -> bytes.add(new String(value, StandardCharsets.UTF_8)));
                 stream.write("boot\r\n\033[25;80H!");
                 var computerScreen = new TerminalScreen(stream);
                 client.gui.setScreen(computerScreen);
                 client.keyboardHandler.textInput(client.getWindow().handle(), "native input");
-                computerScreen.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_UP, 0, 0));
-                computerScreen.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0));
+                computerScreen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0));
+                computerScreen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
                 if (!String.join("", bytes).equals("native input\033[A\033") || client.gui.screen() != computerScreen)
                     throw new AssertionError("Generic terminal must forward text/arrows/Escape to its device");
                 if (computerScreen.buffer().cell(79, 24).glyph() != '!')
                     throw new AssertionError("Generic computer output must reach column 80, row 25");
                 client.gui.setScreen(terminal);
-                var emptyShip = new TerminalScreen(new TerminalPackets.Open(new net.minecraft.core.BlockPos(0, 0, 0), "", "ship", ""));
+                var emptyShip = new TerminalScreen(new TerminalPackets.Open(new BlockPos(0, 0, 0), "", "ship", ""));
                 client.gui.setScreen(emptyShip);
                 click(emptyShip, 10, 15);
                 if (!emptyShip.status().contains("Enter a destination") || emptyShip.selection() != 2)
@@ -108,40 +128,40 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 for (int x = -1; x <= 8; x++)
                     for (int z = -1; z <= 8; z++)
                     {
-                        var block = x == -1 || x == 8 || z == -1 || z == 8 ? net.minecraft.world.level.block.Blocks.COBBLESTONE : net.minecraft.world.level.block.Blocks.GRASS_BLOCK;
-                        level.setBlockAndUpdate(new net.minecraft.core.BlockPos(x, -60, z), block.defaultBlockState());
+                        var block = x == -1 || x == 8 || z == -1 || z == 8 ? Blocks.COBBLESTONE : Blocks.GRASS_BLOCK;
+                        level.setBlockAndUpdate(new BlockPos(x, -60, z), block.defaultBlockState());
                     }
-                var pos = new net.minecraft.core.BlockPos(-1, -59, 3);
-                level.setBlockAndUpdate(pos, PadComputers.BLOCK.defaultBlockState().setValue(PadComputerBlock.FACING, net.minecraft.core.Direction.EAST));
+                var pos = new BlockPos(-1, -59, 3);
+                level.setBlockAndUpdate(pos, PadComputers.BLOCK.defaultBlockState().setValue(PadComputerBlock.FACING, Direction.EAST));
                 player.teleportTo(-1, -58, 3);
                 server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "nullspace pad -1 -59 3 register Test Pad");
-                var file = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("nullspace-pads.json");
+                var file = server.getWorldPath(LevelResource.ROOT).resolve("nullspace-pads.json");
                 String saved;
                 try
                 {
-                    saved = java.nio.file.Files.readString(file);
+                    saved = Files.readString(file);
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
-                var records = com.google.gson.JsonParser.parseString(saved).getAsJsonArray();
-                long named = java.util.stream.StreamSupport.stream(records.spliterator(), false).filter(t -> t.getAsJsonObject().get("name").getAsString().equals("Test Pad")).count();
+                var records = JsonParser.parseString(saved).getAsJsonArray();
+                long named = StreamSupport.stream(records.spliterator(), false).filter(t -> t.getAsJsonObject().get("name").getAsString().equals("Test Pad")).count();
                 if (named != 1)
                     throw new AssertionError("Pad registration was not persisted");
             });
             ClientWaits.teleported(singleplayer);
             // The terminal takes a name once the server has reported the pad: until then its status line reads "Checking..." and Register is disabled,
             // and a click on it does nothing. Wait for that report (and for native text input), not for a fixed time.
-            ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.buffer().row(3).contains("registered as Test Pad") && org.lwjgl.sdl.SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()));
+            ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.buffer().row(3).contains("registered as Test Pad") && SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()));
             ClientWaits.withoutOverlay(context);
             context.runOnClient(client ->
             {
                 var terminal = (TerminalScreen) client.gui.screen();
-                if (!org.lwjgl.sdl.SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()))
+                if (!SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()))
                     throw new AssertionError("Terminal must activate native text input");
                 click(terminal, 10, 5);
-                terminal.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_A, 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL));
+                terminal.keyPressed(new KeyEvent(InputConstants.KEY_A, 0, InputConstants.MOD_CONTROL));
                 client.keyboardHandler.textInput(client.getWindow().handle(), "Terminal Pad");
             });
             // The name must be in the field before Save is pressed; if not, say what the terminal holds instead of waiting for a save that cannot come.
@@ -166,12 +186,12 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 {
                     try
                     {
-                        var file = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("nullspace-pads.json");
-                        return java.nio.file.Files.readString(file).contains("Terminal Pad");
+                        var file = server.getWorldPath(LevelResource.ROOT).resolve("nullspace-pads.json");
+                        return Files.readString(file).contains("Terminal Pad");
                     }
-                    catch (java.io.IOException error)
+                    catch (IOException error)
                     {
-                        throw new java.io.UncheckedIOException(error);
+                        throw new UncheckedIOException(error);
                     }
                 });
             }
@@ -187,24 +207,24 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
             context.runOnClient(client ->
             {
                 client.gui.setScreen(null);
-                if (org.lwjgl.sdl.SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()))
+                if (SDLKeyboard.SDL_TextInputActive(client.getWindow().handle()))
                     throw new AssertionError("Closing a terminal must release native text input");
             });
-            singleplayer.getServer().runOnServer(server -> PadComputers.open(singleplayer.getConnection().getServerPlayer(), new net.minecraft.core.BlockPos(-1, -59, 3), "Reopened registered pad"));
+            singleplayer.getServer().runOnServer(server -> PadComputers.open(singleplayer.getConnection().getServerPlayer(), new BlockPos(-1, -59, 3), "Reopened registered pad"));
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof TerminalScreen t && t.fieldValue().equals("Terminal Pad"));
 
             singleplayer.getServer().runOnServer(server ->
             {
                 var player = singleplayer.getConnection().getServerPlayer();
                 var level = player.level();
-                net.minecraft.core.BlockPos base;
+                BlockPos base;
                 try
                 {
                     base = ShipLab.ensure(server);
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
                 var computer = base.offset(6, 3, 3);
                 player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
@@ -225,7 +245,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 var computer = WorldStore.pos(vessel, "controller");
                 if (!TransferLocks.busy(player))
                     throw new AssertionError("Client must still be loading for quarantine check");
-                if (player.level().setBlock(computer, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18))
+                if (player.level().setBlock(computer, Blocks.AIR.defaultBlockState(), 18))
                     throw new AssertionError("Arrival must reject environmental block mutation");
             });
             ClientWaits.waitFor(context, client -> client.gui.screen() == null && client.level != null && client.level.dimension().equals(TravelService.SPACE));
@@ -238,8 +258,8 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
                 var computer = WorldStore.pos(vessel, "controller");
                 server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "nullspace ship " + computer.getX() + " " + computer.getY() + " " + computer.getZ() + " land " + vessel.getStringOr("home", ""));
             });
-            ClientWaits.waitFor(singleplayer.getServer(), server -> singleplayer.getConnection().getServerPlayer().level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD));
-            ClientWaits.waitFor(context, client -> client.gui.screen() == null && client.level != null && client.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD));
+            ClientWaits.waitFor(singleplayer.getServer(), server -> singleplayer.getConnection().getServerPlayer().level().dimension().equals(Level.OVERWORLD));
+            ClientWaits.waitFor(context, client -> client.gui.screen() == null && client.level != null && client.level.dimension().equals(Level.OVERWORLD));
             singleplayer.getServer().runOnServer(server ->
             {
                 var player = singleplayer.getConnection().getServerPlayer();
@@ -253,7 +273,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
     }
 
     /** What a pad terminal shows, for a failure message: its field, its pad line, its Save button row, its status lines and any overlay over it. */
-    private static String describePad(net.minecraft.client.Minecraft client)
+    private static String describePad(Minecraft client)
     {
         if (!(client.gui.screen() instanceof TerminalScreen terminal))
             return "screen=" + client.gui.screen();
@@ -268,7 +288,7 @@ public final class NullSpaceClientGameTest implements FabricClientGameTest
         double scale = Math.min((terminal.width - 16) / 480.0, (terminal.height - 16) / 250.0);
         double x = (terminal.width - 480 * scale) / 2 + (column * 6 + 3) * scale;
         double y = (terminal.height - 250 * scale) / 2 + (row * 10 + 5) * scale;
-        if (!terminal.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0)), false))
+        if (!terminal.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false))
             throw new AssertionError("Terminal click must be handled");
     }
 }

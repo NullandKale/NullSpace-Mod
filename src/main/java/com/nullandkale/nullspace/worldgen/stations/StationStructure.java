@@ -1,7 +1,9 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
+import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.shipgen.ShipBlocks;
 import com.nullandkale.nullspace.worldgen.stations.StationLighting.Torch;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.*;
@@ -9,8 +11,10 @@ import com.nullandkale.nullspace.worldgen.stations.StationPlan.*;
 import java.util.*;
 
 import net.minecraft.core.*;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
@@ -30,13 +34,13 @@ public final class StationStructure
      * A station's warp core (docs/design/warp-core.md) at {@code at} in {@code room}, lit or burnt out, with its beam's way up a sealed glass column
      * through every deck above it to the hull, so the beam holds no air while the core is lit.
      */
-    static void warpCore(Map<BlockPos, BlockState> out, Set<BlockPos> occupied, List<Piece.Point> points, BlockPos at, String room, boolean lit)
+    static void warpCore(Map<BlockPos, BlockState> out, Set<BlockPos> occupied, List<NamedPoint> points, BlockPos at, String room, boolean lit)
     {
         int top = at.getY();
         for (var key : out.keySet())
             if (key.getX() == at.getX() && key.getZ() == at.getZ())
                 top = Math.max(top, key.getY());
-        out.put(at, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState().setValue(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.LIT, lit));
+        out.put(at, WarpCores.WARP_CORE.defaultBlockState().setValue(WarpCores.LIT, lit));
         occupied.add(at);
         for (int y = at.getY() + 1; y <= top; y++)
         {
@@ -44,7 +48,7 @@ public final class StationStructure
             out.put(cell, Blocks.GLASS.defaultBlockState());
             occupied.add(cell);
         }
-        points.add(new Piece.Point(at, WARP_CORE, room));
+        points.add(new NamedPoint(at, WARP_CORE, room));
     }
 
     /** A wreck's core shaft is cracked: the glass just above its core is gone, so the beam leaks once the room has air, until it is sealed. */
@@ -82,11 +86,11 @@ public final class StationStructure
     /** As above; {@code ladders} puts a ladder shaft in the tall arrival hall where a station has stair flights (a hab). */
     static StationBlueprint.Plan build(StationPlan plan, boolean ship, int groundY, boolean ladders)
     {
-        return build(plan, ship, groundY, ladders, java.util.Set.of());
+        return build(plan, ship, groundY, ladders, Set.of());
     }
 
     /** As above, where the doors in {@code open} are openings with no door, which the rooms they join are furnished around. */
-    static StationBlueprint.Plan build(StationPlan plan, boolean ship, int groundY, boolean ladders, java.util.Set<Door> open)
+    static StationBlueprint.Plan build(StationPlan plan, boolean ship, int groundY, boolean ladders, Set<Door> open)
     {
         return build(plan, ship, groundY, ladders, open, false);
     }
@@ -97,10 +101,10 @@ public final class StationStructure
      */
     public static StationBlueprint.Plan buildPlayer(StationPlan plan)
     {
-        return build(plan, false, Integer.MIN_VALUE, false, java.util.Set.of(), true);
+        return build(plan, false, Integer.MIN_VALUE, false, Set.of(), true);
     }
 
-    private static StationBlueprint.Plan build(StationPlan plan, boolean ship, int groundY, boolean ladders, java.util.Set<Door> open, boolean player)
+    private static StationBlueprint.Plan build(StationPlan plan, boolean ship, int groundY, boolean ladders, Set<Door> open, boolean player)
     {
         var palette = ShipBlocks.palette(plan.spec().maker());
         var style = StationStyle.of(plan.spec().maker(), plan.spec().seed());
@@ -117,14 +121,14 @@ public final class StationStructure
             for (int depth = 1; depth <= 3; depth++)
                 occupied.add(berth.port().relative(berth.facing().getOpposite(), depth));
         }
-        var points = new ArrayList<Piece.Point>();
+        var points = new ArrayList<NamedPoint>();
         for (var room : plan.rooms())
         {
             if (room.use() == Use.ARRIVAL && room.levels() >= 2 && room.climb() != null)
                 occupied.addAll(ladders ? ladderShaft(out, room, style) : atrium(out, room, style, palette));
             var interior = room.interior();
             var center = new BlockPos((interior.x0() + interior.x1()) / 2, interior.y0(), (interior.z0() + interior.z1()) / 2);
-            points.add(new Piece.Point(center, "room", room.id() + ":" + room.use().name().toLowerCase(Locale.ROOT)));
+            points.add(new NamedPoint(center, "room", room.id() + ":" + room.use().name().toLowerCase(Locale.ROOT)));
         }
         mark = lap(laps, "ladders", mark);
         // A hab: the furniture of its surface lobby.
@@ -259,7 +263,7 @@ public final class StationStructure
         light(out, plan, occupied);
         mark = lap(laps, "light", mark);
         if (plan.rooms().size() > 60)
-            com.nullandkale.nullspace.NullSpace.LOGGER.info("STATION BUILD {} rooms, {} blocks, time by pass:{}", plan.rooms().size(), out.size(), laps);
+            NullSpace.LOGGER.info("STATION BUILD {} rooms, {} blocks, time by pass:{}", plan.rooms().size(), out.size(), laps);
         return new StationBlueprint.Plan(out, core, docks, points);
     }
 
@@ -275,7 +279,7 @@ public final class StationStructure
      * Marks one chest in each room as its loot chest, for a found vessel to stock: the room's first single chest, else
      * its first double chest, else its first barrel. A working station never stocks them.
      */
-    private static void lootChests(StationPlan plan, Map<BlockPos, BlockState> out, List<Piece.Point> points)
+    private static void lootChests(StationPlan plan, Map<BlockPos, BlockState> out, List<NamedPoint> points)
     {
         var best = new HashMap<String, BlockPos>();
         var score = new HashMap<String, Long>();
@@ -293,7 +297,7 @@ public final class StationStructure
                 var i = room.interior();
                 if (at.getX() < i.x0() || at.getX() > i.x1() || at.getY() < i.y0() || at.getY() > i.y1() || at.getZ() < i.z0() || at.getZ() > i.z1())
                     continue;
-                long rank = (chest ? state.getValue(ChestBlock.TYPE) == net.minecraft.world.level.block.state.properties.ChestType.SINGLE ? 0 : 1 : 2) * (1L << 60) + at.asLong() + (1L << 59);
+                long rank = (chest ? state.getValue(ChestBlock.TYPE) == ChestType.SINGLE ? 0 : 1 : 2) * (1L << 60) + at.asLong() + (1L << 59);
                 if (rank < score.getOrDefault(room.id(), Long.MAX_VALUE))
                 {
                     score.put(room.id(), rank);
@@ -304,7 +308,7 @@ public final class StationStructure
         }
         for (var room : plan.rooms())
             if (best.containsKey(room.id()))
-                points.add(new Piece.Point(best.get(room.id()), "roomloot", room.id() + " " + room.use().name().toLowerCase(Locale.ROOT) + " " + StationRooms.variantFor(plan.spec(), room)));
+                points.add(new NamedPoint(best.get(room.id()), "roomloot", room.id() + " " + room.use().name().toLowerCase(Locale.ROOT) + " " + StationRooms.variantFor(plan.spec(), room)));
     }
 
     /** True when a block of this kind stands anywhere in the room's interior. */
@@ -398,7 +402,7 @@ public final class StationStructure
         var style = StationStyle.of(plan.spec().maker(), plan.spec().seed());
         var out = new LinkedHashMap<BlockPos, BlockState>();
         var occupied = shell(plan, style, out, Integer.MIN_VALUE);
-        var points = new ArrayList<Piece.Point>();
+        var points = new ArrayList<NamedPoint>();
         for (var room : plan.rooms())
         {
             if (!StationRooms.furnishes(room.use()))
@@ -410,7 +414,7 @@ public final class StationStructure
                     break;
                 }
             var interior = room.interior();
-            points.add(new Piece.Point(new BlockPos((interior.x0() + interior.x1()) / 2, interior.y0(), (interior.z0() + interior.z1()) / 2), "room", room.id() + ":" + room.use().name().toLowerCase(Locale.ROOT)));
+            points.add(new NamedPoint(new BlockPos((interior.x0() + interior.x1()) / 2, interior.y0(), (interior.z0() + interior.z1()) / 2), "room", room.id() + ":" + room.use().name().toLowerCase(Locale.ROOT)));
         }
         // The lobby's outer wall is open, so a visitor walks straight in.
         for (var lobby : plan.rooms(Use.CORRIDOR))
@@ -452,7 +456,7 @@ public final class StationStructure
         for (var side : Direction.Plane.HORIZONTAL)
         {
             var next = out.get(at.relative(side));
-            if (next != null && !next.isAir() && bars.attachsTo(next, next.isFaceSturdy(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO, side.getOpposite())))
+            if (next != null && !next.isAir() && bars.attachsTo(next, next.isFaceSturdy(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, side.getOpposite())))
                 return true;
         }
         return false;
@@ -466,7 +470,7 @@ public final class StationStructure
         var block = style.ceiling.defaultBlockState();
         boolean beamsAcrossZ = o.x1() - o.x0() >= o.z1() - o.z0();
         // Ceiling beams lie flat along the line they span.
-        var beam = style.beam.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, beamsAcrossZ ? net.minecraft.core.Direction.Axis.Z : net.minecraft.core.Direction.Axis.X);
+        var beam = style.beam.defaultBlockState().setValue(RotatedPillarBlock.AXIS, beamsAcrossZ ? Direction.Axis.Z : Direction.Axis.X);
         var lines = pierLine(beamsAcrossZ ? o.x1() - o.x0() : o.z1() - o.z0(), style.pierSpacing);
         for (int x = o.x0(); x <= o.x1(); x++)
             for (int z = o.z0(); z <= o.z1(); z++)
@@ -789,7 +793,7 @@ public final class StationStructure
                     out.put(new BlockPos(fx, slab + 1, fz), style.floorA.defaultBlockState());
                 }
         }
-        var ladder = net.minecraft.world.level.block.Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING, facing);
+        var ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, facing);
         int top = room.y() + (room.levels() - 1) * StationPlan.PITCH + 2;
         for (int y = room.standY(); y <= top; y++)
             out.put(new BlockPos(x, y, z), ladder);

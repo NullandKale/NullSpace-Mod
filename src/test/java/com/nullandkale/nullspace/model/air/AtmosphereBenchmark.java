@@ -4,6 +4,8 @@ import java.lang.management.ManagementFactory;
 import java.nio.file.*;
 import java.util.*;
 
+import com.sun.management.ThreadMXBean;
+
 /** Opt-in repeatable microbenchmark. Timing is evidence, never a flaky build/test threshold. */
 public final class AtmosphereBenchmark
 {
@@ -39,7 +41,7 @@ public final class AtmosphereBenchmark
         boolean[] breached = hull.clone();
         breached[Atmosphere.index(4, 16, 16)] = false;
         fixtures.add(new Fixture("breached-cabin", breached, air.clone()));
-        var bean = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        var bean = (ThreadMXBean) ManagementFactory.getThreadMXBean();
         boolean allocations = bean.isThreadAllocatedMemorySupported();
         if (allocations && !bean.isThreadAllocatedMemoryEnabled())
             bean.setThreadAllocatedMemoryEnabled(true);

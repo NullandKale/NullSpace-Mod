@@ -3,6 +3,8 @@ package com.nullandkale.nullspace.perf;
 import com.nullandkale.nullspace.core.save.*;
 import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
@@ -14,7 +16,7 @@ import com.google.gson.*;
 /** A fixture JVM, a seeding JVM halted without cleanup, then a fresh measured startup JVM. */
 final class PerfStartup
 {
-    static void fixture(GameTestHelper ctx, PerfWorld world, Path output) throws java.io.IOException
+    static void fixture(GameTestHelper ctx, PerfWorld world, Path output) throws IOException
     {
         var store = WorldStore.get(world.server());
         var fixture = new CompoundTag();
@@ -34,7 +36,7 @@ final class PerfStartup
         ctx.succeed();
     }
 
-    static void run(GameTestHelper ctx, String scenario, Path output) throws java.io.IOException
+    static void run(GameTestHelper ctx, String scenario, Path output) throws IOException
     {
         var server = ctx.getLevel().getServer();
         var store = WorldStore.get(server);
@@ -47,7 +49,7 @@ final class PerfStartup
             {
                 var journal = new CompoundTag();
                 journal.putInt("version", Journals.VERSION);
-                journal.putString("id", UUID.nameUUIDFromBytes(("perf-startup-" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+                journal.putString("id", UUID.nameUUIDFromBytes(("perf-startup-" + i).getBytes(StandardCharsets.UTF_8)).toString());
                 journal.putLong("sequence", sequence + i);
                 journal.putString("kind", "RECORD");
                 journal.putString("operation", "startup-fixture");

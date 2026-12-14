@@ -164,10 +164,10 @@ public final class GalaxyPlan
         }
     }
 
-    /** What a zone starts with: a Waypoint Station, a Manufacturer Exchange, salvage ships. */
-    public record Population(boolean waypoint, boolean exchange, int salvage)
+    /** What a zone starts with: an orbital station, salvage ships. */
+    public record Population(boolean station, int salvage)
     {
-        public static final Population NONE = new Population(false, false, 0);
+        public static final Population NONE = new Population(false, 0);
     }
 
     /**
@@ -179,7 +179,7 @@ public final class GalaxyPlan
     {
         var random = new Random(galaxy.seed() ^ 0x70b17a7e5eedL);
         var out = new LinkedHashMap<String, Population>();
-        out.put(LocalSpaces.HOME, new Population(true, true, 1));
+        out.put(LocalSpaces.HOME, new Population(true, 1));
         var candidates = new ArrayList<String>();
         for (var s : galaxy.systems().subList(1, galaxy.systems().size()))
         {
@@ -193,7 +193,7 @@ public final class GalaxyPlan
         Collections.shuffle(candidates, random);
         int stations = Math.min(candidates.size(), 2 + random.nextInt(2));
         for (int i = 0; i < stations; i++)
-            out.put(candidates.get(i), new Population(i % 2 == 0, i % 2 == 1, 0));
+            out.put(candidates.get(i), new Population(true, 0));
         var features = new ArrayList<>(galaxy.features());
         Collections.shuffle(features, random);
         int derelicts = 1 + random.nextInt(2);
@@ -203,7 +203,7 @@ public final class GalaxyPlan
                 break;
             if (out.containsKey(f.id()))
                 continue;
-            out.put(f.id(), new Population(false, false, 1));
+            out.put(f.id(), new Population(false, 1));
             derelicts--;
         }
         return Collections.unmodifiableMap(out);
@@ -501,28 +501,6 @@ public final class GalaxyPlan
                 return name;
         }
         return "Nova " + (galaxy.systems().size() + 1);
-    }
-
-    /** Repair older saved charts without rerolling their systems or replacing an assigned surface. */
-    public static Galaxy repairMissingLandings(Galaxy galaxy)
-    {
-        var systems = new ArrayList<StarSystem>();
-        boolean changed = false;
-        for (var system : galaxy.systems())
-        {
-            var bodies = new ArrayList<Body>();
-            for (var body : system.bodies())
-            {
-                if (body.surface() == null && body.type().surface)
-                {
-                    body = new Body(body.id(), body.name(), body.type(), body.parent(), body.orbitRadius(), body.angle(), body.radius(), body.color(), body.seed(), planetDimension(body.id()));
-                    changed = true;
-                }
-                bodies.add(body);
-            }
-            systems.add(new StarSystem(system.id(), system.name(), system.x(), system.y(), system.spectralClass(), system.color(), system.starRadius(), system.seed(), bodies));
-        }
-        return changed ? new Galaxy(galaxy.seed(), systems, galaxy.features()) : galaxy;
     }
 
     public static String planetDimension(String body)

@@ -3,12 +3,14 @@ package com.nullandkale.nullspace.dev;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.PadComputerBlock;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.dev.gallery.ShipGallery;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -17,6 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
@@ -64,7 +67,7 @@ public final class SphereLab
         return new PadScanner.Pad(b.getX(), b.getX() + 31, b.getY(), b.getZ(), b.getZ() + 31);
     }
 
-    public static Annex ensure(MinecraftServer server, ShipGallery.Gallery gallery) throws java.io.IOException
+    public static Annex ensure(MinecraftServer server, ShipGallery.Gallery gallery) throws IOException
     {
         Path marker = server.getWorldPath(LevelResource.ROOT).resolve("nullspace-sphere-lab-v1.nbt");
         if (Files.exists(marker))
@@ -138,7 +141,7 @@ public final class SphereLab
     }
 
     /** Test fixtures share the production geometry and real registry validation. */
-    public static void buildPad(ServerLevel level, BlockPos b, String name) throws java.io.IOException
+    public static void buildPad(ServerLevel level, BlockPos b, String name) throws IOException
     {
         for (int x = -1; x <= 32; x++)
             for (int z = -1; z <= 32; z++)
@@ -175,7 +178,7 @@ public final class SphereLab
                 for (var entity : level.getChunk(cx, cz).getBlockEntities().values())
                 {
                     var at = entity.getBlockPos().subtract(b);
-                    if (entity instanceof net.minecraft.world.Container container && at.getX() >= 0 && at.getX() < 32 && at.getY() >= 0 && at.getY() <= 32 && at.getZ() >= 0 && at.getZ() < 32)
+                    if (entity instanceof Container container && at.getX() >= 0 && at.getX() < 32 && at.getY() >= 0 && at.getY() <= 32 && at.getZ() >= 0 && at.getZ() < 32)
                         container.clearContent();
                 }
         for (int x = 0; x < 32; x++)
@@ -246,7 +249,7 @@ public final class SphereLab
             {
                 var at = b.offset(x, floor + 1, 15);
                 level.setBlock(at, Blocks.BARREL.defaultBlockState(), 18);
-                ((net.minecraft.world.Container) level.getBlockEntity(at)).setItem(0, new ItemStack(x == 6 ? Items.IRON_INGOT : Items.DIAMOND, deck + 1));
+                ((Container) level.getBlockEntity(at)).setItem(0, new ItemStack(x == 6 ? Items.IRON_INGOT : Items.DIAMOND, deck + 1));
             }
             ShipGallery.label(level, b.offset(15, floor + 1, 20), DyeColor.BLUE, "DECK " + (deck + 1), deck == 2 ? "BRIDGE" : deck == 4 ? "OBSERVATION" : "STAIR HALL", "Stairs alternate", "Close all doors");
         }

@@ -4,8 +4,12 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.JourneyService;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.model.space.BrokenRocks;
 import com.nullandkale.nullspace.model.space.CelestialLayout;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
@@ -195,7 +199,7 @@ public final class SceneCatalog
      */
     private static CompoundTag regrown(MinecraftServer server, CompoundTag region)
     {
-        if (com.nullandkale.nullspace.model.space.BrokenRocks.regrow(region, server.overworld().getGameTime()))
+        if (BrokenRocks.regrow(region, server.overworld().getGameTime()))
             WorldStore.get(server).requestSave();
         return region;
     }
@@ -203,7 +207,7 @@ public final class SceneCatalog
     private static CompoundTag body(String kind, String name, double x, double y, double z, double radius, int color, boolean emission)
     {
         var b = new CompoundTag();
-        b.putString("id", java.util.UUID.nameUUIDFromBytes(("nullspace:" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+        b.putString("id", UUID.nameUUIDFromBytes(("nullspace:" + name).getBytes(StandardCharsets.UTF_8)).toString());
         b.putString("kind", kind);
         b.putString("name", name);
         b.putDouble("x", x);

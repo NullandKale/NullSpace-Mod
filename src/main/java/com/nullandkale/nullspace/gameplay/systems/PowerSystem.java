@@ -1,8 +1,16 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
+import com.nullandkale.nullspace.content.machine.MachineMenu;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.model.air.SpatialAir;
+import com.nullandkale.nullspace.gameplay.docking.DockingService;
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
+import com.nullandkale.nullspace.gameplay.navigation.CourseService;
+import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
+import com.nullandkale.nullspace.gameplay.rocks.DroneBayBlockEntity;
+import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 import com.nullandkale.nullspace.model.power.MachinePower;
 import com.nullandkale.nullspace.model.power.PowerBus;
 
@@ -42,7 +50,7 @@ final class PowerSystem
         if (state.is(ModBlocks.WEAPON))
             return MachinePower.Kind.WEAPONS;
         // A Drone Bay is its own kind: it draws only while its drones are out (playtest, December 6).
-        if (state.is(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP))
+        if (state.is(FarmBlocks.DRONE_BAY))
             return MachinePower.Kind.DRONES;
         return null;
     }
@@ -60,13 +68,13 @@ final class PowerSystem
         if (ship.getIntOr("thrustDemand", 0) > 0)
             return true;
         String id = ship.getStringOr("id", "");
-        return com.nullandkale.nullspace.gameplay.navigation.NavigationService.pending(level.getServer(), id) || com.nullandkale.nullspace.gameplay.navigation.CourseService.active(ship) || com.nullandkale.nullspace.gameplay.docking.DockingService.engaged(ship);
+        return NavigationService.pending(level.getServer(), id) || CourseService.active(ship) || DockingService.engaged(ship);
     }
 
     /** True while an Air Supply is filling: the room at its outlet is below full air, or a canister in it is not yet full. */
     static boolean filling(ServerLevel level, CompoundTag ship, ShipRuntime r, BlockPos pos)
     {
-        if (level.getBlockEntity(pos) instanceof com.nullandkale.nullspace.content.machine.MachineBlockEntity machine && machine.canisterFilling())
+        if (level.getBlockEntity(pos) instanceof MachineBlockEntity machine && machine.canisterFilling())
             return true;
         if (r.air == null || r.atmosphere == null)
             return true;
@@ -80,10 +88,10 @@ final class PowerSystem
     /** True while someone looks through a camera, monitor or scanner: a camera view leased from it, or its screen open. */
     static boolean viewed(ServerLevel level, BlockPos pos)
     {
-        if (com.nullandkale.nullspace.gameplay.scene.SceneService.viewing(level.getServer(), level, pos))
+        if (SceneService.viewing(level.getServer(), level, pos))
             return true;
         for (var player : level.players())
-            if (player.containerMenu instanceof com.nullandkale.nullspace.content.machine.MachineMenu menu && menu.at.equals(pos))
+            if (player.containerMenu instanceof MachineMenu menu && menu.at.equals(pos))
                 return true;
         return false;
     }
@@ -97,7 +105,7 @@ final class PowerSystem
             case AIR -> filling(level, ship, r, p);
             case ENGINES -> thrusting;
             case CAMERAS -> viewed(level, p);
-            case DRONES -> level.getBlockEntity(p) instanceof com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity bay && bay.dronesOut() > 0;
+            case DRONES -> level.getBlockEntity(p) instanceof DroneBayBlockEntity bay && bay.dronesOut() > 0;
             default -> false;
         };
     }
@@ -173,7 +181,7 @@ final class PowerSystem
         int dischargeRate = batteries.stream().mapToInt(b -> Math.min(chargeStep(level, ship, b), b.getIntOr("energy", 0))).sum();
         int output = r.equipment.stream().filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR) && active(r, p)).mapToInt(p -> FuelSystem.generatorOutput(FuelSystem.tier(level, p))).sum();
         // A lit warp core gives its station power with no fuel, before any generator burns.
-        int cores = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores);
+        int cores = WarpCores.power(level, ship, r.cores);
         int supply = (s.getBooleanOr("supplyDisabled", false) ? 0 : Math.min(output, FuelSystem.available(level, ship))) + cores;
         output += cores;
         int wanted = loads.stream().mapToInt(l -> Math.min(l.allowance(), l.demand())).sum();
@@ -185,7 +193,7 @@ final class PowerSystem
         var allocation = allocate(level, ship, r);
         r.power = allocation.result();
         // The warp cores' power is used first and burns nothing; the generators burn fuel for the rest.
-        int used = Math.max(0, r.power.generated() - r.power.curtailed() - com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores));
+        int used = Math.max(0, r.power.generated() - r.power.curtailed() - WarpCores.power(level, ship, r.cores));
         for (var position : r.equipment)
             if (used > 0 && level.getBlockState(position).is(ModBlocks.GENERATOR) && active(r, position))
             {

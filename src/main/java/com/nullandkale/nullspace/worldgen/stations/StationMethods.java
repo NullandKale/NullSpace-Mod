@@ -780,7 +780,7 @@ final class StationMethods
         var docking = new ArrayList<Room>();
         // A hab's wings run along the chain: the rooms of one wing come one after another.
         if (b.wings != null)
-            pending.sort(java.util.Comparator.comparing((Item i) -> !i.required()).thenComparingInt(i -> b.wings.indexOf(HabPlanner.Wing.of(i.use()))));
+            pending.sort(Comparator.comparing((Item i) -> !i.required()).thenComparingInt(i -> b.wings.indexOf(HabPlanner.Wing.of(i.use()))));
         // Dock halls keep their sides free for berths. Berth approaches are 34 blocks wide, so dock halls
         // repeat on a stride; every other hall takes a mirrored pair of rooms.
         int pitch = hall + passage - 2;

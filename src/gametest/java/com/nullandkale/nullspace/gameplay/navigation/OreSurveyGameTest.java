@@ -1,7 +1,9 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestWaits;
+
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
-import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -13,10 +15,10 @@ public final class OreSurveyGameTest
     public void eachScannerTierFindsMoreOreFartherOffAndOnlyTheTopTierFindsDebris(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var center = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var center = TestPlaces.ground(ctx, 80);
         for (int cx = -5; cx <= 5; cx++)
             for (int cz = -5; cz <= 5; cz++)
-                com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, true);
+                TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, true);
         try
         {
             for (int cx = -5; cx <= 5; cx++)
@@ -50,7 +52,7 @@ public final class OreSurveyGameTest
         {
             for (int cx = -5; cx <= 5; cx++)
                 for (int cz = -5; cz <= 5; cz++)
-                    com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, false);
+                    TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, false);
         }
     }
 }

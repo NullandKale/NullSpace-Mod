@@ -5,6 +5,9 @@ import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.google.gson.*;
 
@@ -41,7 +44,7 @@ public final class ContentCatalog
         }
     }
 
-    private static <T> List<T> unique(List<T> values, java.util.function.Function<T, String> id)
+    private static <T> List<T> unique(List<T> values, Function<T, String> id)
     {
         var seen = new HashSet<String>();
         for (T value : values)
@@ -60,7 +63,7 @@ public final class ContentCatalog
     public static final List<PlanetDefinition> SURFACE_POOL = surfacePool();
 
     /** Every surface dimension, keyed by surface id: Sol's fixed worlds, then the pool. */
-    public static final List<PlanetDefinition> SURFACES = java.util.stream.Stream.concat(PLANETS.stream(), SURFACE_POOL.stream()).toList();
+    public static final List<PlanetDefinition> SURFACES = Stream.concat(PLANETS.stream(), SURFACE_POOL.stream()).toList();
 
     private static List<PlanetDefinition> surfacePool()
     {
@@ -109,8 +112,8 @@ public final class ContentCatalog
         return unique(values, PlanetDefinition::id);
     }
 
-    private static final Map<String, EquipmentDefinition> EQUIPMENT_BY_ID = EQUIPMENT.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(EquipmentDefinition::id, d -> d));
-    private static final Map<String, PlanetDefinition> PLANETS_BY_ID = SURFACES.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(PlanetDefinition::id, d -> d));
+    private static final Map<String, EquipmentDefinition> EQUIPMENT_BY_ID = EQUIPMENT.stream().collect(Collectors.toUnmodifiableMap(EquipmentDefinition::id, d -> d));
+    private static final Map<String, PlanetDefinition> PLANETS_BY_ID = SURFACES.stream().collect(Collectors.toUnmodifiableMap(PlanetDefinition::id, d -> d));
 
     public static Optional<EquipmentDefinition> equipment(String id)
     {

@@ -8,9 +8,11 @@ import java.util.*;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
@@ -178,7 +180,7 @@ public final class MonitorRenderer
             if (face == null)
                 face = Direction.NORTH;
             // One centimetre in front of the opaque face, with normal world depth testing.
-            var center = new net.minecraft.world.phys.Vec3(display.getDoubleOr("centerX", pos.getX() + .5), display.getDoubleOr("centerY", pos.getY() + .5), display.getDoubleOr("centerZ", pos.getZ() + .5)).add(face.getStepX() * (display.getBooleanOr("mounted", false) ? -.37 : .51), 0, face.getStepZ() * (display.getBooleanOr("mounted", false) ? -.37 : .51)).subtract(camera.pos);
+            var center = new Vec3(display.getDoubleOr("centerX", pos.getX() + .5), display.getDoubleOr("centerY", pos.getY() + .5), display.getDoubleOr("centerZ", pos.getZ() + .5)).add(face.getStepX() * (display.getBooleanOr("mounted", false) ? -.37 : .51), 0, face.getStepZ() * (display.getBooleanOr("mounted", false) ? -.37 : .51)).subtract(camera.pos);
             var right = new Vector3f(face.getStepZ() * .49f * display.getIntOr("wallWidth", 1), 0, -face.getStepX() * .49f * display.getIntOr("wallWidth", 1));
             var up = new Vector3f(0, .49f * display.getIntOr("wallHeight", 1), 0);
             var c = new Vector3f((float) center.x, (float) center.y, (float) center.z);
@@ -208,7 +210,7 @@ public final class MonitorRenderer
             pass.drawIndexed(info.indexCount(), 1, info.firstIndex(), info.baseVertex(), 0);
         }
         RenderSystem.bindDefaultUniforms(pass);
-        var atlas = Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+        var atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
         pass.setUniform("Sampler0", atlas.getTextureView(), atlas.getSampler());
     }
 

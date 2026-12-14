@@ -4,8 +4,12 @@ import com.nullandkale.nullspace.content.ContentCatalog;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.defence.DefenceBlocks;
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
 import com.nullandkale.nullspace.gameplay.habs.HabVessels;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
+import com.nullandkale.nullspace.gameplay.trees.GoldenTrees;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 
 import java.util.*;
 
@@ -14,7 +18,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import static com.nullandkale.nullspace.gameplay.systems.ShipSystems.*;
 
@@ -23,7 +30,7 @@ final class DeviceInventory
     static boolean device(Block block)
     {
         // The Drone Bay is a farm block but ship equipment: it draws power while its drones are out.
-        return block instanceof DoorBlock || block instanceof TrapDoorBlock || block == com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP || block instanceof ModBlocks.Machine && ContentCatalog.equipment(BuiltInRegistries.BLOCK.getKey(block).getPath()).map(d -> d.has("device")).orElse(false);
+        return block instanceof DoorBlock || block instanceof TrapDoorBlock || block == FarmBlocks.DRONE_BAY || block instanceof ModBlocks.Machine && ContentCatalog.equipment(BuiltInRegistries.BLOCK.getKey(block).getPath()).map(d -> d.has("device")).orElse(false);
     }
 
     static void rebuild(ServerLevel level, CompoundTag ship, ShipRuntime r)
@@ -75,10 +82,10 @@ final class DeviceInventory
             }
         }
         r.equipment = scanned.stream().filter(p -> device(level.getBlockState(p).getBlock())).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
-        r.turrets = scanned.stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.SALVAGE_TURRET)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
-        r.bays = scanned.stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.REPAIR_BAY)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
-        r.cores = scanned.stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
-        r.trees = scanned.stream().filter(p -> com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(level.getBlockState(p).getBlock())).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
+        r.turrets = scanned.stream().filter(p -> level.getBlockState(p).is(DefenceBlocks.SALVAGE_TURRET)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
+        r.bays = scanned.stream().filter(p -> level.getBlockState(p).is(DefenceBlocks.REPAIR_BAY)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
+        r.cores = scanned.stream().filter(p -> level.getBlockState(p).is(WarpCores.WARP_CORE)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
+        r.trees = scanned.stream().filter(p -> GoldenTrees.isTrunk(level.getBlockState(p).getBlock())).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
         r.base = base;
         r.devices.clear();
         for (Tag tag : devices)
@@ -93,9 +100,9 @@ final class DeviceInventory
     }
 
     /** True for a block a large vessel keeps in its candidates: it is something the systems act on. */
-    static boolean candidate(net.minecraft.world.level.block.state.BlockState state)
+    static boolean candidate(BlockState state)
     {
-        return device(state.getBlock()) || state.is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.SALVAGE_TURRET) || state.is(com.nullandkale.nullspace.gameplay.defence.DefenceBlocks.REPAIR_BAY) || com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()) || state.is(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE);
+        return device(state.getBlock()) || state.is(DefenceBlocks.SALVAGE_TURRET) || state.is(DefenceBlocks.REPAIR_BAY) || GoldenTrees.isTrunk(state.getBlock()) || state.is(WarpCores.WARP_CORE);
     }
 
     /** Finds a large vessel's own blocks and its candidates: the candidates were saved with it, and are found among its blocks only when it has none saved. */
@@ -105,10 +112,10 @@ final class DeviceInventory
         var saved = state(ship).getLongArray("candidates");
         if (saved.isPresent())
         {
-            r.candidates = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(saved.get());
+            r.candidates = new LongOpenHashSet(saved.get());
             return;
         }
-        r.candidates = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        r.candidates = new LongOpenHashSet();
         var at = new BlockPos.MutableBlockPos();
         for (long packed : r.members)
         {

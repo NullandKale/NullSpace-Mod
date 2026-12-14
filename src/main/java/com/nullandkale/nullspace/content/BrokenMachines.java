@@ -1,6 +1,10 @@
 package com.nullandkale.nullspace.content;
 
+import com.nullandkale.nullspace.gameplay.pads.PadComputers;
+
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -18,6 +22,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -38,9 +46,9 @@ public final class BrokenMachines
     public static final Block PAD_COMPUTER = broken("pad_computer", "pad computer");
 
     /** The block entity every wreck carries, so it can smoke on the client. */
-    public static final net.minecraft.world.level.block.entity.BlockEntityType<WreckBlockEntity> TYPE = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:wreck"), new net.minecraft.world.level.block.entity.BlockEntityType<>(WreckBlockEntity::new, java.util.Set.of(ENGINE, GENERATOR, AIR_SUPPLY, PAD_COMPUTER)));
+    public static final BlockEntityType<WreckBlockEntity> TYPE = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:wreck"), new BlockEntityType<>(WreckBlockEntity::new, Set.of(ENGINE, GENERATOR, AIR_SUPPLY, PAD_COMPUTER)));
 
-    private static final Map<Block, Block> BROKEN = Map.of(ModBlocks.ENGINE, ENGINE, ModBlocks.GENERATOR, GENERATOR, ModBlocks.AIR_SUPPLY, AIR_SUPPLY, com.nullandkale.nullspace.gameplay.pads.PadComputers.BLOCK, PAD_COMPUTER);
+    private static final Map<Block, Block> BROKEN = Map.of(ModBlocks.ENGINE, ENGINE, ModBlocks.GENERATOR, GENERATOR, ModBlocks.AIR_SUPPLY, AIR_SUPPLY, PadComputers.BLOCK, PAD_COMPUTER);
 
     /** The wreck of a working machine, or null when the machine has no broken form. */
     public static Block of(Block working)
@@ -57,7 +65,7 @@ public final class BrokenMachines
     {
         var id = Identifier.parse("nullspace:broken_" + name);
         var block = Registry.register(BuiltInRegistries.BLOCK, id, new Wreck(label, BlockBehaviour.Properties.of().strength(2).setId(ResourceKey.create(Registries.BLOCK, id))));
-        var lore = new ItemLore(java.util.List.of(Component.literal("Burnt out and useless"), Component.literal("Mine it, craft a " + label + ", and place that here")));
+        var lore = new ItemLore(List.of(Component.literal("Burnt out and useless"), Component.literal("Mine it, craft a " + label + ", and place that here")));
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).useBlockDescriptionPrefix().component(DataComponents.LORE, lore)));
         return block;
     }
@@ -66,7 +74,7 @@ public final class BrokenMachines
     {
     }
 
-    private static final class Wreck extends ModBlocks.Machine implements net.minecraft.world.level.block.EntityBlock
+    private static final class Wreck extends ModBlocks.Machine implements EntityBlock
     {
         private final String label;
 
@@ -77,16 +85,16 @@ public final class BrokenMachines
         }
 
         @Override
-        public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(BlockPos at, BlockState state)
+        public BlockEntity newBlockEntity(BlockPos at, BlockState state)
         {
             return new WreckBlockEntity(at, state);
         }
 
         @SuppressWarnings("unchecked")
         @Override
-        public <T extends net.minecraft.world.level.block.entity.BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(Level level, BlockState state, net.minecraft.world.level.block.entity.BlockEntityType<T> type)
+        public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type)
         {
-            return level.isClientSide() && type == TYPE ? (net.minecraft.world.level.block.entity.BlockEntityTicker<T>) (net.minecraft.world.level.block.entity.BlockEntityTicker<WreckBlockEntity>) WreckBlockEntity::clientTick : null;
+            return level.isClientSide() && type == TYPE ? (BlockEntityTicker<T>) (BlockEntityTicker<WreckBlockEntity>) WreckBlockEntity::clientTick : null;
         }
 
         @Override

@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.testing;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -51,7 +52,7 @@ public final class QueuedServerTests
     private final Map<String, List<GameTestInfo>> running = new LinkedHashMap<>();
     private final Set<String> failedToStart = new HashSet<>();
     /** The finished tests whose structure chunks were let go (TestWaits.releaseStructure). */
-    private final Set<GameTestInfo> released = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<GameTestInfo> released = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean drained;
 
     private QueuedServerTests(MinecraftServer server, ServerLevel level)
@@ -212,7 +213,7 @@ public final class QueuedServerTests
      */
     public static double laneHeight(GameTestHelper ctx)
     {
-        var info = ((com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor) ctx).nullspace$testInfo();
+        var info = ((GameTestHelperAccessor) ctx).nullspace$testInfo();
         if (active == null || info == null)
             return 0;
         Integer lane = active.lanes.get(info);

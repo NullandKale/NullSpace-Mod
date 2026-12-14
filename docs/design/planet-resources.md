@@ -1,6 +1,6 @@
 # Planet resources: what each world is for
 
-**Status (November 25): design, not built.** The decisions below are the owner's, from the November 25 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Numbers are placeholders to tune in playtests. What a new player has, finds and is told at the start is in [the first hour](first-hour.md). The build order is in [the build plan](../development/first-hour-build-plan.md).
+**Status: built in 0.10.0 (December); the alien plants were added December 7 and 8.** The decisions below are the owner's, from the November 25 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Numbers are placeholders to tune in playtests. What a new player has, finds and is told at the start is in [the first hour](first-hour.md). The build order is in [the build plan](../history/first-hour-build-plan.md).
 
 NullSpace adds the ship and the places; Minecraft supplies the things. A planet is worth visiting for which vanilla things it has, and a harder planet is worth more. The mod stays minimal and plays well with other mods.
 
@@ -117,7 +117,7 @@ Before the alien plants, an airless planet offered no food and no wood of its ow
   | Cinder stem | dark oak |
 
 - **How many** (Claude's numbers, to tune in playtest): rustwood and ghostbirch one tree in three chunks, frostpine and blightwood one a chunk, the cinder fungus three tries a chunk (only on basalt), a berry patch in one chunk in twelve, two patches of grass, ferns or roots a chunk, a few brambles a chunk, and a patch of each cap in one chunk in four.
-- **Review:** `/nullspace shipyard plants` builds a plot for each world on its ground, with the tree grown by the world's own feature and every block on a labelled row, the log's planks beside it and the bushes young and ripe ([`PlantGallery`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/PlantGallery.java)). It stands on Terra, which is no alien plant's home, so nothing in it grows.
+- **Review:** `/nullspace shipyard plants` builds a plot for each world on its ground, with the tree grown by the world's own feature and every block on a labelled row, the log's planks beside it and the bushes young and ripe ([`PlantGallery`](../../src/main/java/com/nullandkale/nullspace/dev/gallery/PlantGallery.java)). It stands on Terra, which is no alien plant's home, so nothing in it grows.
 
 *Built (chunks 2 and 3):* the generation script clears every airless biome's plants, in every step, keeping only its springs. [`PlantAir`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PlantAir.java) decides where a plant may grow; [`PlantAirMixin`](../../src/main/java/com/nullandkale/nullspace/core/mixin/PlantAirMixin.java) stops random-tick growth, [`BoneMealAirMixin`](../../src/main/java/com/nullandkale/nullspace/core/mixin/BoneMealAirMixin.java) bone meal, and the golden apple tree grows no apples without air ([`TreeBlockEntity`](../../src/main/java/com/nullandkale/nullspace/gameplay/trees/TreeBlockEntity.java)).
 
@@ -178,14 +178,18 @@ Where each comes from:
 | Material | Breathable planets | Airless planets |
 | --- | --- | --- |
 | Stone | the kit's water and lava, the ground | the kit's water and lava, the ground |
-| Wood | trees, the kit's sapling | the ship only ([soft locks](first-hour.md#soft-locks)) |
+| Wood | trees, the kit's sapling | each type's alien tree ([plants](#plants)) |
 | Iron, copper, redstone | ore, our mobs | ore, our mobs |
 | Sand | Desert's and Ocean's ground; Jungle's shores and the sand under its water | our mobs |
 | Fuel | wood, charcoal, kelp, coal ore | coal ore, lava |
 
 [`PlanetEscapeGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/PlanetEscapeGameTest.java) reads the real recipe files and each type's ground, ores, seas and mob drops, and fails if any type has a material with no source. It is a native test so that it reads the recipes and the mob drops the game really uses.
 
-## How it works today
+**How much lies within the tether (survey, December 11).** The opt-in `repairMaterialsNearEachPlanetTypesLanding` in [`FirstHourSurveyGameTest`](../../src/review/java/com/nullandkale/nullspace/gameplay/start/FirstHourSurveyGameTest.java) counts, within 72 blocks of two spots on each type, the ore at any depth and the sand, logs and stone near the surface, and fails if a spot is short of a small crash's repair. Every type has thousands of iron, copper, redstone and coal ore blocks under each spot, and stone everywhere. Jungle has sand at both spots (16 blocks at one, its shores; tens of thousands at the other), so it needs no change. Wood is the one gap: at one of the two Toxic spots no tree stands within the tether, and on an airless world the alien trees are the only wood (the kit's sapling needs air). Ocean has no trees near either spot either, but it breathes, so the kit's sapling and dirt grow wood. *Open:* how an airless crash always has a tree in reach.
+
+## How it worked before this design
+
+Kept for the reasons behind the changes; the sections above describe the game now.
 
 - **Planets are copies of vanilla biomes by type**, written by [`generate_planet_surfaces.py`](../../scripts/art/generate_planet_surfaces.py). Toxic uses Barren's terrain, biomes and ores; it differs only in name and chart colour. Luna is Barren and Ares is Desert.
 - **Every type has the same ores**: coal, iron, copper, gold, redstone, lapis and diamond. Barren adds emerald; Lava adds ancient debris, quartz, Nether gold and magma.
@@ -195,7 +199,7 @@ Where each comes from:
 - **Airless spawns** were vanilla zombies, skeletons, strays, zombie villagers and wither skeletons dressed in the suit when they appeared, plus the stowaways and the repair bot, and only on airless planets did they drop salvage (about 3.4 items a kill, as ingots, redstone and glass). Breathable planets spawned only vanilla mobs. *(Changed in chunk 4.)*
 - **The region danger** is the zone's score capped at 3 (built in chunk 1; until then it went by light-years from Sol). It sets derelict defenders and their gear, distress calls, site condition and site loot ([star systems](star-systems.md#danger), [FTL journeys](ftl-journeys.md#danger)).
 
-## What to build
+## What was built
 
 - **Planet data** ([`generate_planet_surfaces.py`](../../scripts/art/generate_planet_surfaces.py)): signature ores per type with larger veins; no vegetation on airless types; sand on the jungle's shores and under its water; Toxic's own biomes.
 - **Richness** ([`OreRichness`](../../src/main/java/com/nullandkale/nullspace/worldgen/OreRichness.java)): vein size and lift from the score instead of vein count and lift from the light-year band.

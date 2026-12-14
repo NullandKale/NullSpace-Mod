@@ -2,7 +2,10 @@ package com.nullandkale.nullspace.render.compute;
 
 import com.nullandkale.nullspace.NullSpaceClient;
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
+import com.nullandkale.nullspace.gameplay.farms.FarmMachines;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
+import com.nullandkale.nullspace.gameplay.rocks.DroneBayBlockEntity;
 import com.nullandkale.nullspace.gameplay.rocks.Rocks;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
@@ -10,13 +13,16 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.space.BrokenRocks;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
+import com.nullandkale.nullspace.render.effects.DroneTripRenderer;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestVessels;
+import com.nullandkale.nullspace.ui.screen.FarmScreen;
 import com.nullandkale.nullspace.ui.screen.ViewportScreen;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +32,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.Vec3;
 
@@ -64,7 +72,7 @@ public final class RockSyncClientGameTest implements FabricClientGameTest
             BlockPos[] shipBase = {BlockPos.ZERO};
             world.getServer().runOnServer(server ->
             {
-                zone[0] = StarSystems.galaxy(server).features().stream().filter(f -> ROCKY.contains(f.type())).min(java.util.Comparator.comparingInt(f -> ROCKY.indexOf(f.type()))).orElseThrow().id();
+                zone[0] = StarSystems.galaxy(server).features().stream().filter(f -> ROCKY.contains(f.type())).min(Comparator.comparingInt(f -> ROCKY.indexOf(f.type()))).orElseThrow().id();
                 var rocks = SpaceDefinitionCodec.decode(SceneCatalog.region(server, zone[0])).instances();
                 // A rock of the dense field near the arrival point, big enough to fill part of the view from 30 blocks.
                 for (int i = 0; i < rocks.size() && rock[0] < 0; i++)
@@ -145,15 +153,15 @@ public final class RockSyncClientGameTest implements FabricClientGameTest
             {
                 var level = server.getLevel(TravelService.SPACE);
                 var at = shipBase[0].offset(2, 3, 3);
-                level.setBlock(at, com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP.defaultBlockState(), 18);
-                var scoop = (com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity) level.getBlockEntity(at);
-                scoop.setItem(0, new net.minecraft.world.item.ItemStack(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.DRONE_ITEM, com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.DRONES));
-                com.nullandkale.nullspace.gameplay.farms.FarmMachines.start(level, at);
+                level.setBlock(at, FarmBlocks.DRONE_BAY.defaultBlockState(), 18);
+                var scoop = (DroneBayBlockEntity) level.getBlockEntity(at);
+                scoop.setItem(0, new ItemStack(FarmBlocks.DRONE_ITEM, DroneBayBlockEntity.DRONES));
+                FarmMachines.start(level, at);
                 world.getConnection().getServerPlayer().openMenu(scoop);
             });
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.FarmScreen);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof FarmScreen);
             ClientWaits.rendered(c);
-            c.takeScreenshot("nullspace-cargo-scoop-screen");
+            c.takeScreenshot("nullspace-drone-bay-screen");
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().closeContainer());
 
             // The drones as a player sees them (playtest, December 6: "are they visible when they mine?"): the roof above the bay opened, the player stands on
@@ -161,12 +169,12 @@ public final class RockSyncClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server ->
             {
                 var level = server.getLevel(TravelService.SPACE);
-                level.setBlock(shipBase[0].offset(2, 6, 3), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                level.setBlock(shipBase[0].offset(2, 6, 3), Blocks.AIR.defaultBlockState(), 18);
                 var p = world.getConnection().getServerPlayer();
                 p.teleportTo(level, shipBase[0].getX() + 1.5, shipBase[0].getY() + 7, shipBase[0].getZ() + 3.5, Set.of(), -90, 5, true);
             });
             ClientWaits.teleported(world);
-            ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.effects.DroneTripRenderer.mining() > 0);
+            ClientWaits.waitFor(c, mc -> DroneTripRenderer.mining() > 0);
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-drones-mining");
         }

@@ -2,8 +2,12 @@ package com.nullandkale.nullspace.testing.mixin;
 
 import com.nullandkale.nullspace.testing.QueuedServerTests;
 
+import java.util.List;
+
+import net.minecraft.gametest.framework.GameTestBatch;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.gametest.framework.MultipleTestTracker;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
 import com.google.common.base.Stopwatch;
@@ -28,14 +32,14 @@ abstract class GameTestServerQueueMixin
     private Stopwatch stopwatch;
 
     @Inject(method = "evaluateTestsToRun", at = @At("HEAD"), cancellable = true)
-    private void nullspace$selectExplicitDrivers(net.minecraft.server.MinecraftServer server, CallbackInfoReturnable<java.util.List<net.minecraft.gametest.framework.GameTestBatch>> info)
+    private void nullspace$selectExplicitDrivers(MinecraftServer server, CallbackInfoReturnable<List<GameTestBatch>> info)
     {
         // These batches are replaced by our queue. Vanilla removes manualOnly
         // tests even from an explicit selection and exits before startTests.
         // Let the queue validate and apply that selection, including drivers.
         String selection = System.getProperty("fabric-api.gametest.filter", "");
         if (!selection.isBlank())
-            info.setReturnValue(java.util.List.of());
+            info.setReturnValue(List.of());
     }
 
     @Inject(method = "startTests", at = @At("HEAD"), cancellable = true)

@@ -3,12 +3,15 @@
 Reads the iron armor sheets from the Loom cache (run a Gradle build first), recolours them into
 the plain suit (white, orange trim) and the armored suit (gunmetal, teal trim), closes the helmet
 into a shell with a tinted visor, and adds a chest panel, a back air tank and coloured bands.
+Each suit also gets a worn look (worn_<suit>), the one enemies wear so players can tell them from
+each other in a fight: grimed and rust-spotted, its trim faded, its visor blacked out and cracked.
 
     python scripts/art/generate_suit_textures.py
 """
 import glob
 import io
 import os
+import random
 import zipfile
 
 from PIL import Image
@@ -89,6 +92,37 @@ def body(name, ramp, trim, visor, glint):
     save(img, 'humanoid', name)
 
 
+GRIME = (92, 80, 62)
+RUST = [(122, 64, 34), (98, 52, 30), (140, 84, 46), (80, 46, 30)]
+CRACK = [(11, 11), (12, 11), (12, 12), (13, 13), (14, 13)]
+
+
+def worn(img, layer, trim, seed):
+    """A copy of a finished suit sheet, grimed and rusted; the helmet's visor blacked out and cracked."""
+    out = img.copy()
+    px = out.load()
+    rng = random.Random(seed)
+    faded = tuple((c + r) // 2 for c, r in zip(trim, RUST[0]))
+    for x in range(out.width):
+        for y in range(out.height):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            if (r, g, b) == trim:
+                px[x, y] = faded + (255,)
+                continue
+            # Grime: the suit's colour pulled toward a dull brown, darker where it was dark.
+            mixed = tuple(int(c * .55 + k * .45) for c, k in zip((r, g, b), GRIME))
+            if rng.random() < .14:
+                mixed = rng.choice(RUST)
+            px[x, y] = mixed + (255,)
+    if layer == 'humanoid':
+        fill(out, 9, 10, 15, 14, (14, 16, 18))
+        for at in CRACK:
+            out.putpixel(at, (96, 102, 108, 255))
+    return out
+
+
 def legs(name, ramp, trim, visor, glint):
     img = vanilla('assets/minecraft/textures/entity/equipment/humanoid_leggings/iron.png')
     recolour(img, ramp)
@@ -103,6 +137,9 @@ def save(img, layer, name):
     folder = os.path.join(OUT, layer)
     os.makedirs(folder, exist_ok=True)
     img.save(os.path.join(folder, name + '.png'))
+    trim = SUITS[name][1]
+    seed = sum(map(ord, layer + name))
+    worn(img, layer, trim, seed).save(os.path.join(folder, 'worn_' + name + '.png'))
 
 
 for suit, colours in SUITS.items():

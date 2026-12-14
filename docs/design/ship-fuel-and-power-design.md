@@ -1,6 +1,6 @@
 # Ship fuel, power and upgrades
 
-A ship's machinery is a small economy: fuel goes in, electricity and thrust come out, and the player's job is to keep them balanced. This document describes how fuel, generators, batteries, engines and upgrades work, and the reasons for the choices. The hardware overview and its UI rules are in [ship systems](ship-systems-redesign.md); the controls on each block are in [the block UI reference](ship-block-ui-design.md). The code is [`gameplay/systems`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems) ([`FuelSystem`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/FuelSystem.java), [`PowerSystem`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PowerSystem.java), [`ShipSystems`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/ShipSystems.java), [`SystemsUpgrade`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/SystemsUpgrade.java)) and `model/power/PowerBus`.
+A ship's machinery is a small economy: fuel goes in, electricity and thrust come out, and the player's job is to keep them balanced. This document describes how fuel, generators, batteries, engines and upgrades work, and the reasons for the choices. The hardware overview and its UI rules are in [ship systems](ship-systems-and-viewports.md#hardware-and-controls); the controls on each block are in [the block UI reference](ship-block-ui-design.md). The code is [`gameplay/systems`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems) ([`FuelSystem`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/FuelSystem.java), [`PowerSystem`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PowerSystem.java), [`ShipSystems`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/ShipSystems.java), [`SystemsUpgrade`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/SystemsUpgrade.java)) and `model/power/PowerBus`.
 
 ## The loop
 
@@ -81,7 +81,7 @@ One family of items for every block was a deliberate simplification of an earlie
 
 ### The machine power model
 
-Decided by the owner on November 25 and built in chunk 5 of [the build plan](../development/first-hour-build-plan.md): the numbers are in [`MachinePower`](../../src/main/java/com/nullandkale/nullspace/model/power/MachinePower.java) and the allocation in [`PowerSystem.allocate`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PowerSystem.java). The idle numbers are placeholders to tune in playtests, against the target of about an hour per 8 coal for a small ship.
+Decided by the owner on November 25 and built in chunk 5 of [the build plan](../history/first-hour-build-plan.md): the numbers are in [`MachinePower`](../../src/main/java/com/nullandkale/nullspace/model/power/MachinePower.java) and the allocation in [`PowerSystem.allocate`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/PowerSystem.java). The idle numbers are placeholders to tune in playtests, against the target of about an hour per 8 coal for a small ship.
 
 **Idle and in use.** Each machine draws a small fixed amount while switched on, and more while it is doing its job. What counts as in use depends on the block:
 

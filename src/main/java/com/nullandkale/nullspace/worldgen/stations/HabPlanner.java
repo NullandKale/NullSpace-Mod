@@ -3,10 +3,18 @@ package com.nullandkale.nullspace.worldgen.stations;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Room;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.SplittableRandom;
+import java.util.function.ToIntFunction;
 
 import net.minecraft.core.Direction;
 
@@ -67,7 +75,7 @@ public final class HabPlanner
     }
 
     /**
-     * How a hab's rooms are laid out round the entry hall (see {@code docs/design/hab-rooms.md}). {@link #ARMS} is a corridor out from the hall
+     * How a hab's rooms are laid out round the entry hall (see {@code docs/design/habs.md}). {@link #ARMS} is a corridor out from the hall
      * with rooms either side; {@link #BEADS} is a short passage to a plaza with rooms round it, then another; {@link #SUITES} is rooms that
      * open into each other in a straight line, so the rooms are the route; {@link #STACKED} is arms that take turns on the levels so they need no
      * bare lead; {@link #RING} is a loop of halls round the grove, closed by a door that power holds shut.
@@ -123,7 +131,7 @@ public final class HabPlanner
         rest.remove(primary(spec.purpose()));
         var random = stream(spec.seed(), 2);
         for (int i = rest.size() - 1; i > 0; i--)
-            java.util.Collections.swap(rest, i, random.nextInt(i + 1));
+            Collections.swap(rest, i, random.nextInt(i + 1));
         var order = new ArrayList<Wing>();
         order.add(primary(spec.purpose()));
         order.addAll(rest);
@@ -134,10 +142,10 @@ public final class HabPlanner
      * How long each wing's arm is, as a share of the most it could be. A third of habs have even arms; the others have the purpose's wing
      * full length and each other wing between 60 and 100 percent (a small hab 70 to 100), so a hab may be lopsided on purpose.
      */
-    public static java.util.Map<Wing, Double> scalesFor(StationSpec spec)
+    public static Map<Wing, Double> scalesFor(StationSpec spec)
     {
         var random = stream(spec.seed(), 3);
-        var scales = new java.util.EnumMap<Wing, Double>(Wing.class);
+        var scales = new EnumMap<Wing, Double>(Wing.class);
         boolean even = random.nextInt(3) == 0;
         for (var wing : Wing.values())
             // A small hab's arms are short to begin with, and the first 26 blocks are bare: a wing under 70 percent would hold no rooms at all.
@@ -149,7 +157,7 @@ public final class HabPlanner
     private record Pool(Use use, double weight)
     {}
 
-    private static final java.util.Map<Wing, List<Pool>> POOLS = java.util.Map.of(Wing.LIVING, List.of(new Pool(Use.FAMILY_QUARTERS, 5), new Pool(Use.BUNK_ROOM, 2), new Pool(Use.COMMONS, 2), new Pool(Use.KITCHEN, 2), new Pool(Use.INFIRMARY, 1), new Pool(Use.CHAPEL, 1)), Wing.WORKS, List.of(new Pool(Use.WORKSHOP, 3), new Pool(Use.MAINTENANCE, 3), new Pool(Use.STORES, 4), new Pool(Use.FOUNDRY, 1), new Pool(Use.CARGO_HOLD, 1), new Pool(Use.EVA_PREP, 1), new Pool(Use.MINE_HEAD, 1)), Wing.GARDENS, List.of(new Pool(Use.GROWING_BAY, 3), new Pool(Use.GARDEN, 2), new Pool(Use.APIARY, 1)), Wing.COMMAND, List.of(new Pool(Use.LAB, 3), new Pool(Use.ARCHIVE, 2), new Pool(Use.OBSERVATION, 2), new Pool(Use.ARMORY, 2), new Pool(Use.OPERATIONS, 1), new Pool(Use.BRIG, 1)));
+    private static final Map<Wing, List<Pool>> POOLS = Map.of(Wing.LIVING, List.of(new Pool(Use.FAMILY_QUARTERS, 5), new Pool(Use.BUNK_ROOM, 2), new Pool(Use.COMMONS, 2), new Pool(Use.KITCHEN, 2), new Pool(Use.INFIRMARY, 1), new Pool(Use.CHAPEL, 1)), Wing.WORKS, List.of(new Pool(Use.WORKSHOP, 3), new Pool(Use.MAINTENANCE, 3), new Pool(Use.STORES, 4), new Pool(Use.FOUNDRY, 1), new Pool(Use.CARGO_HOLD, 1), new Pool(Use.EVA_PREP, 1), new Pool(Use.MINE_HEAD, 1)), Wing.GARDENS, List.of(new Pool(Use.GROWING_BAY, 3), new Pool(Use.GARDEN, 2), new Pool(Use.APIARY, 1)), Wing.COMMAND, List.of(new Pool(Use.LAB, 3), new Pool(Use.ARCHIVE, 2), new Pool(Use.OBSERVATION, 2), new Pool(Use.ARMORY, 2), new Pool(Use.OPERATIONS, 1), new Pool(Use.BRIG, 1)));
 
     private static StationProfiles.Class sizeOf(Use use)
     {
@@ -187,7 +195,7 @@ public final class HabPlanner
      * The room program of a hab: the rooms its purpose requires, then rooms drawn from each wing's own pool, the purpose's wing getting
      * the most, so every wing is a place with a character of its own.
      */
-    static List<StationProfiles.Item> program(StationSpec spec, SplittableRandom random, java.util.Map<Wing, Double> scales)
+    static List<StationProfiles.Item> program(StationSpec spec, SplittableRandom random, Map<Wing, Double> scales)
     {
         var asked = new StationSpec(spec.maker(), spec.purpose(), spec.size() == StationSpec.Size.LARGE ? StationSpec.Size.STANDARD : spec.size(), spec.condition(), spec.seed());
         var items = new ArrayList<StationProfiles.Item>();
@@ -195,7 +203,7 @@ public final class HabPlanner
             items.add(habRoom(item));
         // The room the hab is run from: one, and it must be there.
         items.add(new StationProfiles.Item(Use.CONTROLLER_ROOM, StationProfiles.Class.SMALL, true));
-        var counts = new java.util.EnumMap<Use, Integer>(Use.class);
+        var counts = new EnumMap<Use, Integer>(Use.class);
         for (var item : items)
             counts.merge(item.use(), 1, Integer::sum);
         int each = optionalFor(spec.size()) / Wing.values().length;
@@ -229,7 +237,7 @@ public final class HabPlanner
      * A planned hab: the plan, the room of the tree, how many floors it has, the row of the surface in plan coordinates, and the doors that
      * only power opens (the controller room's, the command wing's from the entry hall, and a ring's closing door).
      */
-    public record Hab(StationPlan plan, String grove, int floors, int groundY, List<StationPlan.Door> powered, java.util.Set<StationPlan.Door> open, Form form)
+    public record Hab(StationPlan plan, String grove, int floors, int groundY, List<StationPlan.Door> powered, Set<StationPlan.Door> open, Form form)
     {
         /** The entry hall, whose top story is floor 1. */
         public Room entry()
@@ -374,10 +382,10 @@ public final class HabPlanner
             if (room.y() == 0 && room.use() != Use.ARRIVAL && (room.use() == Use.CORRIDOR || b.form == Form.SUITES && b.doors.stream().filter(d -> d.a().equals(room.id()) || d.b().equals(room.id())).count() == 1))
                 corridors.add(room);
         // The grove belongs to the gardens: the corridors of that wing come first, then the longest.
-        var byId = new java.util.HashMap<String, Room>();
+        var byId = new HashMap<String, Room>();
         for (var room : b.rooms)
             byId.put(room.id(), room);
-        java.util.function.ToIntFunction<Room> gardens = corridor ->
+        ToIntFunction<Room> gardens = corridor ->
         {
             int n = 0;
             for (var door : b.doors)
@@ -460,9 +468,9 @@ public final class HabPlanner
     }
 
     /** The doors between two open rooms: they are openings, and the rooms' floors are one. */
-    static java.util.Set<StationPlan.Door> openDoors(StationPlan plan)
+    static Set<StationPlan.Door> openDoors(StationPlan plan)
     {
-        var out = new java.util.LinkedHashSet<StationPlan.Door>();
+        var out = new LinkedHashSet<StationPlan.Door>();
         for (var door : plan.doors())
             if (open(plan.room(door.a())) && open(plan.room(door.b())))
                 out.add(door);
@@ -470,10 +478,10 @@ public final class HabPlanner
     }
 
     /** The rooms reachable from the entry hall through doors that need no power. */
-    public static java.util.Set<String> reachableUnpowered(Hab hab)
+    public static Set<String> reachableUnpowered(Hab hab)
     {
-        var seen = new java.util.LinkedHashSet<String>();
-        var queue = new java.util.ArrayDeque<String>(List.of(hab.plan().arrival()));
+        var seen = new LinkedHashSet<String>();
+        var queue = new ArrayDeque<String>(List.of(hab.plan().arrival()));
         seen.add(hab.plan().arrival());
         while (!queue.isEmpty())
         {
@@ -498,7 +506,7 @@ public final class HabPlanner
             return null;
         if (corridor.use() != Use.CORRIDOR)
             return Wing.of(corridor.use());
-        var counts = new java.util.EnumMap<Wing, Integer>(Wing.class);
+        var counts = new EnumMap<Wing, Integer>(Wing.class);
         for (var door : plan.doors())
         {
             String other = door.a().equals(corridor.id()) ? door.b() : door.b().equals(corridor.id()) ? door.a() : null;
@@ -508,7 +516,7 @@ public final class HabPlanner
             if (room.use() != Use.CORRIDOR && room.use() != Use.ARRIVAL && room.use() != Use.GARDEN || room.use() == Use.GARDEN && room.levels() < 2)
                 counts.merge(Wing.of(room.use()), 1, Integer::sum);
         }
-        return counts.entrySet().stream().max(java.util.Map.Entry.comparingByValue()).map(java.util.Map.Entry::getKey).orElse(null);
+        return counts.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
     }
 
     /** Every unmet rule of a hab: the station plan's, and that the surface holds only the entry hall, the arms are below it, the grove is a big tall garden on the deepest floor. */

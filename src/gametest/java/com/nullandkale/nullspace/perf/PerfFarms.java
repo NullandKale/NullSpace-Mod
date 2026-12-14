@@ -7,6 +7,8 @@ import com.nullandkale.nullspace.gameplay.farms.*;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -30,7 +32,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import com.google.gson.*;
 
 /**
- * The {@code farms} scenario (docs/development/0.10.0-build-plan.md#measurements): chunk-loaded machines on planets with no player on them (tree farms on the
+ * The {@code farms} scenario (docs/history/0.10.0-build-plan.md#measurements): chunk-loaded machines on planets with no player on them (tree farms on the
  * breathable ones, which a world has two of, lasers on any), half
  * full-size Tree Farms felling giant jungle trees with eight drones each and half Mining Lasers firing, five machines to each owner (the default limit). The
  * worst case is measured: the scenario's upkeep empties the chests, tops up saplings, coal and TNT, and grows each replanted site at once, so every farm
@@ -244,7 +246,7 @@ final class PerfFarms
         {
             if (now - runStart >= PerfRun.WARMUP_TICKS * 50_000_000L)
                 startStep(now);
-            pace(ms);
+            PerfRun.pace(ms);
             return;
         }
         tickMs.add(ms);
@@ -258,7 +260,7 @@ final class PerfFarms
             }
             startStep(now);
         }
-        pace(ms);
+        PerfRun.pace(ms);
     }
 
     private void startStep(long now)
@@ -272,13 +274,6 @@ final class PerfFarms
         emptied = 0;
         felledAtStep = felled();
         shotsAtStep = shots();
-    }
-
-    private static void pace(double elapsedMs)
-    {
-        long wait = 50_000_000L - (long) (elapsedMs * 1e6);
-        if (wait > 0)
-            java.util.concurrent.locks.LockSupport.parkNanos(wait);
     }
 
     private long felled()
@@ -391,9 +386,9 @@ final class PerfFarms
             Files.createDirectories(output.getParent());
             Files.writeString(output, new GsonBuilder().setPrettyPrinting().create().toJson(root));
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         after.run();
     }

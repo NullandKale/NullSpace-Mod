@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.testing;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
 
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.*;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
@@ -13,11 +14,11 @@ public final class MachineTestUi
 {
     public static void clickLabel(ClientGameTestContext context, String label)
     {
-        ClientWaits.waitFor(context, mc -> mc.gui.screen() instanceof MachineScreen s && s.children().stream().anyMatch(w -> w instanceof net.minecraft.client.gui.components.Button b && b.visible && b.active && b.getMessage().getString().equals(label)));
+        ClientWaits.waitFor(context, mc -> mc.gui.screen() instanceof MachineScreen s && s.children().stream().anyMatch(w -> w instanceof Button b && b.visible && b.active && b.getMessage().getString().equals(label)));
         context.runOnClient(mc ->
         {
             var screen = (MachineScreen) mc.gui.screen();
-            var button = screen.children().stream().filter(w -> w instanceof net.minecraft.client.gui.components.Button b && b.visible && b.active && b.getMessage().getString().equals(label)).map(w -> (net.minecraft.client.gui.components.Button) w).findFirst().orElseThrow();
+            var button = screen.children().stream().filter(w -> w instanceof Button b && b.visible && b.active && b.getMessage().getString().equals(label)).map(w -> (Button) w).findFirst().orElseThrow();
             screen.mouseClicked(new MouseButtonEvent(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
         });
     }

@@ -10,6 +10,7 @@ import com.nullandkale.nullspace.gameplay.scene.ScenePanels;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.model.air.SpatialAir;
+import com.nullandkale.nullspace.model.power.MachinePower;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.ui.menu.EquipmentMenus;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
@@ -21,6 +22,7 @@ import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.phys.Vec3;
 
 /** One machine's screen: its readings, its on/off and power controls, and the actions it offers. */
 public final class EquipmentPanel
@@ -58,7 +60,7 @@ public final class EquipmentPanel
 
     static void equipmentAccess(ServerPlayer player, BlockPos pos)
     {
-        if (!player.isAlive() || !player.level().hasChunkAt(pos) || ModBlocks.equipmentMode(player.level().getBlockState(pos)).isEmpty() || player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos)) > 64 || !player.mayInteract(player.level(), pos) || TransferLocks.busy(player) || TransferLocks.locked(player.level(), pos))
+        if (!player.isAlive() || !player.level().hasChunkAt(pos) || ModBlocks.equipmentMode(player.level().getBlockState(pos)).isEmpty() || player.distanceToSqr(Vec3.atCenterOf(pos)) > 64 || !player.mayInteract(player.level(), pos) || TransferLocks.busy(player) || TransferLocks.locked(player.level(), pos))
             throw new IllegalArgumentException("Equipment unavailable, out of range, or in transit");
     }
 
@@ -111,9 +113,9 @@ public final class EquipmentPanel
         int delivered = system == null ? 0 : ShipSystems.grant(r, system);
         if (system != null)
         {
-            var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.values()[system.ordinal()];
+            var kind = MachinePower.Kind.values()[system.ordinal()];
             int own = PowerSystem.level(r, pos, kind);
-            lines.add("Power level " + own + ", runs at " + com.nullandkale.nullspace.model.power.MachinePower.effective(kind, own));
+            lines.add("Power level " + own + ", runs at " + MachinePower.effective(kind, own));
             if (on && own == 0)
                 lines.add("This machine's level is 0: it is off.");
             else if (on && delivered == 0)
@@ -231,10 +233,10 @@ public final class EquipmentPanel
         var system = subsystem(mode);
         if (ship == null || system == null)
             return -1;
-        var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.values()[system.ordinal()];
+        var kind = MachinePower.Kind.values()[system.ordinal()];
         long local = at.subtract(WorldStore.pos(ship, "base")).asLong();
         var device = ShipSystems.state(ship).getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getLongOr("position", Long.MIN_VALUE) == local).findFirst();
-        return device.map(d -> Math.clamp(d.getIntOr("level", kind.normal), 0, com.nullandkale.nullspace.model.power.MachinePower.MAX_LEVEL)).orElse(kind.normal);
+        return device.map(d -> Math.clamp(d.getIntOr("level", kind.normal), 0, MachinePower.MAX_LEVEL)).orElse(kind.normal);
     }
 
     /** True when this machine's kind gets less power than it draws (the ship's pool runs short); false for a block whose power is not its own. */
@@ -292,9 +294,9 @@ public final class EquipmentPanel
                 // The machine's own level: nothing at the helm limits it.
                 if (ShipSystems.power(level, ship, PowerBus.System.CONTROLS) == 0)
                     throw new IllegalArgumentException("Controls have no power. Select Manual restart at a generator or charged battery.");
-                var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.values()[subsystem(mode).ordinal()];
-                int now = Math.clamp(device.getIntOr("level", kind.normal), 0, com.nullandkale.nullspace.model.power.MachinePower.MAX_LEVEL);
-                device.putInt("level", requested >= 0 ? requested : (now + 1) % (com.nullandkale.nullspace.model.power.MachinePower.MAX_LEVEL + 1));
+                var kind = MachinePower.Kind.values()[subsystem(mode).ordinal()];
+                int now = Math.clamp(device.getIntOr("level", kind.normal), 0, MachinePower.MAX_LEVEL);
+                device.putInt("level", requested >= 0 ? requested : (now + 1) % (MachinePower.MAX_LEVEL + 1));
                 r.power = null;
             }
             case DEVICE_CHANNEL -> ScenePanels.cycleMonitor(player, pos);

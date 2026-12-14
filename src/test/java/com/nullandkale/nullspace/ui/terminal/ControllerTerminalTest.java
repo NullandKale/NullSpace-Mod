@@ -2,6 +2,11 @@ package com.nullandkale.nullspace.ui.terminal;
 
 import com.nullandkale.nullspace.ui.menu.EquipmentMenus;
 
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -12,7 +17,7 @@ class ControllerTerminalTest
     void legacyNavigationUsesTheServerChartAndPaginatesBeyondTheOriginalPlanets()
     {
         var terminal = new ControllerTerminal("navigation", "Ready", "sol_terra");
-        var routes = java.util.stream.IntStream.range(0, 17).mapToObj(i -> new TerminalPackets.Destination("route_" + i, "Saved planet " + i, "READY")).toList();
+        var routes = IntStream.range(0, 17).mapToObj(i -> new TerminalPackets.Destination("route_" + i, "Saved planet " + i, "READY")).toList();
         terminal.catalog(routes);
         for (int i = 0; i < 8; i++)
             terminal.input(TerminalInput.Key.DOWN);
@@ -26,7 +31,7 @@ class ControllerTerminalTest
     void padPreviewsAreIndependentActionsAndRetainTheNameEditor()
     {
         var terminal = new ControllerTerminal("pad", "Ready", "My pad");
-        for (var entry : java.util.Map.of(15, "preview_pad", 16, "preview_ship").entrySet())
+        for (var entry : Map.of(15, "preview_pad", 16, "preview_ship").entrySet())
         {
             terminal.input(new TerminalInput.Pointer(10, entry.getKey()));
             assertEquals(entry.getValue(), terminal.pollAction().verb());
@@ -98,7 +103,7 @@ class ControllerTerminalTest
     @Test
     void equipmentReadingsUseSeparateLinesAndScrollWithoutHidingActions()
     {
-        var terminal = new ControllerTerminal("battery", java.util.stream.IntStream.range(0, 15).mapToObj(n -> "Line " + n).collect(java.util.stream.Collectors.joining("\n")), "");
+        var terminal = new ControllerTerminal("battery", IntStream.range(0, 15).mapToObj(n -> "Line " + n).collect(Collectors.joining("\n")), "");
         assertTrue(terminal.display().row(4).contains("Line 0"));
         assertTrue(terminal.display().row(9).contains("Line 5"));
         terminal.input(TerminalInput.Key.PAGE_DOWN);
@@ -114,7 +119,7 @@ class ControllerTerminalTest
         assertTrue(EquipmentMenus.entries("generator").stream().anyMatch(e -> e.verb().equals("device_reset")));
         assertFalse(EquipmentMenus.entries("engine").stream().anyMatch(e -> e.verb().equals("device_reset")));
         for (String mode : EquipmentMenus.MODES)
-            assertTrue(EquipmentMenus.entries(mode).stream().noneMatch(e -> java.util.Set.of("fire", "launch", "upgrade", "configure").contains(e.verb())));
+            assertTrue(EquipmentMenus.entries(mode).stream().noneMatch(e -> Set.of("fire", "launch", "upgrade", "configure").contains(e.verb())));
     }
 
     @Test

@@ -1,9 +1,11 @@
 package com.nullandkale.nullspace.testing;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.dev.TestBanner;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
@@ -28,7 +30,7 @@ public final class ClientPhases
     /** Runs one phase. Its failure is recorded, the screen it left is closed, and the test goes on to the next phase. */
     public void run(String name, Runnable phase)
     {
-        com.nullandkale.nullspace.dev.TestBanner.step(test + ": " + name);
+        TestBanner.step(test + ": " + name);
         try
         {
             phase.run();
@@ -40,7 +42,7 @@ public final class ClientPhases
             NullSpace.LOGGER.error("NULLSPACE_PHASE_FAILED {} {}", test, described, failure);
             try
             {
-                context.takeScreenshot("nullspace-phase-failed-" + name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-"));
+                context.takeScreenshot("nullspace-phase-failed-" + name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-"));
                 context.runOnClient(mc ->
                 {
                     if (mc.gui.screen() != null)

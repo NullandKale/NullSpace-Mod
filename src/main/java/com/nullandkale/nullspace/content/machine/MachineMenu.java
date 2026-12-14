@@ -5,10 +5,10 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.docking.DockingTargets;
-import com.nullandkale.nullspace.gameplay.navigation.CourseService;
+import com.nullandkale.nullspace.gameplay.farms.FarmMachines;
+import com.nullandkale.nullspace.gameplay.navigation.CreativeSpawns;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
-import com.nullandkale.nullspace.gameplay.navigation.ShipDestination;
 import com.nullandkale.nullspace.gameplay.scene.ScenePanels;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics;
@@ -32,6 +32,9 @@ import java.util.*;
 
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.*;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.*;
@@ -89,7 +92,7 @@ public final class MachineMenu extends AbstractContainerMenu
                         return machine.canPlaceItem(slot, stack);
                     if (slot == MachineBlockEntity.CANISTER && reading.getStringOr("mode", "").equals("air_supply"))
                         return isActive() && stack.is(ModBlocks.AIR_CANISTER) && !hasItem();
-                    return isActive() && (slot < 3 ? ModBlocks.upgradeRank(stack) > 0 : slot < 9 && stack.has(net.minecraft.core.component.DataComponents.COOKING_FUEL));
+                    return isActive() && (slot < 3 ? ModBlocks.upgradeRank(stack) > 0 : slot < 9 && stack.has(DataComponents.COOKING_FUEL));
                 }
 
                 @Override
@@ -188,7 +191,7 @@ public final class MachineMenu extends AbstractContainerMenu
         data.putBoolean("connected", ship != null && ShipSystems.connected(p.level(), ship).contains(at));
         data.putBoolean("restart", ship != null && ship.getCompoundOrEmpty("systems").getBooleanOr("supplyDisabled", false));
         data.putString("name", entity.label);
-        data.putString("mode", net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(entity.getBlockState().getBlock()).getPath());
+        data.putString("mode", BuiltInRegistries.BLOCK.getKey(entity.getBlockState().getBlock()).getPath());
         data.putInt("tier", entity.tier());
         data.putString("upgradeBenefit", upgradeBenefit(data.getStringOr("mode", ""), entity.tier()));
         data.putString("nextUpgradeBenefit", entity.tier() >= 3 ? "Top tier: 3/3" : upgradeBenefit(data.getStringOr("mode", ""), entity.tier() + 1));
@@ -201,11 +204,11 @@ public final class MachineMenu extends AbstractContainerMenu
         data.putBoolean("canConfigure", ship == null || StationAccess.builder(p, ship));
         data.putInt("allocation", EquipmentPanel.requestedAllocation(p.level(), at));
         data.putBoolean("short", EquipmentPanel.shortOfPower(p.level(), at));
-        data.putString("status", ship == null ? com.nullandkale.nullspace.gameplay.farms.FarmMachines.groundStatus(p.level(), at, entity) : EquipmentPanel.equipmentStatus(p.level(), at));
+        data.putString("status", ship == null ? FarmMachines.groundStatus(p.level(), at, entity) : EquipmentPanel.equipmentStatus(p.level(), at));
         if (ship != null)
         {
             data.putInt("fuel", FuelSystem.available(p.level(), ship));
-            data.putString("region", p.level().dimension().equals(TravelService.SPACE) ? LocalSpaces.address(ship) : java.util.Objects.requireNonNullElse(PlanetSurfaces.address(p.level()), LocalSpaces.HOME));
+            data.putString("region", p.level().dimension().equals(TravelService.SPACE) ? LocalSpaces.address(ship) : Objects.requireNonNullElse(PlanetSurfaces.address(p.level()), LocalSpaces.HOME));
             data.putInt("energy", ShipSystems.deviceEnergy(ship, at));
             int flow = ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(t -> t.getLongOr("position", Long.MIN_VALUE) == at.subtract(WorldStore.pos(ship, "base")).asLong()).mapToInt(t -> t.getIntOr("flow", 0)).sum();
             data.putInt("flow", data.getBooleanOr("enabled", true) ? flow : 0);
@@ -450,7 +453,7 @@ public final class MachineMenu extends AbstractContainerMenu
                         }
                         break;
                     }
-                    p.level().sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD, target.getX() + .5, target.getY() + .5, target.getZ() + .5, 20, .4, .4, .4, .01);
+                    p.level().sendParticles(ParticleTypes.END_ROD, target.getX() + .5, target.getY() + .5, target.getZ() + .5, 20, .4, .4, .4, .01);
                 }
                 case 6 ->
                 {
@@ -478,9 +481,9 @@ public final class MachineMenu extends AbstractContainerMenu
                 case 16 ->
                 {
                     // Every setting of the encounter: the creative Scanner starts FTL to a temporary one.
-                    notice = ship == null ? "Connect this scanner to a ship first" : com.nullandkale.nullspace.gameplay.navigation.CreativeSpawns.journey(p, ship, value);
+                    notice = ship == null ? "Connect this scanner to a ship first" : CreativeSpawns.journey(p, ship, value);
                 }
-                case 17 -> notice = ship == null ? "Connect this scanner to a ship first" : com.nullandkale.nullspace.gameplay.navigation.CreativeSpawns.system(p.level().getServer(), ship);
+                case 17 -> notice = ship == null ? "Connect this scanner to a ship first" : CreativeSpawns.system(p.level().getServer(), ship);
                 case 14 ->
                 {
                     if (ship == null)

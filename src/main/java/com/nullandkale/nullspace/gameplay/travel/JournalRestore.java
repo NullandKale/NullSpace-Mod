@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
+import com.nullandkale.nullspace.core.ChunkHolds;
 import com.nullandkale.nullspace.core.save.*;
+import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.*;
 import com.nullandkale.nullspace.gameplay.ship.ShipIntegrity;
 import com.nullandkale.nullspace.gameplay.ship.structure.*;
@@ -12,6 +14,8 @@ import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
@@ -48,7 +52,7 @@ public final class JournalRestore
         var originals = new ArrayList<Location>();
         for (String side : List.of("source", "target"))
         {
-            var level = server.getLevel(net.minecraft.resources.ResourceKey.create(Registries.DIMENSION, net.minecraft.resources.Identifier.parse(original.getStringOr(side, ""))));
+            var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(original.getStringOr(side, ""))));
             if (level == null)
                 continue;
             var offset = side.equals("source") ? BlockPos.ZERO : originalDelta;
@@ -112,7 +116,7 @@ public final class JournalRestore
             for (var level : server.getAllLevels())
                 for (var uuid : affected)
                 {
-                    var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid);
+                    var entity = HullEntities.byId(level, uuid);
                     if (entity != null && originals.stream().noneMatch(location -> location.level() == level && new HullScan.Bounds(location.min(), location.max()).box().intersects(entity.getBoundingBox())))
                         throw new IllegalArgumentException("A saved passenger already exists outside this journal's original areas");
                 }
@@ -136,7 +140,7 @@ public final class JournalRestore
                 for (var level : server.getAllLevels())
                     for (var uuid : affected)
                     {
-                        var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid);
+                        var entity = HullEntities.byId(level, uuid);
                         if (entity != null)
                             entity.discard();
                     }
@@ -156,10 +160,9 @@ public final class JournalRestore
                 ship.remove("journey");
                 if (landing != null)
                 {
-                    var address = com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces.address(target);
+                    var address = PlanetSurfaces.address(target);
                     if (address != null)
                         ship.putString("localSpace", address);
-                    ship.putString("home", landing.name());
                     ship.putString("homeId", landing.id());
                     ship.putInt("width", landing.bounds().width());
                     ship.putInt("depth", landing.bounds().depth());
@@ -178,7 +181,7 @@ public final class JournalRestore
                     if (entity == null)
                         throw new IllegalStateException("A saved passenger could not be restored");
                     target.addFreshEntityWithPassengers(entity);
-                    if (entity.isRemoved() || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, entity.getUUID()) != entity)
+                    if (entity.isRemoved() || HullEntities.byId(target, entity.getUUID()) != entity)
                         throw new IllegalStateException("A rescued passenger could not be registered");
                 }
                 for (var tag : original.getListOrEmpty("players"))
@@ -221,7 +224,7 @@ public final class JournalRestore
     {
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
-                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
+                ChunkHolds.hold(level, x, z);
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
                 level.getChunk(x, z);

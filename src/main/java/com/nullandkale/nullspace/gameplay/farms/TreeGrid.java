@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 /**
  * Where a Tree Farm plants and what it fells (docs/design/planet-farms.md#tree-farm), as plain arithmetic the unit tests read: the planting sites on its ring's
@@ -99,7 +100,7 @@ public final class TreeGrid
         {
             var next = new ArrayList<BlockPos>();
             for (var from : frontier)
-                for (var direction : net.minecraft.core.Direction.values())
+                for (var direction : Direction.values())
                 {
                     var leaf = from.relative(direction);
                     if (found.size() >= MAX_TREE || found.contains(leaf))

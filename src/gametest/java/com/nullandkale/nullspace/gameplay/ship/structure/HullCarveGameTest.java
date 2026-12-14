@@ -1,8 +1,7 @@
 package com.nullandkale.nullspace.gameplay.ship.structure;
 
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.pads.PadComputers;
-import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
@@ -10,6 +9,8 @@ import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.Set;
@@ -26,12 +27,12 @@ public final class HullCarveGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var base = TestPlaces.ground(ctx, 96);
         for (int x = base.getX() >> 4; x <= (base.getX() + 31) >> 4; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 31) >> 4; z++)
                 TestWaits.hold(ctx, level, x, z);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Carved hull", false);
+        TestPads.fixture(level, base, "Carved hull", false);
         for (var at : BlockPos.betweenClosed(base.offset(6, 6, 6), base.offset(7, 7, 7)))
             level.setBlock(at, Blocks.STONE.defaultBlockState(), 18);
         ShipService.inspect(level, helm);
@@ -79,7 +80,7 @@ public final class HullCarveGameTest
                         return;
                     }
                 }
-                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                catch (NotReady loading)
                 {
                     ctx.assertTrue(loading.getMessage().contains("loading"), "Only entity loading may delay the move: " + loading.getMessage());
                     return;
@@ -93,7 +94,7 @@ public final class HullCarveGameTest
             server.getPlayerList().remove(player);
             var bounds = WorldStore.bounds(current);
             TransferRecovery.clear(destination, bounds.min(), bounds.max());
-            com.nullandkale.nullspace.testing.TestVessels.remove(store, current);
+            TestVessels.remove(store, current);
             ctx.succeed();
         });
     }

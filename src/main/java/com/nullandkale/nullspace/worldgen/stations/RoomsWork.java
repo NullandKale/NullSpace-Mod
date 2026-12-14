@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
 import com.nullandkale.nullspace.worldgen.stations.RoomKit.Side;
 import com.nullandkale.nullspace.worldgen.stations.RoomKit.Spec;
 
@@ -133,7 +134,7 @@ final class RoomsWork
     {
         int c = k.doorU, back = k.d - 1, middle = Math.max(2, back / 2);
         k.floorFill(Blocks.POLISHED_ANDESITE);
-        var bay = com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP.defaultBlockState();
+        var bay = FarmBlocks.DRONE_BAY.defaultBlockState();
         // The bay in the hull, and the hold's two cells in front of it, running into the room.
         int[][] hold = null;
         Direction face = k.left;

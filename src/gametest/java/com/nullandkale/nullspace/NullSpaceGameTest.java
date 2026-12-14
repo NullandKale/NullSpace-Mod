@@ -1,11 +1,14 @@
 package com.nullandkale.nullspace;
 
-import com.nullandkale.nullspace.testing.TestWaits;
+import java.util.ArrayList;
+import java.util.List;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.Permissions;
 
 public final class NullSpaceGameTest
 {
@@ -13,10 +16,10 @@ public final class NullSpaceGameTest
     public void versionCommandWorksForOrdinaryPlayersAndConsole(GameTestHelper context) throws Exception
     {
         var server = context.getLevel().getServer();
-        var messages = new java.util.ArrayList<String>();
-        var output = new net.minecraft.commands.CommandSource()
+        var messages = new ArrayList<String>();
+        var output = new CommandSource()
         {
-            public void sendSystemMessage(net.minecraft.network.chat.Component message)
+            public void sendSystemMessage(Component message)
             {
                 messages.add(message.getString());
             }
@@ -37,8 +40,8 @@ public final class NullSpaceGameTest
             }
         };
         var player = context.makeMockServerPlayerInLevel();
-        context.assertTrue(!player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER), "Version test uses an ordinary player");
-        for (var source : java.util.List.of(player.createCommandSourceStack(), server.createCommandSourceStack()))
+        context.assertTrue(!player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER), "Version test uses an ordinary player");
+        for (var source : List.of(player.createCommandSourceStack(), server.createCommandSourceStack()))
         {
             messages.clear();
             int result = server.getCommands().getDispatcher().execute("nullspace version", source.withSource(output));

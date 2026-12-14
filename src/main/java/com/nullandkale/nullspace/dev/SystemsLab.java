@@ -1,21 +1,26 @@
 package com.nullandkale.nullspace.dev;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.dev.gallery.ShipGallery;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 
+import java.io.IOException;
 import java.nio.file.*;
 
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Additive powered ships. Original gallery, sphere and player builds are never retrofitted in
@@ -23,7 +28,7 @@ import net.minecraft.world.level.storage.LevelResource;
  */
 public final class SystemsLab
 {
-    public static BlockPos ensure(MinecraftServer server) throws java.io.IOException
+    public static BlockPos ensure(MinecraftServer server) throws IOException
     {
         var path = server.getWorldPath(LevelResource.ROOT).resolve("nullspace-systems-lab-v1.nbt");
         if (Files.exists(path))
@@ -86,7 +91,7 @@ public final class SystemsLab
             SphereLab.buildShip(level, base);
             // Keep the deck label out of the equipment row's interaction ray.
             level.setBlock(base.offset(15, 6, 20), Blocks.AIR.defaultBlockState(), 18);
-            ShipGallery.label(level, base.offset(11, 6, 20), net.minecraft.world.item.DyeColor.BLUE, "DECK 1", "ENGINEERING", "Right-click equipment", "Arrows / Enter");
+            ShipGallery.label(level, base.offset(11, 6, 20), DyeColor.BLUE, "DECK 1", "ENGINEERING", "Right-click equipment", "Arrows / Enter");
             level.setBlock(SphereLab.controller(base), ModBlocks.COMPUTER.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);
             var devices = new Block[]{ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.AIR_SUPPLY, ModBlocks.AIR_SUPPLY, ModBlocks.LOCAL_SCANNER, ModBlocks.MONITOR};
             for (int i = 0; i < devices.length; i++)
@@ -99,9 +104,9 @@ public final class SystemsLab
             level.setBlock(base.offset(plot == 23 ? 31 : 0, 16, 16), ModBlocks.WEAPON.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, plot == 23 ? Direction.EAST : Direction.WEST), 18);
             var ship = ShipTopology.resolve(level, SphereLab.controller(base));
             SystemsUpgrade.upgrade(level, ship);
-            com.nullandkale.nullspace.core.save.ShipRepository.setPosition(ship, new net.minecraft.world.phys.Vec3(plot == 23 ? 0 : 180, 0, 0));
+            ShipRepository.setPosition(ship, new Vec3(plot == 23 ? 0 : 180, 0, 0));
             ShipService.inspect(level, SphereLab.controller(base));
-            ShipGallery.label(level, base.offset(8, 1, -3), net.minecraft.world.item.DyeColor.GREEN, plot == 23 ? "23 SYSTEMS" : "24 TARGET", "Helm on deck 3", "Engineering deck 1", "Camera: Tab changes");
+            ShipGallery.label(level, base.offset(8, 1, -3), DyeColor.GREEN, plot == 23 ? "23 SYSTEMS" : "24 TARGET", "Helm on deck 3", "Engineering deck 1", "Camera: Tab changes");
         }
         WorldStore.get(server).save();
         server.saveEverything(true, true, true);

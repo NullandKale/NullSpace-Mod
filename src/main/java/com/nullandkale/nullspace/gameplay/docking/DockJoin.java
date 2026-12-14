@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.docking;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts.Port;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.DockMove;
@@ -19,6 +20,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -62,7 +64,7 @@ public final class DockJoin
     static HullScan.Bounds hull(ServerLevel level, CompoundTag ship)
     {
         // Unloaded blocks are not missing ones: a hull still loading names the load, and the request waits for it instead of docking apart.
-        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.requireBlocks(level, WorldStore.bounds(ship));
+        HullEntities.requireBlocks(level, WorldStore.bounds(ship));
         int[] lo = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE}, hi = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
         for (var at : ShipSystems.connected(level, ship))
         {
@@ -169,7 +171,7 @@ public final class DockJoin
         for (var tag : own.getListOrEmpty("crew"))
         {
             var member = level.getPlayerByUUID(UUID.fromString(((CompoundTag) tag).getStringOr("id", "")));
-            if (member instanceof net.minecraft.server.level.ServerPlayer player && player.isAlive() && !player.isSpectator() && !box.intersects(player.getBoundingBox()))
+            if (member instanceof ServerPlayer player && player.isAlive() && !player.isSpectator() && !box.intersects(player.getBoundingBox()))
                 return player.getPlainTextName();
         }
         return null;

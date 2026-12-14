@@ -2,21 +2,30 @@ package com.nullandkale.nullspace.gameplay.pads;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.machine.PadComputerBlock;
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Requests;
 import com.nullandkale.nullspace.core.save.PadRepository;
+import com.nullandkale.nullspace.gameplay.farms.FarmMachines;
 import com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics;
+import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.*;
 import net.minecraft.resources.*;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -24,6 +33,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import com.google.gson.*;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
 
 public final class PadComputers
 {
@@ -37,7 +47,7 @@ public final class PadComputers
         PadRefresh.initialize();
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) ->
         {
-            dispatcher.register(Commands.literal("nullspace").then(Commands.literal("reload-pads").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).executes(ctx ->
+            dispatcher.register(Commands.literal("nullspace").then(Commands.literal("reload-pads").requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).executes(ctx ->
             {
                 PadRepository.get(ctx.getSource().getServer()).reload();
                 return 1;
@@ -51,7 +61,7 @@ public final class PadComputers
         });
     }
 
-    private static BlockPos position(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> ctx)
+    private static BlockPos position(CommandContext<CommandSourceStack> ctx)
     {
         return new BlockPos(IntegerArgumentType.getInteger(ctx, "x"), IntegerArgumentType.getInteger(ctx, "y"), IntegerArgumentType.getInteger(ctx, "z"));
     }
@@ -61,7 +71,7 @@ public final class PadComputers
         return inspect(player.level(), pos);
     }
 
-    public static PadScanner.Result inspect(net.minecraft.server.level.ServerLevel level, BlockPos pos)
+    public static PadScanner.Result inspect(ServerLevel level, BlockPos pos)
     {
         var facing = level.getBlockState(pos).getValue(PadComputerBlock.FACING);
         var result = PadScanner.scan((x, y, z) ->
@@ -98,24 +108,24 @@ public final class PadComputers
         int[] outcome = {0};
         var level = player.level();
         var computer = pos.immutable();
-        com.nullandkale.nullspace.core.operations.Requests.whenReady(player, p ->
+        Requests.whenReady(player, p ->
         {
             if (p.level() != level || !p.isAlive() || TransferLocks.busy(p) || TransferLocks.locked(level, computer) || !level.hasChunkAt(computer) || !level.getBlockState(computer).is(BLOCK) || p.distanceToSqr(computer.getX() + .5, computer.getY() + .5, computer.getZ() + .5) > 64 || !p.mayInteract(level, computer))
                 throw new IllegalArgumentException("Cannot use this pad computer. Move within 8 blocks and check the computer still exists and is accessible.");
             outcome[0] = inspectAndRegister(p, computer, name);
-        }, p -> open(p, computer, "Loading the pad area; it is inspected as soon as it has loaded."), (p, refused) -> open(p, computer, com.nullandkale.nullspace.gameplay.ship.ShipMessages.failure(refused)));
+        }, p -> open(p, computer, "Loading the pad area; it is inspected as soon as it has loaded."), (p, refused) -> open(p, computer, ShipMessages.failure(refused)));
         return outcome[0];
     }
 
     /** The scan reaches a pad's whole ring: up to 32 blocks of floor and the ring beyond, in every direction from the computer, one block below it. */
-    private static com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds scanArea(BlockPos pos)
+    private static HullScan.Bounds scanArea(BlockPos pos)
     {
-        return new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(pos.offset(-34, -1, -34), pos.offset(34, -1, 34));
+        return new HullScan.Bounds(pos.offset(-34, -1, -34), pos.offset(34, -1, 34));
     }
 
     private static int inspectAndRegister(ServerPlayer player, BlockPos pos, String name)
     {
-        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.requireLoaded(player.level(), scanArea(pos));
+        HullEntities.requireLoaded(player.level(), scanArea(pos));
         var result = inspect(player, pos);
         String message = result.message();
 
@@ -141,7 +151,7 @@ public final class PadComputers
         if (highlight && result.problem() != null)
         {
             var point = result.problem();
-            ShipDiagnostics.highlight(player, java.util.List.of(new BlockPos(point.x(), point.y(), point.z())));
+            ShipDiagnostics.highlight(player, List.of(new BlockPos(point.x(), point.y(), point.z())));
         }
         String message = result.message();
         if (!highlight)
@@ -157,7 +167,7 @@ public final class PadComputers
         open(player, pos, message);
     }
 
-    public static String register(net.minecraft.server.level.ServerLevel level, BlockPos pos, PadScanner.Pad pad, String name) throws java.io.IOException
+    public static String register(ServerLevel level, BlockPos pos, PadScanner.Pad pad, String name) throws IOException
     {
         return register(level, pos, pad, name, true);
     }
@@ -166,12 +176,12 @@ public final class PadComputers
      * Additive fixtures keep unavailable registrations so existing user test cases survive
      * generation.
      */
-    public static String register(net.minecraft.server.level.ServerLevel level, BlockPos pos, PadScanner.Pad pad, String name, boolean pruneMissing) throws java.io.IOException
+    public static String register(ServerLevel level, BlockPos pos, PadScanner.Pad pad, String name, boolean pruneMissing) throws IOException
     {
         name = name.strip();
         if (!name.matches("[A-Za-z0-9 _-]{1,32}"))
             return "Use 1-32 letters, numbers, spaces, underscores or hyphens";
-        if (com.nullandkale.nullspace.gameplay.farms.FarmMachines.farmRing(level, pad))
+        if (FarmMachines.farmRing(level, pad))
             return "This ring belongs to a Tree Farm. Build the pad its own cobblestone ring.";
         var repository = PadRepository.get(level.getServer());
         var pads = new ArrayList<>(repository.all());
@@ -217,7 +227,7 @@ public final class PadComputers
         try
         {
             // A ship area still loading is previewed the moment it has loaded, never refused (see Requests).
-            com.nullandkale.nullspace.core.operations.Requests.whenReady(player, p -> open(p, pos, BuildPreviews.toggle(p, pos, ship)), p -> open(p, pos, "Loading the ship area; the preview turns on as soon as it has loaded."), (p, refused) -> open(p, pos, refused.getMessage()));
+            Requests.whenReady(player, p -> open(p, pos, BuildPreviews.toggle(p, pos, ship)), p -> open(p, pos, "Loading the ship area; the preview turns on as soon as it has loaded."), (p, refused) -> open(p, pos, refused.getMessage()));
         }
         catch (IllegalArgumentException invalid)
         {
@@ -227,7 +237,7 @@ public final class PadComputers
 
     public static String suggestedName(ServerPlayer player)
     {
-        var names = PadRegistry.read(player.level().getServer()).stream().map(p -> p.name().toLowerCase(java.util.Locale.ROOT)).collect(java.util.stream.Collectors.toSet());
+        var names = PadRegistry.read(player.level().getServer()).stream().map(p -> p.name().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
         if (!names.contains("home"))
             return "Home";
         int i = 2;

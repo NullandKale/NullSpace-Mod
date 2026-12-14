@@ -3,8 +3,10 @@ package com.nullandkale.nullspace.worldgen.ships;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.ui.terminal.ControllerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalInput;
+import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import net.minecraft.core.BlockPos;
 
@@ -17,11 +19,11 @@ class ShipBlueprintsTest
     @Test
     void tinyDesignsAreExplicitCatalogChoicesAndNeverRandomSalvage()
     {
-        assertEquals(Set.of("rivet_spark", "halcyon_wisp", "bastion_dart"), ShipBlueprints.PRESETS.stream().filter(ShipBlueprints.Preset::tiny).map(ShipBlueprints.Preset::id).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of("rivet_spark", "halcyon_wisp", "bastion_dart"), ShipBlueprints.PRESETS.stream().filter(ShipBlueprints.Preset::tiny).map(ShipBlueprints.Preset::id).collect(Collectors.toSet()));
         assertTrue(ShipBlueprints.get(ShipBlueprints.DEFAULT_STARTER).tiny());
         for (int kind : List.of(1, 2))
             for (long seed = 0; seed < 300; seed++)
-                assertFalse(ShipBlueprints.get(com.nullandkale.nullspace.worldgen.encounters.EncounterSites.design(kind, seed)).tiny());
+                assertFalse(ShipBlueprints.get(EncounterSites.design(kind, seed)).tiny());
     }
 
     @Test
@@ -59,9 +61,6 @@ class ShipBlueprintsTest
         }
         assertEquals(13, ids.size());
         assertEquals(List.of("rivet_bolt", "rivet_hauler", "rivet_ranger", "halcyon_swift", "halcyon_courier", "halcyon_horizon", "bastion_ward", "bastion_tender", "bastion_pioneer", "rivet_spark", "halcyon_wisp", "bastion_dart", "endgame_testbed"), ShipBlueprints.PRESETS.stream().map(ShipBlueprints.Preset::id).toList());
-        // Designs retired when ships became generated still resolve, so old saves and settings keep working.
-        assertEquals("rivet_bolt", ShipBlueprints.get("sparrow").id());
-        assertEquals("rivet_hauler", ShipBlueprints.get("mule").id());
         assertThrows(IllegalArgumentException.class, () -> ShipBlueprints.get("forged"));
         assertThrows(IllegalArgumentException.class, () -> ShipBlueprints.get(null));
     }

@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.SplittableRandom;
+import java.util.TreeMap;
 
 /**
  * What a rock holds and how hard it is to break (docs/design/planet-farms.md#asteroid-mining). The kind comes from its zone, so each kind of stepping stone has
@@ -26,7 +27,7 @@ public final class RockYield
         {
             this.gives = gives;
             // A fixed order, so the same rock always gives the same items.
-            this.weights = new java.util.TreeMap<>(weights);
+            this.weights = new TreeMap<>(weights);
         }
     }
 

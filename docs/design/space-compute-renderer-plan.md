@@ -1,6 +1,6 @@
 # Space compute renderer
 
-Space, planets, gas and distant ships are drawn by OpenGL compute shaders running inside Minecraft's own context. This document explains why it is built this way, how the data reaches the GPU, the order of the passes, how the result is composed with Minecraft's native drawing, and where its limits are. The server-side data and authority are in [ship systems and viewports](ship-systems-and-viewports.md), the sky is in [atmosphere and clouds](atmosphere-and-cloud-renderer.md), the settings and terrain cameras are in [planet computers and rendering](planet-computers-and-rendering.md), and the edit loop for the look is in [the rendering workshop](space-rendering-workshop.md). The code is the client [`render/compute`](../../src/client/java/com/nullandkale/nullspace/render/compute) package and [`model/space`](../../src/main/java/com/nullandkale/nullspace/model/space).
+Space, planets, gas and distant ships are drawn by OpenGL compute shaders running inside Minecraft's own context. This document explains why it is built this way, how the data reaches the GPU, the order of the passes, how the result is composed with Minecraft's native drawing, and where its limits are. The server-side data and authority are in [ship systems and viewports](ship-systems-and-viewports.md), the sky is in [atmosphere and clouds](atmosphere-and-cloud-renderer.md), the settings and terrain cameras are in [planet computers and rendering](planet-computers-and-rendering.md), and the edit loop for the look is under [changing how space looks](#changing-how-space-looks). The code is the client [`render/compute`](../../src/client/java/com/nullandkale/nullspace/render/compute) package and [`model/space`](../../src/main/java/com/nullandkale/nullspace/model/space).
 
 ## Why compute shaders
 
@@ -28,7 +28,7 @@ Verified on an integrated AMD adapter and an NVIDIA RTX 3070 Laptop GPU, both re
 
 Limits keep one view bounded: 64 explicit bodies, 8 emissive lights, 16 volume contributors (including derived atmospheres and tails), 8 fields, 8,192 candidate cells per field, 2,048 solid instances in all, and a 64 KiB encoded definition. Unsupported versions, invalid or duplicate ids, non-finite values, invalid sizes and excess contributors fail validation. An instance overflow fails outright and never drops occluders, because a missing planet that others can see would be worse than a refused definition.
 
-The definition is sent on first authorized use or when its revision changes, and frames afterwards carry only the id, revision and time. Clients reject old definitions, and a frame that names an unavailable revision. On disconnect the caches are cleared (an atomic connection token carries cleanup to the next render-thread tick, because Fabric can report a TCP disconnect before Minecraft discards its task queue). Version 1 catalogs migrate once, keeping body ids, positions and parameters, adding a moving comet, a bounded nebula, an asteroid belt and planet atmospheres. Existing bodies are never regenerated on a visit, and viewing procedural content never creates terrain chunks.
+The definition is sent on first authorized use or when its revision changes, and frames afterwards carry only the id, revision and time. Clients reject old definitions, and a frame that names an unavailable revision. On disconnect the caches are cleared (an atomic connection token carries cleanup to the next render-thread tick, because Fabric can report a TCP disconnect before Minecraft discards its task queue). Existing bodies are never regenerated on a visit, and viewing procedural content never creates terrain chunks.
 
 The server also uses the same shapes: explicit bodies occlude weapon queries through [`SpaceShapes`](../../src/main/java/com/nullandkale/nullspace/model/space/SpaceShapes.java), including motion, rotation and the same bounded rough shape, and the GPU never decides damage. Field rocks are visual scenery for now.
 
@@ -73,10 +73,82 @@ Some JVM properties exist for diagnosis and tests: `nullspace.compute` (default 
 
 Native view bobbing contains a translation, and an early version normalized the unprojected near-plane point relative to the original eye, so a small walking motion could swing the background by a large angle while the hull stayed still (the near plane is 0.05 blocks). [`SceneCamera.compose`](../../src/main/java/com/nullandkale/nullspace/model/optics/SceneCamera.java) now extracts the effective eye from the native view effects first, applies the shift in the ship's local frame, and transforms it into simulated space. The remaining view matrix keeps native bob, hurt and portal rotations with the translation removed, native opaque-depth reconstruction uses the same shifted origin, and the projection keeps native FOV, aspect and lens offsets, changing only the reverse-Z depth range. Vanilla view bobbing stays on, and hull and background move together.
 
+## Changing how space looks
+
+How do you change how space looks and see the result quickly? The aim is to edit a shader or scene parameter, see the result in the running client, and compare it against a repeatable reference without rebuilding Java or flying to a place. A passing numerical test cannot decide whether a space scene looks good, so every change still gets visual review. The loop below works today; the **Space Workshop** after it is a design that is **not built**.
+
+### The loop that exists
+
+- **Shader reload.** The compute shaders live in [`src/client/resources/assets/nullspace/shaders/compute`](../../src/client/resources/assets/nullspace/shaders/compute): the programs `surface`, `volume`, `resolve` and `volume_resolve` (plus the atmosphere programs), with [`space.glsl`](../../src/client/resources/assets/nullspace/shaders/compute/space.glsl), [`stars.glsl`](../../src/client/resources/assets/nullspace/shaders/compute/stars.glsl) and [`atmosphere.glsl`](../../src/client/resources/assets/nullspace/shaders/compute/atmosphere.glsl) as shared includes. Native composition also depends on [`src/main/resources/assets/nullspace/shaders/include/space_optics.glsl`](../../src/main/resources/assets/nullspace/shaders/include/space_optics.glsl). After editing GLSL, copy it into the run's resources with `.\scripts\build\Invoke-Gradle.ps1 processClientResources processResources`, then press **F3+T** in the client. The reload swaps in a whole compiled shader set at once and **a failed compile keeps the previous working set**, so a typo cannot blank the screen. Java changes need a restart.
+- **A development client** with a world to look at: [`scripts/run/dev.ps1`](../../scripts/run/dev.ps1) opens the development world directly.
+- **Settings** in Video Settings > Space Graphics let you change resolution, steps and quality while looking (see [planet computers and rendering](planet-computers-and-rendering.md#space-graphics-settings)).
+- **GPU reference tests** ([`ComputeClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/render/compute/ComputeClientGameTest.java), [`ComputeSceneClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/render/compute/ComputeSceneClientGameTest.java), [`AtmosphereClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/render/compute/AtmosphereClientGameTest.java)) check the numerical behavior, and the graphical suite writes a reference atlas for the sky.
+
+What is missing is a fixed set of shots, side-by-side comparison, automatic reload on file save, and a way to look at space without starting a world.
+
+### The look: stylized Minecraft space
+
+The accepted visual target is **stylized Minecraft space**: a restrained palette drawn from the game's blocks and environments, broad readable planet features, a clear light and terminator relationship, selected bright stars and coherent nebula shapes. Spherical planets and finite perspective stay, block-built stations and ships keep native materials, and edges and motion stay stable, since a deliberate style does not call for temporal artifacts. Judge it through windows and EVA and not only in a clean preview. Audit representative captures before adjusting anything (star density, brightness distribution, planet scale and lighting, sun exposure, atmosphere edges, noise frequency, volume stepping, ship readability), prefer one coherent look preset to unrelated sliders, and do not use a global exposure change to hide a broken depth or optical path.
+
+#### Reference shots
+
+| Shot | What it reveals |
+| --- | --- |
+| Sparse stars, no bodies | Star density, footprint filtering, exposure |
+| Slow pan across stars | Shimmer, popping, history trails |
+| Sun and planet at several distances | Scale, phase, terminator, limb, exposure, perspective |
+| Two overlapping gas volumes | Banding, stepping, noise, order independence |
+| Lit cockpit looking through glass | Opaque and translucent depth, gas composition |
+| EVA beside a hull | Native camera effects, silhouettes, depth |
+| Ground day and night, and the horizon | Sky alignment, atmosphere, terrain composition |
+| Station approach and a docked pair | Relative scale, port visibility, target stability |
+| Powered and dark derelict interiors | Lighting, readability |
+
+Camera bookmarks are data, with orbit and free cameras, pause and step, history reset, a fixed convergence age and a short repeatable path. Both stationary and moving shots are needed, because a single screenshot cannot show temporal instability.
+
+### Measuring cost
+
+Record warm GPU surface, volume and resolve times, the scope of native-composition timing, owned GPU memory, quality settings and reload latency. At 640 × 360 the volume work alone took about 6.1 ms on the tested RTX 3070 Laptop GPU, so higher resolution is a cost and not a free quality improvement. Compute-only timings never support a whole-game FPS claim.
+
+### The proposed Space Workshop (not built)
+
+A client-side screen built around the real [`SceneViewport`](../../src/client/java/com/nullandkale/nullspace/render/scene/SceneViewport.java) and [`SpaceComputeRenderer`](../../src/client/java/com/nullandkale/nullspace/render/compute/SpaceComputeRenderer.java), running inside Minecraft (an external renderer would miss Minecraft's composition and duplicate the integration work). It opens from the title screen on fixture data, with no server and no player save, and a separate disposable in-world fixture covers native sky replacement, hull depth, glass, terrain and entities.
+
+**One session:** start the workshop client once, choose a named scene and camera shot, freeze time, edit GLSL or a scene file, let a watcher reload after the file settles, see compile or schema errors on the overlay with file and line while the last valid set stays on screen, toggle baseline and current at the same camera, clock, history age, resolution and settings, then save an approved image and parameter preset deliberately.
+
+Proposed local commands: `/spaceworkshop open`, `scene <name>`, `shot <name>`, `time <seconds>`, `reload`, `baseline`, `compare`, `capture <label>`, `bench`. They are authoring tools and are separate from ship computer commands and from server authority.
+
+#### Inputs are kept apart
+
+| Input | Examples | Owner |
+| --- | --- | --- |
+| Scene definition | Body positions, radii, volumes, lights, ids, seeds | The fixture author, or the authoritative server |
+| Appearance profile | Star luminance and distribution, material palette, exposure, volume noise shaping | Client presentation, with validated bounds |
+| Shot | Eye and rotation, FOV, aspect, fixed time, resolution, motion path | The workshop or a test fixture |
+
+Fixture scenes would use the existing [`SpaceDefinitionCodec`](../../src/main/java/com/nullandkale/nullspace/model/space/SpaceDefinitionCodec.java), with no second schema. Workshop knobs cannot alter collision, damage, discovery, gameplay air or authoritative body geometry. A shape change that affects collision needs the shared CPU and GPU contract and tests, and not a client-only override.
+
+#### Files, reload and captures
+
+```text
+dev/space-workshop/  scenes/ shots/ looks/
+build/render-workshop/<run-id>/  captures/ comparisons/ report.json
+```
+
+The reload would read files off the render thread, debounce editor saves, compile on the render thread, publish a whole linked shader set atomically, and invalidate the histories it affects. A shared include invalidates every program that uses it, and a repeated identical error does not flood the log. The latency of a reload is measured and shown, since compilation can stall a frame. A native pipeline or material change would still need a full resource reload, and the interface labels the two paths separately. A reload never starts another Gradle or test task, and never deletes the running client's directory.
+
+A capture records the presented image with the scene and its version, shader hashes, look, shot, clock, history state, quality settings, GPU and driver. Readback is explicit capture work and asynchronous where supported, never every frame. Review baselines live in an explicitly approved folder, so a shader change never silently replaces its expected images. For repeatable comparisons the same input state and the same number of convergence frames are used. Numerical optical and depth checks have tight tolerances, and image comparisons across GPUs have documented tolerances and are not bit-exact. Artistic approval stays with a person.
+
+Proposed scripts: `render-lab.ps1` (start the workshop), `render-capture.ps1 -Scene ... -Shot ...` (one capture, then exit) and `render-check.ps1 -Suite stars|volumes|composition` (focused GPU cases). A control port for reloads is deliberately not proposed.
+
+#### Order of work
+
+First the persistent preview, fixed scenes and shots, source reload and capture metadata (the smallest useful loop). Then improve one agreed baseline with side-by-side evidence, add motion comparisons and performance reports, and add the station and encounter shots. Checks needed: reload retention on invalid input, include dependencies, history invalidation, frozen-clock reproduction, camera-path determinism, capture output and metadata, no player-save access in title-screen mode, and cleanup of targets and watchers on close.
+
 ## Limits
 
 A single HDR native framebuffer, sparse imported density bricks, streamed infinite belts, persistent edits to individual asteroid instances, automatic quality adaptation, full step-count profiling and a cross-vendor visual study are not provided. The procedural volume contract does not pretend arbitrary density could be recovered from a seed. Orbital dynamics, planet descent, mining, hull physics, Vulkan compute and hardware ray tracing are separate systems. The measured pass times quoted in [the atmosphere document](atmosphere-and-cloud-renderer.md#how-it-was-checked) are separate asynchronous GPU timings and are not frame rates.
 
 ## Where this is tested
 
-[`ComputeClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/render/compute/ComputeClientGameTest.java) verifies the real context and an exact integer result, state restoration and resumed native drawing. [`ComputeSceneClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/render/compute/ComputeSceneClientGameTest.java) checks actual GPU hit and optical images: odd sizes, the hierarchy against brute force across every pixel, an analytic planet, large origins, order independence of overlapping volumes, sealed-cabin exclusion and breach invalidation, history cuts, failed and successful shader replacement, a full resource reload, and released ownership. Pure tests cover schema limits, deterministic cells, packed layout, double-to-float precision, randomized accelerated-versus-reference rays, motion bounds, optical accumulation and history decisions. Native tests cover the definition's round trip, migration and malformed input, and a regression compares native and scene projections across walking phases, view directions, ship rotations and hurt and portal effects. The two-client test checks that each client renders its own view and releases GPU resources on disconnect.
+[`ComputeClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/render/compute/ComputeClientGameTest.java) verifies the real context and an exact integer result, state restoration and resumed native drawing. [`ComputeSceneClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/render/compute/ComputeSceneClientGameTest.java) checks actual GPU hit and optical images: odd sizes, the hierarchy against brute force across every pixel, an analytic planet, large origins, order independence of overlapping volumes, sealed-cabin exclusion and breach invalidation, history cuts, failed and successful shader replacement, a full resource reload, and released ownership. Pure tests cover schema limits, deterministic cells, packed layout, double-to-float precision, randomized accelerated-versus-reference rays, motion bounds, optical accumulation and history decisions. Native tests cover the definition's round trip and malformed input, and a regression compares native and scene projections across walking phases, view directions, ship rotations and hurt and portal effects. The two-client test checks that each client renders its own view and releases GPU resources on disconnect.

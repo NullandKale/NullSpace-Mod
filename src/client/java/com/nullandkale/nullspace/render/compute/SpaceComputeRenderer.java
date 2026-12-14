@@ -9,13 +9,20 @@ import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.render.compute.ComputeImages.Image;
 import com.nullandkale.nullspace.render.compute.PreparedScenes.Prepared;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.*;
+import java.util.function.IntConsumer;
+import java.util.stream.Collectors;
 
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -28,6 +35,7 @@ import com.mojang.renderpearl.api.textures.*;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.lwjgl.system.MemoryUtil;
 
 import static org.lwjgl.opengl.GL43C.*;
@@ -92,7 +100,7 @@ public final class SpaceComputeRenderer implements AutoCloseable
     final int bodyBuffer, nodeBuffer, sceneBuffer, computeSampler;
 
     /** Allocation-stage fault seam used only by the graphical constructor regression. */
-    public static java.util.function.IntConsumer allocationProbe = stage ->
+    public static IntConsumer allocationProbe = stage ->
     {};
 
     private <T extends AutoCloseable> T own(T resource)
@@ -185,7 +193,7 @@ public final class SpaceComputeRenderer implements AutoCloseable
     }
 
     /** The planet's up in this view's sky axes. */
-    public org.joml.Vector3fc surfaceUp()
+    public Vector3fc surfaceUp()
     {
         return surfaceUp;
     }
@@ -236,14 +244,14 @@ public final class SpaceComputeRenderer implements AutoCloseable
         {
             try (var reader = Minecraft.getInstance().getResourceManager().getResourceOrThrow(Identifier.parse("nullspace:shaders/include/space_optics.glsl")).openAsReader())
             {
-                return reader.lines().collect(java.util.stream.Collectors.joining("\n"));
+                return reader.lines().collect(Collectors.joining("\n"));
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
                 throw new IllegalStateException("Cannot load native volume optics", error);
             }
         });
-        net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES).registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener()
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
         {
             @Override
             public Identifier getFabricId()
@@ -252,7 +260,7 @@ public final class SpaceComputeRenderer implements AutoCloseable
             }
 
             @Override
-            public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager manager)
+            public void onResourceManagerReload(ResourceManager manager)
             {
                 if (surfaceProgram != null)
                     Minecraft.getInstance().execute(SpaceComputeRenderer::reload);
@@ -451,11 +459,6 @@ public final class SpaceComputeRenderer implements AutoCloseable
     public float[] inspectSkyTransmission()
     {
         return inspect(skyTransmission, SKY_WIDTH, SKY_HEIGHT);
-    }
-
-    public float[] inspectSkyRadiance()
-    {
-        return inspect(skyRadiance, SKY_WIDTH, SKY_HEIGHT);
     }
 
     void texture(int unit, GpuTexture texture)

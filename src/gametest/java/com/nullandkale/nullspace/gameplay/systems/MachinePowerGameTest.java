@@ -11,6 +11,8 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 
 /**
  * The machine power model (docs/design/ship-fuel-and-power-design.md): a ship at rest with its rooms full draws only its idle loads; an Air Supply at level
@@ -19,7 +21,7 @@ import net.minecraft.nbt.CompoundTag;
  */
 public final class MachinePowerGameTest
 {
-    private static int count(CompoundTag ship, net.minecraft.server.level.ServerLevel level, net.minecraft.world.level.block.Block block)
+    private static int count(CompoundTag ship, ServerLevel level, Block block)
     {
         return (int) ShipSystems.connected(level, ship).stream().filter(p -> level.getBlockState(p).is(block)).count();
     }

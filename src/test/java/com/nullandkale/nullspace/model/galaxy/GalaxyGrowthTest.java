@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.model.galaxy;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -47,14 +49,14 @@ class GalaxyGrowthTest
     {
         // Sol and three systems 19 from it, at 0, 114 and 228 degrees: the only room for a system 18 from all of them and at most 20 from Sol is an arc of
         // about 19 degrees between 228 and 360. Random tries missed it about one seed in forty.
-        var systems = new java.util.ArrayList<GalaxyPlan.StarSystem>();
-        systems.add(new GalaxyPlan.StarSystem("sol", "Sol", 50, 50, "G", 0, 1, 0, java.util.List.of()));
+        var systems = new ArrayList<GalaxyPlan.StarSystem>();
+        systems.add(new GalaxyPlan.StarSystem("sol", "Sol", 50, 50, "G", 0, 1, 0, List.of()));
         for (int i = 0; i < 3; i++)
         {
             double angle = Math.toRadians(114 * i);
-            systems.add(new GalaxyPlan.StarSystem("sys_" + (char) ('a' + i), "Star " + i, 50 + 19 * Math.cos(angle), 50 + 19 * Math.sin(angle), "G", 0, 1, i, java.util.List.of()));
+            systems.add(new GalaxyPlan.StarSystem("sys_" + (char) ('a' + i), "Star " + i, 50 + 19 * Math.cos(angle), 50 + 19 * Math.sin(angle), "G", 0, 1, i, List.of()));
         }
-        var crowded = new GalaxyPlan.Galaxy(5, systems, java.util.List.of());
+        var crowded = new GalaxyPlan.Galaxy(5, systems, List.of());
         for (long seed = 0; seed < 100; seed++)
         {
             var added = GalaxyPlan.withSystem(crowded, "sol", seed).systems().getLast();
@@ -67,12 +69,12 @@ class GalaxyGrowthTest
     @Test
     void theChartHoldsAtMostTwentySixSystems()
     {
-        var systems = new java.util.ArrayList<GalaxyPlan.StarSystem>();
+        var systems = new ArrayList<GalaxyPlan.StarSystem>();
         // A controlled full chart reaches the capacity guard directly; a failed
         // search for a geometrically available position cannot count as success.
         for (int i = 0; i < 27; i++)
-            systems.add(new GalaxyPlan.StarSystem(i == 0 ? "sol" : "sys_" + (char) ('a' + i - 1), "Star " + i, i * 20, 0, "G", 0, 1, i, java.util.List.of()));
-        var full = new GalaxyPlan.Galaxy(5, systems, java.util.List.of());
+            systems.add(new GalaxyPlan.StarSystem(i == 0 ? "sol" : "sys_" + (char) ('a' + i - 1), "Star " + i, i * 20, 0, "G", 0, 1, i, List.of()));
+        var full = new GalaxyPlan.Galaxy(5, systems, List.of());
         var error = assertThrows(IllegalArgumentException.class, () -> GalaxyPlan.withSystem(full, "sol", 0));
         assertEquals("The chart cannot hold another star system", error.getMessage());
     }

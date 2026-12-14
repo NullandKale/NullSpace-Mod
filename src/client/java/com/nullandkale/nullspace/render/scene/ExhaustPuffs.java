@@ -11,7 +11,9 @@ import java.util.Random;
 import java.util.function.Predicate;
 
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 
@@ -87,7 +89,7 @@ final class ExhaustPuffs
             puffs.subList(0, puffs.size() - 6000).clear();
     }
 
-    private void spawn(CompoundTag subject, net.minecraft.nbt.ListTag nozzles)
+    private void spawn(CompoundTag subject, ListTag nozzles)
     {
         var pose = SceneViewport.pose(subject);
         var plume = EngineEffects.plume(subject.getDoubleOr("thrust", 0), subject.getDoubleOr("speed", 0));
@@ -163,7 +165,7 @@ final class ExhaustPuffs
         var f = forward.normalize();
         var right = f.cross(up).normalize();
         var trueUp = right.cross(f).normalize();
-        var dust = new net.minecraft.client.renderer.texture.TextureAtlasSprite[8];
+        var dust = new TextureAtlasSprite[8];
         for (int i = 0; i < 8; i++)
             dust[i] = atlas.getSprite(DUST[i]);
         var flame = atlas.getSprite(FLAME);

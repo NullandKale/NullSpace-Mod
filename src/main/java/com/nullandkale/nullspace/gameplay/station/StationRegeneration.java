@@ -2,8 +2,10 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.save.ShipRepository;
+import com.nullandkale.nullspace.core.save.StoreRecords;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
 import com.nullandkale.nullspace.worldgen.stations.StationLayout;
@@ -16,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
 
 import com.google.gson.*;
@@ -85,7 +88,7 @@ public final class StationRegeneration
         }
         var before = store.snapshot();
         var next = before.copy();
-        var builds = new LinkedHashMap<String, com.nullandkale.nullspace.gameplay.travel.BuildJournal.Job>();
+        var builds = new LinkedHashMap<String, BuildJournal.Job>();
         try
         {
             for (var original : stations)
@@ -101,7 +104,7 @@ public final class StationRegeneration
                     throw new IllegalArgumentException("A planned station is not rebuilt from the starter template");
                 var layout = s.getIntOr("width", 32) >= 128 && s.getIntOr("depth", 32) >= 128 ? StationLayout.harbor() : StationLayout.waypoint();
                 var plan = StationBlueprint.build(layout);
-                var clear = new LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+                var clear = new LinkedHashMap<BlockPos, BlockState>();
                 for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
                     if (!level.getBlockState(at).isAir())
                         clear.put(at.subtract(base), Blocks.AIR.defaultBlockState());
@@ -120,7 +123,7 @@ public final class StationRegeneration
                     pieces.putString(room.x() + "_" + room.z(), room.encode());
                 s.put("roomPieces", pieces);
                 var footprint = blocks.stream().map(t -> base.offset(WorldStore.pos((CompoundTag) t, "pos"))).toList();
-                var build = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "station-regeneration", List.of(s.getStringOr("id", "")), footprint);
+                var build = BuildJournal.begin(level, "station-regeneration", List.of(s.getStringOr("id", "")), footprint);
                 s.putString("buildJournal", build.fileName());
                 builds.put(s.getStringOr("id", ""), build);
             }
@@ -130,7 +133,7 @@ public final class StationRegeneration
                 var replacement = next.getListOrEmpty("ships").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(id)).findFirst().orElseThrow();
                 builds.get(id).step(() ->
                 {
-                    store.repository().apply(List.of(new com.nullandkale.nullspace.core.save.StoreRecords.Entry("ships", com.nullandkale.nullspace.core.save.StoreRecords.Kind.KEYED, id, original.copy(), replacement)), true, ShipRepository.Mutation.RECOVERY);
+                    store.repository().apply(List.of(new StoreRecords.Entry("ships", StoreRecords.Kind.KEYED, id, original.copy(), replacement)), true, ShipRepository.Mutation.RECOVERY);
                     return null;
                 });
                 StationBuilds.begin(server, store.repository().find(id));

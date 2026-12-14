@@ -10,18 +10,24 @@ import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.testing.TestPads;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
+import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.input.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -49,9 +55,9 @@ public final class ShipStorageClientGameTest implements FabricClientGameTest
                 {
                     TestPads.register(level, computer, new PadScanner.Pad(0, 25, 90, 0, 31), "Recovery pad");
                 }
-                catch (java.io.IOException e)
+                catch (IOException e)
                 {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
                 var space = server.getLevel(TravelService.SPACE);
                 var ship = StationGameTest.fixture(space, true);
@@ -73,13 +79,13 @@ public final class ShipStorageClientGameTest implements FabricClientGameTest
                 p.hurtServer(p.level(), p.damageSources().genericKill(), Float.MAX_VALUE);
             });
             // The death screen enables its buttons after a moment: wait for them.
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof DeathScreen screen && screen.children().stream().anyMatch(w -> w instanceof net.minecraft.client.gui.components.Button) && screen.children().stream().filter(w -> w instanceof net.minecraft.client.gui.components.Button).allMatch(w -> ((net.minecraft.client.gui.components.Button) w).active));
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof DeathScreen screen && screen.children().stream().anyMatch(w -> w instanceof Button) && screen.children().stream().filter(w -> w instanceof Button).allMatch(w -> ((Button) w).active));
             c.runOnClient(mc ->
             {
                 var screen = mc.gui.screen();
                 screen.mouseClicked(new MouseButtonEvent(screen.width / 2.0, screen.height / 4.0 + 82, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
             });
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.isAlive() && mc.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD));
+            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.isAlive() && mc.level.dimension().equals(Level.OVERWORLD));
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
@@ -88,7 +94,7 @@ public final class ShipStorageClientGameTest implements FabricClientGameTest
             ClientWaits.teleported(world);
             ClientWaits.chunksRendered(world.getConnection());
             c.getInput().lookAt(computer);
-            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(computer));
+            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(computer));
             c.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.terminal(c);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("PAD"));
@@ -126,11 +132,11 @@ public final class ShipStorageClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).repository().find(id[0]).getBooleanOr("stored", false));
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("MY SHIPS") && t.status().contains("stored"));
             c.takeScreenshot("nullspace-ship-stored");
-            c.runOnClient(mc -> mc.gui.screen().keyPressed(new net.minecraft.client.input.KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            c.runOnClient(mc -> mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
             ClientWaits.waitFor(c, mc -> mc.gui.screen() == null);
             // The bug was the server reopening My Ships: once the server has closed the player's session and has nothing of the store left running, nothing
             // can reopen it; one more client tick lets anything already sent arrive.
-            ClientWaits.waitFor(world.getServer(), server -> com.nullandkale.nullspace.ui.terminal.ComputerTerminal.sessionOf(server, world.getConnection().getServerPlayer().getUUID()) == null && !com.nullandkale.nullspace.gameplay.ownership.ShipStorage.active(world.getConnection().getServerPlayer()));
+            ClientWaits.waitFor(world.getServer(), server -> ComputerTerminal.sessionOf(server, world.getConnection().getServerPlayer().getUUID()) == null && !ShipStorage.active(world.getConnection().getServerPlayer()));
             c.waitTick();
             c.runOnClient(mc ->
             {

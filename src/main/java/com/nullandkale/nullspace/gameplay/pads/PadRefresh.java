@@ -3,9 +3,12 @@ package com.nullandkale.nullspace.gameplay.pads;
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.PadRepository;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
+import java.io.IOException;
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
@@ -15,7 +18,7 @@ import net.minecraft.server.level.ServerLevel;
 /** Rescans completed ring edits without claiming incomplete pads or loading remote chunks. */
 public final class PadRefresh
 {
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<PadRefresh> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("pad-refresh", server -> new PadRefresh()));
+    private static final ServerSystem<PadRefresh> KEY = ServerSystems.register(ServerSystem.holding("pad-refresh", server -> new PadRefresh()));
     private final Map<String, Integer> dirty = new LinkedHashMap<>();
     private int cursor;
 
@@ -51,7 +54,7 @@ public final class PadRefresh
             // same overlap checks as a manual action and atomically publishes the new footprint.
             PadComputers.register(level, pad.computer(), result.pad(), pad.name(), false);
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
             NullSpace.LOGGER.error("Could not refresh pad {}", pad.name(), failure);
         }

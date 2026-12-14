@@ -25,7 +25,7 @@ public final class FarmMachineLoadGameTest
         TestWaits.hold(ctx, level, cx, cz);
         TestWaits.loaded(ctx, () ->
         {
-            level.setBlock(at, FarmBlocks.CARGO_SCOOP.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(at, FarmBlocks.DRONE_BAY.defaultBlockState(), Block.UPDATE_ALL);
             String key = FarmMachines.key(level, at);
             TestWaits.until(ctx, () -> FarmMachines.records(server).contains(key), () ->
             {
@@ -43,7 +43,7 @@ public final class FarmMachineLoadGameTest
                     TestWaits.describing(ctx, () -> "waiting for the reloaded machine's record");
                     TestWaits.until(ctx, () -> FarmMachines.records(server).contains(key), () ->
                     {
-                        ctx.assertTrue(level.getBlockState(at).is(FarmBlocks.CARGO_SCOOP), "The machine came back with its chunk");
+                        ctx.assertTrue(level.getBlockState(at).is(FarmBlocks.DRONE_BAY), "The machine came back with its chunk");
                         level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                         ctx.assertFalse(FarmMachines.records(server).contains(key), "Breaking it drops its record");
                         TestWaits.release(ctx, level, cx, cz);

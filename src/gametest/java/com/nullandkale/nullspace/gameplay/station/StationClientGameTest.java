@@ -2,11 +2,14 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
-import com.nullandkale.nullspace.content.machine.MachineMenu;
 import com.nullandkale.nullspace.content.machine.MachineMenus;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.docking.DockingFixtures;
+import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.navigation.CourseService;
+import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.navigation.ShipDestination;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
@@ -14,22 +17,35 @@ import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.docking.DockingMotion;
 import com.nullandkale.nullspace.model.power.PowerBus;
+import com.nullandkale.nullspace.render.sound.ClientSounds;
+import com.nullandkale.nullspace.testing.ClientPhases;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
-import com.nullandkale.nullspace.testing.MachineTestUi;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
+import com.nullandkale.nullspace.testing.TestPower;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
+import com.nullandkale.nullspace.ui.screen.TravelScreen;
+import com.nullandkale.nullspace.ui.terminal.TerminalBuffer;
 
 import java.util.*;
+import java.util.function.BooleanSupplier;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -40,7 +56,7 @@ public final class StationClientGameTest implements FabricClientGameTest
     public record Docked(String visitor, String host, BlockPos visitorDoor, BlockPos hostDoor)
     {}
 
-    private static CompoundTag vessel(net.minecraft.server.MinecraftServer server, String id)
+    private static CompoundTag vessel(MinecraftServer server, String id)
     {
         return WorldStore.get(server).repository().find(id);
     }
@@ -58,21 +74,21 @@ public final class StationClientGameTest implements FabricClientGameTest
         {
             var v = vessel(server, visitor);
             var d = v == null ? new CompoundTag() : v.getCompoundOrEmpty("dock");
-            return com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.DOCKING, visitor).isPresent() || d.getStringOr("state", "").equals("CLAMPED") && d.getBooleanOr("joined", false);
+            return Operations.current(server, DockingManeuver.DOCKING, visitor).isPresent() || d.getStringOr("state", "").equals("CLAMPED") && d.getBooleanOr("joined", false);
         });
-        ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.DOCKING, visitor));
+        ClientWaits.operation(world.getServer(), server -> Operations.current(server, DockingManeuver.DOCKING, visitor));
         // The course that flew there ends on its own pass once the ship is clamped, and the join's move of the hull is a transfer: wait for both.
-        ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, CourseService.COURSE, visitor));
-        ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.gameplay.travel.TravelService.transferOf(server, visitor));
+        ClientWaits.operation(world.getServer(), server -> Operations.current(server, CourseService.COURSE, visitor));
+        ClientWaits.operation(world.getServer(), server -> TravelService.transferOf(server, visitor));
         ClientWaits.waitFor(world.getServer(), server ->
         {
             var v = vessel(server, visitor);
             var d = v == null ? new CompoundTag() : v.getCompoundOrEmpty("dock");
             return d.getStringOr("state", "").equals("CLAMPED") && d.getBooleanOr("joined", false) && !TransferLocks.inTransit(server, v) && !CourseService.active(v);
         });
-        ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TravelScreen));
+        ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof TravelScreen));
         // The clamp is heard beside the berth, where the crew now are, after the loading screen.
-        ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.sound.ClientSounds.heard("dock.clamp") > .3 && com.nullandkale.nullspace.render.sound.ClientSounds.heardHere("dock.clamp") > 0);
+        ClientWaits.waitFor(c, mc -> ClientSounds.heard("dock.clamp") > .3 && ClientSounds.heardHere("dock.clamp") > 0);
         return world.getServer().computeOnServer(server ->
         {
             var v = vessel(server, visitor);
@@ -116,7 +132,7 @@ public final class StationClientGameTest implements FabricClientGameTest
         {
             var p = world.getConnection().getServerPlayer();
             var port = DockingPorts.readPort(p.level(), vessel(server, vessel), base, false);
-            return p.position().subtract(net.minecraft.world.phys.Vec3.atBottomCenterOf(port.outer())).dot(com.nullandkale.nullspace.model.docking.DockingMotion.normal(port.facing()));
+            return p.position().subtract(Vec3.atBottomCenterOf(port.outer())).dot(DockingMotion.normal(port.facing()));
         });
     }
 
@@ -127,13 +143,13 @@ public final class StationClientGameTest implements FabricClientGameTest
         if (!open)
         {
             // The click goes to what the crosshair is on: this door, either half, once the turn has reached it (until then it may still be on another door).
-            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && (hit.getBlockPos().equals(base.above()) || hit.getBlockPos().equals(base.above(2))));
+            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof BlockHitResult hit && (hit.getBlockPos().equals(base.above()) || hit.getBlockPos().equals(base.above(2))));
             c.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(world.getServer(), server -> ShipDoors.open(world.getConnection().getServerPlayer().level().getBlockState(base.above())));
         }
     }
 
-    private static void walk(ClientGameTestContext c, TestSingleplayerContext world, java.util.function.BooleanSupplier arrived)
+    private static void walk(ClientGameTestContext c, TestSingleplayerContext world, BooleanSupplier arrived)
     {
         c.getInput().holdKey(InputConstants.KEY_W);
         try
@@ -166,7 +182,7 @@ public final class StationClientGameTest implements FabricClientGameTest
                 var station = StationGameTest.fixture(level, false);
                 var sourcePort = DockingPorts.firstPort(level, ship);
                 for (var door : List.of(sourcePort.outer(), sourcePort.outer().above()))
-                    level.setBlock(door, level.getBlockState(door).setValue(net.minecraft.world.level.block.DoorBlock.FACING, sourcePort.facing().getOpposite()), 18);
+                    level.setBlock(door, level.getBlockState(door).setValue(DoorBlock.FACING, sourcePort.facing().getOpposite()), 18);
                 var p = world.getConnection().getServerPlayer();
                 station.putString("owner", p.getUUID().toString());
                 var start = StationGameTest.boardingPoint(level, ship);
@@ -183,7 +199,7 @@ public final class StationClientGameTest implements FabricClientGameTest
             ClientWaits.chunksRendered(world.getConnection());
             ClientWaits.terminal(c);
             // Each phase starts from the state it needs, made by a fixture when the phase before it did not leave it there, so one run shows every broken step.
-            var phases = new com.nullandkale.nullspace.testing.ClientPhases(c, getClass());
+            var phases = new ClientPhases(c, getClass());
             phases.run("the Scanner chooses the station", () -> scanner(c, world, ids));
             phases.run("the docking flight joins the berth", () ->
             {
@@ -325,11 +341,11 @@ public final class StationClientGameTest implements FabricClientGameTest
         c.runOnClient(mc ->
         {
             var screen = (MachineScreen) mc.gui.screen();
-            var buttons = screen.children().stream().filter(w -> w instanceof net.minecraft.client.gui.components.Button).map(w -> (net.minecraft.client.gui.components.Button) w).toList();
+            var buttons = screen.children().stream().filter(w -> w instanceof Button).map(w -> (Button) w).toList();
             if (buttons.stream().anyMatch(b -> Set.of("Nearby", "Destinations", "Set destination").contains(b.getMessage().getString())))
                 throw new AssertionError("Equipment upgrades cannot expose the retired destination browser");
             var open = buttons.stream().filter(b -> b.getMessage().getString().equals("Open scanner")).findFirst().orElseThrow();
-            screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(open.getX() + open.getWidth() / 2.0, open.getY() + open.getHeight() / 2.0, new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+            screen.mouseClicked(new MouseButtonEvent(open.getX() + open.getWidth() / 2.0, open.getY() + open.getHeight() / 2.0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
         });
         ClientWaits.terminal(c);
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"));
@@ -349,10 +365,10 @@ public final class StationClientGameTest implements FabricClientGameTest
      */
     private static void berth(ClientGameTestContext c, TestSingleplayerContext world, String[] ids, BlockPos[] doors, BlockPos hostPort)
     {
-        var fixture = world.getServer().computeOnServer(server -> com.nullandkale.nullspace.gameplay.docking.DockingFixtures.atBerth(server, world.getConnection().getServerPlayer(), ids[0], ids[1], hostPort).orElse(null));
+        var fixture = world.getServer().computeOnServer(server -> DockingFixtures.atBerth(server, world.getConnection().getServerPlayer(), ids[0], ids[1], hostPort).orElse(null));
         if (fixture != null)
-            ClientWaits.operation(world.getServer(), server -> java.util.Optional.of(fixture));
-        ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TravelScreen));
+            ClientWaits.operation(world.getServer(), server -> Optional.of(fixture));
+        ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof TravelScreen));
         world.getServer().runOnServer(server ->
         {
             var v = vessel(server, ids[0]);
@@ -372,7 +388,7 @@ public final class StationClientGameTest implements FabricClientGameTest
             boolean crew = station.getListOrEmpty("crew").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(p.getUUID().toString()));
             var room = WorldStore.pos(station, "base");
             if (!crew || !WorldStore.bounds(station).contains(p.blockPosition()))
-                com.nullandkale.nullspace.gameplay.docking.DockingFixtures.aboard(p, vessel(server, ids[0]), station, new net.minecraft.world.phys.Vec3(room.getX() + 8.5, room.getY() + 3, room.getZ() + 8.5));
+                DockingFixtures.aboard(p, vessel(server, ids[0]), station, new Vec3(room.getX() + 8.5, room.getY() + 3, room.getZ() + 8.5));
         });
     }
 
@@ -386,9 +402,9 @@ public final class StationClientGameTest implements FabricClientGameTest
             {
                 var vessel = vessel(server, ids[i]);
                 if (on)
-                    com.nullandkale.nullspace.testing.TestPower.restore(vessel, held[i] == null ? new int[0] : held[i]);
+                    TestPower.restore(vessel, held[i] == null ? new int[0] : held[i]);
                 else
-                    held[i] = com.nullandkale.nullspace.testing.TestPower.blackout(vessel);
+                    held[i] = TestPower.blackout(vessel);
                 ShipSystems.stepNow(level, vessel);
                 if (!on && ShipSystems.power(level, vessel, PowerBus.System.CONTROLS) != 0)
                     throw new AssertionError("Blackout fixture still has controls power");
@@ -430,7 +446,9 @@ public final class StationClientGameTest implements FabricClientGameTest
         });
         ClientWaits.waitFor(world.getServer(), server -> vessel(server, ids[1]).getStringOr("home", "").equals("Test station updated"));
         ClientWaits.terminal(c);
-        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && rows(t).contains("Test station updated") && rows(t).contains("[ Crew only ]"));
+        // The title row is the server's: the typed name also stands in the Name field, where it showed before the rename's answer came and the page still
+        // waited, its buttons off, so a click on Crew only was dropped (the release sweep of December 11, under load).
+        ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("Test station updated") && rows(t).contains("[ Crew only ]"));
         c.runOnClient(mc -> ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Crew only ]"));
         ClientWaits.waitFor(world.getServer(), server -> vessel(server, ids[1]).getStringOr("access", "").equals("private"));
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && rows(t).contains("[ Let visitors in ]"));
@@ -466,7 +484,7 @@ public final class StationClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server ->
             {
                 var station = vessel(server, ids[1]);
-                for (var key : java.util.List.of("owner", "worldGenerated", "encounterKind", "access"))
+                for (var key : List.of("owner", "worldGenerated", "encounterKind", "access"))
                     if (before.contains(key))
                         station.put(key, before.get(key).copy());
                     else
@@ -517,7 +535,7 @@ public final class StationClientGameTest implements FabricClientGameTest
     private static String rows(TerminalScreen t)
     {
         var out = new StringBuilder();
-        for (int row = 0; row < com.nullandkale.nullspace.ui.terminal.TerminalBuffer.ROWS; row++)
+        for (int row = 0; row < TerminalBuffer.ROWS; row++)
             out.append(t.buffer().row(row)).append(' ');
         return out.toString();
     }
@@ -533,8 +551,8 @@ public final class StationClientGameTest implements FabricClientGameTest
             ShipService.open(p, WorldStore.pos(vessel(server, ids[0]), "controller"), "");
         });
         ClientWaits.terminal(c);
-        Object releaseBefore = c.computeOnClient(mc -> com.nullandkale.nullspace.render.sound.ClientSounds.latest("dock.release"));
-        String before = world.getServer().computeOnServer(server -> "propulsion " + com.nullandkale.nullspace.gameplay.navigation.NavigationService.propulsion(server.getLevel(TravelService.SPACE), vessel(server, ids[0])) + ", dock " + vessel(server, ids[0]).getCompoundOrEmpty("dock") + ", station crew " + vessel(server, ids[1]).getListOrEmpty("crew"));
+        Object releaseBefore = c.computeOnClient(mc -> ClientSounds.latest("dock.release"));
+        String before = world.getServer().computeOnServer(server -> "propulsion " + NavigationService.propulsion(server.getLevel(TravelService.SPACE), vessel(server, ids[0])) + ", dock " + vessel(server, ids[0]).getCompoundOrEmpty("dock") + ", station crew " + vessel(server, ids[1]).getListOrEmpty("crew"));
         ShipControlTestUi.action(c, ShipControl.Action.UNDOCK);
         String screen = c.computeOnClient(mc ->
         {
@@ -549,8 +567,8 @@ public final class StationClientGameTest implements FabricClientGameTest
         try
         {
             // The request reaches the server as a packet; once it has, the dock is leaving and its undocking operation runs until it is gone.
-            ClientWaits.waitFor(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.UNDOCKING, ids[0]).isPresent() || !vessel(server, ids[0]).contains("dock"));
-            ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.UNDOCKING, ids[0]));
+            ClientWaits.waitFor(world.getServer(), server -> Operations.current(server, DockingManeuver.UNDOCKING, ids[0]).isPresent() || !vessel(server, ids[0]).contains("dock"));
+            ClientWaits.operation(world.getServer(), server -> Operations.current(server, DockingManeuver.UNDOCKING, ids[0]));
             world.getServer().runOnServer(server ->
             {
                 if (vessel(server, ids[0]) == null || vessel(server, ids[0]).contains("dock"))
@@ -563,7 +581,7 @@ public final class StationClientGameTest implements FabricClientGameTest
             throw new AssertionError("Undocking never finished. Before: " + before + ". Terminal: " + screen + ". Now: " + after, stuck);
         }
         // The release is heard where the crew now are, after the loading screen, not left behind at the berth.
-        ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.sound.ClientSounds.latest("dock.release") != releaseBefore && com.nullandkale.nullspace.render.sound.ClientSounds.heard("dock.release") > .3 && com.nullandkale.nullspace.render.sound.ClientSounds.heardHere("dock.release") > 0);
+        ClientWaits.waitFor(c, mc -> ClientSounds.latest("dock.release") != releaseBefore && ClientSounds.heard("dock.release") > .3 && ClientSounds.heardHere("dock.release") > 0);
         world.getServer().runOnServer(server ->
         {
             if (!WorldStore.bounds(vessel(server, ids[0])).contains(world.getConnection().getServerPlayer().blockPosition()))

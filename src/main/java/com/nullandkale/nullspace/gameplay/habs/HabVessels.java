@@ -2,7 +2,10 @@ package com.nullandkale.nullspace.gameplay.habs;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.ship.ShipIntegrity;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.systems.SealScan;
@@ -17,21 +20,31 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.AbstractSet;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
+
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 /**
  * A placed hab or gallery station as a registered station vessel, so that its Station Core is the real thing: it shows the hab's power, fuel, air,
@@ -47,14 +60,14 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class HabVessels
 {
     /** A server's hab vessels: each one's own blocks, and the writes of their block lists still on the worker (see {@link #saved}). */
-    private record State(Map<String, long[]> own, Map<String, java.util.concurrent.CompletableFuture<Void>> saving)
+    private record State(Map<String, long[]> own, Map<String, CompletableFuture<Void>> saving)
     {}
 
     /**
      * Its place in the server's life (docs/design/lifecycle.md), with one worker that writes the block lists: it finishes its queued writes before the worlds
      * save, since a built hab that lost its list could not find its blocks again.
      */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("hab-vessels", server -> new State(new ConcurrentHashMap<>(), new ConcurrentHashMap<>()))).workers(1, Thread.NORM_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.FINISH);
+    private static final ServerSystem<State> SYSTEM = ServerSystems.register(ServerSystem.holding("hab-vessels", server -> new State(new ConcurrentHashMap<>(), new ConcurrentHashMap<>()))).workers(1, Thread.NORM_PRIORITY, ServerSystem.Shutdown.FINISH);
 
     /** True for a vessel that is a placed hab (or a gallery station) and knows its own blocks. */
     public static boolean is(CompoundTag ship)
@@ -175,14 +188,14 @@ public final class HabVessels
         s.putInt("width", width);
         s.putInt("depth", depth);
         s.putInt("height", Math.clamp(height, 32, Atmosphere.MAX_HEIGHT));
-        com.nullandkale.nullspace.core.save.ShipRepository.setPosition(s, new net.minecraft.world.phys.Vec3(0, 0, 0));
+        ShipRepository.setPosition(s, new Vec3(0, 0, 0));
         s.put("crew", new ListTag());
         s.putBoolean("foundation", false);
         s.putInt("stationVersion", 1);
         s.putBoolean("buildPaid", true);
         s.putBoolean("stationInitialized", true);
         s.putBoolean("generatedRooms", true);
-        var list = new java.util.ArrayList<Long>();
+        var list = new ArrayList<Long>();
         for (var e : blocks.entrySet())
         {
             var at = origin.offset(e.getKey());
@@ -239,14 +252,14 @@ public final class HabVessels
             if (level.hasChunkAt(at) && !level.getBlockState(at).isAir())
                 found.add(at);
         }
-        return java.util.Collections.unmodifiableSet(found);
+        return Collections.unmodifiableSet(found);
     }
 
     /** The positions of a hab vessel's own blocks: those in loaded chunks that are still there, and the rest as they were saved. */
-    public static it.unimi.dsi.fastutil.longs.LongOpenHashSet members(ServerLevel level, CompoundTag ship)
+    public static LongOpenHashSet members(ServerLevel level, CompoundTag ship)
     {
         var own = SYSTEM.state(level.getServer()).own().computeIfAbsent(ship.getStringOr("id", ""), id -> load(level.getServer(), id));
-        var set = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(own.length * 2);
+        var set = new LongOpenHashSet(own.length * 2);
         var at = new BlockPos.MutableBlockPos();
         for (long packed : own)
         {
@@ -258,9 +271,9 @@ public final class HabVessels
     }
 
     /** A set of block positions over a set of packed ones, without copying them: a hab has hundreds of thousands. */
-    public static Set<BlockPos> view(it.unimi.dsi.fastutil.longs.LongOpenHashSet packed)
+    public static Set<BlockPos> view(LongOpenHashSet packed)
     {
-        return new java.util.AbstractSet<>()
+        return new AbstractSet<>()
         {
             @Override
             public boolean contains(Object o)
@@ -275,10 +288,10 @@ public final class HabVessels
             }
 
             @Override
-            public java.util.Iterator<BlockPos> iterator()
+            public Iterator<BlockPos> iterator()
             {
                 var it = packed.iterator();
-                return new java.util.Iterator<>()
+                return new Iterator<>()
                 {
                     @Override
                     public boolean hasNext()
@@ -320,9 +333,9 @@ public final class HabVessels
         var server = level.getServer();
         String id = ship.getStringOr("id", "");
         var own = SYSTEM.state(server).own().computeIfAbsent(id, key -> load(server, key));
-        var near = new java.util.HashSet<Long>();
+        var near = new HashSet<Long>();
         near.add(p.asLong());
-        for (var d : net.minecraft.core.Direction.values())
+        for (var d : Direction.values())
             near.add(p.relative(d).asLong());
         boolean touches = false;
         for (long packed : own)
@@ -333,7 +346,7 @@ public final class HabVessels
         }
         if (!touches)
             return;
-        var grown = java.util.Arrays.copyOf(own, own.length + 1);
+        var grown = Arrays.copyOf(own, own.length + 1);
         grown[own.length] = p.asLong();
         relist(server, id, grown);
     }

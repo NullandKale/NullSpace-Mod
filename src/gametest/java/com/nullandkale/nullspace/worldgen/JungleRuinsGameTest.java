@@ -5,6 +5,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 
 /**
  * Jungle worlds' ruins (the owner, after the playtest of November 26): jungle temples on jungle planets, which never had one, every 16 chunks rather than
@@ -22,7 +23,7 @@ public final class JungleRuinsGameTest
         var temple = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getOrThrow(ResourceKey.create(Registries.STRUCTURE, Identifier.parse("nullspace:planet_jungle_temple")));
         var set = level.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET).getOrThrow(ResourceKey.create(Registries.STRUCTURE_SET, Identifier.parse("nullspace:planet_jungle_temples")));
         ctx.assertTrue(set.value().structures().stream().anyMatch(s -> s.structure().is(temple.key())), "The planet temple has its own structure set");
-        ctx.assertTrue(set.value().placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement spread && spread.spacing() == 16, "Temples on jungle worlds are spaced every 16 chunks, four times the overworld's");
+        ctx.assertTrue(set.value().placement() instanceof RandomSpreadStructurePlacement spread && spread.spacing() == 16, "Temples on jungle worlds are spaced every 16 chunks, four times the overworld's");
         var biomes = level.registryAccess().lookupOrThrow(Registries.BIOME);
         for (String name : new String[]{"jungle_jungle", "jungle_bamboo_jungle"})
             ctx.assertTrue(temple.value().biomes().contains(biomes.getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse("nullspace:planet/" + name)))), "A temple can stand in " + name);

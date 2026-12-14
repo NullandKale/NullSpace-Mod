@@ -1,14 +1,18 @@
 package com.nullandkale.nullspace.gameplay.ownership;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.worldgen.sites.TerraHarbor;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Ships whose owners are away: deciding a ship is abandoned and sending offline crew to Terra
@@ -35,7 +39,7 @@ public final class CrewRelease
         String owner = ship.getStringOr("owner", "");
         if (owner.isEmpty())
             return false;
-        var online = server.getPlayerList().getPlayers().stream().map(p -> p.getUUID().toString()).collect(java.util.stream.Collectors.toSet());
+        var online = server.getPlayerList().getPlayers().stream().map(p -> p.getUUID().toString()).collect(Collectors.toSet());
         if (online.contains(owner))
             return false;
         for (var item : ship.getListOrEmpty("crew"))
@@ -51,7 +55,7 @@ public final class CrewRelease
      */
     static void releaseOfflineCrew(MinecraftServer server, CompoundTag ship, UUID requester)
     {
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "release-crew", () ->
+        RecordJournal.run(server, "release-crew", () ->
         {
             releaseOfflineCrewRecord(server, ship, requester);
             return null;
@@ -60,7 +64,7 @@ public final class CrewRelease
 
     private static void releaseOfflineCrewRecord(MinecraftServer server, CompoundTag ship, UUID requester)
     {
-        var online = server.getPlayerList().getPlayers().stream().map(p -> p.getUUID().toString()).collect(java.util.stream.Collectors.toSet());
+        var online = server.getPlayerList().getPlayers().stream().map(p -> p.getUUID().toString()).collect(Collectors.toSet());
         var crew = ship.getListOrEmpty("crew");
         var store = WorldStore.get(server);
         for (var item : List.copyOf(crew))
@@ -68,14 +72,14 @@ public final class CrewRelease
             String id = ((CompoundTag) item).getStringOr("id", "");
             if (id.isEmpty() || online.contains(id) || id.equals(requester.toString()))
                 continue;
-            net.minecraft.world.phys.Vec3 at;
+            Vec3 at;
             try
             {
                 at = TerraHarbor.arrival(server);
             }
             catch (IllegalStateException busy)
             {
-                at = net.minecraft.world.phys.Vec3.atBottomCenterOf(TerraHarbor.ensure(server).offset(8, 1, 12));
+                at = Vec3.atBottomCenterOf(TerraHarbor.ensure(server).offset(8, 1, 12));
             }
             var targets = store.list("targets");
             targets.removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
@@ -95,7 +99,7 @@ public final class CrewRelease
     public static void authorize(CompoundTag ship, ServerPlayer p)
     {
         if (ship.getStringOr("owner", "").isEmpty() || !ship.getCompoundOrEmpty("recallUsers").getBooleanOr(p.getUUID().toString(), false))
-            com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "authorize-crew", () ->
+            RecordJournal.run(p.level().getServer(), "authorize-crew", () ->
             {
                 authorizeRecord(ship, p);
                 return null;
@@ -109,7 +113,7 @@ public final class CrewRelease
         if (ship.getStringOr("owner", "").isEmpty())
         {
             // A ship whose claim ended is claimed with the controller's Claim button, not by whoever flies it first.
-            if (!com.nullandkale.nullspace.gameplay.claims.ShipClaims.takesOwnerByFlying(p.level().getServer(), ship))
+            if (!ShipClaims.takesOwnerByFlying(p.level().getServer(), ship))
                 return;
             ship.putString("owner", p.getUUID().toString());
         }

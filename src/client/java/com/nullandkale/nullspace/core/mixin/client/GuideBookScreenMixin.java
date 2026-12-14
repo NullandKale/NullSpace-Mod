@@ -2,6 +2,8 @@ package com.nullandkale.nullspace.core.mixin.client;
 
 import com.nullandkale.nullspace.ui.guide.GuideRecipeRenderer;
 
+import java.util.ArrayDeque;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.BookViewScreen;
@@ -22,7 +24,7 @@ public abstract class GuideBookScreenMixin extends Screen
     private int currentPage;
 
     @Unique
-    private final java.util.ArrayDeque<Integer> nullspace$history = new java.util.ArrayDeque<>();
+    private final ArrayDeque<Integer> nullspace$history = new ArrayDeque<>();
 
     @Unique
     private boolean nullspace$goingBack;

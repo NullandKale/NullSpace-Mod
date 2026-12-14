@@ -16,6 +16,7 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.model.air.SpatialAir;
 import com.nullandkale.nullspace.model.power.PowerBus;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
 
 import java.util.*;
@@ -23,6 +24,8 @@ import java.util.*;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.world.level.block.*;
 
 public final class ManufacturerRoleGameTest
@@ -38,7 +41,7 @@ public final class ManufacturerRoleGameTest
             if (preset.role().equals("Scout") || preset.role().equals("Testbed") || preset.tiny())
                 continue;
             i++;
-            var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+            var base = TestPlaces.ground(ctx, 80);
             ShipYard.buildPad(level, base, 32, 32, "Role " + preset.id());
             var pad = new PadScanner.Pad(base.getX(), base.getX() + 31, base.getY(), base.getZ(), base.getZ() + 31);
             var origin = ShipBlueprints.origin(preset, pad, 32);
@@ -58,7 +61,7 @@ public final class ManufacturerRoleGameTest
                 FuelSystem.provision(level, at, 64);
             SystemsUpgrade.upgrade(level, ship);
             ShipSystems.stepNow(level, ship);
-            ctx.assertTrue(ShipSensors.installed(level, ship, false) && ShipSystems.power(level, ship, PowerBus.System.CAMERAS) == 2 * scan.blocks().stream().filter(p -> level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.CAMERA) || level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.MONITOR) || level.getBlockState(p).is(com.nullandkale.nullspace.content.ModBlocks.LOCAL_SCANNER)).count(), preset.name() + " powers its scanner and camera with stock generators and empty batteries: " + ShipSystems.power(level, ship, PowerBus.System.CAMERAS));
+            ctx.assertTrue(ShipSensors.installed(level, ship, false) && ShipSystems.power(level, ship, PowerBus.System.CAMERAS) == 2 * scan.blocks().stream().filter(p -> level.getBlockState(p).is(ModBlocks.CAMERA) || level.getBlockState(p).is(ModBlocks.MONITOR) || level.getBlockState(p).is(ModBlocks.LOCAL_SCANNER)).count(), preset.name() + " powers its scanner and camera with stock generators and empty batteries: " + ShipSystems.power(level, ship, PowerBus.System.CAMERAS));
             ship.putInt("thrustDemand", 3);
             ShipSystems.stepNow(level, ship);
             ctx.assertTrue(ShipSensors.installed(level, ship, false) && NavigationService.propulsion(level, ship) > 0, "Navigation sensors stay powered while propulsion uses the remaining output");
@@ -81,7 +84,7 @@ public final class ManufacturerRoleGameTest
                 if (room.supplies() == null)
                     continue;
                 var container = origin.offset(room.supplies());
-                ctx.assertTrue(level.getBlockEntity(container) instanceof net.minecraft.world.Container, preset.name() + " has real storage in " + room.name());
+                ctx.assertTrue(level.getBlockEntity(container) instanceof Container, preset.name() + " has real storage in " + room.name());
                 ctx.assertTrue(Direction.Plane.HORIZONTAL.stream().anyMatch(direction -> reachable(level, WorldStore.bounds(ship), port.anchors().getFirst(), container.relative(direction))), preset.name() + " supplies can be reached in " + room.name());
             }
             int air = (int) plan.values().stream().filter(s -> s.is(ModBlocks.AIR_SUPPLY)).count();
@@ -95,7 +98,7 @@ public final class ManufacturerRoleGameTest
         ctx.succeed();
     }
 
-    private static boolean reachable(net.minecraft.server.level.ServerLevel level, HullScan.Bounds bounds, BlockPos start, BlockPos goal)
+    private static boolean reachable(ServerLevel level, HullScan.Bounds bounds, BlockPos start, BlockPos goal)
     {
         var seen = new HashSet<BlockPos>();
         var queue = new ArrayDeque<BlockPos>();
@@ -117,7 +120,7 @@ public final class ManufacturerRoleGameTest
                     var high = level.getBlockState(n.above());
                     var support = level.getBlockState(n.below());
                     // A garden path is a little lower than a full block, and still a floor.
-                    boolean floor = !support.getCollisionShape(level, n.below()).isEmpty() && support.getCollisionShape(level, n.below()).max(net.minecraft.core.Direction.Axis.Y) >= .9 || support.getBlock() instanceof StairBlock;
+                    boolean floor = !support.getCollisionShape(level, n.below()).isEmpty() && support.getCollisionShape(level, n.below()).max(Direction.Axis.Y) >= .9 || support.getBlock() instanceof StairBlock;
                     boolean door = low.getBlock() instanceof DoorBlock && ShipDoors.framed(level, n);
                     boolean clearance = high.getCollisionShape(level, n.above()).isEmpty() && (low.getCollisionShape(level, n).isEmpty() || low.getBlock() instanceof StairBlock);
                     if ((floor && clearance || floor && door) && (dy <= 0 || level.getBlockState(at.above(2)).getCollisionShape(level, at.above(2)).isEmpty()))

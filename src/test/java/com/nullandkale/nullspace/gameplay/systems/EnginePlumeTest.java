@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
+import java.util.HashSet;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,7 +32,7 @@ class EnginePlumeTest
     @Test
     void eachEngineUpgradeTierBurnsADifferentColour()
     {
-        var seen = new java.util.HashSet<Integer>();
+        var seen = new HashSet<Integer>();
         for (int tier = 0; tier <= 4; tier++)
         {
             var palette = EngineEffects.palette(tier);

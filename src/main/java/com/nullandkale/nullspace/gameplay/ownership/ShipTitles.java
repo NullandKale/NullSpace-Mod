@@ -1,16 +1,24 @@
 package com.nullandkale.nullspace.gameplay.ownership;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Prediction;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
@@ -23,7 +31,7 @@ import net.minecraft.world.item.component.ItemLore;
 public final class ShipTitles
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("ship-titles");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("ship-titles");
 
     private static final String SHIP = "nullspaceShip", AUTH = "nullspaceTitle";
 
@@ -89,7 +97,7 @@ public final class ShipTitles
     /** Gives the player a valid title unless they already carry one. */
     public static boolean ensureHeld(ServerPlayer player, CompoundTag ship)
     {
-        return com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(player.level().getServer(), "issue-title", () -> ensureHeldRecord(player, ship));
+        return RecordJournal.run(player.level().getServer(), "issue-title", () -> ensureHeldRecord(player, ship));
     }
 
     private static boolean ensureHeldRecord(ServerPlayer player, CompoundTag ship)
@@ -98,11 +106,11 @@ public final class ShipTitles
             return false;
         var stack = issue(ship);
         // Adds to the inventory, or drops it at the player if the inventory is full.
-        player.getInventory().placeItemBackInInventory(stack, net.minecraft.util.Prediction.SERVER_ONLY);
+        player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY);
         return true;
     }
 
-    private static CompoundTag shipFor(net.minecraft.server.MinecraftServer server, ItemStack stack)
+    private static CompoundTag shipFor(MinecraftServer server, ItemStack stack)
     {
         var data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         return WorldStore.get(server).repository().find(data.getStringOr(SHIP, ""));
@@ -114,7 +122,7 @@ public final class ShipTitles
      */
     public static String use(ServerPlayer player, ItemStack stack)
     {
-        return com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(player.level().getServer(), "transfer-title", () -> useRecord(player, stack));
+        return RecordJournal.run(player.level().getServer(), "transfer-title", () -> useRecord(player, stack));
     }
 
     private static String useRecord(ServerPlayer player, ItemStack stack)
@@ -154,7 +162,7 @@ public final class ShipTitles
         WorldStore.get(server).requestSave();
         if (!previous.isEmpty())
         {
-            var old = server.getPlayerList().getPlayer(java.util.UUID.fromString(previous));
+            var old = server.getPlayerList().getPlayer(UUID.fromString(previous));
             if (old != null)
                 old.sendSystemMessage(Component.literal(player.getPlainTextName() + " now owns " + name + "."));
         }
@@ -167,7 +175,7 @@ public final class ShipTitles
      * A title replaced by a newer one (or for a ship that no longer exists) is visibly marked void,
      * so a stale copy cannot be mistaken for the real one. Returns true if the stack changed.
      */
-    static boolean markIfVoid(net.minecraft.server.MinecraftServer server, ItemStack stack)
+    static boolean markIfVoid(MinecraftServer server, ItemStack stack)
     {
         if (!stack.is(ModBlocks.SHIP_TITLE))
             return false;
@@ -188,7 +196,7 @@ public final class ShipTitles
     public static void initialize()
     {
         // Every two seconds (the system's cadence), mark stale titles void in online players' inventories.
-        SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SESSIONS, server ->
+        SYSTEM.ticking(ServerContext.Phase.SESSIONS, server ->
         {
             for (var player : server.getPlayerList().getPlayers())
             {
@@ -197,14 +205,14 @@ public final class ShipTitles
                     markIfVoid(server, inventory.getItem(i));
             }
         }).every(40);
-        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, world, hand) ->
+        UseItemCallback.EVENT.register((player, world, hand) ->
         {
             var stack = player.getItemInHand(hand);
             if (!stack.is(ModBlocks.SHIP_TITLE))
-                return net.minecraft.world.InteractionResult.PASS;
+                return InteractionResult.PASS;
             if (player instanceof ServerPlayer p)
                 p.sendSystemMessage(Component.literal(use(p, stack)));
-            return net.minecraft.world.InteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         });
     }
 

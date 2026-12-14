@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.render.entity;
 
 import com.nullandkale.nullspace.content.entity.Stowaways;
+import com.nullandkale.nullspace.content.entity.SuitedCrew;
 
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -16,6 +17,8 @@ import net.minecraft.client.renderer.entity.state.SlimeRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.cubemob.Slime;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -67,11 +70,11 @@ public final class StowawayRenderers
         EntityRendererRegistry.register(Stowaways.VIOLET_SLIME, VioletSlime::new);
         EntityRendererRegistry.register(Stowaways.VIOLET_BLAZE, VioletBlaze::new);
         // The suited crews look like their vanilla kin; the suit is their armour.
-        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE, ZombieRenderer::new);
-        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER, ZombieVillagerRenderer::new);
-        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON, SkeletonRenderer::new);
-        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.STRAY, StrayRenderer::new);
-        EntityRendererRegistry.register(com.nullandkale.nullspace.content.entity.SuitedCrew.WITHER_SKELETON, WitherSkeletonRenderer::new);
+        EntityRendererRegistry.register(SuitedCrew.ZOMBIE, ZombieRenderer::new);
+        EntityRendererRegistry.register(SuitedCrew.ZOMBIE_VILLAGER, ZombieVillagerRenderer::new);
+        EntityRendererRegistry.register(SuitedCrew.SKELETON, SkeletonRenderer::new);
+        EntityRendererRegistry.register(SuitedCrew.STRAY, StrayRenderer::new);
+        EntityRendererRegistry.register(SuitedCrew.WITHER_SKELETON, WitherSkeletonRenderer::new);
     }
 
     /** Grey and half transparent: the body is drawn with blending, which the vanilla creeper's cutout pass would draw solid. */
@@ -187,7 +190,7 @@ public final class StowawayRenderers
         }
 
         @Override
-        public void extractRenderState(net.minecraft.world.entity.monster.cubemob.Slime slime, SlimeRenderState state, float partialTicks)
+        public void extractRenderState(Slime slime, SlimeRenderState state, float partialTicks)
         {
             super.extractRenderState(slime, state, partialTicks);
             if (state instanceof TintedSlimeState tinted)
@@ -221,7 +224,7 @@ public final class StowawayRenderers
         }
 
         @Override
-        public void extractRenderState(net.minecraft.world.entity.monster.Blaze blaze, LivingEntityRenderState state, float partialTicks)
+        public void extractRenderState(Blaze blaze, LivingEntityRenderState state, float partialTicks)
         {
             super.extractRenderState(blaze, state, partialTicks);
             if (state instanceof TintedBlazeState tinted)

@@ -17,6 +17,7 @@ import java.util.*;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -93,7 +94,7 @@ public final class PadPackageClientGameTest implements FabricClientGameTest
     }
 
     /** Uses a package aboard {@code ship} and waits for its search, which must set a course to a registered pad; returns the pad. */
-    private static PadRegistry.Pad open(ClientGameTestContext c, TestSingleplayerContext world, net.minecraft.nbt.CompoundTag ship, UUID player)
+    private static PadRegistry.Pad open(ClientGameTestContext c, TestSingleplayerContext world, CompoundTag ship, UUID player)
     {
         String id = ship.getStringOr("id", "");
         var search = world.getServer().computeOnServer(server ->

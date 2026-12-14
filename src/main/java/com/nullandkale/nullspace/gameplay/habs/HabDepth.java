@@ -1,12 +1,15 @@
 package com.nullandkale.nullspace.gameplay.habs;
 
+import com.nullandkale.nullspace.content.entity.SuitedCrew;
 import com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity;
+import com.nullandkale.nullspace.gameplay.trees.TreeBlockEntity;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.encounters.DerelictLoot;
 import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
 import com.nullandkale.nullspace.worldgen.encounters.SiteLoot;
 import com.nullandkale.nullspace.worldgen.encounters.SiteThreats;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
+import com.nullandkale.nullspace.worldgen.stations.HabStructure;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Room;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 
@@ -14,11 +17,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.SplittableRandom;
+import java.util.function.Consumer;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -39,7 +44,7 @@ public final class HabDepth
      * Arms a placed hab's security: the turrets its plan marked on the floors below the lobby ({@code HabStructure.defences}) shoot players until the hab is
      * taken at its Station Core ({@link com.nullandkale.nullspace.gameplay.claims.HabClaims}).
      */
-    public static void arm(ServerLevel level, BlockPos origin, List<Piece.Point> points, CompoundTag vessel)
+    public static void arm(ServerLevel level, BlockPos origin, List<NamedPoint> points, CompoundTag vessel)
     {
         for (var point : points)
             if (point.name().equals("turret") && level.getBlockEntity(origin.offset(point.pos())) instanceof TurretBlockEntity turret)
@@ -114,7 +119,7 @@ public final class HabDepth
     }
 
     /** Assigns recovery identities before registering newly created crew. */
-    public static List<Mob> populate(ServerLevel level, BlockPos origin, HabPlanner.Hab hab, long seed, java.util.function.Consumer<net.minecraft.world.entity.Entity> prepare)
+    public static List<Mob> populate(ServerLevel level, BlockPos origin, HabPlanner.Hab hab, long seed, Consumer<Entity> prepare)
     {
         var placed = new ArrayList<Mob>();
         var random = RandomSource.create(seed);
@@ -128,7 +133,7 @@ public final class HabDepth
                 mob = SiteThreats.special(level, SiteThreats.pest(spawn.danger(), random), difficulty);
             else
             {
-                EntityType<? extends Mob> type = spawn.kind() == 0 ? (spawn.hard() ? com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER : com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE) : com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON;
+                EntityType<? extends Mob> type = spawn.kind() == 0 ? (spawn.hard() ? SuitedCrew.ZOMBIE_VILLAGER : SuitedCrew.ZOMBIE) : SuitedCrew.SKELETON;
                 mob = SiteThreats.crew(level, type, difficulty);
             }
             if (mob == null)
@@ -147,7 +152,7 @@ public final class HabDepth
      * room's chest the hab's treasure at its floor's danger (at least 1). A hab starts without power, so the rooms of its electronics hold the
      * power-failure stock.
      */
-    public static List<SiteLoot.Assignment> assignments(HabPlanner.Hab hab, BlockPos origin, List<Piece.Point> points, long seed, String name)
+    public static List<SiteLoot.Assignment> assignments(HabPlanner.Hab hab, BlockPos origin, List<NamedPoint> points, long seed, String name)
     {
         var out = new ArrayList<SiteLoot.Assignment>();
         int n = 0;
@@ -172,10 +177,10 @@ public final class HabDepth
     }
 
     /** Gives the golden apple tree of a placed hab one to three apples. Returns how many. */
-    public static int seedTree(ServerLevel level, BlockPos origin, com.nullandkale.nullspace.worldgen.stations.HabStructure.Build build, long seed)
+    public static int seedTree(ServerLevel level, BlockPos origin, HabStructure.Build build, long seed)
     {
         for (var point : build.plan().points("tree"))
-            if (level.getBlockEntity(origin.offset(point.pos())) instanceof com.nullandkale.nullspace.gameplay.trees.TreeBlockEntity tree)
+            if (level.getBlockEntity(origin.offset(point.pos())) instanceof TreeBlockEntity tree)
             {
                 int apples = 1 + Math.floorMod(new SplittableRandom(seed ^ 0x4150504CL).nextInt(), 3);
                 tree.stock(level, apples);
@@ -185,7 +190,7 @@ public final class HabDepth
     }
 
     /** Stocks every marked chest of a placed hab. Returns how many were stocked. */
-    public static int stock(ServerLevel level, BlockPos origin, HabPlanner.Hab hab, List<Piece.Point> points, long seed, String name)
+    public static int stock(ServerLevel level, BlockPos origin, HabPlanner.Hab hab, List<NamedPoint> points, long seed, String name)
     {
         return SiteLoot.apply(level, assignments(hab, origin, points, seed, name));
     }

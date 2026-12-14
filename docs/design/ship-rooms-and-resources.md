@@ -27,7 +27,7 @@ Maker (Rivet Works, Halcyon Aerospace, Bastion Shipbuilding) changes materials a
 
 ## Searching a derelict
 
-Planned ships and stations now stock one chest in every room from that room's own derelict table, tiered by danger, with the hoard room taking the treasure table; see [loot](tiny-ships-and-stations.md#loot-built-november-14). The six-table list below describes the older catalog ships.
+Planned ships and stations now stock one chest in every room from that room's own derelict table, tiered by danger, with the hoard room taking the treasure table; see [loot](station-generation.md#loot-built-november-14). The six-table list below describes the older catalog ships.
 
 A derelict from an [encounter](ftl-journeys.md) or [orbital population](space-world-generation.md) is a real catalog ship with its controller replaced by a station core. Its supplies are stored in **real containers placed in the rooms**, and each room's contents follow what that room is:
 
@@ -56,7 +56,7 @@ These are ordinary Minecraft loot tables, which means a pack author can change t
 
 Supplies are real items to carry home: feed coal to the generator, plant the carrots, or install the upgrades. Normal delivered ships get ordinary starting provisions instead, never encounter loot.
 
-Sites built from kit pieces (see [generation infrastructure](generation-infrastructure.md)) mark their containers with named `loot` points. [`SitePoints`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SitePoints.java) saves these with the site, and the first container gets the treasure while the others take the table named in their point.
+A generated station saves the named spots its rooms marked with the site ([`SitePoints`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SitePoints.java)), so its frames, stands, paintings and animals are placed once at those spots. On a salvage site the marked chests take their loot from [`DerelictLoot`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/DerelictLoot.java); a designed room's other containers stay empty.
 
 ## The freighter's blocked door
 
@@ -81,4 +81,4 @@ Newly delivered ships and newly constructed sites use the current interiors. Shi
 
 ## Where this is tested
 
-[`RoomKitTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/shipgen/RoomKitTest.java) (unit) runs the walking, light and one-task rules on every room kit and writes breaks to `build/room-kit-audit.txt`. [`JourneyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/navigation/JourneyGameTest.java) and the station tests check that stocked containers are reachable and that a site is not stocked twice.
+[`StationGeneratorTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/shipgen/StationGeneratorTest.java) (unit) runs the walking and light rules on every station tile. [`JourneyGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/navigation/JourneyGameTest.java) and the station tests check that stocked containers are reachable and that a site is not stocked twice.

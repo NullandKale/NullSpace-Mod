@@ -3,6 +3,9 @@ package com.nullandkale.nullspace.model.flight;
 import com.nullandkale.nullspace.model.flight.FlightDynamics.Craft;
 import com.nullandkale.nullspace.model.flight.FlightDynamics.State;
 
+import java.util.HashSet;
+import java.util.Random;
+
 import net.minecraft.world.phys.Vec3;
 
 import org.junit.jupiter.api.Test;
@@ -28,9 +31,9 @@ class FlightDynamicsTest
     @Test
     void arrivalsVaryInThreeDimensionsAndUseFiniteNormalizedRotations()
     {
-        var random = new java.util.Random(34);
-        var headings = new java.util.HashSet<Integer>();
-        var heights = new java.util.HashSet<Integer>();
+        var random = new Random(34);
+        var headings = new HashSet<Integer>();
+        var heights = new HashSet<Integer>();
         boolean banked = false, pitched = false;
         for (int i = 0; i < 64; i++)
         {

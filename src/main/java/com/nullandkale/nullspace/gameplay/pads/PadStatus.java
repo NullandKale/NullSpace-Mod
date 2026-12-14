@@ -1,11 +1,19 @@
 package com.nullandkale.nullspace.gameplay.pads;
 
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.PadRepository;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
@@ -15,7 +23,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 public final class PadStatus
 {
     public static final int READS_PER_TICK = 2048;
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<PadStatus> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("pad-status", server -> new PadStatus()));
+    private static final ServerSystem<PadStatus> KEY = ServerSystems.register(ServerSystem.holding("pad-status", server -> new PadStatus()));
 
     private record Cached(PadRegistry.Status status, int tick)
     {}
@@ -67,7 +75,7 @@ public final class PadStatus
         if (old != null && server.getTickCount() - old.tick < FRESH_TICKS)
             return old.status;
         if (s.pending.putIfAbsent(pad.id(), new Job(pad)) == null)
-            com.nullandkale.nullspace.core.operations.Operations.start(server, INSPECTION, pad.id(), pad.id());
+            Operations.start(server, INSPECTION, pad.id(), pad.id());
         return new PadRegistry.Status(pad, PadRegistry.State.UNKNOWN, "Inspecting destination");
     }
 
@@ -103,7 +111,7 @@ public final class PadStatus
     private PadRegistry.Status inspect(MinecraftServer server, Job job)
     {
         PadRegistry.Status result = null;
-        ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.Identifier.parse(job.pad.dimension())));
+        ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(job.pad.dimension())));
         if (level == null)
         {
             result = new PadRegistry.Status(job.pad, PadRegistry.State.UNAVAILABLE, "Dimension missing");
@@ -157,10 +165,10 @@ public final class PadStatus
      * A pad being read through for a launch or landing (docs/design/operations.md): its floor, border and sky, within a shared budget of reads per tick. Done
      * with the pad's state and reason; failed if the pad changed while it was read (asking again starts a new inspection). Its subject is the pad's id.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> INSPECTION = new com.nullandkale.nullspace.core.operations.OperationKind<>("pad-inspection", ServerContext.Phase.SESSIONS, Integer.MAX_VALUE)
+    public static final OperationKind<String> INSPECTION = new OperationKind<>("pad-inspection", ServerContext.Phase.SESSIONS, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        protected Step step(MinecraftServer server, Operation operation, String id)
         {
             var s = get(server);
             var job = s.pending.get(id);
@@ -192,16 +200,16 @@ public final class PadStatus
     };
 
     /** The inspection of a pad in progress, if one is. */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> inspection(MinecraftServer server, String pad)
+    public static Optional<Operation> inspection(MinecraftServer server, String pad)
     {
-        return com.nullandkale.nullspace.core.operations.Operations.current(server, INSPECTION, pad);
+        return Operations.current(server, INSPECTION, pad);
     }
 
     public static void initialize()
     {
         // Each tick starts a new budget of reads, shared by the inspections that run after it.
         KEY.ticking(ServerContext.Phase.SESSIONS, s -> KEY.state(s).lastReads = 0);
-        com.nullandkale.nullspace.core.operations.Operations.register(INSPECTION);
+        Operations.register(INSPECTION);
     }
 
     private PadStatus()

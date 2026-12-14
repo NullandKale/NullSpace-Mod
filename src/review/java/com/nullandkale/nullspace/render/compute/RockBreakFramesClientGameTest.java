@@ -16,6 +16,9 @@ import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.ui.screen.ViewportScreen;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.*;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -24,11 +27,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.phys.Vec3;
 
 import com.google.gson.*;
+import org.lwjgl.opengl.GL11;
 
 /**
- * The client's side of the {@code rocks} measurement (docs/development/0.10.0-build-plan.md#measurements): through a ship's camera in a nebula's rock
+ * The client's side of the {@code rocks} measurement (docs/history/0.10.0-build-plan.md#measurements): through a ship's camera in a nebula's rock
  * cluster, frames a second with no rock breaking and then with four rocks breaking a second around the camera, and what each break costs the client: the
  * region's rock list and tree built again for the new revision. Written to rock-break-frames.json in the game directory; opt-in, never pass or fail.
  */
@@ -93,7 +98,7 @@ public final class RockBreakFramesClientGameTest implements FabricClientGameTest
                 level.setBlock(lens, ModBlocks.CAMERA.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.EAST), 18);
                 var at = target.center().subtract(target.radius() + 30, 0, 0);
                 camera[0] = new double[]{at.x, at.y, at.z};
-                TestPlaces.sceneAt(ship, at.subtract(net.minecraft.world.phys.Vec3.atCenterOf(lens.subtract(base.above()))));
+                TestPlaces.sceneAt(ship, at.subtract(Vec3.atCenterOf(lens.subtract(base.above()))));
                 TestVessels.add(server, ship);
                 var p = world.getConnection().getServerPlayer();
                 p.teleportTo(level, base.getX() + 5.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), -90, 0, true);
@@ -107,7 +112,7 @@ public final class RockBreakFramesClientGameTest implements FabricClientGameTest
             long revision = c.computeOnClient(mc -> NullSpaceClient.definitions().scene().revision());
             var breaking = fps(c, () -> world.getServer().runOnServer(server ->
             {
-                var near = new net.minecraft.world.phys.Vec3(camera[0][0], camera[0][1], camera[0][2]);
+                var near = new Vec3(camera[0][0], camera[0][1], camera[0][2]);
                 for (int i = 0; i < BREAKS_A_SECOND; i++)
                     Rocks.nearest(server, zone[0], near, 400, index -> false).ifPresent(index -> Rocks.breakRock(server, zone[0], index));
             }));
@@ -134,14 +139,14 @@ public final class RockBreakFramesClientGameTest implements FabricClientGameTest
                 report.addProperty("revisionsReceived", revisions);
                 report.addProperty("rocksInDefinition", PreparedScenes.prepared(encoded).bodies.size());
                 report.add("rebuildMs", stats(rebuilds.subList(REBUILDS / 4, REBUILDS)));
-                report.addProperty("gpu", org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER));
+                report.addProperty("gpu", GL11.glGetString(GL11.GL_RENDERER));
                 try
                 {
-                    java.nio.file.Files.writeString(mc.gameDirectory.toPath().resolve("rock-break-frames.json"), new GsonBuilder().setPrettyPrinting().create().toJson(report));
+                    Files.writeString(mc.gameDirectory.toPath().resolve("rock-break-frames.json"), new GsonBuilder().setPrettyPrinting().create().toJson(report));
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
                 System.out.println("ROCKFRAMES " + report);
             });

@@ -7,8 +7,14 @@ import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.ui.terminal.TerminalTheme;
 
+import java.util.Locale;
+import java.util.UUID;
+
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.*;
 import net.minecraft.network.chat.Component;
@@ -30,13 +36,13 @@ public final class ShipPilotScreen extends Screen implements SceneScreen
     public ShipPilotScreen(ScenePackets.Frame frame)
     {
         super(Component.literal("Ship controls"));
-        parent = net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof TerminalScreen t ? t : null;
+        parent = Minecraft.getInstance().gui.screen() instanceof TerminalScreen t ? t : null;
         this.frame = frame;
         distance = frame.scene().getDoubleOr("viewDistance", 70);
         orbit = 180 + frame.scene().getFloatOr("helmYaw", 180);
     }
 
-    public boolean owns(java.util.UUID id)
+    public boolean owns(UUID id)
     {
         return frame.lease().equals(id);
     }
@@ -65,13 +71,13 @@ public final class ShipPilotScreen extends Screen implements SceneScreen
     {
         resizeViewport();
         focused = minecraft.isWindowActive();
-        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("H"), b -> help = !help).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Controls (H)"))).bounds(8, 23, 24, 18).build());
+        addRenderableWidget(Button.builder(Component.literal("H"), b -> help = !help).tooltip(Tooltip.create(Component.literal("Controls (H)"))).bounds(8, 23, 24, 18).build());
         if (canPilot())
         {
-            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("R"), b -> pulse |= FlightDynamics.BRAKE).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Brake (R)"))).bounds(36, 23, 24, 18).build());
-            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("F"), b -> pulse |= FlightDynamics.FIRE).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Fire (F)"))).bounds(64, 23, 24, 18).build());
+            addRenderableWidget(Button.builder(Component.literal("R"), b -> pulse |= FlightDynamics.BRAKE).tooltip(Tooltip.create(Component.literal("Brake (R)"))).bounds(36, 23, 24, 18).build());
+            addRenderableWidget(Button.builder(Component.literal("F"), b -> pulse |= FlightDynamics.FIRE).tooltip(Tooltip.create(Component.literal("Fire (F)"))).bounds(64, 23, 24, 18).build());
         }
-        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("Back"), b -> onClose()).bounds(width - 72, 23, 64, 18).build());
+        addRenderableWidget(Button.builder(Component.literal("Back"), b -> onClose()).bounds(width - 72, 23, 64, 18).build());
     }
 
     private void resizeViewport()
@@ -232,7 +238,7 @@ public final class ShipPilotScreen extends Screen implements SceneScreen
         }
         g.fill(0, 0, width, 15, 0x98060d16);
         g.fill(0, height - 15, width, height, 0x98060d16);
-        g.text(font, (canPilot() ? "PILOT" : "SHIP CAMERA") + " | " + frame.scene().getStringOr("location", "") + " | " + String.format(java.util.Locale.ROOT, "%.1f m/s", frame.scene().getDoubleOr("speed", 0)) + (canPilot() ? " | ASSIST " + (assistOff ? "OFF" : "ON") : ""), 8, 5, TerminalTheme.CYAN, false);
+        g.text(font, (canPilot() ? "PILOT" : "SHIP CAMERA") + " | " + frame.scene().getStringOr("location", "") + " | " + String.format(Locale.ROOT, "%.1f m/s", frame.scene().getDoubleOr("speed", 0)) + (canPilot() ? " | ASSIST " + (assistOff ? "OFF" : "ON") : ""), 8, 5, TerminalTheme.CYAN, false);
         String hint = "H controls | Esc ship controls";
         int hintX = Math.max(8, width - font.width(hint) - 8);
         g.text(font, font.plainSubstrByWidth(frame.scene().getStringOr("status", "") + " | Power " + frame.scene().getIntOr("propulsion", 0), Math.max(0, hintX - 16)), 8, height - 11, TerminalTheme.AMBER, false);

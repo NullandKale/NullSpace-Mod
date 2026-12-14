@@ -6,7 +6,7 @@ A third way to open a world, next to the ordinary start on a planet and the [sta
 
 ## Organizing the design
 
-The same four parts the [station work](tiny-ships-and-stations.md#organizing-the-design) uses:
+The same four parts the [station work](station-generation.md#organizing-the-design) uses:
 
 | Part | Owns |
 | --- | --- |
@@ -34,7 +34,7 @@ The ship came down hard and alive. It is the player's own starting ship, so the 
 - The broken machines are the ones a ship cannot fly or launch without: the Engine, the Generator, the Air Supply, and the Pad Computer ([`BrokenMachines`](../../src/main/java/com/nullandkale/nullspace/content/BrokenMachines.java)). Each is a charred, cracked, dark copy of the machine it replaces, its lights and flame out.
 - **A wreck is alive for a while:** smoke curls off it, with the odd spark and ember and an occasional crackle, so the damage reads from across the room.
 - The ship computer is never replaced. It is the player's window onto the ship and tells them what is wrong.
-- The hull damage uses the visual language of a [derelict](tiny-ships-and-stations.md#the-derelict-state-built-november-14) breach (blackstone and cracked-brick scorch around torn blocks). A crash is a different story from a derelict's: nothing is stripped and no one has left, so only what a landing would do is used (torn hull, fallen fittings), not cobwebs, empty stands or empty frames.
+- The hull damage uses the visual language of a [derelict](station-generation.md#the-derelict-state-built-november-14) breach (blackstone and cracked-brick scorch around torn blocks). A crash is a different story from a derelict's: nothing is stripped and no one has left, so only what a landing would do is used (torn hull, fallen fittings), not cobwebs, empty stands or empty frames.
 - The ground tells the story too: a crash site is pad-shaped levelled earth, its ring partly gone, with explosion craters around it.
 
 ## Gameplay

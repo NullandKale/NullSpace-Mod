@@ -1,8 +1,12 @@
 package com.nullandkale.nullspace.gameplay.crew;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.boss.SpaceBoss;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.docking.DockingTunnel;
 import com.nullandkale.nullspace.gameplay.docking.StationConstruction;
@@ -12,28 +16,44 @@ import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.air.Atmosphere;
+import com.nullandkale.nullspace.model.air.OxygenStatus;
 import com.nullandkale.nullspace.model.air.SpatialAir;
-import com.nullandkale.nullspace.model.power.PowerBus;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.player.*;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.*;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.Vec3;
 
 public final class LifeSupport
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("life-support");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("life-support");
 
     public static final int TETHER_RANGE = 72;
 
@@ -45,26 +65,26 @@ public final class LifeSupport
         return position.distanceTo(new Vec3(Math.clamp(position.x, bounds.minX, bounds.maxX), Math.clamp(position.y, bounds.minY, bounds.maxY), Math.clamp(position.z, bounds.minZ, bounds.maxZ)));
     }
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> AIR = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("life-support-air", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Integer>> AIR = ServerSystems.register(ServerSystem.holding("life-support-air", server -> new HashMap<>()));
 
-    private static Map<UUID, Integer> air(net.minecraft.server.MinecraftServer server)
+    private static Map<UUID, Integer> air(MinecraftServer server)
     {
         return AIR.state(server);
     }
 
     /** The players breathing from their suit (room air too thin, full suit on), as of their last breath. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.Set<UUID>> SUIT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("life-support-suits", server -> new java.util.HashSet<>()));
+    private static final ServerSystem<Set<UUID>> SUIT = ServerSystems.register(ServerSystem.holding("life-support-suits", server -> new HashSet<>()));
 
-    private static java.util.Set<UUID> suitAir(net.minecraft.server.MinecraftServer server)
+    private static Set<UUID> suitAir(MinecraftServer server)
     {
         return SUIT.state(server);
     }
 
     /** A player's oxygen meter, 0-100, where life support manages their air (in space and on airless worlds); empty elsewhere. */
-    public static java.util.OptionalInt oxygen(ServerPlayer player)
+    public static OptionalInt oxygen(ServerPlayer player)
     {
         Integer meter = air(player.level().getServer()).get(player.getUUID());
-        return meter == null ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(Math.clamp(meter / 10, 0, 100));
+        return meter == null ? OptionalInt.empty() : OptionalInt.of(Math.clamp(meter / 10, 0, 100));
     }
 
     /** Whether the player is breathing from their suit: the air where they stand is too thin and they wear a full suit. */
@@ -73,9 +93,9 @@ public final class LifeSupport
         return suitAir(player.level().getServer()).contains(player.getUUID());
     }
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Vec3>> LAST = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("life-support-positions", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Vec3>> LAST = ServerSystems.register(ServerSystem.holding("life-support-positions", server -> new HashMap<>()));
 
-    private static Map<UUID, Vec3> last(net.minecraft.server.MinecraftServer server)
+    private static Map<UUID, Vec3> last(MinecraftServer server)
     {
         return LAST.state(server);
     }
@@ -83,14 +103,14 @@ public final class LifeSupport
     public static boolean suited(ServerPlayer p)
     {
         // Plain and armored suit pieces protect the same way; any mix counts as a full suit.
-        boolean head = piece(p, EquipmentSlot.HEAD, ModBlocks.HELMET, ModBlocks.ARMORED_HELMET) || p.getItemBySlot(EquipmentSlot.HEAD).is(com.nullandkale.nullspace.gameplay.boss.SpaceBoss.BEACON_HELMET);
+        boolean head = piece(p, EquipmentSlot.HEAD, ModBlocks.HELMET, ModBlocks.ARMORED_HELMET) || p.getItemBySlot(EquipmentSlot.HEAD).is(SpaceBoss.BEACON_HELMET);
         boolean chest = piece(p, EquipmentSlot.CHEST, ModBlocks.CHEST, ModBlocks.ARMORED_CHEST);
         boolean legs = piece(p, EquipmentSlot.LEGS, ModBlocks.LEGS, ModBlocks.ARMORED_LEGS);
         boolean feet = piece(p, EquipmentSlot.FEET, ModBlocks.BOOTS, ModBlocks.ARMORED_BOOTS);
         return head && chest && legs && feet;
     }
 
-    private static boolean piece(ServerPlayer p, EquipmentSlot slot, net.minecraft.world.item.Item plain, net.minecraft.world.item.Item armored)
+    private static boolean piece(ServerPlayer p, EquipmentSlot slot, Item plain, Item armored)
     {
         var stack = p.getItemBySlot(slot);
         return stack.is(plain) || stack.is(armored);
@@ -100,7 +120,7 @@ public final class LifeSupport
     public static final int SUIT_TETHER_FLOOR = 90;
 
     /** Running out of air: "ran out of air" rather than vanilla's "drowned". */
-    public static final net.minecraft.resources.ResourceKey<net.minecraft.world.damagesource.DamageType> VACUUM = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE, net.minecraft.resources.Identifier.parse("nullspace:vacuum"));
+    public static final ResourceKey<DamageType> VACUUM = ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.parse("nullspace:vacuum"));
 
     /** Ticks of full suit air in one Air Canister (2 minutes). */
     public static final int CANISTER_TICKS = 2 * 60 * 20;
@@ -115,7 +135,7 @@ public final class LifeSupport
     static boolean drawCanister(ServerPlayer player)
     {
         var inventory = player.getInventory();
-        net.minecraft.world.item.ItemStack best = null;
+        ItemStack best = null;
         for (int i = 0; i < inventory.getContainerSize(); i++)
         {
             var stack = inventory.getItem(i);
@@ -190,6 +210,24 @@ public final class LifeSupport
      * another hull, so the tether floor does not hold there: a breached room is dangerous, and only a canister helps (otherwise the tether would make
      * canisters pointless aboard stations and docked ships).
      */
+    /**
+     * Makes the player crew of {@code vessel} alone, with no ship to return to: they have left the ship they were crew of (a teleport, or claiming the vessel
+     * they stand in). Run it inside a record journal.
+     */
+    public static void joinCrew(WorldStore store, ServerPlayer player, CompoundTag vessel)
+    {
+        String id = player.getUUID().toString();
+        for (var tag : store.ships())
+            ((CompoundTag) tag).getListOrEmpty("crew").removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
+        var member = new CompoundTag();
+        member.putString("id", id);
+        var list = vessel.getListOrEmpty("crew");
+        if (!vessel.contains("crew"))
+            vessel.put("crew", list);
+        list.add(member);
+        store.requestSave();
+    }
+
     static boolean insideOther(WorldStore store, ServerPlayer player, CompoundTag own)
     {
         var here = store.at(player.level(), player.blockPosition());
@@ -200,19 +238,19 @@ public final class LifeSupport
      * A canister used on an Air Supply goes into it and fills there, over 30 seconds while the supply has power ({@code MachineBlockEntity.fillCanister});
      * take it out of the supply's screen. A supply that already holds one keeps it.
      */
-    public static net.minecraft.world.InteractionResult leaveCanister(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos at)
+    public static InteractionResult leaveCanister(ServerPlayer player, InteractionHand hand, BlockPos at)
     {
         var stack = player.getItemInHand(hand);
-        if (!stack.is(ModBlocks.AIR_CANISTER) || !player.level().getBlockState(at).is(ModBlocks.AIR_SUPPLY) || !(player.level().getBlockEntity(at) instanceof com.nullandkale.nullspace.content.machine.MachineBlockEntity machine))
-            return net.minecraft.world.InteractionResult.PASS;
-        if (!machine.canPlaceItem(com.nullandkale.nullspace.content.machine.MachineBlockEntity.CANISTER, stack))
+        if (!stack.is(ModBlocks.AIR_CANISTER) || !player.level().getBlockState(at).is(ModBlocks.AIR_SUPPLY) || !(player.level().getBlockEntity(at) instanceof MachineBlockEntity machine))
+            return InteractionResult.PASS;
+        if (!machine.canPlaceItem(MachineBlockEntity.CANISTER, stack))
         {
-            player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This Air Supply already holds a canister"));
-            return net.minecraft.world.InteractionResult.SUCCESS;
+            player.sendOverlayMessage(Component.literal("This Air Supply already holds a canister"));
+            return InteractionResult.SUCCESS;
         }
-        machine.setItem(com.nullandkale.nullspace.content.machine.MachineBlockEntity.CANISTER, stack.split(1));
-        player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Canister left in the Air Supply: it fills in 30 seconds while the supply has power"));
-        return net.minecraft.world.InteractionResult.SUCCESS;
+        machine.setItem(MachineBlockEntity.CANISTER, stack.split(1));
+        player.sendOverlayMessage(Component.literal("Canister left in the Air Supply: it fills in 30 seconds while the supply has power"));
+        return InteractionResult.SUCCESS;
     }
 
     /**
@@ -265,13 +303,13 @@ public final class LifeSupport
     {
         if (player.isCreative() || player.isSpectator())
             return;
-        String text = com.nullandkale.nullspace.model.air.OxygenStatus.text(meter, local, cabin, source, suited(player), canisterPercent(player));
+        String text = OxygenStatus.text(meter, local, cabin, source, suited(player), canisterPercent(player));
         if (!text.isEmpty())
-            player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(text).withStyle(meter <= 200 ? net.minecraft.ChatFormatting.RED : net.minecraft.ChatFormatting.GRAY));
+            player.sendOverlayMessage(Component.literal(text).withStyle(meter <= 200 ? ChatFormatting.RED : ChatFormatting.GRAY));
     }
 
     /** A player may break a block unless a tunnel, a move or a lock covers it, and in space only inside a ship's region. */
-    private static boolean mayBreak(net.minecraft.world.level.Level world, ServerPlayer p, BlockPos pos)
+    private static boolean mayBreak(Level world, ServerPlayer p, BlockPos pos)
     {
         if (DockingTunnel.protectedAt(p.level(), pos) || TransferLocks.busy(p) || TransferLocks.locked(p.level(), pos))
             return false;
@@ -280,7 +318,7 @@ public final class LifeSupport
 
     public static void initialize()
     {
-        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> player instanceof ServerPlayer p ? leaveCanister(p, hand, hit.getBlockPos()) : net.minecraft.world.InteractionResult.PASS);
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> player instanceof ServerPlayer p ? leaveCanister(p, hand, hit.getBlockPos()) : InteractionResult.PASS);
         SYSTEM.ticking(ServerContext.Phase.SURVIVAL, server ->
         {
             var store = WorldStore.get(server);
@@ -338,15 +376,31 @@ public final class LifeSupport
                 }
                 BlockPos anchor = WorldStore.pos(vessel, "controller");
                 // A joined dock's arm carries its own air, separate from both vessels', and is never beyond the tether.
-                boolean arm = com.nullandkale.nullspace.gameplay.docking.DockingTunnel.walkway(player.level(), player.blockPosition()) || com.nullandkale.nullspace.gameplay.docking.DockingTunnel.walkway(player.level(), BlockPos.containing(player.getEyePosition()));
-                if (!arm && tetherDistance(vessel, player.position()) > TETHER_RANGE)
+                boolean arm = DockingTunnel.walkway(player.level(), player.blockPosition()) || DockingTunnel.walkway(player.level(), BlockPos.containing(player.getEyePosition()));
+                var arrived = arm ? null : store.at(player.level(), player.blockPosition());
+                if (!arm && arrived != null && arrived != vessel && tetherDistance(vessel, player.position()) > TETHER_RANGE)
+                {
+                    // Arrived inside another vessel beyond the tether, as a teleport leaves them: they are its crew now, not pulled back (playtest,
+                    // December 12).
+                    var joined = arrived;
+                    RecordJournal.run(server, "join-crew", () ->
+                    {
+                        joinCrew(store, player, joined);
+                        return null;
+                    });
+                    crewOf.put(player.getUUID().toString(), arrived);
+                    vessel = arrived;
+                    anchor = WorldStore.pos(vessel, "controller");
+                    last(player.level().getServer()).put(player.getUUID(), player.position());
+                }
+                else if (!arm && tetherDistance(vessel, player.position()) > TETHER_RANGE)
                 {
                     var anchorState = player.level().getBlockState(anchor);
-                    var boarding = ModBlocks.navigation(anchorState) ? anchor.relative(anchorState.getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING)) : anchor.above();
+                    var boarding = ModBlocks.navigation(anchorState) ? anchor.relative(anchorState.getValue(HorizontalDirectionalBlock.FACING)) : anchor.above();
                     Vec3 last = last(player.level().getServer()).getOrDefault(player.getUUID(), new Vec3(boarding.getX() + .5, boarding.getY(), boarding.getZ() + .5));
                     player.teleportTo(last.x, last.y, last.z);
                     player.setDeltaMovement(Vec3.ZERO);
-                    player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Tether limit: 72 blocks"));
+                    player.sendOverlayMessage(Component.literal("Tether limit: 72 blocks"));
                 }
                 else
                     last(player.level().getServer()).put(player.getUUID(), player.position());
@@ -405,7 +459,7 @@ public final class LifeSupport
                         member = new CompoundTag();
                         member.putString("id", player.getUUID().toString());
                         var joined = member;
-                        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "join-crew", () ->
+                        RecordJournal.run(server, "join-crew", () ->
                         {
                             members.add(joined);
                             return null;
@@ -430,10 +484,10 @@ public final class LifeSupport
                     return InteractionResult.FAIL;
                 if (world.dimension().equals(TravelService.SPACE))
                 {
-                    if (player.getItemInHand(hand).getItem() instanceof net.minecraft.world.item.BucketItem)
+                    if (player.getItemInHand(hand).getItem() instanceof BucketItem)
                         return InteractionResult.FAIL;
                     var vessel = WorldStore.get(p.level().getServer()).at(p.level(), hit.getBlockPos());
-                    if (vessel == null || (player.getItemInHand(hand).getItem() instanceof net.minecraft.world.item.BlockItem && !WorldStore.bounds(vessel).contains(hit.getBlockPos().relative(hit.getDirection()))))
+                    if (vessel == null || (player.getItemInHand(hand).getItem() instanceof BlockItem && !WorldStore.bounds(vessel).contains(hit.getBlockPos().relative(hit.getDirection()))))
                         return InteractionResult.FAIL;
                 }
             }
@@ -451,13 +505,13 @@ public final class LifeSupport
         UseItemCallback.EVENT.register((player, world, hand) -> player instanceof ServerPlayer p && TransferLocks.busy(p) ? InteractionResult.FAIL : InteractionResult.PASS);
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && (TransferLocks.busy(p) || TransferLocks.locked(p.level(), entity.blockPosition())) ? InteractionResult.FAIL : InteractionResult.PASS);
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && (TransferLocks.busy(p) || TransferLocks.locked(p.level(), entity.blockPosition())) ? InteractionResult.FAIL : InteractionResult.PASS);
-        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> WorldStore.get(server).requestSave());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> WorldStore.get(server).requestSave());
         SYSTEM.onStopping(server -> WorldStore.get(server).requestSave());
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damage) ->
         {
             if (entity instanceof ServerPlayer p)
             {
-                com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "crew-death", () ->
+                RecordJournal.run(p.level().getServer(), "crew-death", () ->
                 {
                     CrewRelease.rememberDeath(p);
                     var store = WorldStore.get(p.level().getServer());
@@ -473,7 +527,7 @@ public final class LifeSupport
                 });
             }
         });
-        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) ->
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) ->
         {
             if (oldPlayer.level().dimension().equals(TravelService.SPACE) && !player.isCreative() && !player.isSpectator())
             {

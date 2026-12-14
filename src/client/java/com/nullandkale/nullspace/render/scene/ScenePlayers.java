@@ -5,7 +5,9 @@ import com.nullandkale.nullspace.model.space.ScenePose;
 import java.util.*;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -14,12 +16,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
-import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 
 /**
@@ -29,12 +36,12 @@ import org.joml.Quaternionf;
 final class ScenePlayers
 {
     private static RenderBuffers buffers;
-    private static net.minecraft.client.multiplayer.ClientLevel sourceLevel;
+    private static ClientLevel sourceLevel;
     private static FeatureRenderDispatcher renderer;
     private static int submitted, playersSubmitted, entitiesSubmitted, blocksSubmitted, nextVisualId = -1;
-    private static final Map<String, net.minecraft.world.entity.Entity> ENTITIES = new HashMap<>();
+    private static final Map<String, Entity> ENTITIES = new HashMap<>();
 
-    private record VisualBlock(CompoundTag source, net.minecraft.world.level.block.entity.BlockEntity entity)
+    private record VisualBlock(CompoundTag source, BlockEntity entity)
     {}
 
     private static final Map<String, VisualBlock> BLOCKS = new HashMap<>();
@@ -203,7 +210,7 @@ final class ScenePlayers
             var physical = sectionBase.offset(cell % size, cell / (size * size), cell / size % size);
             if (entry == null || entry.source != visual)
             {
-                var be = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(physical, net.minecraft.world.level.block.Block.stateById(states[cell]), visual.getCompoundOrEmpty("data"), mc.level.registryAccess());
+                var be = BlockEntity.loadStatic(physical, Block.stateById(states[cell]), visual.getCompoundOrEmpty("data"), mc.level.registryAccess());
                 if (be == null)
                     continue;
                 be.setLevel(mc.level);
@@ -217,12 +224,12 @@ final class ScenePlayers
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void submitBlock(Minecraft mc, net.minecraft.world.level.block.entity.BlockEntity be, ScenePose parent, BlockPos origin, Vec3 eye, CameraRenderState camera, SubmitNodeStorage nodes)
+    private static void submitBlock(Minecraft mc, BlockEntity be, ScenePose parent, BlockPos origin, Vec3 eye, CameraRenderState camera, SubmitNodeStorage nodes)
     {
         var renderer = mc.getBlockEntityRenderDispatcher().getRenderer(be);
         if (renderer == null)
             return;
-        net.minecraft.client.renderer.blockentity.BlockEntityRenderer raw = renderer;
+        BlockEntityRenderer raw = renderer;
         var state = renderer.createRenderState();
         var physicalEye = parent.toLocal(eye).add(Vec3.atLowerCornerOf(origin));
         raw.extractRenderState(be, state, 0, physicalEye, null);
@@ -294,7 +301,7 @@ final class ScenePlayers
             var entity = ENTITIES.get(id);
             if (entity == null || entity.getType() != type)
             {
-                entity = type.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.LOAD);
+                entity = type.create(mc.level, EntitySpawnReason.LOAD);
                 if (entity == null)
                     continue;
                 entity.setId(nextVisualId--);
@@ -305,11 +312,11 @@ final class ScenePlayers
             entity.setPos(physical);
             entity.setYRot(data.getFloatOr("yaw", 0));
             entity.setXRot(data.getFloatOr("pitch", 0));
-            if (entity instanceof net.minecraft.world.entity.LivingEntity living)
+            if (entity instanceof LivingEntity living)
             {
                 living.setYBodyRot(entity.getYRot());
                 living.setYHeadRot(entity.getYRot());
-                for (var slot : List.of(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET, net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.entity.EquipmentSlot.OFFHAND))
+                for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND))
                 {
                     var item = Identifier.tryParse(data.getStringOr(slot.getName(), "minecraft:air"));
                     if (item != null)

@@ -1,14 +1,16 @@
 package com.nullandkale.nullspace.content.synth;
 
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.model.sound.SoundCues;
 import com.nullandkale.nullspace.model.sound.SynthPatch;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
+import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
 import net.minecraft.core.BlockPos;
@@ -39,7 +42,7 @@ public final class Synths
     public static final BlockEntityType<SynthBlockEntity> ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:synth"), new BlockEntityType<>(SynthBlockEntity::new, Set.of(ModBlocks.SYNTH)));
 
     /** The Synth blocks playing a loop, by level and position. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<Placed>> PLAYING = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("synths-playing", server -> new java.util.HashSet<>()));
+    private static final ServerSystem<Set<Placed>> PLAYING = ServerSystems.register(ServerSystem.holding("synths-playing", server -> new HashSet<>()));
 
     private record Placed(ServerLevel level, BlockPos pos)
     {}
@@ -171,7 +174,7 @@ public final class Synths
         }
     }
 
-    private static void loops(MinecraftServer server, java.util.function.Consumer<ShipSounds.Loop> out)
+    private static void loops(MinecraftServer server, Consumer<ShipSounds.Loop> out)
     {
         for (var placed : List.copyOf(playing(server)))
         {
@@ -280,11 +283,11 @@ public final class Synths
     }
 
     /** What the screen shows: the patch and whether it plays, as catalog entries. */
-    public static List<com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination> view(ServerLevel level, BlockPos pos)
+    public static List<TerminalPackets.Destination> view(ServerLevel level, BlockPos pos)
     {
         if (!(level.getBlockEntity(pos) instanceof SynthBlockEntity synth))
             return List.of();
-        return List.of(new com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination("patch", synth.patch().text(), synth.playing() ? "PLAYING" : "IDLE", silence(level, pos)));
+        return List.of(new TerminalPackets.Destination("patch", synth.patch().text(), synth.playing() ? "PLAYING" : "IDLE", silence(level, pos)));
     }
 
     private Synths()

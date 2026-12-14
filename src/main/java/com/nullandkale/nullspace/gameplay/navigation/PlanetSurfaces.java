@@ -3,12 +3,19 @@ package com.nullandkale.nullspace.gameplay.navigation;
 import com.nullandkale.nullspace.content.ContentCatalog;
 import com.nullandkale.nullspace.content.machine.PadComputerBlock;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.worldgen.sites.TerraLandingSite;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Set;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.Commands;
@@ -16,8 +23,13 @@ import net.minecraft.core.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+import com.mojang.brigadier.arguments.StringArgumentType;
 
 /**
  * Links between zones and their persistent surface dimensions. Gas giants remain orbit-only.
@@ -25,7 +37,7 @@ import net.minecraft.world.level.block.*;
 public final class PlanetSurfaces
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("planet-surfaces");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("planet-surfaces");
 
     /** The zone whose surface this level is, or null for space and unassigned surfaces. */
     public static String address(Level level)
@@ -66,7 +78,7 @@ public final class PlanetSurfaces
         {
             String zone = address(level);
             if (zone != null)
-                return StarSystems.body(level.getServer(), zone).map(b -> b.type() == com.nullandkale.nullspace.model.galaxy.GalaxyPlan.BodyType.OCEAN || b.type() == com.nullandkale.nullspace.model.galaxy.GalaxyPlan.BodyType.JUNGLE).orElse(false);
+                return StarSystems.body(level.getServer(), zone).map(b -> b.type() == GalaxyPlan.BodyType.OCEAN || b.type() == GalaxyPlan.BodyType.JUNGLE).orElse(false);
         }
         return ContentCatalog.surfaceOfDimension(level.dimension().identifier().toString()).map(ContentCatalog.PlanetDefinition::breathable).orElse(!level.dimension().equals(TravelService.SPACE));
     }
@@ -129,7 +141,7 @@ public final class PlanetSurfaces
         {
             PadComputers.register(level, controller, new PadScanner.Pad(offset, offset + 31, padY, originZ, originZ + 31), padName, false);
         }
-        catch (java.io.IOException e)
+        catch (IOException e)
         {
             throw new IllegalStateException("Cannot register planetary landing site", e);
         }
@@ -141,7 +153,7 @@ public final class PlanetSurfaces
      * The corner and height of a 32x32 starter pad: the candidate with the least height variation,
      * above any sea, among a few spots near the origin.
      */
-    public static BlockPos landingSite(net.minecraft.server.level.ServerLevel level)
+    public static BlockPos landingSite(ServerLevel level)
     {
         int sea = level.getSeaLevel();
         BlockPos best = null;
@@ -150,22 +162,22 @@ public final class PlanetSurfaces
         {
             int cx = (attempt % 3 - 1) * 96, cz = (attempt / 3 - 1) * 96;
             int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE, wet = 0;
-            var heights = new java.util.ArrayList<Integer>();
+            var heights = new ArrayList<Integer>();
             for (int x = 0; x <= 32; x += 8)
                 for (int z = 0; z <= 32; z += 8)
                 {
                     // Estimate from the terrain noise instead of generating chunks: candidates that are not
                     // chosen never cost a chunk. Water lies above the ocean floor.
                     var chunks = level.getChunkSource();
-                    int y = chunks.getGenerator().getBaseHeight(cx + x, cz + z, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, chunks.randomState()) - 1;
-                    int floor = chunks.getGenerator().getBaseHeight(cx + x, cz + z, net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, level, chunks.randomState()) - 1;
+                    int y = chunks.getGenerator().getBaseHeight(cx + x, cz + z, Heightmap.Types.WORLD_SURFACE_WG, level, chunks.randomState()) - 1;
+                    int floor = chunks.getGenerator().getBaseHeight(cx + x, cz + z, Heightmap.Types.OCEAN_FLOOR_WG, level, chunks.randomState()) - 1;
                     if (y > floor)
                         wet++;
                     heights.add(y);
                     min = Math.min(min, y);
                     max = Math.max(max, y);
                 }
-            java.util.Collections.sort(heights);
+            Collections.sort(heights);
             int median = heights.get(heights.size() / 2);
             int score = (max - min) + wet * 12;
             if (score < bestScore)
@@ -180,15 +192,15 @@ public final class PlanetSurfaces
     public static void initialize()
     {
         SYSTEM.onStarted(server -> ensureLanding(server, LocalSpaces.HOME));
-        CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("surface").requires(s -> s.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).then(Commands.argument("planet", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(c ->
+        CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("surface").requires(s -> s.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).then(Commands.argument("planet", StringArgumentType.word()).executes(c ->
         {
-            String region = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "planet");
+            String region = StringArgumentType.getString(c, "planet");
             ensureLanding(c.getSource().getServer(), region);
             var p = c.getSource().getPlayerOrException();
             var level = c.getSource().getServer().getLevel(dimension(c.getSource().getServer(), region));
             var landing = PadRegistry.read(c.getSource().getServer()).stream().filter(pad -> pad.dimension().equals(dimension(c.getSource().getServer(), region).identifier().toString())).findFirst().orElseThrow(() -> new IllegalArgumentException("No landing site is available on this" + " surface"));
             var bounds = landing.bounds();
-            p.teleportTo(level, (bounds.minX() + bounds.maxX() + 1) / 2.0, bounds.y() + 2, (bounds.minZ() + bounds.maxZ() + 1) / 2.0, java.util.Set.of(), 0, 0, true);
+            p.teleportTo(level, (bounds.minX() + bounds.maxX() + 1) / 2.0, bounds.y() + 2, (bounds.minZ() + bounds.maxZ() + 1) / 2.0, Set.of(), 0, 0, true);
             return 1;
         })))));
     }

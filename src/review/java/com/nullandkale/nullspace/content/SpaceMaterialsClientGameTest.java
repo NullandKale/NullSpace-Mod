@@ -1,7 +1,7 @@
 package com.nullandkale.nullspace.content;
 
+import com.nullandkale.nullspace.dev.gallery.MaterialsGallery;
 import com.nullandkale.nullspace.gameplay.navigation.OreSurvey;
-import com.nullandkale.nullspace.gameplay.shipyard.MaterialsGallery;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 /**
@@ -46,7 +47,7 @@ public final class SpaceMaterialsClientGameTest implements FabricClientGameTest
                 var p = world.getConnection().getServerPlayer();
                 var level = (ServerLevel) p.level();
                 var at = origin[0].offset(MaterialsGallery.PITCH * 3 + 2, 1, 6);
-                var ores = new net.minecraft.world.level.block.Block[]{Blocks.COAL_ORE, Blocks.IRON_ORE, Blocks.COPPER_ORE, Blocks.GOLD_ORE, Blocks.REDSTONE_ORE, Blocks.LAPIS_ORE, Blocks.DIAMOND_ORE, Blocks.ANCIENT_DEBRIS};
+                var ores = new Block[]{Blocks.COAL_ORE, Blocks.IRON_ORE, Blocks.COPPER_ORE, Blocks.GOLD_ORE, Blocks.REDSTONE_ORE, Blocks.LAPIS_ORE, Blocks.DIAMOND_ORE, Blocks.ANCIENT_DEBRIS};
                 for (int i = 0; i < ores.length; i++)
                     level.setBlock(at.offset(i, i % 3, 0), ores[i].defaultBlockState(), 2);
                 for (var line : OreSurvey.report(level, at, 3, 2))

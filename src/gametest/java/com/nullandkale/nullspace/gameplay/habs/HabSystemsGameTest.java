@@ -2,26 +2,29 @@ package com.nullandkale.nullspace.gameplay.habs;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
-import com.nullandkale.nullspace.gameplay.shipyard.HabGallery;
+import com.nullandkale.nullspace.dev.gallery.HabGallery;
 import com.nullandkale.nullspace.testing.TestWaits;
+import com.nullandkale.nullspace.worldgen.encounters.DerelictLoot;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.BuiltHabs;
+import com.nullandkale.nullspace.worldgen.stations.HabFurnishingsGameTest;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
-import com.nullandkale.nullspace.worldgen.stations.HabStructure;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.PressurePlateBlock;
 
 /**
@@ -147,11 +150,11 @@ public final class HabSystemsGameTest
                 var points = cached.build().plan().points();
                 for (var assignment : HabDepth.assignments(hab, BlockPos.ZERO, points, seed, "test"))
                     ctx.assertTrue(HabSystemsGameTest.class.getResource("/data/nullspace/loot_table/site/" + assignment.table() + ".json") != null, "The loot table " + assignment.table() + " exists");
-                for (var spot : com.nullandkale.nullspace.worldgen.encounters.DerelictLoot.spots(points))
+                for (var spot : DerelictLoot.spots(points))
                     if (spot.use().equals("controller_room"))
                         ctx.assertTrue(HabDepth.assignments(hab, BlockPos.ZERO, points, seed, "test").stream().anyMatch(a -> a.table().startsWith("treasure_")), "The controller room holds the treasure");
             }
-        ctx.assertTrue(rooms[1] > 0 && rooms[2] > 0 && rooms[3] > 0 && rooms[0] == 0, "Rooms by danger: " + java.util.Arrays.toString(rooms));
+        ctx.assertTrue(rooms[1] > 0 && rooms[2] > 0 && rooms[3] > 0 && rooms[0] == 0, "Rooms by danger: " + Arrays.toString(rooms));
         double one = crew[1] / (double) rooms[1], two = crew[2] / (double) rooms[2], three = crew[3] / (double) rooms[3];
         ctx.assertTrue(one < two && two < three, "Crew per room rises with depth: " + one + ", " + two + ", " + three);
         ctx.succeed();
@@ -190,7 +193,7 @@ public final class HabSystemsGameTest
                 for (long seed = 1; seed <= 2; seed++)
                 {
                     var cached = BuiltHabs.get(maker, purpose, StationSpec.Size.STANDARD, seed);
-                    var furnished = com.nullandkale.nullspace.worldgen.stations.HabFurnishingsGameTest.checkRooms(ctx, cached);
+                    var furnished = HabFurnishingsGameTest.checkRooms(ctx, cached);
                     homes += furnished[0];
                     shrines += furnished[1];
                     bees += furnished[2];
@@ -262,7 +265,7 @@ public final class HabSystemsGameTest
             if (hab.form() != HabPlanner.Form.BEADS)
                 continue;
             var hub = hab.entry();
-            var shortest = new java.util.EnumMap<net.minecraft.core.Direction, Integer>(net.minecraft.core.Direction.class);
+            var shortest = new EnumMap<Direction, Integer>(Direction.class);
             for (var door : hab.plan().doors())
             {
                 boolean first = door.a().equals(hub.id());

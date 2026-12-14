@@ -4,6 +4,8 @@ import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
 
 import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -22,7 +24,7 @@ public final class ServerSystems
         STARTING, RUNNING, STOPPING, STOPPED
     }
 
-    private static final List<ServerSystem<?>> SYSTEMS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<ServerSystem<?>> SYSTEMS = new CopyOnWriteArrayList<>();
     private static final EnumMap<ServerContext.Phase, List<ServerSystem<?>>> BY_PHASE = new EnumMap<>(ServerContext.Phase.class);
     private static volatile boolean serverStarted;
     private static final ServerContext.Key<Run> RUN = new ServerContext.Key<>();
@@ -35,7 +37,7 @@ public final class ServerSystems
         final Set<ServerSystem<?>> paused = new HashSet<>();
         final Map<ServerSystem<?>, long[]> timing = new HashMap<>();
         /** The systems this server runs: all of them, except on the stand-in servers of the framework's own tests. */
-        java.util.function.Predicate<ServerSystem<?>> runs = system -> true;
+        Predicate<ServerSystem<?>> runs = system -> true;
     }
 
     /**
@@ -122,7 +124,7 @@ public final class ServerSystems
      * Starts a stand-in server that runs only some systems, for the framework's own tests: they drive a server's life step by step without Fabric's events,
      * and the game's systems need a real server. It does not count as a server having started.
      */
-    static void startOnly(MinecraftServer server, java.util.function.Predicate<ServerSystem<?>> runs)
+    static void startOnly(MinecraftServer server, Predicate<ServerSystem<?>> runs)
     {
         run(server).runs = runs;
         begin(server);

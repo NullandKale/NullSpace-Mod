@@ -36,7 +36,7 @@ class OrbitalStationsTest
             var fixed = GalaxyPlan.population(galaxy);
             for (var zone : galaxy.zones())
             {
-                if (fixed.containsKey(zone) && (fixed.get(zone).waypoint() || fixed.get(zone).exchange()))
+                if (fixed.containsKey(zone) && fixed.get(zone).station())
                     continue;
                 boolean placed = OrbitalStations.placed(world, galaxy, zone);
                 if (feature(galaxy, zone))

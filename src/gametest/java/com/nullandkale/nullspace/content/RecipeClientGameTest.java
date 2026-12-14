@@ -19,17 +19,23 @@ import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
 import net.minecraft.client.gui.screens.inventory.*;
 import net.minecraft.core.*;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.phys.BlockHitResult;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -51,13 +57,13 @@ public final class RecipeClientGameTest implements FabricClientGameTest
             {
                 var at = boardChest;
                 var player = world.getConnection().getServerPlayer();
-                player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                player.setGameMode(GameType.SURVIVAL);
                 player.teleportTo(server.overworld(), at.getX() + .5, at.getY(), at.getZ() - 2.5, Set.of(), 0, 0, true);
             });
             ClientWaits.teleported(world);
             ClientWaits.chunksRendered(world.getConnection());
             context.getInput().lookAt(boardChest);
-            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(boardChest));
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(boardChest));
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             // The chest's contents come in their own packet after the screen opens: wait for the real four-board output to show.
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof ContainerScreen screen && screen.getMenu().getSlot(RecipeLab.OUTPUT_SLOT).getItem().is(ModBlocks.CIRCUIT_BOARD) && screen.getMenu().getSlot(RecipeLab.OUTPUT_SLOT).getItem().getCount() == 4);
@@ -81,7 +87,7 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 player.inventoryMenu.broadcastChanges();
             });
             context.getInput().lookAt(boardChest.offset(2, 0, 0));
-            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(boardChest.offset(2, 0, 0)));
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(boardChest.offset(2, 0, 0)));
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(context, c -> c.gui.screen() instanceof CraftingScreen);
             // Pick up each hotbar stack, place one per corresponding cell, then return any remainder.
@@ -128,9 +134,9 @@ public final class RecipeClientGameTest implements FabricClientGameTest
                 var level = server.overworld();
                 // The lab's own generator (stocked with coal) and air supply give way to the crafted ones: emptied first, or the coal spills and lands at
                 // random, one run in many across the hull's edge where the launch refuses it.
-                for (var lab : java.util.List.of(home.offset(0, 3, 1), home.offset(6, 3, 1)))
+                for (var lab : List.of(home.offset(0, 3, 1), home.offset(6, 3, 1)))
                 {
-                    if (level.getBlockEntity(lab) instanceof net.minecraft.world.Container container)
+                    if (level.getBlockEntity(lab) instanceof Container container)
                         container.clearContent();
                     level.setBlock(lab, Blocks.STONE.defaultBlockState(), 18);
                 }
@@ -160,7 +166,7 @@ public final class RecipeClientGameTest implements FabricClientGameTest
             MachineTestUi.shiftItem(context, Items.COAL);
             context.runOnClient(c -> c.gui.screen().onClose());
             // The crafted empty battery charges from the generator before launch.
-            ClientWaits.waitFor(world.getServer(), server -> ShipTopology.resolve(server.overworld(), base.offset(6, 3, 3)).getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(t -> t.getStringOr("type", "").equals("nullspace:battery")).anyMatch(t -> t.getIntOr("energy", 0) > 0));
+            ClientWaits.waitFor(world.getServer(), server -> ShipTopology.resolve(server.overworld(), base.offset(6, 3, 3)).getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("type", "").equals("nullspace:battery")).anyMatch(t -> t.getIntOr("energy", 0) > 0));
             world.getServer().runOnServer(server ->
             {
                 ShipService.open(world.getConnection().getServerPlayer(), base.offset(6, 3, 3), "Crafted ship ready");
@@ -178,9 +184,9 @@ public final class RecipeClientGameTest implements FabricClientGameTest
             send(context, ComputerTerminal.Action.LAND);
             ClientWaits.waitFor(context, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && c.gui.screen() == null);
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         ClientTestEvidence.passed(getClass());
     }

@@ -6,6 +6,8 @@ import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import net.minecraft.core.Direction;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -162,9 +164,9 @@ class StationPlannerTest
     @Test
     void heightFollowsTheSize()
     {
-        var seen = new java.util.EnumMap<StationSpec.Size, java.util.Set<Integer>>(StationSpec.Size.class);
+        var seen = new EnumMap<StationSpec.Size, Set<Integer>>(StationSpec.Size.class);
         for (var size : StationSpec.Size.values())
-            seen.put(size, new java.util.TreeSet<>());
+            seen.put(size, new TreeSet<>());
         for (var maker : Maker.values())
             for (var size : StationSpec.Size.values())
                 for (long seed = 1; seed <= 12; seed++)
@@ -215,7 +217,7 @@ class StationPlannerTest
             {
                 var a = plan.room(door.a());
                 var b = plan.room(door.b());
-                var x = door.through().getAxis() == net.minecraft.core.Direction.Axis.X;
+                var x = door.through().getAxis() == Direction.Axis.X;
                 // The doorway sits at the middle of the interiors' overlap along the wall.
                 int lo = x ? Math.max(a.interior().z0(), b.interior().z0()) : Math.max(a.interior().x0(), b.interior().x0());
                 int hi = x ? Math.min(a.interior().z1(), b.interior().z1()) : Math.min(a.interior().x1(), b.interior().x1());
@@ -237,7 +239,7 @@ class StationPlannerTest
                 if (carrier.use() != Use.CORRIDOR && carrier.use() != Use.ARRIVAL || structural.contains(room.use()))
                     continue;
                 rooms++;
-                boolean alongX = door.through().getAxis() == net.minecraft.core.Direction.Axis.Z;
+                boolean alongX = door.through().getAxis() == Direction.Axis.Z;
                 for (var other : plan.doors())
                 {
                     if (other == door || !other.a().equals(carrier.id()))

@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +39,7 @@ class HabWingsTest
             }
             if (total < 3)
                 continue;
-            var top = counts.entrySet().stream().max(java.util.Map.Entry.comparingByValue()).orElseThrow();
+            var top = counts.entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow();
             share += top.getValue() / (double) total;
             corridors++;
             leading.add(top.getKey());
@@ -103,7 +104,7 @@ class HabWingsTest
         {
             var spec = new StationSpec(Maker.RIVET, StationSpec.Purpose.HABITATION, StationSpec.Size.STANDARD, StationSpec.Condition.OPERATIONAL, seed);
             var scales = HabPlanner.scalesFor(spec);
-            var short_ = scales.entrySet().stream().filter(e -> e.getValue() <= 0.7).map(java.util.Map.Entry::getKey).findFirst();
+            var short_ = scales.entrySet().stream().filter(e -> e.getValue() <= 0.7).map(Map.Entry::getKey).findFirst();
             if (short_.isEmpty())
                 continue;
             var hab = HabPlanner.generate(spec);

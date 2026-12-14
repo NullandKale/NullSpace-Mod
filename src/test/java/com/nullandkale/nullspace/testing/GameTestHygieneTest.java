@@ -866,7 +866,7 @@ class GameTestHygieneTest
         return CRASH_HARNESS.contains(source.name()) || FIXTURES_AND_HELPERS.contains(source.name()) || source.name().startsWith("Perf") || source.name().equals("SpaceGridClientGameTest") || source.name().equals("PerformanceGameTest") || source.name().equals("ProtocolBoundaryGameTest");
     }
 
-    private static final Pattern LITERAL_PLACE = Pattern.compile("new BlockPos\\((-?\\d{3,})\\s*[+,]|new BlockPos\\(-?\\d+,\\s*-?\\d+,\\s*(-?\\d{3,})\\)");
+    private static final Pattern LITERAL_PLACE = Pattern.compile("new (?:net\\.minecraft\\.core\\.)?BlockPos\\((-?\\d{3,})\\s*[+,]|new (?:net\\.minecraft\\.core\\.)?BlockPos\\(-?\\d+,\\s*-?\\d+,\\s*(-?\\d{3,})\\)");
 
     /**
      * A world position a test chose itself. Tests share one world: places in space come from the game's own reservation (TestPlaces.space, the one launches
@@ -875,8 +875,8 @@ class GameTestHygieneTest
      */
     static List<String> literalPlaces(Source source)
     {
-        // A graphical test has a world of its own; the shared world is the server tests'.
-        if (ownWorld(source) || source.name().equals("TestPlaces") || source.text().contains("implements FabricClientGameTest"))
+        // A graphical test has a world of its own, and the multiplayer test a dedicated server of its own; the shared world is the server tests'.
+        if (ownWorld(source) || source.name().equals("TestPlaces") || source.name().equals("LocalMultiplayerTest") || source.text().contains("implements FabricClientGameTest"))
             return List.of();
         var out = new ArrayList<String>();
         var lines = source.text().split("\n", -1);

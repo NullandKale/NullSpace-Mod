@@ -2,6 +2,9 @@ package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
 
+import java.util.Arrays;
+import java.util.List;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.world.phys.Vec3;
@@ -21,7 +24,7 @@ final class RotatedShipState
     /** Whether ship-local positions change: a turn, or a shift of the hull within its area (a docked hull's area fits it exactly). */
     private static boolean moves(ShipTransform transform)
     {
-        return transform.turns() != 0 || !transform.offset().equals(net.minecraft.core.BlockPos.ZERO);
+        return transform.turns() != 0 || !transform.offset().equals(BlockPos.ZERO);
     }
 
     static void ship(CompoundTag ship, ShipTransform transform)
@@ -30,7 +33,7 @@ final class RotatedShipState
         {
             if (ship.contains("mainExit"))
                 ship.putLong("mainExit", transform.local(WorldStore.pos(ship, "mainExit")).asLong());
-            for (var field : java.util.List.of("doorNodes", "computers", "monitorChannels"))
+            for (var field : List.of("doorNodes", "computers", "monitorChannels"))
             {
                 if (!ship.contains(field))
                     continue;
@@ -51,7 +54,7 @@ final class RotatedShipState
                 if (air.length != 32 * 32 * 32)
                     throw new IllegalArgumentException("Ship air grid has an invalid size");
                 int[] moved = new int[air.length];
-                java.util.Arrays.fill(moved, -1);
+                Arrays.fill(moved, -1);
                 for (int i = 0; i < air.length; i++)
                 {
                     var at = transform.local(new BlockPos(i % 32, i / 1024, i / 32 % 32));
@@ -81,7 +84,7 @@ final class RotatedShipState
         var placements = store.getCompoundOrEmpty("bedPlacements");
         var moved = new CompoundTag();
         String prefix = shipId + "@";
-        for (var key : java.util.List.copyOf(placements.keySet()))
+        for (var key : List.copyOf(placements.keySet()))
             if (key.startsWith(prefix))
             {
                 var at = transform.local(BlockPos.of(Long.parseLong(key.substring(prefix.length()))));

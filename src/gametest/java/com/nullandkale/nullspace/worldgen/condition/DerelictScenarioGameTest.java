@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.worldgen.condition;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.EncounterKind;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 import com.nullandkale.nullspace.worldgen.stations.*;
@@ -195,7 +196,7 @@ public final class DerelictScenarioGameTest
         // A breach wreck of each kind, at danger 3, forced to tell the breach story so there is always a hull to tear.
         for (var v : vessels(1, 0xB0B1E5L))
         {
-            var base = com.nullandkale.nullspace.testing.TestPlaces.space(server, 128, 128);
+            var base = TestPlaces.space(server, 128, 128);
             var whole = v.whole();
             var wreck = DerelictDamage.apply(v.layout(), v.dz(), whole, v.seed(), 3, DerelictHistory.BREACH);
             var report = wreck.report();

@@ -1,8 +1,10 @@
 package com.nullandkale.nullspace.gameplay.shipyard;
 
-import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.content.SpaceMaterials;
+import com.nullandkale.nullspace.core.ChunkHolds;
+import com.nullandkale.nullspace.core.operations.NotReady;
+import com.nullandkale.nullspace.core.operations.Requests;
 import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.ownership.CrewRelease;
@@ -14,8 +16,8 @@ import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
-import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
@@ -26,12 +28,12 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 
-/** Server-only delivery authority. New deliveries use BUILD rollback; old intents retain their migration path. */
+/** Server-only delivery authority. Each delivery is one BUILD journal, rolled back whole if the server stops before it commits. */
 public final class ShipYardService
 {
     public enum DeliveryStage
@@ -45,57 +47,14 @@ public final class ShipYardService
 
     public static IntConsumer placementObserver = count ->
     {};
-    private static final String ORDERS = "shipyardOrders";
     private static final String LOADING = "The delivery area's creatures and items are loading.";
-    /**
-     * The deliveries a server found unfinished when it started, from versions before build journals (docs/design/operations.md): resumed then, and again
-     * whenever the delivery areas they wait for have loaded (area-load operations, see {@link HullEntities#ready}). Done once no such order is left; failed if
-     * some are left that wait for nothing, with the reason they cannot resume. Its subject is "orders".
-     */
-    private static final com.nullandkale.nullspace.core.operations.OperationKind<String> DELIVERIES = new com.nullandkale.nullspace.core.operations.OperationKind<>("delivery-recovery", ServerContext.Phase.SESSIONS, 1)
-    {
-        @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String subject)
-        {
-            recover(server);
-            if (!legacyOrders(server))
-            {
-                operation.done("every delivery finished");
-                return Step.FINISHED;
-            }
-            if (operation.awaited().isEmpty())
-            {
-                operation.failed("deliveries remain pending; restore the original pad and select the same ship at its beacon to resume");
-                return Step.FINISHED;
-            }
-            return Step.WAITING;
-        }
 
-        @Override
-        protected void restore(MinecraftServer server)
-        {
-            recover(server);
-            if (legacyOrders(server))
-                com.nullandkale.nullspace.core.operations.Operations.start(server, this, "orders", "orders");
-        }
-    };
-
-    private static boolean legacyOrders(MinecraftServer server)
-    {
-        return WorldStore.get(server).list(ORDERS).stream().anyMatch(tag -> !((CompoundTag) tag).contains("journal"));
-    }
-
-    private static final class AreaLoading extends com.nullandkale.nullspace.core.operations.NotReady
+    private static final class AreaLoading extends NotReady
     {
         AreaLoading()
         {
             super(LOADING);
         }
-    }
-
-    public static void initialize()
-    {
-        com.nullandkale.nullspace.core.operations.Operations.register(DELIVERIES);
     }
 
     private static PadRegistry.Pad pad(ServerLevel level, BlockPos beacon)
@@ -127,21 +86,14 @@ public final class ShipYardService
         try
         {
             var pad = pad(player.level(), beacon);
-            boolean resume = false;
-            for (var tag : WorldStore.get(player.level().getServer()).list(ORDERS))
-            {
-                var order = (CompoundTag) tag;
-                if (!order.getStringOr("pad", "").equals(pad.id()))
-                    continue;
-                if (!order.getStringOr("preset", "").equals(preset.id()))
-                    return new Preview("Select " + ShipBlueprints.get(order.getStringOr("preset", "")).name() + " to resume the pending delivery.", 0);
-                resume = true;
-            }
             var origin = ShipBlueprints.origin(preset, pad.bounds(), PadRegistry.buildHeight(player.level(), pad.bounds()));
-            String problem = spaceProblem(player.level(), pad, preset, origin, resume, player);
+            String problem = spaceProblem(player.level(), pad, preset, origin, player);
             if (!problem.isEmpty())
                 return new Preview(problem, 0);
-            return new Preview((resume ? "Ready to resume" : "Ready to deliver") + " at " + pad.name() + ". Free.\n" + preset.description() + "\nIncludes fuel, controller and a compact door + docking base.", resume ? 2 : 1);
+            int shortBy = shortfall(player, preset);
+            if (shortBy > 0)
+                return new Preview(price(player, preset) + "\nBring " + shortBy + " more to call it.\n" + preset.description(), 0);
+            return new Preview("Ready to deliver at " + pad.name() + ". " + price(player, preset) + "\n" + preset.description() + "\nIncludes fuel, controller and a compact door + docking base.", 1);
         }
         catch (IllegalArgumentException invalid)
         {
@@ -155,10 +107,10 @@ public final class ShipYardService
         var preview = preview(player, beacon, preset.id());
         String message = (notice.isEmpty() ? "" : notice + "\n") + preview.message();
         var issued = ComputerTerminal.issue(player, beacon, message, "shipyard", preset.id());
-        var rows = issued.destinations().stream().map(d -> new TerminalPackets.Destination(d.id(), d.name(), d.id().equals(preset.id()) ? Integer.toString(preview.readiness()) : "FREE")).toList();
+        var rows = issued.destinations().stream().map(d -> new TerminalPackets.Destination(d.id(), d.name(), d.id().equals(preset.id()) ? Integer.toString(preview.readiness()) : d.state())).toList();
         if (player.containerMenu != player.inventoryMenu)
             player.closeContainer();
-        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, new TerminalPackets.Open(issued.position(), issued.message(), issued.mode(), issued.value(), issued.session(), rows));
+        ServerPlayNetworking.send(player, new TerminalPackets.Open(issued.position(), issued.message(), issued.mode(), issued.value(), issued.session(), rows));
     }
 
     public static void action(ServerPlayer player, BlockPos beacon, String preset, boolean purchase)
@@ -169,7 +121,7 @@ public final class ShipYardService
             return;
         }
         // A delivery area still loading is waited for, never refused: the call runs again the moment it has loaded.
-        com.nullandkale.nullspace.core.operations.Requests.whenReady(player, buyer ->
+        Requests.whenReady(player, buyer ->
         {
             var delivered = deliver(buyer, beacon, preset);
             CrewRelease.authorize(delivered, buyer);
@@ -187,59 +139,78 @@ public final class ShipYardService
         var preset = ShipBlueprints.get(presetId);
         var origin = ShipBlueprints.origin(preset, selected.bounds(), PadRegistry.buildHeight(level, selected.bounds()));
         var store = WorldStore.get(level.getServer());
-        for (var tag : store.list(ORDERS))
-        {
-            var pending = (CompoundTag) tag;
-            if (!pending.getStringOr("pad", "").equals(selected.id()))
-                continue;
-            if (!pending.getStringOr("preset", "").equals(preset.id()))
-                throw new IllegalArgumentException("This pad has a pending " + ShipBlueprints.get(pending.getStringOr("preset", "")).name() + " delivery. Select that ship and call it again to resume.");
-            checkSpace(level, selected, preset, origin, true, player);
-            return complete(level.getServer(), pending);
-        }
-        if (store.list(ORDERS).size() >= 64)
-            throw new IllegalArgumentException("Too many deliveries are waiting. Finish an interrupted delivery first.");
-        var order = new CompoundTag();
-        order.putInt("version", 1);
-        order.putString("id", UUID.randomUUID().toString());
-        order.putString("dimension", selected.dimension());
-        order.putString("pad", selected.id());
-        order.putString("preset", preset.id());
-        order.putLong("beacon", beacon.asLong());
-        order.putLong("origin", origin.asLong());
-        order.putLong("padFloor", new BlockPos(selected.bounds().minX(), selected.bounds().y(), selected.bounds().minZ()).asLong());
-        order.putInt("padWidth", selected.bounds().width());
-        order.putInt("padDepth", selected.bounds().depth());
-        checkSpace(level, selected, preset, origin, false, player);
+        String order = UUID.randomUUID().toString();
+        checkSpace(level, selected, preset, origin, player);
+        // Payment is checked before anything is built and taken only once the ship stands: a refused delivery takes nothing.
+        int missing = shortfall(player, preset);
+        if (missing > 0)
+            throw new IllegalArgumentException("The " + preset.name() + " costs " + preset.price() + " green gem blocks. Bring " + missing + " more.");
         // Preview is read-only. Retire empty allocations only inside the owning BUILD.
         var retired = emptyAssignments(level, origin, preset);
         var footprint = ShipBlueprints.blocks(preset).keySet().stream().map(origin::offset).toList();
-        var build = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "shipyard-delivery", retired, footprint);
+        var build = BuildJournal.begin(level, "shipyard-delivery", retired, footprint);
         build.onWorldSaved(() -> deliveryObserver.accept(DeliveryStage.WORLD_SAVED));
         build.onCommitted(() -> deliveryObserver.accept(DeliveryStage.COMMITTED));
-        order.putString("journal", build.fileName());
         var delivered = build.step(() ->
         {
             if (!retired.isEmpty())
                 store.ships().removeIf(tag -> retired.contains(((CompoundTag) tag).getStringOr("id", "")));
             deliveryObserver.accept(DeliveryStage.PREPARED);
-            return complete(level.getServer(), order);
+            return complete(level, selected, preset, origin, order, player.getPlainTextName());
         });
+        pay(player, preset);
         build.commit();
         deliveryObserver.accept(DeliveryStage.QUEUED);
         return delivered;
     }
 
-    private static void checkSpace(ServerLevel level, PadRegistry.Pad pad, ShipBlueprints.Preset preset, BlockPos origin, boolean resume, ServerPlayer buyer)
+    /** What the design costs and what the buyer carries, as the beacon shows it. */
+    private static String price(ServerPlayer player, ShipBlueprints.Preset preset)
     {
-        String problem = spaceProblem(level, pad, preset, origin, resume, buyer);
+        if (player.isCreative())
+            return "Price: " + preset.price() + " green gem blocks (free in creative).";
+        return "Price: " + preset.price() + " green gem blocks (you carry " + carried(player) + ").";
+    }
+
+    /** How many more green gem blocks the buyer needs; a creative player needs none. */
+    public static int shortfall(ServerPlayer player, ShipBlueprints.Preset preset)
+    {
+        return player.isCreative() ? 0 : Math.max(0, preset.price() - carried(player));
+    }
+
+    public static int carried(ServerPlayer player)
+    {
+        return player.getInventory().countItem(SpaceMaterials.GREEN_GEM_BLOCK.asItem());
+    }
+
+    private static void pay(ServerPlayer player, ShipBlueprints.Preset preset)
+    {
+        if (player.isCreative())
+            return;
+        var inventory = player.getInventory();
+        int owed = preset.price();
+        for (int slot = 0; slot < inventory.getContainerSize() && owed > 0; slot++)
+        {
+            var stack = inventory.getItem(slot);
+            if (!stack.is(SpaceMaterials.GREEN_GEM_BLOCK.asItem()))
+                continue;
+            int taken = Math.min(owed, stack.getCount());
+            stack.shrink(taken);
+            owed -= taken;
+        }
+        inventory.setChanged();
+    }
+
+    private static void checkSpace(ServerLevel level, PadRegistry.Pad pad, ShipBlueprints.Preset preset, BlockPos origin, ServerPlayer buyer)
+    {
+        String problem = spaceProblem(level, pad, preset, origin, buyer);
         if (problem.equals(LOADING))
             throw new AreaLoading();
         if (!problem.isEmpty())
             throw new IllegalArgumentException(problem);
     }
 
-    private static String spaceProblem(ServerLevel level, PadRegistry.Pad pad, ShipBlueprints.Preset preset, BlockPos origin, boolean resume, ServerPlayer buyer)
+    private static String spaceProblem(ServerLevel level, PadRegistry.Pad pad, ShipBlueprints.Preset preset, BlockPos origin, ServerPlayer buyer)
     {
         var plan = ShipBlueprints.blocks(preset);
         var b = pad.bounds();
@@ -256,7 +227,7 @@ public final class ShipYardService
                     if (y <= b.y() + 32 && TransferLocks.locked(level, at))
                         return "A ship is travelling through this pad. Wait for it to finish.";
                     var current = level.getBlockState(at);
-                    if (!current.isAir() && (!resume || !current.equals(plan.get(at.subtract(origin)))))
+                    if (!current.isAir())
                         return "Clear the pad and the sky above it first. " + ShipMessages.block(level, at) + " is in the delivery area at " + x + ", " + y + ", " + z + ". Existing blocks are kept.";
                     if (buyer != null && plan.containsKey(at.subtract(origin)) && !buyer.mayInteract(level, at))
                         return "You cannot build in part of this pad. Choose a pad you can use.";
@@ -265,7 +236,7 @@ public final class ShipYardService
         var bounds = new HullScan.Bounds(origin, origin.offset(preset.width() - 1, preset.height() - 1, preset.depth() - 1));
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
-                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
+                ChunkHolds.hold(level, x, z);
         if (!HullEntities.ready(level, bounds))
             return LOADING;
         var volume = bounds.box();
@@ -277,12 +248,9 @@ public final class ShipYardService
             var ship = (CompoundTag) tag;
             if (!ship.getStringOr("dimension", "").equals(pad.dimension()) || !WorldStore.bounds(ship).box().intersects(volume))
                 continue;
-            if ((!resume || !ship.getStringOr("shipyardOrder", "").equals(activeOrder(level.getServer(), pad.id()))))
-            {
-                String problem = assignmentProblem(level, ship);
-                if (!problem.isEmpty())
-                    return problem;
-            }
+            String problem = assignmentProblem(level, ship);
+            if (!problem.isEmpty())
+                return problem;
         }
         return "";
     }
@@ -303,7 +271,7 @@ public final class ShipYardService
             return assigned;
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
-                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
+                ChunkHolds.hold(level, x, z);
         if (!HullEntities.ready(level, bounds))
             return LOADING;
         for (var pos : BlockPos.betweenClosed(bounds.min(), bounds.max()))
@@ -328,42 +296,8 @@ public final class ShipYardService
         return ids;
     }
 
-    private static String activeOrder(MinecraftServer server, String pad)
+    private static CompoundTag complete(ServerLevel level, PadRegistry.Pad pad, ShipBlueprints.Preset preset, BlockPos origin, String order, String buyer)
     {
-        for (var tag : WorldStore.get(server).list(ORDERS))
-        {
-            var order = (CompoundTag) tag;
-            if (order.getStringOr("pad", "").equals(pad))
-                return order.getStringOr("id", "");
-        }
-        return "";
-    }
-
-    private static CompoundTag complete(MinecraftServer server, CompoundTag order)
-    {
-        if (order.getIntOr("version", 0) != 1)
-            throw new IllegalArgumentException("This delivery needs a newer blueprint version. Existing blocks were preserved.");
-        var level = WorldStore.level(server, order.getStringOr("dimension", ""));
-        var beacon = WorldStore.pos(order, "beacon");
-        var registered = PadRepository.get(server).id(order.getStringOr("pad", ""));
-        if (registered == null)
-            throw new IllegalArgumentException("Restore the registered delivery pad before resuming this order.");
-        // Recovery loads only the original registered footprint, bounded by the 32-block pad limit.
-        var b = registered.bounds();
-        for (int x = (b.minX() - 1) >> 4; x <= (b.maxX() + 1) >> 4; x++)
-            for (int z = (b.minZ() - 1) >> 4; z <= (b.maxZ() + 1) >> 4; z++)
-                level.getChunk(x, z);
-        var selected = pad(level, beacon);
-        if (!selected.id().equals(registered.id()))
-            throw new IllegalArgumentException("The beacon now touches a different pad. Restore its original ring.");
-        var current = selected.bounds();
-        if (!current.equals(b) || !new BlockPos(current.minX(), current.y(), current.minZ()).equals(WorldStore.pos(order, "padFloor")) || current.width() != order.getIntOr("padWidth", 0) || current.depth() != order.getIntOr("padDepth", 0))
-            throw new IllegalArgumentException("The delivery pad changed. Restore its original ring before resuming this order.");
-        var preset = ShipBlueprints.get(order.getStringOr("preset", ""));
-        var origin = ShipBlueprints.origin(preset, b, PadRegistry.buildHeight(level, b));
-        if (!origin.equals(WorldStore.pos(order, "origin")))
-            throw new IllegalArgumentException("This pad changed during delivery. Restore the original ring to resume.");
-        checkSpace(level, selected, preset, origin, true, null);
         int count = 0;
         for (var entry : ShipBlueprints.blocks(preset).entrySet())
         {
@@ -375,13 +309,15 @@ public final class ShipYardService
         deliveryObserver.accept(DeliveryStage.HULL_PLACED);
         for (var entry : ShipBlueprints.blocks(preset).entrySet())
             if (entry.getValue().is(ModBlocks.GENERATOR))
-                FuelSystem.provision(level, origin.offset(entry.getKey()), 64);
+                FuelSystem.provision(level, origin.offset(entry.getKey()), FuelSystem.STARTING_COAL);
         var helm = origin.offset(preset.helm());
-        HullScan.inspect(level, helm, b, true);
+        HullScan.inspect(level, helm, pad.bounds(), true);
         var ship = ShipTopology.resolve(level, helm);
-        ship.putString("shipyardOrder", order.getStringOr("id", ""));
+        ship.putString("shipyardOrder", order);
         ship.putString("blueprint", preset.id());
         ship.putString("name", preset.name());
+        // Named for its buyer and design: the pad it stands on is only where it is (two ships on one pad were both called after it, December 12).
+        ship.putString("home", buyer + "'s " + preset.name());
         if (preset.planned())
         {
             // Every room has its own Air Supply, so the doors are served before the air; the rooms show their frames and stands once.
@@ -393,55 +329,10 @@ public final class ShipYardService
             }
         }
         SystemsUpgrade.upgrade(level, ship);
-        var store = WorldStore.get(server);
-        boolean legacy = !order.contains("journal");
-        if (legacy)
-            store.save();
-        else
-            store.requestSave();
+        WorldStore.get(level.getServer()).requestSave();
         deliveryObserver.accept(DeliveryStage.SHIP_REGISTERED);
-        if (legacy)
-        {
-            server.saveEverything(true, true, true);
-            deliveryObserver.accept(DeliveryStage.WORLD_SAVED);
-            store.list(ORDERS).remove(order);
-            try
-            {
-                store.save();
-            }
-            catch (RuntimeException failure)
-            {
-                store.list(ORDERS).add(order);
-                store.requestSave();
-                throw failure;
-            }
-        }
         deliveryObserver.accept(DeliveryStage.ORDER_CLEARED);
         return ship;
-    }
-
-    public static void recover(MinecraftServer server)
-    {
-        var orders = new ArrayList<Tag>(WorldStore.get(server).list(ORDERS));
-        for (var tag : orders)
-        {
-            // New deliveries belong to BUILD recovery, including quarantine and its locks.
-            // Only deliveries from versions before BUILD journals use intent resumption.
-            if (((CompoundTag) tag).contains("journal"))
-                continue;
-            try
-            {
-                complete(server, (CompoundTag) tag);
-            }
-            catch (AreaLoading loading)
-            {
-                NullSpace.LOGGER.debug("Waiting for shipyard entity data before resuming delivery");
-            }
-            catch (Exception failure)
-            {
-                NullSpace.LOGGER.error("Shipyard delivery remains pending; existing blocks preserved. Restore the original pad" + " and select the same ship at its beacon to resume: {}", tag, failure);
-            }
-        }
     }
 
     private ShipYardService()

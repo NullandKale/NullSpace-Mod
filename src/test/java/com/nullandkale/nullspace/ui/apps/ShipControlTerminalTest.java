@@ -102,6 +102,22 @@ class ShipControlTerminalTest
         assertEquals(ShipControl.Action.UNDOCK, t.pollAction().action());
     }
 
+    /** A ship docked by hand still has a destination chosen; its helm offered Undock only under Manual steps (playtest, December 12). */
+    @Test
+    void aDockedShipWithADestinationChosenOffersUndockBesideEngage()
+    {
+        var docked = new TripPresentation(TripPresentation.Phase.CAPTURED, "Docked", "Open the dock door.");
+        var t = new ShipControlTerminal(helm("pad", docked, buttons(Map.of(ShipControl.Action.ENGAGE, "", ShipControl.Action.UNDOCK, ""))));
+        assertTrue(click(t, "[ Undock ]"));
+        assertEquals(ShipControl.Action.UNDOCK, t.pollAction().action());
+        t = new ShipControlTerminal(helm("pad", docked, buttons(Map.of(ShipControl.Action.ENGAGE, "", ShipControl.Action.UNDOCK, ""))));
+        assertTrue(click(t, "[ Engage ]"));
+        assertEquals(ShipControl.Action.ENGAGE, t.pollAction().action());
+        t = new ShipControlTerminal(helm("pad", docked, buttons(Map.of(ShipControl.Action.ENGAGE, "Fuel is too low", ShipControl.Action.UNDOCK, ""))));
+        assertTrue(click(t, "[ Undock ]"), "Undock stays offered while Engage is blocked");
+        assertEquals(ShipControl.Action.UNDOCK, t.pollAction().action());
+    }
+
     @Test
     void manualStepsStayAvailableAndExplainWhatBlocksThem()
     {

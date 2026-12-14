@@ -24,6 +24,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.core.*;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
@@ -62,7 +64,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
                 level.setBlock(floor.offset(1, 1, 4), ModBlocks.ENGINE.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.SOUTH), 18);
                 level.setBlock(floor.offset(2, 2, 4), Blocks.GLASS.defaultBlockState(), 18);
                 var p = world.getConnection().getServerPlayer();
-                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.setGameMode(GameType.SURVIVAL);
                 p.teleportTo(2.5, -58, 3.5);
                 p.getInventory().add(new ItemStack(Items.COAL, 8));
                 ShipControl.open(p, helm, "First trip");
@@ -91,7 +93,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
                 {
                     var text = buffer.row(row);
                     rows.append(row).append(": ").append(text.strip()).append(" | ");
-                    if (text.toLowerCase(java.util.Locale.ROOT).matches(".*(load (furnace )?fuel|fuel:? empty).*"))
+                    if (text.toLowerCase(Locale.ROOT).matches(".*(load (furnace )?fuel|fuel:? empty).*"))
                         hint = true;
                 }
                 if (!hint)
@@ -145,7 +147,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
                     throw new AssertionError("Home must stay selected without a second picker trip");
             });
             ShipControlTestUi.action(c, ShipControl.Action.LAND);
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD) && mc.level == mc.player.level() && (mc.gui.screen() == null || mc.gui.screen() instanceof TerminalScreen));
+            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.level().dimension().equals(Level.OVERWORLD) && mc.level == mc.player.level() && (mc.gui.screen() == null || mc.gui.screen() instanceof TerminalScreen));
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();

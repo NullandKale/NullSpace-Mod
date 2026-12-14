@@ -1,6 +1,5 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
-import com.nullandkale.nullspace.content.ContentCatalog;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
@@ -8,6 +7,8 @@ import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.space.PlanetSky;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestZones;
 
 import java.util.*;
@@ -20,40 +21,6 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class StarSystemsGameTest
 {
-    @GameTest
-    public void loadingASavedChartRepairsMissingLandingsWithoutChangingItsPlaces(GameTestHelper ctx)
-    {
-        var server = ctx.getLevel().getServer();
-        var store = WorldStore.get(server);
-        var original = store.section("galaxy").copy();
-        var originalZones = StarSystems.galaxy(server).zones();
-        var legacy = original.copy();
-        for (var tag : legacy.getListOrEmpty("systems"))
-        {
-            var system = (CompoundTag) tag;
-            if (!system.getStringOr("id", "").equals(GalaxyPlan.HOME))
-                system.getListOrEmpty("bodies").forEach(b -> ((CompoundTag) b).remove("surface"));
-        }
-        try
-        {
-            store.document("galaxy", legacy);
-            var repaired = StarSystems.galaxy(server);
-            ctx.assertTrue(repaired.zones().equals(originalZones), "Saved destinations retain their identities");
-            for (var system : repaired.systems())
-            {
-                var landing = system.bodies().stream().filter(GalaxyPlan.Body::landable).findFirst().orElseThrow();
-                var dimension = PlanetSurfaces.dimension(server, landing.id());
-                ctx.assertTrue(dimension != null && server.getLevel(dimension) != null, "The repaired landing points at a real loaded dimension: " + system.name());
-            }
-            ctx.assertTrue(store.section("galaxy").getListOrEmpty("systems").stream().allMatch(t -> ((CompoundTag) t).getListOrEmpty("bodies").stream().anyMatch(b -> ((CompoundTag) b).contains("surface"))), "The repair updates the saved chart too");
-            ctx.succeed();
-        }
-        finally
-        {
-            store.document("galaxy", original);
-        }
-    }
-
     @GameTest(maxTicks = 200)
     public void startupCreatesAWorldChartAndAllScenesBeforeAnyNavigationMenu(GameTestHelper ctx)
     {
@@ -121,7 +88,7 @@ public final class StarSystemsGameTest
         for (int y = 0; y < 30; y++)
             ctx.assertTrue(level.getBlockState(center.above(y)).isAir(), "The pad has clear sky for a ship");
         String biome = level.getBiome(center).unwrapKey().orElseThrow().identifier().toString();
-        ctx.assertTrue(biome.startsWith("nullspace:planet/" + body.type().name().toLowerCase(java.util.Locale.ROOT) + "_"), "The surface uses only its type's biomes, found " + biome);
+        ctx.assertTrue(biome.startsWith("nullspace:planet/" + body.type().name().toLowerCase(Locale.ROOT) + "_"), "The surface uses only its type's biomes, found " + biome);
         var marker = new BlockPos(pad.bounds().minX() + 2, pad.bounds().y() + 1, pad.bounds().minZ() + 2);
         level.setBlock(marker, Blocks.GOLD_BLOCK.defaultBlockState(), 18);
         PlanetSurfaces.ensureLanding(server, id);
@@ -144,10 +111,10 @@ public final class StarSystemsGameTest
         String shipId = UUID.randomUUID().toString();
         ship.putString("id", shipId);
         ship.putString("dimension", "minecraft:overworld");
-        ship.putLong("base", com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 100).asLong());
+        ship.putLong("base", TestPlaces.ground(ctx, 100).asLong());
         var selected = new ShipDestination(ShipDestination.Kind.REGION, region.id(), BlockPos.ZERO, region.id(), region.name(), "Orbit");
         ship.put("destination", selected.save());
-        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
+        TestVessels.add(store, ship);
         store.save();
         // An unchanged record may intentionally keep its object on reload.
         // Remove only the live selection, so a no-op reload cannot pass.
@@ -164,7 +131,7 @@ public final class StarSystemsGameTest
         ctx.assertTrue(SceneCatalog.region(server, region.id()).getStringOr("playerMarker", "").equals("preserve this edit"), "Edited regional scenes are never replaced");
         ctx.assertTrue(SceneCatalog.get(server).equals(oldHome), "Existing home scene is preserved");
         SceneCatalog.region(server, region.id()).remove("playerMarker");
-        com.nullandkale.nullspace.testing.TestVessels.remove(loaded, restored);
+        TestVessels.remove(loaded, restored);
         loaded.save();
         ctx.succeed();
     }

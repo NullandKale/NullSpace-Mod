@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.systems;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.power.PowerBus;
 
@@ -26,7 +27,7 @@ import net.minecraft.world.phys.Vec3;
 public final class EngineEffects
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("engine-effects");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("engine-effects");
 
     /** An engine's exhaust: the centre of the cell it fires into, the way it points, and the engine's upgrade tier (0 to 3). */
     public record Exhaust(Vec3 origin, Direction direction, int tier)

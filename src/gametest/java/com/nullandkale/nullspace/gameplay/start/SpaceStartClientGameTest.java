@@ -5,10 +5,14 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.DevStoryFixture;
+import com.nullandkale.nullspace.ui.screen.StartScreen;
 import com.nullandkale.nullspace.ui.screen.StartingShipScreen;
 import com.nullandkale.nullspace.ui.screen.WorldStartAccess;
+import com.nullandkale.nullspace.ui.screen.WorldStartDefaults;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
@@ -17,7 +21,9 @@ import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.components.tabs.*;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.client.input.*;
+import net.minecraft.world.level.storage.LevelResource;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -37,20 +43,20 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
         // Offer what players are offered (the other client tests get the plain start), and only for this screen.
         c.runOnClient(mc ->
         {
-            com.nullandkale.nullspace.ui.screen.WorldStartDefaults.playersDefault(true);
+            WorldStartDefaults.playersDefault(true);
             CreateWorldScreen.openFresh(mc, () -> mc.gui.setScreen(new TitleScreen()));
         });
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen);
         c.runOnClient(mc ->
         {
             var screen = (CreateWorldScreen) mc.gui.screen();
-            com.nullandkale.nullspace.ui.screen.WorldStartDefaults.playersDefault(false);
+            WorldStartDefaults.playersDefault(false);
             screen.getUiState().setName(preparing ? "World 5" : "NullSpace space-start test");
             if (preparing)
             {
                 screen.getUiState().setSeed("20261104");
                 screen.getUiState().setAllowCommands(true);
-                screen.getUiState().setGameMode(net.minecraft.client.gui.screens.worldselection.WorldCreationUiState.SelectedGameMode.SURVIVAL);
+                screen.getUiState().setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
             }
             var access = (WorldStartAccess) screen;
             if (!access.nullspace$start().equals(WorldStartSettings.NEW_WORLD))
@@ -113,7 +119,7 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
             if (mc.gui.screen() instanceof ConfirmScreen screen)
             {
                 // Vanilla warns when a registry/datapack is experimental.
-                screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b -> java.util.Set.of("Proceed", "Yes").contains(b.getMessage().getString())).findFirst().ifPresent(b -> click(screen, b.getMessage().getString()));
+                screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b -> Set.of("Proceed", "Yes").contains(b.getMessage().getString())).findFirst().ifPresent(b -> click(screen, b.getMessage().getString()));
             }
             return mc.getSingleplayerServer() != null && mc.level != null && mc.player != null && mc.player.level() == mc.level && mc.player.level().dimension().equals(TravelService.SPACE) && !(mc.gui.screen() instanceof LevelLoadingScreen);
         });
@@ -123,11 +129,11 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
             {
                 var server = mc.getSingleplayerServer();
                 var player = server.getPlayerList().getPlayers().getFirst();
-                folder.set(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString());
+                folder.set(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString());
                 var ship = WorldStore.get(server).at(player.level(), player.blockPosition());
                 if (ship == null || !ship.getStringOr("blueprint", "").equals(preset.id()))
                     throw new AssertionError("Actual first login did not commission the selected ship");
-                if (!WorldStartSettings.read(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(WorldStartSettings.FILE)).equals(new WorldStartSettings(true, preset.id())))
+                if (!WorldStartSettings.read(server.getWorldPath(LevelResource.ROOT).resolve(WorldStartSettings.FILE)).equals(new WorldStartSettings(true, preset.id())))
                     throw new AssertionError("Start choice was not written into the new world");
                 if (preparing)
                     DevStoryFixture.prepare(server, player, ship);
@@ -142,7 +148,7 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
         if (failure.get() != null)
             throw new AssertionError("Space start validation failed", failure.get());
         // The cover goes up once vanilla's own terrain screen closes, which can be after the server has finished the start.
-        ClientWaits.until(c, () -> c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) > 0, "the start cover going up", () ->
+        ClientWaits.until(c, () -> c.computeOnClient(mc -> StartScreen.covers()) > 0, "the start cover going up", () ->
         {});
         ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && mc.level != null && mc.player != null && !mc.level.getBlockState(mc.player.blockPosition().below()).isAir());
         ClientWaits.rendered(c);
@@ -150,7 +156,7 @@ public final class SpaceStartClientGameTest implements FabricClientGameTest
         ClientWaits.closeWorld(c);
         c.runOnClient(mc -> mc.createWorldOpenFlows().openWorld(folder.get(), () -> mc.gui.setScreen(new TitleScreen())));
         ClientWaits.joined(c, TravelService.SPACE);
-        var reloaded = new java.util.concurrent.atomic.AtomicBoolean();
+        var reloaded = new AtomicBoolean();
         ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && mc.level != null && mc.player != null && !mc.level.getBlockState(mc.player.blockPosition().below()).isAir());
         c.runOnClient(mc -> mc.getSingleplayerServer().execute(() ->
         {

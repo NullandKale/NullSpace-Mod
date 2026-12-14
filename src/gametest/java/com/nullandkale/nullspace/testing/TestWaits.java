@@ -1,16 +1,39 @@
 package com.nullandkale.nullspace.testing;
 
+import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
 import com.nullandkale.nullspace.core.operations.Operations;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 
 /**
@@ -27,11 +50,11 @@ public final class TestWaits
     private record Held(ServerLevel level, long chunk)
     {}
 
-    private static final Map<GameTestHelper, List<Held>> HELD = new java.util.IdentityHashMap<>();
-    private static final Map<GameTestHelper, List<Runnable>> CLEANUP = new java.util.IdentityHashMap<>();
-    private static final java.util.Set<net.minecraft.gametest.framework.GameTestInfo> CLEANUP_FAILURES = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private static final Map<GameTestHelper, List<Held>> HELD = new IdentityHashMap<>();
+    private static final Map<GameTestHelper, List<Runnable>> CLEANUP = new IdentityHashMap<>();
+    private static final Set<GameTestInfo> CLEANUP_FAILURES = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    public static boolean cleanupFailed(net.minecraft.gametest.framework.GameTestInfo info)
+    public static boolean cleanupFailed(GameTestInfo info)
     {
         return CLEANUP_FAILURES.contains(info);
     }
@@ -43,7 +66,7 @@ public final class TestWaits
     }
 
     /** Called by the test-only helper mixin for every native mock player, including players created by fixture helpers. */
-    public static void mockPlayer(GameTestHelper ctx, net.minecraft.server.level.ServerPlayer player)
+    public static void mockPlayer(GameTestHelper ctx, ServerPlayer player)
     {
         onFinish(ctx, () ->
         {
@@ -91,9 +114,9 @@ public final class TestWaits
     }
 
     /** The chunks of each placed test's structure, kept from when it was first asked for: a finished test's block entity may be gone. */
-    private static final Map<net.minecraft.gametest.framework.GameTestInfo, long[]> STRUCTURES = new WeakHashMap<>();
+    private static final Map<GameTestInfo, long[]> STRUCTURES = new WeakHashMap<>();
 
-    private static long[] structure(net.minecraft.gametest.framework.GameTestInfo info)
+    private static long[] structure(GameTestInfo info)
     {
         return STRUCTURES.computeIfAbsent(info, test ->
         {
@@ -116,13 +139,13 @@ public final class TestWaits
      * chunk only when a batch ends, and the queue runs no batches: every finished test's plot stayed loaded, each with the ring of partly generated
      * chunks round it, about 400 islands and 150,000 chunks by the end of a server's run, most of its heap (December 6).
      */
-    public static void releaseStructure(net.minecraft.gametest.framework.GameTestInfo done, java.util.Collection<net.minecraft.gametest.framework.GameTestInfo> running)
+    public static void releaseStructure(GameTestInfo done, Collection<GameTestInfo> running)
     {
         var chunks = structure(done);
         if (chunks == null)
             return;
         var level = done.getLevel();
-        var needed = new java.util.HashSet<Long>();
+        var needed = new HashSet<Long>();
         for (var other : running)
             if (other != done && !other.isDone() && other.getLevel() == level)
             {
@@ -146,13 +169,13 @@ public final class TestWaits
     /** Lets go of every chunk held by a test that is done, except those another running test also holds (called by the test queue each tick). */
     public static void releaseFinished()
     {
-        record Releasing(net.minecraft.gametest.framework.GameTestInfo test, Runnable action)
+        record Releasing(GameTestInfo test, Runnable action)
         {}
         var callbacks = new ArrayList<Releasing>();
         for (var iterator = CLEANUP.entrySet().iterator(); iterator.hasNext();)
         {
             var entry = iterator.next();
-            var info = ((com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor) entry.getKey()).nullspace$testInfo();
+            var info = ((GameTestHelperAccessor) entry.getKey()).nullspace$testInfo();
             if (info != null && info.isDone())
             {
                 for (var callback : entry.getValue())
@@ -168,7 +191,7 @@ public final class TestWaits
             catch (RuntimeException | AssertionError error)
             {
                 CLEANUP_FAILURES.add(cleanup.test());
-                com.nullandkale.nullspace.NullSpace.LOGGER.error("NULLSPACE_FIXTURE_CLEANUP_FAILED {}", cleanup.test().id(), error);
+                NullSpace.LOGGER.error("NULLSPACE_FIXTURE_CLEANUP_FAILED {}", cleanup.test().id(), error);
             }
         synchronized (HELD)
         {
@@ -176,7 +199,7 @@ public final class TestWaits
             for (var iterator = HELD.entrySet().iterator(); iterator.hasNext();)
             {
                 var entry = iterator.next();
-                var info = ((com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor) entry.getKey()).nullspace$testInfo();
+                var info = ((GameTestHelperAccessor) entry.getKey()).nullspace$testInfo();
                 if (info != null && info.isDone())
                 {
                     done.addAll(entry.getValue());
@@ -215,22 +238,22 @@ public final class TestWaits
     public static void nextPass(GameTestHelper ctx, String system, Runnable then)
     {
         var server = ctx.getLevel().getServer();
-        long before = com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, system);
+        long before = ServerSystems.passes(server, system);
         describing(ctx, () -> "the next pass of the " + system + " system");
-        until(ctx, () -> com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, system) > before, then);
+        until(ctx, () -> ServerSystems.passes(server, system) > before, then);
     }
 
     /**
      * Steps something synchronous ({@code step}, such as a system's step or a maneuver's glide) until {@code done}, and fails as soon as a step leaves
      * {@code progress} where it was: the step is deterministic, so a step that changes nothing will never get there, and no number of steps is guessed.
      */
-    public static void stepUntil(GameTestHelper ctx, Runnable step, BooleanSupplier done, java.util.function.Supplier<Object> progress, String what)
+    public static void stepUntil(GameTestHelper ctx, Runnable step, BooleanSupplier done, Supplier<Object> progress, String what)
     {
         while (!done.getAsBoolean())
         {
             Object before = progress.get();
             step.run();
-            if (!done.getAsBoolean() && java.util.Objects.equals(before, progress.get()))
+            if (!done.getAsBoolean() && Objects.equals(before, progress.get()))
                 throw new IllegalStateException("A step made no progress toward " + what + ": still " + before);
         }
     }
@@ -257,12 +280,12 @@ public final class TestWaits
      * instead. Launch inside {@code launch}, in the same tick, so that no other test can launch in between. The held area is a 32-block ship's at the slot,
      * with two blocks around it.
      */
-    public static void launchSlot(GameTestHelper ctx, java.util.function.IntConsumer launch)
+    public static void launchSlot(GameTestHelper ctx, IntConsumer launch)
     {
         var server = ctx.getLevel().getServer();
-        var space = server.getLevel(com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE);
+        var space = server.getLevel(TravelService.SPACE);
         int slot = firstFreeSlot(server);
-        int x = slot * com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE_SPACING;
+        int x = slot * TravelService.SPACE_SPACING;
         for (int chunkX = (x - 2) >> 4; chunkX <= (x + 33) >> 4; chunkX++)
             for (int chunkZ = -1; chunkZ <= 2; chunkZ++)
                 hold(ctx, space, chunkX, chunkZ);
@@ -281,15 +304,15 @@ public final class TestWaits
     }
 
     /** The orbit slot the next launch into space takes. */
-    public static int firstFreeSlot(net.minecraft.server.MinecraftServer server)
+    public static int firstFreeSlot(MinecraftServer server)
     {
         int slot = 0;
-        while (!com.nullandkale.nullspace.gameplay.travel.TransferLocks.spaceSlotFree(server, slot))
+        while (!TransferLocks.spaceSlotFree(server, slot))
             slot++;
         return slot;
     }
 
-    private static final Map<net.minecraft.gametest.framework.GameTestInfo, java.util.function.Supplier<String>> AWAITED = new WeakHashMap<>();
+    private static final Map<GameTestInfo, Supplier<String>> AWAITED = new WeakHashMap<>();
 
     /**
      * Runs {@code then} in the test once the operation has finished, done or failed (docs/design/operations.md): no number of ticks is guessed and nothing is
@@ -327,7 +350,7 @@ public final class TestWaits
                 work.run();
                 return;
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady notReady)
+            catch (NotReady notReady)
             {
                 needed = needs.needed();
                 if (needed.isEmpty())
@@ -388,7 +411,7 @@ public final class TestWaits
     }
 
     /** Runs {@code then} once the unfinished operation of a kind on a subject, or at once if there is none (it has finished, or never had work). */
-    public static void onCurrent(GameTestHelper ctx, com.nullandkale.nullspace.core.operations.OperationKind<?> kind, String subject, Runnable then)
+    public static void onCurrent(GameTestHelper ctx, OperationKind<?> kind, String subject, Runnable then)
     {
         var operation = Operations.current(ctx.getLevel().getServer(), kind, subject);
         if (operation.isEmpty())
@@ -402,19 +425,19 @@ public final class TestWaits
      * releases it), and a step that names none is skipped. {@code then} runs in a later tick of the test.
      */
     @SafeVarargs
-    public static void after(GameTestHelper ctx, Runnable then, java.util.function.Supplier<java.util.Optional<Operation>>... steps)
+    public static void after(GameTestHelper ctx, Runnable then, Supplier<Optional<Operation>>... steps)
     {
         after(ctx, then, 0, steps);
     }
 
     /** As {@link #after(GameTestHelper, Runnable, java.util.function.Supplier[])}, with {@code then} last. */
     @SuppressWarnings("unchecked")
-    public static void after(GameTestHelper ctx, java.util.List<java.util.function.Supplier<java.util.Optional<Operation>>> steps, Runnable then)
+    public static void after(GameTestHelper ctx, List<Supplier<Optional<Operation>>> steps, Runnable then)
     {
-        after(ctx, then, 0, steps.toArray(java.util.function.Supplier[]::new));
+        after(ctx, then, 0, steps.toArray(Supplier[]::new));
     }
 
-    private static void after(GameTestHelper ctx, Runnable then, int index, java.util.function.Supplier<java.util.Optional<Operation>>[] steps)
+    private static void after(GameTestHelper ctx, Runnable then, int index, Supplier<Optional<Operation>>[] steps)
     {
         for (int i = index; i < steps.length; i++)
         {
@@ -432,15 +455,15 @@ public final class TestWaits
     /** How long a test's clock may stand still for one wait on work off the server's ticks, in real time: then it runs, and the test's tick limit ends it. */
     private static final long HOLD_NANOS = LIMIT_MINUTES * 60 * 1_000_000_000L;
 
-    private record Hold(java.util.function.BooleanSupplier offTick, long since)
+    private record Hold(BooleanSupplier offTick, long since)
     {}
 
     /** The tests waiting on work off the server's ticks (an area loading, light), whose clocks stand still meanwhile; server thread only. */
-    private static final Map<net.minecraft.gametest.framework.GameTestInfo, Hold> HOLDS = new WeakHashMap<>();
+    private static final Map<GameTestInfo, Hold> HOLDS = new WeakHashMap<>();
 
-    private static void holding(GameTestHelper ctx, java.util.function.BooleanSupplier offTick)
+    private static void holding(GameTestHelper ctx, BooleanSupplier offTick)
     {
-        var info = ((com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor) ctx).nullspace$testInfo();
+        var info = ((GameTestHelperAccessor) ctx).nullspace$testInfo();
         if (info == null)
             return;
         if (offTick == null)
@@ -453,20 +476,20 @@ public final class TestWaits
      * Whether a test's tick clock stands still this tick (see GameTestClockMixin): it waits for work done off the server's ticks (an area's entities loading,
      * the light engine), for at most {@link #HOLD_NANOS} of real time. Work that advances with the ticks (a dock flying in, a build placing blocks) counts.
      */
-    public static boolean holdsClock(net.minecraft.gametest.framework.GameTestInfo info)
+    public static boolean holdsClock(GameTestInfo info)
     {
         var hold = HOLDS.get(info);
         return hold != null && System.nanoTime() - hold.since() < HOLD_NANOS && hold.offTick().getAsBoolean();
     }
 
     /** Says what a long test is in the middle of, for its failure message if it runs out of ticks (the state it was waiting to change). */
-    public static void describing(GameTestHelper ctx, java.util.function.Supplier<String> what)
+    public static void describing(GameTestHelper ctx, Supplier<String> what)
     {
         awaiting(ctx, what);
     }
 
     /** What a test is waiting for, for its failure message: an operation and its state, or nothing. */
-    public static String awaited(net.minecraft.gametest.framework.GameTestInfo info)
+    public static String awaited(GameTestInfo info)
     {
         synchronized (AWAITED)
         {
@@ -475,9 +498,9 @@ public final class TestWaits
         }
     }
 
-    private static void awaiting(GameTestHelper ctx, java.util.function.Supplier<String> what)
+    private static void awaiting(GameTestHelper ctx, Supplier<String> what)
     {
-        var info = ((com.nullandkale.nullspace.testing.mixin.GameTestHelperAccessor) ctx).nullspace$testInfo();
+        var info = ((GameTestHelperAccessor) ctx).nullspace$testInfo();
         if (info == null)
             return;
         synchronized (AWAITED)
@@ -505,17 +528,17 @@ public final class TestWaits
      * chunk round it that light crosses in from. The engine says so itself: it finishes the futures of {@code waitForPendingTasks} after the changes queued
      * before them in each chunk, so nothing is looked at each tick and no number of ticks is guessed.
      */
-    public static void lit(GameTestHelper ctx, ServerLevel level, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds area, Runnable then)
+    public static void lit(GameTestHelper ctx, ServerLevel level, HullScan.Bounds area, Runnable then)
     {
         var engine = level.getChunkSource().getLightEngine();
-        var done = new ArrayList<java.util.concurrent.CompletableFuture<?>>();
+        var done = new ArrayList<CompletableFuture<?>>();
         for (int x = (area.min().getX() >> 4) - 1; x <= (area.max().getX() >> 4) + 1; x++)
             for (int z = (area.min().getZ() >> 4) - 1; z <= (area.max().getZ() >> 4) + 1; z++)
                 done.add(engine.waitForPendingTasks(x, z));
         awaiting(ctx, () -> "the light engine to finish the light changes in " + area.min().toShortString() + " to " + area.max().toShortString());
         holding(ctx, () -> true);
         var server = level.getServer();
-        java.util.concurrent.CompletableFuture.allOf(done.toArray(java.util.concurrent.CompletableFuture[]::new)).whenComplete((ignored, failure) -> server.execute(() ->
+        CompletableFuture.allOf(done.toArray(CompletableFuture[]::new)).whenComplete((ignored, failure) -> server.execute(() ->
         {
             holding(ctx, null);
             ctx.runAfterDelay(1, () ->
@@ -542,16 +565,16 @@ public final class TestWaits
         for (var chunk : chunks)
         {
             int x = ChunkPos.getX(chunk.chunk()) << 4, z = ChunkPos.getZ(chunk.chunk()) << 4;
-            var bounds = new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(new net.minecraft.core.BlockPos(x, chunk.level().getMinY(), z), new net.minecraft.core.BlockPos(x + 15, chunk.level().getMaxY(), z + 15));
-            loads.add(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.load(chunk.level(), bounds));
+            var bounds = new HullScan.Bounds(new BlockPos(x, chunk.level().getMinY(), z), new BlockPos(x + 15, chunk.level().getMaxY(), z + 15));
+            loads.add(HullEntities.load(chunk.level(), bounds));
         }
         onAll(ctx, loads, then);
     }
 
     /** Runs {@code then} once an area's chunks and their creatures and items have loaded (the {@code area-load} operation). */
-    public static void loaded(GameTestHelper ctx, ServerLevel level, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds area, Runnable then)
+    public static void loaded(GameTestHelper ctx, ServerLevel level, HullScan.Bounds area, Runnable then)
     {
-        on(ctx, com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.load(level, area), then);
+        on(ctx, HullEntities.load(level, area), then);
     }
 
     private TestWaits()

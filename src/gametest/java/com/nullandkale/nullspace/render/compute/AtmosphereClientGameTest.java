@@ -11,6 +11,7 @@ import com.nullandkale.nullspace.testing.ClientWaits;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import javax.imageio.ImageIO;
@@ -18,10 +19,15 @@ import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import static org.lwjgl.opengl.GL43C.*;
 
@@ -144,13 +150,13 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
         var matrix = projection(0);
         SpaceSettings.get().clouds = false;
         view.compute().surfaces(frame, Vec3.ZERO, matrix);
-        var encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder();
+        var encoder = RenderSystem.getDevice().createCommandEncoder();
         float[] transmission = new float[2], light = new float[2];
         for (int i = 0; i < 2; i++)
         {
             float distance = i == 0 ? .1f : 50;
-            float z = matrix.transformProject(new org.joml.Vector3f(0, 0, distance)).z;
-            if (!com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().isZZeroToOne())
+            float z = matrix.transformProject(new Vector3f(0, 0, distance)).z;
+            if (!RenderSystem.getDevice().getDeviceInfo().isZZeroToOne())
                 z = z * .5f + .5f;
             encoder.clearDepthTexture(view.target.getDepthTexture(), z);
             view.compute().volumes(view.target.getDepthTexture(), matrix);
@@ -176,7 +182,7 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
         frame.putBoolean("planetSky", true);
         frame.putDouble("surfaceRadius", profile.radius());
         frame.putDouble("surfaceCenterY", -profile.radius() - .05);
-        frame.getListOrEmpty("subjects").getCompound(0).orElseThrow().putLong("base", new net.minecraft.core.BlockPos(0, 65, 0).asLong());
+        frame.getListOrEmpty("subjects").getCompound(0).orElseThrow().putLong("base", new BlockPos(0, 65, 0).asLong());
         SpaceSettings.get().clouds = false;
         view.compute().surfaces(frame, new Vec3(0, 1.62, 0), projection(.5f));
         float[] origin = view.compute().inspectRadiance(), hits = view.compute().inspectHits();
@@ -351,7 +357,7 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
                         ImageIO.write(atlas, "png", dir.resolve("nullspace-atmosphere-reference-atlas.png").toFile());
                         Files.writeString(dir.resolve("nullspace-atmosphere-metrics.json"), "{\"transmittanceMaxAbsoluteError\":" + worst + ",\"noonRadiance\":" + noon + ",\"nightRadiance\":" + night + ",\"rainRadiance\":" + brightness(rain) + ",\"stormRadiance\":" + brightness(storm) + ",\"skyUpdates\":" + view.compute().atmosphereUpdates() + "}");
                     }
-                    catch (java.io.IOException e)
+                    catch (IOException e)
                     {
                         throw new IllegalStateException(e);
                     }
@@ -371,15 +377,15 @@ public final class AtmosphereClientGameTest implements FabricClientGameTest
                 var level = server.overworld();
                 for (int x = -20; x <= 20; x++)
                     for (int z = -12; z <= 40; z++)
-                        level.setBlock(new net.minecraft.core.BlockPos(886 + x, 64, -82 + z), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 18);
+                        level.setBlock(new BlockPos(886 + x, 64, -82 + z), Blocks.STONE.defaultBlockState(), 18);
                 for (int x = -3; x <= 3; x++)
                     for (int y = 65; y <= 70; y++)
-                        level.setBlock(new net.minecraft.core.BlockPos(886 + x, y, -70), net.minecraft.world.level.block.Blocks.GLASS.defaultBlockState(), 18);
+                        level.setBlock(new BlockPos(886 + x, y, -70), Blocks.GLASS.defaultBlockState(), 18);
                 for (int x : new int[]{-8, 8})
                     for (int y = 65; y < 75; y++)
-                        level.setBlock(new net.minecraft.core.BlockPos(886 + x, y, -58), net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState(), 18);
+                        level.setBlock(new BlockPos(886 + x, y, -58), Blocks.IRON_BLOCK.defaultBlockState(), 18);
                 var player = world.getConnection().getServerPlayer();
-                player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                player.setGameMode(GameType.CREATIVE);
                 player.teleportTo(level, 886.5, 65, -81.5, Set.of(), 0, -15, true);
             });
             ClientWaits.arrived(context, world);

@@ -1,11 +1,6 @@
 package com.nullandkale.nullspace.worldgen.ships;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
-import com.nullandkale.nullspace.gameplay.shipyard.ShipYard;
-import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
-import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
-import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
@@ -15,8 +10,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.GameType;
-
-import com.mojang.blaze3d.platform.InputConstants;
 
 /** Screenshot review of the explorer and freighter exteriors and bridges; StairWalkGameTest checks walking. */
 public final class ManufacturerRoleClientGameTest implements FabricClientGameTest

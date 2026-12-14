@@ -1,16 +1,20 @@
 package com.nullandkale.nullspace.gameplay.ownership;
 
-import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
 import java.util.*;
 
 import net.minecraft.core.*;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
+import net.minecraft.world.level.block.Blocks;
 
 /** Scrapping a ship for good, and outlining the blocks Store would take. */
 public final class ShipScrap
@@ -42,11 +46,11 @@ public final class ShipScrap
             return "Choose a ship standing on this pad";
         var blocks = captured(p.level(), ship, pad);
         for (var b : blocks)
-            p.level().sendParticles(p, net.minecraft.core.particles.ParticleTypes.END_ROD, true, false, b.getX() + .5, b.getY() + .5, b.getZ() + .5, 1, .2, .2, .2, 0);
+            p.level().sendParticles(p, ParticleTypes.END_ROD, true, false, b.getX() + .5, b.getY() + .5, b.getZ() + .5, 1, .2, .2, .2, 0);
         return "Showing the " + blocks.size() + " blocks Store takes. Anything outside the pad's column stays behind";
     }
 
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, String>> SCRAP = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-scrap", server -> new java.util.HashMap<>()));
+    static final ServerSystem<Map<UUID, String>> SCRAP = ServerSystems.register(ServerSystem.holding("ship-scrap", server -> new HashMap<>()));
 
     /**
      * Scraps a ship permanently: its blocks and everything aboard are removed and every title stops
@@ -89,14 +93,14 @@ public final class ShipScrap
             for (int x = WorldStore.bounds(ship).min().getX() >> 4; x <= WorldStore.bounds(ship).max().getX() >> 4; x++)
                 for (int z = WorldStore.bounds(ship).min().getZ() >> 4; z <= WorldStore.bounds(ship).max().getZ() >> 4; z++)
                     level.getChunk(x, z);
-        return com.nullandkale.nullspace.gameplay.travel.BuildJournal.run(level, "scrap-ship", List.of(id), WorldStore.bounds(ship), () ->
+        return BuildJournal.run(level, "scrap-ship", List.of(id), WorldStore.bounds(ship), () ->
         {
             CrewRelease.releaseOfflineCrew(server, ship, p.getUUID());
             for (var b : blocks)
                 if (!level.getBlockState(b).isAir())
                 {
                     level.removeBlockEntity(b);
-                    level.setBlock(b, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                    level.setBlock(b, Blocks.AIR.defaultBlockState(), 18);
                 }
             WorldStore.get(server).ships().remove(ship);
             WorldStore.get(server).requestSave();

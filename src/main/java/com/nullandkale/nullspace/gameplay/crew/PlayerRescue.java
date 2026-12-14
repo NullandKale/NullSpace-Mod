@@ -2,7 +2,13 @@ package com.nullandkale.nullspace.gameplay.crew;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.worldgen.sites.TerraHarbor;
 
@@ -24,7 +30,7 @@ import net.minecraft.world.phys.Vec3;
 /** Rescue owns a player-location intent, never a second copy of their inventory. */
 public final class PlayerRescue
 {
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> PROTECTION = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("rescue-protection", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Integer>> PROTECTION = ServerSystems.register(ServerSystem.holding("rescue-protection", server -> new HashMap<>()));
 
     public record Request(boolean cancel) implements CustomPacketPayload
     {
@@ -57,7 +63,7 @@ public final class PlayerRescue
         intent.putInt("remaining", 60);
         store.section("rescues").put(id, intent);
         store.requestSave();
-        com.nullandkale.nullspace.core.operations.Operations.start(player.level().getServer(), RESCUE, id, id);
+        Operations.start(player.level().getServer(), RESCUE, id, id);
         return "Rescue takes you to Terra Harbor. You keep what you are carrying. Your ship and its" + " cargo stay here.";
     }
 
@@ -72,7 +78,7 @@ public final class PlayerRescue
         var server = player.level().getServer();
         var at = TerraHarbor.arrival(server);
         var store = WorldStore.get(server);
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "rescue-crew", () ->
+        RecordJournal.run(server, "rescue-crew", () ->
         {
             for (var tag : store.ships())
                 ((CompoundTag) tag).getListOrEmpty("crew").removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString()));
@@ -111,17 +117,17 @@ public final class PlayerRescue
             p.sendSystemMessage(Component.literal(request(p, true)));
             return 1;
         })))));
-        com.nullandkale.nullspace.core.operations.Operations.register(RESCUE);
+        Operations.register(RESCUE);
     }
 
     /**
      * A rescue to Terra Harbor (docs/design/operations.md): a three-second countdown, kept across reconnects, then the move, which waits for any transfer the
      * player is in. Done when they arrive; failed if it was cancelled or they died. Its subject is the player's id.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> RESCUE = new com.nullandkale.nullspace.core.operations.OperationKind<>("rescue", ServerContext.Phase.SESSIONS, Integer.MAX_VALUE)
+    public static final OperationKind<String> RESCUE = new OperationKind<>("rescue", ServerContext.Phase.SESSIONS, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        protected Step step(MinecraftServer server, Operation operation, String id)
         {
             var store = WorldStore.get(server);
             var rescues = store.section("rescues");
@@ -182,14 +188,14 @@ public final class PlayerRescue
         protected void restore(MinecraftServer server)
         {
             for (var id : List.copyOf(WorldStore.get(server).section("rescues").keySet()))
-                com.nullandkale.nullspace.core.operations.Operations.start(server, this, id, id);
+                Operations.start(server, this, id, id);
         }
     };
 
     /** The rescue of a player in progress, if one is. */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> rescueOf(MinecraftServer server, java.util.UUID player)
+    public static Optional<Operation> rescueOf(MinecraftServer server, UUID player)
     {
-        return com.nullandkale.nullspace.core.operations.Operations.current(server, RESCUE, player.toString());
+        return Operations.current(server, RESCUE, player.toString());
     }
 
     private PlayerRescue()

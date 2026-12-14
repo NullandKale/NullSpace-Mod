@@ -1,16 +1,21 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.docking.DockingTargets;
+import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.ConcurrentShipActionsGameTest;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.ChunkRequests;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 import com.nullandkale.nullspace.worldgen.encounters.SpacePopulation;
@@ -21,6 +26,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 
 public final class ShipControlGameTest
 {
@@ -57,7 +63,7 @@ public final class ShipControlGameTest
                 }
                 finally
                 {
-                    com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(ownId) || ((CompoundTag) t).getStringOr("id", "").equals(target.getStringOr("id", "")));
+                    TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(ownId) || ((CompoundTag) t).getStringOr("id", "").equals(target.getStringOr("id", "")));
                 }
             });
         });
@@ -98,8 +104,8 @@ public final class ShipControlGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, own);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            TestVessels.remove(server, own);
+            TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -133,7 +139,7 @@ public final class ShipControlGameTest
         }
         finally
         {
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            TestVessels.remove(server, ship);
         }
         ctx.succeed();
     }
@@ -149,7 +155,7 @@ public final class ShipControlGameTest
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
         try
         {
-            var pads = com.nullandkale.nullspace.gameplay.pads.PadRegistry.read(server);
+            var pads = PadRegistry.read(server);
             var surfaces = WorldStore.get(server).section("surfaceSites");
             var region = LocalSpaces.destinations(server).stream().filter(r -> !r.id().equals(LocalSpaces.HOME) && PlanetSurfaces.dimension(server, r.id()) != null && !surfaces.getBooleanOr(r.id(), false) && pads.stream().noneMatch(p -> p.dimension().equals(PlanetSurfaces.dimension(server, r.id()).identifier().toString()))).findFirst().orElseThrow(() -> new AssertionError("Some landable world has no landing pad yet"));
             var catalog = ShipDestination.navigationCatalog(player, ship);
@@ -161,7 +167,7 @@ public final class ShipControlGameTest
             var result = ShipControl.input(player, new ControllerPackets.Input(view.session(), ShipControl.Action.SELECT, charted.id()));
             ctx.assertTrue(result.startsWith("Destination set:"), "A charted landing pad can be chosen: " + result);
             String surface = PlanetSurfaces.dimension(server, region.id()).identifier().toString();
-            var built = com.nullandkale.nullspace.gameplay.pads.PadRegistry.read(server).stream().filter(p -> p.dimension().equals(surface)).findFirst();
+            var built = PadRegistry.read(server).stream().filter(p -> p.dimension().equals(surface)).findFirst();
             ctx.assertTrue(built.isPresent(), "Choosing the charted pad built the landing pad on " + region.id());
             var saved = ShipDestination.selected(WorldStore.get(server).repository().find(ship.getStringOr("id", "")));
             ctx.assertTrue(saved != null && saved.kind() == ShipDestination.Kind.PAD && saved.reference().equals(built.get().id()) && saved.region().equals(region.id()), "The course is to the pad itself, so it can end by landing: " + (saved == null ? "none" : saved.kind() + " " + saved.reference()));
@@ -169,7 +175,7 @@ public final class ShipControlGameTest
         }
         finally
         {
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            TestVessels.remove(server, ship);
         }
         ctx.succeed();
     }
@@ -198,7 +204,7 @@ public final class ShipControlGameTest
         }
         finally
         {
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            TestVessels.remove(server, ship);
         }
         ctx.succeed();
     }
@@ -227,7 +233,7 @@ public final class ShipControlGameTest
             {
                 ShipDestination.select(player, ship, new ShipDestination(ShipDestination.Kind.REGION, "sol_ares", BlockPos.ZERO, "sol_ares", "Ares", "Orbit"));
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -243,8 +249,8 @@ public final class ShipControlGameTest
         }
         finally
         {
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            TestVessels.remove(server, ship);
+            TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -286,8 +292,8 @@ public final class ShipControlGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, own);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            TestVessels.remove(server, own);
+            TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -306,28 +312,28 @@ public final class ShipControlGameTest
         station.putString("access", "public");
         station.putString("localSpace", "sol_luna");
         // A record only, at a place whose chunks have never loaded.
-        var base = com.nullandkale.nullspace.testing.TestPlaces.coldSpace(ctx.getLevel().getServer(), 96);
+        var base = TestPlaces.coldSpace(ctx.getLevel().getServer(), 96);
         station.putLong("base", base.asLong());
         var systems = new CompoundTag();
-        var devices = new net.minecraft.nbt.ListTag();
+        var devices = new ListTag();
         var device = new CompoundTag();
         device.putString("type", "nullspace:docking_base");
         device.putLong("position", new BlockPos(4, 5, 6).asLong());
         devices.add(device);
         systems.put("devices", devices);
         station.put("systems", systems);
-        com.nullandkale.nullspace.testing.TestVessels.add(server, station);
+        TestVessels.add(server, station);
         var p = ctx.makeMockServerPlayerInLevel();
         try
         {
-            var ports = new java.util.ArrayList<DockingTargets.Choice>();
-            String loader = com.nullandkale.nullspace.testing.ChunkRequests.whoLoads(base, () -> ports.addAll(DockingTargets.destinations(p, own, true)));
+            var ports = new ArrayList<DockingTargets.Choice>();
+            String loader = ChunkRequests.whoLoads(base, () -> ports.addAll(DockingTargets.destinations(p, own, true)));
             ctx.assertTrue(loader.isEmpty(), "Listing destinations must not load remote chunks, but this did:\n" + loader);
             ctx.assertTrue(ports.stream().anyMatch(port -> port.vessel().equals(station.getStringOr("id", "")) && port.state().equals("Unverified")), "Registered remote port is selectable before loading");
         }
         finally
         {
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            TestVessels.remove(server, station);
             server.getPlayerList().remove(p);
         }
         ctx.succeed();
@@ -376,7 +382,7 @@ public final class ShipControlGameTest
         {
             server.getPlayerList().remove(player);
             server.getPlayerList().remove(stranger);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            TestVessels.remove(server, ship);
         }
         ctx.succeed();
     }
@@ -418,8 +424,8 @@ public final class ShipControlGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            TestVessels.remove(server, ship);
+            TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -478,8 +484,8 @@ public final class ShipControlGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, own);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            TestVessels.remove(server, own);
+            TestVessels.remove(server, station);
         }
         ctx.succeed();
     }

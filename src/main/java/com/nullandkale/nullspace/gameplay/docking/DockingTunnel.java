@@ -4,16 +4,20 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.scene.SceneVolumes;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.docking.DockingMotion;
 import com.nullandkale.nullspace.model.space.VoxelVolume;
 
 import java.util.*;
+import java.util.function.Supplier;
 
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -180,7 +184,7 @@ public final class DockingTunnel
                 var block = (CompoundTag) tag;
                 if (!block.getStringOr("kind", "").equals("floor"))
                     continue;
-                if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.server.level.ServerPlayer.class, new AABB(WorldStore.pos(block, "at").above()).expandTowards(0, 1, 0)).isEmpty())
+                if (!HullEntities.inBox(level, ServerPlayer.class, new AABB(WorldStore.pos(block, "at").above()).expandTowards(0, 1, 0)).isEmpty())
                     return true;
             }
         return false;
@@ -226,7 +230,7 @@ public final class DockingTunnel
         });
     }
 
-    private static void collarBuild(MinecraftServer server, CompoundTag dock, CompoundTag tunnel, String operation, java.util.function.Supplier<Void> edit)
+    private static void collarBuild(MinecraftServer server, CompoundTag dock, CompoundTag tunnel, String operation, Supplier<Void> edit)
     {
         var level = server.getLevel(TravelService.SPACE);
         var footprints = new ArrayList<List<BlockPos>>();
@@ -242,7 +246,7 @@ public final class DockingTunnel
             edit.get();
             return;
         }
-        com.nullandkale.nullspace.gameplay.travel.BuildJournal.runRegions(level, operation, List.of(dock.getStringOr("source", ""), dock.getStringOr("target", "")), footprints, edit);
+        BuildJournal.runRegions(level, operation, List.of(dock.getStringOr("source", ""), dock.getStringOr("target", "")), footprints, edit);
     }
 
     private record Collar(CompoundTag dock, CompoundTag plan)

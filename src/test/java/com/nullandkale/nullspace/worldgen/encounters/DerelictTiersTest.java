@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.worldgen.encounters;
 
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
+
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
@@ -23,10 +25,10 @@ class DerelictTiersTest
     @Test
     void theHoardRoomTakesTheTreasureAndEveryOtherRoomItsOwnTierOfTable()
     {
-        var points = new ArrayList<com.nullandkale.nullspace.worldgen.piece.Piece.Point>();
-        points.add(new com.nullandkale.nullspace.worldgen.piece.Piece.Point(new BlockPos(1, 0, 0), "roomloot", "kitchen_1 kitchen 0"));
-        points.add(new com.nullandkale.nullspace.worldgen.piece.Piece.Point(new BlockPos(2, 0, 0), "roomloot", "hold_1 cargo_hold 0"));
-        points.add(new com.nullandkale.nullspace.worldgen.piece.Piece.Point(new BlockPos(3, 0, 0), "roomloot", "engine_1 engineering 0"));
+        var points = new ArrayList<NamedPoint>();
+        points.add(new NamedPoint(new BlockPos(1, 0, 0), "roomloot", "kitchen_1 kitchen 0"));
+        points.add(new NamedPoint(new BlockPos(2, 0, 0), "roomloot", "hold_1 cargo_hold 0"));
+        points.add(new NamedPoint(new BlockPos(3, 0, 0), "roomloot", "engine_1 engineering 0"));
         var base = new BlockPos(100, 64, 100);
         var out = DerelictLoot.assignments(base, points, "treasure_2", 2, 5, "Test");
         assertEquals(3, out.size(), "one chest per marked room");

@@ -2,8 +2,6 @@ package com.nullandkale.nullspace.gameplay.trees;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.pads.PadComputers;
-import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
@@ -11,14 +9,19 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.trees.GoldenTrees.Kind;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
-import java.util.List;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -178,42 +181,42 @@ public final class GoldenTreeGameTest
     {
         var level = ctx.getLevel();
         var recipes = level.getServer().getRecipeManager();
-        var saplings = new java.util.ArrayList<ItemStack>();
+        var saplings = new ArrayList<ItemStack>();
         for (int i = 0; i < 9; i++)
             saplings.add(new ItemStack(GoldenTrees.SAPLING));
         var nine = recipes.getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(3, 3, saplings), level);
         ctx.assertTrue(nine.isPresent() && nine.get().value().assemble(CraftingInput.of(3, 3, saplings)).is(GoldenTrees.ENCHANTED_SAPLING.asItem()), "Nine golden apple saplings make an enchanted one");
-        var eight = new java.util.ArrayList<>(saplings);
+        var eight = new ArrayList<>(saplings);
         eight.set(4, ItemStack.EMPTY);
         ctx.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(3, 3, eight), level).isEmpty(), "Eight make nothing");
-        var mixed = new java.util.ArrayList<>(saplings);
+        var mixed = new ArrayList<>(saplings);
         mixed.set(4, new ItemStack(GoldenTrees.ENCHANTED_SAPLING));
         ctx.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(3, 3, mixed), level).isEmpty(), "Enchanted saplings do not multiply");
         ctx.succeed();
     }
 
     /** A powered reference ship whose own Air Supply is switched off, with its room emptied of air. */
-    private static net.minecraft.nbt.CompoundTag dryShip(GameTestHelper ctx, ServerLevel level, BlockPos base) throws java.io.IOException
+    private static CompoundTag dryShip(GameTestHelper ctx, ServerLevel level, BlockPos base) throws IOException
     {
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Tree test");
+        TestPads.fixture(level, base, "Tree test");
         var ship = ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ship);
         for (var p : BlockPos.betweenClosed(WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max()))
             if (level.getBlockState(p).is(ModBlocks.AIR_SUPPLY))
                 ShipSystems.setEnabled(level, ship, p.immutable(), false);
         var air = ship.getCompoundOrEmpty("systems").getIntArray("air").orElseThrow();
-        java.util.Arrays.fill(air, 0);
+        Arrays.fill(air, 0);
         ship.getCompoundOrEmpty("systems").putIntArray("air", air);
         ShipSystems.loaded(level, ship);
         return ship;
     }
 
     @GameTest(maxTicks = 1200)
-    public void aTreeGivesAShutRoomAirWithNoAirSupplyOn(GameTestHelper ctx) throws java.io.IOException
+    public void aTreeGivesAShutRoomAirWithNoAirSupplyOn(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         var ship = dryShip(ctx, level, base);
         var inside = base.offset(3, 4, 3);
         ShipSystems.stepNow(level, ship);
@@ -231,7 +234,7 @@ public final class GoldenTreeGameTest
                 return ShipAir.oxygen(level, ship, inside) >= 25;
             }, () ->
             {
-                com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+                TestVessels.remove(level.getServer(), ship);
                 ctx.succeed();
             });
         });

@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.content;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
@@ -33,8 +34,8 @@ class ContentCatalogTest
     @Test
     void planetsKeepTheirAddressesAndBreathableSurfaces()
     {
-        assertEquals(Set.of("sol_terra", "sol_luna", "sol_ares"), ContentCatalog.PLANETS.stream().map(ContentCatalog.PlanetDefinition::id).collect(java.util.stream.Collectors.toSet()));
-        assertEquals(Set.of("sol_terra"), ContentCatalog.PLANETS.stream().filter(ContentCatalog.PlanetDefinition::breathable).map(ContentCatalog.PlanetDefinition::id).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of("sol_terra", "sol_luna", "sol_ares"), ContentCatalog.PLANETS.stream().map(ContentCatalog.PlanetDefinition::id).collect(Collectors.toSet()));
+        assertEquals(Set.of("sol_terra"), ContentCatalog.PLANETS.stream().filter(ContentCatalog.PlanetDefinition::breathable).map(ContentCatalog.PlanetDefinition::id).collect(Collectors.toSet()));
         for (var planet : ContentCatalog.PLANETS)
             if (!planet.id().equals("sol_terra"))
                 assertNotNull(getClass().getResource("/data/nullspace/dimension/" + planet.id() + ".json"));

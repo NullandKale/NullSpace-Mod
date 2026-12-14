@@ -8,16 +8,11 @@ import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.shipyard.ShipYard;
-import com.nullandkale.nullspace.gameplay.station.StationAccess;
-import com.nullandkale.nullspace.gameplay.station.StationGameTest;
-import com.nullandkale.nullspace.gameplay.station.StationGraph;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
-import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
-import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.flight.ShipHeading;
-import com.nullandkale.nullspace.testing.TestWaits;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
 
 import java.util.*;
@@ -25,6 +20,9 @@ import java.util.*;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.world.level.block.*;
 
 public final class ManufacturerTemplateGameTest
@@ -44,7 +42,7 @@ public final class ManufacturerTemplateGameTest
     public void savingUsesAFrozenDocumentAndRetainsChangesMadeDuringTheWrite(GameTestHelper ctx) throws Exception
     {
         var store = WorldStore.get(ctx.getLevel().getServer());
-        store.document("manufacturerSaveProbe", net.minecraft.nbt.IntTag.valueOf(1));
+        store.document("manufacturerSaveProbe", IntTag.valueOf(1));
         var observer = WorldStore.writeObserver;
         boolean[] changed = {false};
         try
@@ -54,7 +52,7 @@ public final class ManufacturerTemplateGameTest
                 if (!changed[0] && progress.file().getFileName().toString().startsWith("ships-"))
                 {
                     changed[0] = true;
-                    store.document("manufacturerSaveProbe", net.minecraft.nbt.IntTag.valueOf(2));
+                    store.document("manufacturerSaveProbe", IntTag.valueOf(2));
                 }
             };
             store.save();
@@ -82,7 +80,7 @@ public final class ManufacturerTemplateGameTest
             if (!preset.role().equals("Scout"))
                 continue;
             index++;
-            var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+            var base = TestPlaces.ground(ctx, 80);
             ShipYard.buildPad(level, base, 32, 32, "Manufacturer test " + preset.id());
             var pad = new PadScanner.Pad(base.getX(), base.getX() + 31, base.getY(), base.getZ(), base.getZ() + 31);
             var origin = ShipBlueprints.origin(preset, pad, 32);
@@ -108,14 +106,14 @@ public final class ManufacturerTemplateGameTest
             {
                 ctx.assertTrue(scan.pressure().breathable(origin.offset(room.walk()).above()) && reachable(level, port.anchors().getFirst(), origin.offset(room.walk())), preset.name() + " has a safe walking route to " + room.name());
                 if (room.supplies() != null)
-                    ctx.assertTrue(level.getBlockEntity(origin.offset(room.supplies())) instanceof net.minecraft.world.Container, "Resource nooks have actual storage");
+                    ctx.assertTrue(level.getBlockEntity(origin.offset(room.supplies())) instanceof Container, "Resource nooks have actual storage");
             }
         }
         ctx.assertTrue(index == 3, "One review scout per manufacturer");
         ctx.succeed();
     }
 
-    private static boolean reachable(net.minecraft.server.level.ServerLevel level, BlockPos from, BlockPos to)
+    private static boolean reachable(ServerLevel level, BlockPos from, BlockPos to)
     {
         var seen = new HashSet<BlockPos>();
         var queue = new ArrayDeque<BlockPos>();

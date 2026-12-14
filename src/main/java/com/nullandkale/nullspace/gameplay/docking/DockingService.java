@@ -1,13 +1,18 @@
 package com.nullandkale.nullspace.gameplay.docking;
 
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operations;
+import com.nullandkale.nullspace.core.operations.Requests;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts.Port;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
+import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.station.StationSpace;
+import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 
 import java.util.*;
 
@@ -23,7 +28,7 @@ import net.minecraft.world.phys.*;
 public final class DockingService
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("docking");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("docking");
 
     static CompoundTag find(MinecraftServer server, String id)
     {
@@ -70,7 +75,7 @@ public final class DockingService
         String id = id(source);
         if (!d.getStringOr("state", "").equals("CLAMPED") || !d.getStringOr("source", "").equals(id) || d.getBooleanOr("construction", false))
             return false;
-        if (com.nullandkale.nullspace.core.operations.Operations.current(server, DockingManeuver.DOCKING, id).isPresent() || com.nullandkale.nullspace.core.operations.Operations.current(server, DockingManeuver.UNDOCKING, id).isPresent())
+        if (Operations.current(server, DockingManeuver.DOCKING, id).isPresent() || Operations.current(server, DockingManeuver.UNDOCKING, id).isPresent())
             return false;
         // A gone target is released by the watch.
         var target = find(server, d.getStringOr("target", ""));
@@ -78,7 +83,7 @@ public final class DockingService
             return false;
         for (var vessel : List.of(source, target))
         {
-            if (com.nullandkale.nullspace.gameplay.travel.TransferLocks.inTransit(server, vessel))
+            if (TransferLocks.inTransit(server, vessel))
                 return false;
             var near = WorldStore.bounds(vessel).box().inflate(ATTENDED);
             if (WorldStore.level(server, vessel.getStringOr("dimension", "")).players().stream().anyMatch(p -> near.contains(p.position())))
@@ -107,6 +112,39 @@ public final class DockingService
     static void chunks(ServerLevel level, CompoundTag s)
     {
         StationSpace.chunks(level, s);
+    }
+
+    /** Whether a crew member is in the game: a player in one of the server's levels. */
+    private static boolean online(MinecraftServer server, CompoundTag member)
+    {
+        UUID id;
+        try
+        {
+            id = UUID.fromString(member.getStringOr("id", ""));
+        }
+        catch (IllegalArgumentException malformed)
+        {
+            return false;
+        }
+        for (var level : server.getAllLevels())
+            if (level.getPlayerByUUID(id) != null)
+                return true;
+        return false;
+    }
+
+    /** The docking record of a ship waiting for this one's consent (at any of its ports), or null. A request leaves no record on the ship asked. */
+    public static CompoundTag incoming(MinecraftServer server, CompoundTag s)
+    {
+        for (var key : s.getCompoundOrEmpty("dockLinks").keySet())
+        {
+            var source = find(server, s.getCompoundOrEmpty("dockLinks").getCompoundOrEmpty(key).getStringOr("source", ""));
+            if (source == null)
+                continue;
+            var d = source.getCompoundOrEmpty("dock");
+            if (d.getStringOr("target", "").equals(id(s)) && d.getStringOr("state", "").equals("WAITING_CONSENT"))
+                return d;
+        }
+        return null;
     }
 
     static CompoundTag link(MinecraftServer server, CompoundTag s, BlockPos at)
@@ -171,12 +209,12 @@ public final class DockingService
                 // A hull still loading is docked the moment it has loaded, never refused (see Requests).
                 var vessel = s;
                 String[] said = {"The ship's hull is still loading: docking is requested as soon as it has."};
-                if (com.nullandkale.nullspace.core.operations.Requests.whenReady(p, q ->
+                if (Requests.whenReady(p, q ->
                 {
                     var result = DockingManeuver.request(q, vessel, choice.vessel(), choice.port());
                     said[0] = result.ready() ? null : result.message();
                 }, q ->
-                {}, (q, refused) -> q.sendSystemMessage(net.minecraft.network.chat.Component.literal(refused.getMessage()))))
+                {}, (q, refused) -> q.sendSystemMessage(Component.literal(refused.getMessage()))))
                 {
                     if (said[0] != null)
                         notice = said[0];
@@ -186,11 +224,22 @@ public final class DockingService
             }
             case "DOCK_ACCEPT" ->
             {
-                if (d == null || !d.getStringOr("target", "").equals(id(s)))
-                    throw new IllegalArgumentException("No incoming request at this port");
-                if (!d.getStringOr("state", "").equals("WAITING_CONSENT"))
+                // The helm answers whichever request waits; a docking port answers its own.
+                var request = d != null && d.getStringOr("state", "").equals("WAITING_CONSENT") ? d : incoming(server, s);
+                if (request == null || !request.getStringOr("target", "").equals(id(s)))
                     throw new IllegalArgumentException("No request is waiting for consent");
-                d.putString("state", "APPROACHING");
+                var source = find(server, request.getStringOr("source", ""));
+                if (source == null)
+                    throw new IllegalArgumentException("The ship asking to dock is gone");
+                if (mobile(s))
+                {
+                    if (s.contains("dock"))
+                        throw new IllegalArgumentException("Finish or cancel this ship's own docking first");
+                    if (new Vec3(s.getDoubleOr("simVX", 0), s.getDoubleOr("simVY", 0), s.getDoubleOr("simVZ", 0)).length() > .01)
+                        throw new IllegalArgumentException("Stop the ship before allowing docking");
+                    DockingManeuver.hold(server, source, s);
+                }
+                request.putString("state", "APPROACHING");
                 WorldStore.get(server).requestSave();
             }
             case "DOCK_CANCEL" ->
@@ -205,9 +254,10 @@ public final class DockingService
             }
             case "DOCK_DECLINE" ->
             {
-                if (d == null || !d.getStringOr("target", "").equals(id(s)) || !d.getStringOr("state", "").equals("WAITING_CONSENT"))
+                var request = d != null && d.getStringOr("state", "").equals("WAITING_CONSENT") ? d : incoming(server, s);
+                if (request == null || !request.getStringOr("target", "").equals(id(s)))
                     throw new IllegalArgumentException("No incoming request to decline");
-                var source = find(server, d.getStringOr("source", ""));
+                var source = find(server, request.getStringOr("source", ""));
                 if (source != null)
                     DockingManeuver.release(server, source, "Docking request declined");
             }
@@ -281,10 +331,13 @@ public final class DockingService
                 var target = find(server, d.getStringOr("target", ""));
                 if (DockingTunnel.occupied(server, d))
                     throw new IllegalArgumentException("Move inside a cabin before retracting the docking tunnel");
-                if (target != null && target.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("returnShip", "").equals(id(s))))
+                if (target != null && target.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("returnShip", "").equals(id(s)) && online(server, t)))
                     throw new IllegalArgumentException("Bring everyone back aboard before emergency departure");
                 if (Boarding.boarding(server, id(s)) || target != null && Boarding.boarding(server, id(target)))
                     throw new IllegalArgumentException("Finish boarding before releasing the clamp");
+                // As at Undock: those left behind offline belong to the other vessel now.
+                if (target != null)
+                    target.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("returnShip", "").equals(id(s))).forEach(t -> t.remove("returnShip"));
                 for (var vessel : new CompoundTag[]{s, target})
                     if (vessel != null)
                     {
@@ -300,7 +353,7 @@ public final class DockingService
                     }
                 d.putString("state", "EMERGENCY_BACKOFF");
                 if (!d.getBooleanOr("joined", false))
-                    com.nullandkale.nullspace.gameplay.sound.ShipSounds.play(p.level(), net.minecraft.world.phys.Vec3.atCenterOf(WorldStore.pos(s, "base").offset(WorldStore.pos(d, "sourcePort"))), "dock.release");
+                    ShipSounds.play(p.level(), Vec3.atCenterOf(WorldStore.pos(s, "base").offset(WorldStore.pos(d, "sourcePort"))), "dock.release");
                 if (d.getBooleanOr("joined", false))
                 {
                     // The hull leaves its berth for an area of its own before backing away; its release is heard once it has.
@@ -323,10 +376,15 @@ public final class DockingService
                     throw new IllegalArgumentException("Move inside a cabin before retracting the docking tunnel");
                 if (WorldStore.get(server).list("stationBoarding").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("source", "").equals(id(s)) || t.getStringOr("target", "").equals(id(s))))
                     throw new IllegalArgumentException("Wait for passengers to finish boarding");
-                if (target != null && target.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("returnShip", "").equals(id(source))))
+                // Only those online are waited for: an offline crewmate left aboard the other vessel stays there as its crew (playtest, December 12:
+                // a friend who had logged off held the ship at the berth until they came back).
+                if (target != null && target.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).anyMatch(t -> t.getStringOr("returnShip", "").equals(id(source)) && online(server, t)))
                     throw new IllegalArgumentException("Bring everyone back from the other vessel before undocking");
                 if (NavigationService.propulsion(p.level(), source) == 0)
                     throw new IllegalArgumentException("Your ship needs controls, engine power and fuel to undock");
+                // Those left behind offline belong to the other vessel now.
+                if (target != null)
+                    target.getListOrEmpty("crew").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("returnShip", "").equals(id(source))).forEach(t -> t.remove("returnShip"));
                 DockingManeuver.recoverEscape(p.level(), source, target, d);
                 boolean intact = DockingPorts.closeSurviving(p.level(), source, WorldStore.pos(source, "base").offset(WorldStore.pos(d, "sourcePort")));
                 if (!d.getBooleanOr("construction", false) && target != null)
@@ -335,7 +393,7 @@ public final class DockingService
                     notice = "Undocking from the damaged berth. Surviving doors are closed; repair any hull" + " leaks.";
                 // A joined hull is heard releasing once it has separated (see DockingManeuver's SEPARATING step).
                 if (!d.getBooleanOr("joined", false))
-                    com.nullandkale.nullspace.gameplay.sound.ShipSounds.play(p.level(), net.minecraft.world.phys.Vec3.atCenterOf(WorldStore.pos(source, "base").offset(WorldStore.pos(d, "sourcePort"))), "dock.release");
+                    ShipSounds.play(p.level(), Vec3.atCenterOf(WorldStore.pos(source, "base").offset(WorldStore.pos(d, "sourcePort"))), "dock.release");
                 d.putString("state", "UNDOCKING");
                 if (d.getBooleanOr("joined", false))
                 {
@@ -356,9 +414,9 @@ public final class DockingService
 
     public static void initialize()
     {
-        com.nullandkale.nullspace.core.operations.Operations.register(DockingManeuver.DOCKING);
-        com.nullandkale.nullspace.core.operations.Operations.register(DockingManeuver.UNDOCKING);
-        com.nullandkale.nullspace.core.operations.Operations.register(Boarding.BOARDING);
+        Operations.register(DockingManeuver.DOCKING);
+        Operations.register(DockingManeuver.UNDOCKING);
+        Operations.register(Boarding.BOARDING);
         SYSTEM.ticking(ServerContext.Phase.NAVIGATION, server ->
         {
             // A dock that moves, or a berth still being set up, is an operation of its own, started here for any writer of a dock record that did not start

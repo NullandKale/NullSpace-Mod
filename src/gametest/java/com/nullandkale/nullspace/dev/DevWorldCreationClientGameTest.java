@@ -5,7 +5,10 @@ import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.ui.screen.WorldStartAccess;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
+import java.util.Set;
 import java.util.concurrent.atomic.*;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
@@ -14,8 +17,14 @@ import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.components.tabs.MenuTabBar;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.gui.screens.worldselection.*;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.storage.LevelResource;
+
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** The restart route uses the real creation screen, honors edits and remembers a renamed save. */
 public final class DevWorldCreationClientGameTest implements FabricClientGameTest
@@ -27,13 +36,13 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
         {
             check(c);
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
     }
 
-    private void check(ClientGameTestContext c) throws java.io.IOException
+    private void check(ClientGameTestContext c) throws IOException
     {
         if (!ClientTestEvidence.begin(getClass()))
             return;
@@ -67,7 +76,7 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
             ClientWaits.waitFor(c, mc ->
             {
                 if (mc.gui.screen() instanceof ConfirmScreen confirm)
-                    confirm.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b -> java.util.Set.of("Proceed", "Yes").contains(b.getMessage().getString())).findFirst().ifPresent(b -> click(confirm, b.getMessage().getString()));
+                    confirm.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b -> Set.of("Proceed", "Yes").contains(b.getMessage().getString())).findFirst().ifPresent(b -> click(confirm, b.getMessage().getString()));
                 return mc.level != null && mc.player != null && mc.getSingleplayerServer() != null && mc.player.level() == mc.level && mc.gui.screen() == null;
             });
             var checked = new AtomicBoolean();
@@ -81,14 +90,14 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
                     String folder = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
                     if (!Files.readString(marker.get()).equals(folder) || !folder.startsWith("Renamed dev world"))
                         throw new AssertionError("Normal dev launches must reopen the folder chosen by the creation" + " UI");
-                    if (server.overworld().getSeed() != 813579L || !server.overworld().isFlat() || !player.isCreative() || !player.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD))
+                    if (server.overworld().getSeed() != 813579L || !server.overworld().isFlat() || !player.isCreative() || !player.level().dimension().equals(Level.OVERWORLD))
                         throw new AssertionError("Creation must honor seed, world type, game mode and planet start");
                     var pad = PadRegistry.read(server).stream().filter(p -> p.dimension().equals("minecraft:overworld") && p.name().startsWith("Terra Landing")).findFirst().orElseThrow(() -> new AssertionError("Flat world has no Terra landing destination"));
                     var floor = pad.bounds();
                     // Load the sampled column first: an unloaded chunk reports the
                     // minimum build height, which made this check fail under load.
                     server.overworld().getChunk((floor.minX() - 2) >> 4, (floor.minZ() - 2) >> 4);
-                    int terrain = server.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, floor.minX() - 2, floor.minZ() - 2);
+                    int terrain = server.overworld().getHeight(Heightmap.Types.WORLD_SURFACE, floor.minX() - 2, floor.minZ() - 2);
                     if (terrain >= 0 || floor.y() != terrain)
                         throw new AssertionError("Flat-world landing pad must meet the negative-Y ground instead of" + " floating at Y=64");
                     checked.set(true);
@@ -119,6 +128,6 @@ public final class DevWorldCreationClientGameTest implements FabricClientGameTes
         var button = screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast).filter(b -> b.getMessage().getString().equals(label)).findFirst().orElseThrow(() -> new AssertionError("Missing control: " + label));
         if (!button.active)
             throw new AssertionError("Disabled control: " + label);
-        screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0, new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+        screen.mouseClicked(new MouseButtonEvent(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
     }
 }

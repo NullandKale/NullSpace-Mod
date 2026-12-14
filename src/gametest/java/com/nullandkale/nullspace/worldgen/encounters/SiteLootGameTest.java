@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.worldgen.encounters;
 
+import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
@@ -8,10 +9,15 @@ import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.*;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -45,11 +51,11 @@ public final class SiteLootGameTest
             ctx.assertTrue(chest.getCustomName() == null, "Generated labels do not become distinct dropped-container names");
             ctx.assertTrue(fuel <= 3, "Engineering supplies contain a small fuel reserve");
         }
-        var drops = net.minecraft.world.level.block.Block.getDrops(ctx.getLevel().getBlockState(at), ctx.getLevel(), at, ctx.getLevel().getBlockEntity(at), null, new net.minecraft.world.item.ItemStack(Items.IRON_AXE));
+        var drops = Block.getDrops(ctx.getLevel().getBlockState(at), ctx.getLevel(), at, ctx.getLevel().getBlockEntity(at), null, new ItemStack(Items.IRON_AXE));
         var droppedChest = drops.stream().filter(i -> i.is(Items.CHEST)).findFirst().orElseThrow();
-        ctx.assertTrue(net.minecraft.world.item.ItemStack.isSameItemSameComponents(droppedChest, new net.minecraft.world.item.ItemStack(Items.CHEST)), "A dismantled generated chest stacks with a normal chest");
+        ctx.assertTrue(ItemStack.isSameItemSameComponents(droppedChest, new ItemStack(Items.CHEST)), "A dismantled generated chest stacks with a normal chest");
         var chest = (ChestBlockEntity) ctx.getLevel().getBlockEntity(at);
-        chest.applyComponents(chest.collectComponents(), net.minecraft.core.component.DataComponentPatch.builder().set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Player cargo")).build());
+        chest.applyComponents(chest.collectComponents(), DataComponentPatch.builder().set(DataComponents.CUSTOM_NAME, Component.literal("Player cargo")).build());
         SiteLoot.assign(ctx.getLevel(), at, "cargo", 10, "Default supplies");
         ctx.assertTrue(chest.getCustomName().getString().equals("Player cargo"), "Stocking leaves player-authored names intact");
         var galaxy = StarSystems.galaxy(server);
@@ -57,7 +63,7 @@ public final class SiteLootGameTest
         for (var f : galaxy.features())
         {
             // A signal spawned in creative (another test may have added one to the shared chart) keeps the danger it was spawned at.
-            var spawned = com.nullandkale.nullspace.core.save.WorldStore.get(server).section("creativeSites").getCompoundOrEmpty(f.id());
+            var spawned = WorldStore.get(server).section("creativeSites").getCompoundOrEmpty(f.id());
             int danger = spawned.contains("danger") ? spawned.getIntOr("danger", 0) : GalaxyPlan.danger(galaxy, f.id());
             String expected = f.type() == GalaxyPlan.FeatureType.BLACK_HOLE || f.type() == GalaxyPlan.FeatureType.PULSAR ? "treasure_singularity" : "treasure_" + danger;
             ctx.assertTrue(SiteLoot.treasure(server, f.id()).equals(expected), "Treasure follows danger at " + f.id());

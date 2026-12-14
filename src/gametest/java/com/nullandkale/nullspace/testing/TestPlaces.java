@@ -2,14 +2,18 @@ package com.nullandkale.nullspace.testing;
 
 import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.model.space.ScenePose;
 
 import java.util.HashSet;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Where a test builds (docs/development/test-hygiene.md). Tests share one world, and a test that picked its own coordinates sooner or later picked
@@ -104,36 +108,36 @@ public final class TestPlaces
      * game's own pose (SceneService.setPose). Tests share Terra's space as they share the world, and a vessel placed at a point of its own choosing sat in
      * another test's way.
      */
-    public static void scene(GameTestHelper ctx, net.minecraft.nbt.CompoundTag vessel, double x, double y, double z)
+    public static void scene(GameTestHelper ctx, CompoundTag vessel, double x, double y, double z)
     {
-        sceneAt(vessel, new net.minecraft.world.phys.Vec3(x, y + QueuedServerTests.laneHeight(ctx), z));
+        sceneAt(vessel, new Vec3(x, y + QueuedServerTests.laneHeight(ctx), z));
     }
 
     /** Puts a vessel at a point of the scene that is already in this test's lane (one read from another of its vessels), keeping its turn. */
-    public static void sceneAt(net.minecraft.nbt.CompoundTag vessel, net.minecraft.world.phys.Vec3 at)
+    public static void sceneAt(CompoundTag vessel, Vec3 at)
     {
-        var pose = com.nullandkale.nullspace.gameplay.scene.SceneService.pose(vessel);
-        com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(vessel, new com.nullandkale.nullspace.model.space.ScenePose(at, pose.orientation()));
+        var pose = SceneService.pose(vessel);
+        SceneService.setPose(vessel, new ScenePose(at, pose.orientation()));
     }
 
     /**
      * A point of Terra's space far from every vessel of every other test, for a vessel that must meet no other (a ship storage fixture, a cold hull): ten
      * million out, each asked for {@link #FAR_APART} from the last, so no two are within a ship's sight ({@code SceneService.NEAR}) of each other.
      */
-    public static synchronized net.minecraft.world.phys.Vec3 farScene(MinecraftServer server)
+    public static synchronized Vec3 farScene(MinecraftServer server)
     {
         int n = GIVEN.state(server).farPoints++;
-        return new net.minecraft.world.phys.Vec3(10_000_000 + n * FAR_APART, 0, 10_000_000);
+        return new Vec3(10_000_000 + n * FAR_APART, 0, 10_000_000);
     }
 
     /** The distance between two {@link #farScene} points: three times a ship's sight, as a thousand blocks apart left them in each other's views. */
-    static final int FAR_APART = (int) (3 * com.nullandkale.nullspace.gameplay.scene.SceneService.NEAR);
+    static final int FAR_APART = (int) (3 * SceneService.NEAR);
 
     /** Moves a vessel across the scene to {@code x}, {@code z}, keeping its height (and so its lane) and its turn. */
-    public static void sceneXZ(net.minecraft.nbt.CompoundTag vessel, double x, double z)
+    public static void sceneXZ(CompoundTag vessel, double x, double z)
     {
-        var pose = com.nullandkale.nullspace.gameplay.scene.SceneService.pose(vessel);
-        sceneAt(vessel, new net.minecraft.world.phys.Vec3(x, pose.position().y, z));
+        var pose = SceneService.pose(vessel);
+        sceneAt(vessel, new Vec3(x, pose.position().y, z));
     }
 
     private TestPlaces()

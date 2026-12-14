@@ -1,15 +1,26 @@
 package com.nullandkale.nullspace.core.save;
 
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
+import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
 import java.nio.file.*;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
 
 /**
  * Each test runs in its own environment, so its own batch: they change global state (the write observer, save-off) that
@@ -26,55 +37,55 @@ public final class SaveCoordinatorGameTest
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
         var store = WorldStore.get(server);
-        com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
-        var a = new net.minecraft.core.BlockPos(144000, 96, 144000);
+        BuildJournal.flushPending(server);
+        var a = TestPlaces.ground(ctx, 96);
         var b = a.offset(64, 0, 0);
         var c = b.offset(64, 0, 0);
-        for (var at : java.util.List.of(a, b, c))
+        for (var at : List.of(a, b, c))
         {
             TestWaits.hold(ctx, level, at.getX() >> 4, at.getZ() >> 4);
-            level.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
         }
         long before = store.saveNumber();
-        for (var at : java.util.List.of(a, b))
+        for (var at : List.of(a, b))
         {
-            var build = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "batch-probe", java.util.List.of(), java.util.List.of(at));
+            var build = BuildJournal.begin(level, "batch-probe", List.of(), List.of(at));
             build.step(() ->
             {
-                level.setBlock(at, net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
+                level.setBlock(at, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
                 store.document("batchProbe" + at.getX(), StringTag.valueOf("placed"));
                 return null;
             });
             build.commit();
         }
         ctx.assertTrue(store.saveNumber() == before, "Finishing two builds does not force two store/world saves");
-        ctx.assertTrue(com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, a) && com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, b), "Both placements stay locked until a durable world save");
+        ctx.assertTrue(TransferLocks.locked(level, a) && TransferLocks.locked(level, b), "Both placements stay locked until a durable world save");
         WorldStore.worldSaved(server, false, true);
-        ctx.assertTrue(com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, a), "A metadata save without a chunk flush does not commit construction");
+        ctx.assertTrue(TransferLocks.locked(level, a), "A metadata save without a chunk flush does not commit construction");
         boolean previousSaving = level.noSave;
         try
         {
             level.noSave = true;
             WorldStore.worldSaved(server, true, false);
-            ctx.assertTrue(com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, a) && com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, b), "A flush that skips the build dimension cannot release its construction locks");
+            ctx.assertTrue(TransferLocks.locked(level, a) && TransferLocks.locked(level, b), "A flush that skips the build dimension cannot release its construction locks");
         }
         finally
         {
             level.noSave = previousSaving;
         }
         server.saveEverything(true, true, true);
-        ctx.assertTrue(!com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, a) && !com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, b), "One flushed save releases both completed builds");
+        ctx.assertTrue(!TransferLocks.locked(level, a) && !TransferLocks.locked(level, b), "One flushed save releases both completed builds");
         var disk = WorldStore.read(store.storeFile());
         ctx.assertTrue(disk.getStringOr("batchProbe" + a.getX(), "").equals("placed") && disk.getStringOr("batchProbe" + b.getX(), "").equals("placed"), "The matching store copy includes both placements");
-        var later = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "batch-timer-probe", java.util.List.of(), java.util.List.of(c));
+        var later = BuildJournal.begin(level, "batch-timer-probe", List.of(), List.of(c));
         later.step(() ->
         {
-            level.setBlock(c, net.minecraft.world.level.block.Blocks.EMERALD_BLOCK.defaultBlockState(), 18);
+            level.setBlock(c, Blocks.EMERALD_BLOCK.defaultBlockState(), 18);
             return null;
         });
         later.commit();
         var previous = WorldStore.writeObserver;
-        var injected = new java.util.concurrent.atomic.AtomicBoolean();
+        var injected = new AtomicBoolean();
         try
         {
             WorldStore.writeObserver = progress ->
@@ -85,28 +96,28 @@ public final class SaveCoordinatorGameTest
             boolean failed = false;
             try
             {
-                com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
+                BuildJournal.flushPending(server);
             }
             catch (IllegalStateException expected)
             {
                 failed = expected.getMessage().equals("batch commit disk failure");
             }
             ctx.assertTrue(failed && injected.get(), "A journal commit failure after the world flush reaches its caller");
-            ctx.assertTrue(com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, c) && level.getBlockState(c).is(net.minecraft.world.level.block.Blocks.EMERALD_BLOCK), "The saved hull and its lock survive a commit-file failure");
+            ctx.assertTrue(TransferLocks.locked(level, c) && level.getBlockState(c).is(Blocks.EMERALD_BLOCK), "The saved hull and its lock survive a commit-file failure");
         }
         finally
         {
             WorldStore.writeObserver = previous;
         }
-        com.nullandkale.nullspace.gameplay.travel.TransferRecovery.recover(server);
-        ctx.assertTrue(level.getBlockState(c).is(net.minecraft.world.level.block.Blocks.EMERALD_BLOCK), "General recovery does not roll back a live batch awaiting its commit retry");
+        TransferRecovery.recover(server);
+        ctx.assertTrue(level.getBlockState(c).is(Blocks.EMERALD_BLOCK), "General recovery does not roll back a live batch awaiting its commit retry");
         // Only the ordinary save phase releases the lock, by flushing the queued batch: no other operator action does.
         TestWaits.describing(ctx, () -> "the ordinary save phase flushing the queued batch and releasing its lock");
-        TestWaits.until(ctx, () -> !com.nullandkale.nullspace.gameplay.travel.TransferLocks.locked(level, c), () ->
+        TestWaits.until(ctx, () -> !TransferLocks.locked(level, c), () ->
         {
-            ctx.assertTrue(level.getBlockState(c).is(net.minecraft.world.level.block.Blocks.EMERALD_BLOCK), "The timer commits the placed hull rather than rolling it back");
-            for (var at : java.util.List.of(a, b, c))
-                level.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+            ctx.assertTrue(level.getBlockState(c).is(Blocks.EMERALD_BLOCK), "The timer commits the placed hull rather than rolling it back");
+            for (var at : List.of(a, b, c))
+                level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
             store.repository().encoded().remove("batchProbe" + a.getX());
             store.repository().encoded().remove("batchProbe" + b.getX());
             store.requestSave();
@@ -119,7 +130,7 @@ public final class SaveCoordinatorGameTest
         return file.getFileName().toString().startsWith("ships-");
     }
 
-    private static String probe(WorldStore store) throws java.io.IOException
+    private static String probe(WorldStore store) throws IOException
     {
         return WorldStore.read(store.storeFile()).getStringOr("saveCoordinatorProbe", "");
     }
@@ -207,7 +218,7 @@ public final class SaveCoordinatorGameTest
                     throw new IllegalStateException("injected ordinary save failure");
             };
             WorldStore.worldSaved(server, false);
-            ctx.assertTrue(java.util.Arrays.equals(good, Files.readAllBytes(goodFile)) && goodFile.equals(store.storeFile()), "A failed ordinary save leaves the newest good copy untouched");
+            ctx.assertTrue(Arrays.equals(good, Files.readAllBytes(goodFile)) && goodFile.equals(store.storeFile()), "A failed ordinary save leaves the newest good copy untouched");
             WorldStore.writeObserver = observer;
             WorldStore.worldSaved(server, false);
             ctx.assertTrue(probe(store).equals("retry"), "The failure kept the change pending, so the next world save writes it");
@@ -242,7 +253,7 @@ public final class SaveCoordinatorGameTest
     {
         var server = ctx.getLevel().getServer();
         var store = WorldStore.get(server);
-        var previous = new java.util.IdentityHashMap<net.minecraft.server.level.ServerLevel, Boolean>();
+        var previous = new IdentityHashMap<ServerLevel, Boolean>();
         try
         {
             store.document("saveCoordinatorProbe", StringTag.valueOf("before-save-off"));
@@ -293,7 +304,7 @@ public final class SaveCoordinatorGameTest
         var secondAttempt = new CountDownLatch(1);
         var secondWrite = new CountDownLatch(1);
         var failure = new AtomicReference<Throwable>();
-        var firstProgress = new java.util.concurrent.atomic.AtomicBoolean();
+        var firstProgress = new AtomicBoolean();
         Runnable save = () ->
         {
             try

@@ -1,18 +1,22 @@
 package com.nullandkale.nullspace.gameplay.docking;
 
+import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
-import com.nullandkale.nullspace.model.space.ScenePose;
+import com.nullandkale.nullspace.testing.TestVessels;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.nbt.CompoundTag;
-
-import org.joml.Vector3d;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 
 public final class DockingArmGameTest
 {
@@ -39,8 +43,8 @@ public final class DockingArmGameTest
             dock.putBoolean("join", true);
             dock.putBoolean("joined", true);
             dock.putDouble("gap", 0);
-            com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, 0));
-            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CLAMPED");
+            SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, 0));
+            DockingFixtures.stage(dock, "CLAMPED");
             DockingManeuver.stepNow(server, ship);
             ctx.assertTrue(dock.contains("tunnel"), "A flush berth records its arm: " + dock);
             ctx.assertTrue(dock.getCompoundOrEmpty("tunnel").getCompoundOrEmpty("target").getListOrEmpty("blocks").isEmpty(), "The arm of a flush berth has no blocks");
@@ -50,8 +54,8 @@ public final class DockingArmGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            TestVessels.remove(server, ship);
+            TestVessels.remove(server, station);
         }
         ctx.succeed();
     }
@@ -72,11 +76,11 @@ public final class DockingArmGameTest
         {
             var source = DockingPorts.firstPort(level, ship);
             var target = DockingPorts.ports(level, station).getFirst();
-            var cameras = new java.util.ArrayList<BlockPos>();
-            for (var port : java.util.List.of(source, target))
+            var cameras = new ArrayList<BlockPos>();
+            for (var port : List.of(source, target))
             {
                 var camera = port.outer().relative(port.facing()).above(2);
-                level.setBlock(camera, com.nullandkale.nullspace.content.ModBlocks.CAMERA.defaultBlockState().setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, port.facing()), 18);
+                level.setBlock(camera, ModBlocks.CAMERA.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, port.facing()), 18);
                 cameras.add(camera);
             }
             var at = source.anchors().getFirst();
@@ -86,28 +90,28 @@ public final class DockingArmGameTest
             // Each hull's own collar, three blocks long, so each camera has arm in front of it.
             dock.putBoolean("join", false);
             dock.putDouble("gap", 4.05);
-            com.nullandkale.nullspace.gameplay.scene.SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, 4.05));
-            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(dock, "CLAMPED");
+            SceneService.setPose(ship, DockingManeuver.matingPose(ship, source, station, target, 4.05));
+            DockingFixtures.stage(dock, "CLAMPED");
             DockingManeuver.stepNow(server, ship);
-            com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
+            BuildJournal.flushPending(server);
             for (int i = 0; i < 2; i++)
             {
                 var camera = cameras.get(i);
                 var facing = (i == 0 ? source : target).facing();
-                ctx.assertTrue(level.getBlockState(camera).is(com.nullandkale.nullspace.content.ModBlocks.CAMERA), "The camera stays where it was");
-                ctx.assertTrue(level.getBlockState(camera.above()).is(net.minecraft.world.level.block.Blocks.GLASS), "The arm closes the top of the camera's space: " + level.getBlockState(camera.above()));
-                ctx.assertTrue(level.getBlockState(camera.relative(facing)).is(net.minecraft.world.level.block.Blocks.GLASS), "The arm in front of the lens is glass: " + level.getBlockState(camera.relative(facing)));
+                ctx.assertTrue(level.getBlockState(camera).is(ModBlocks.CAMERA), "The camera stays where it was");
+                ctx.assertTrue(level.getBlockState(camera.above()).is(Blocks.GLASS), "The arm closes the top of the camera's space: " + level.getBlockState(camera.above()));
+                ctx.assertTrue(level.getBlockState(camera.relative(facing)).is(Blocks.GLASS), "The arm in front of the lens is glass: " + level.getBlockState(camera.relative(facing)));
             }
             DockingTunnel.retract(server, dock);
-            com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
+            BuildJournal.flushPending(server);
             for (var camera : cameras)
-                ctx.assertTrue(level.getBlockState(camera.above()).isAir() && level.getBlockState(camera).is(com.nullandkale.nullspace.content.ModBlocks.CAMERA), "Undocking takes the seal away and leaves the camera");
+                ctx.assertTrue(level.getBlockState(camera.above()).isAir() && level.getBlockState(camera).is(ModBlocks.CAMERA), "Undocking takes the seal away and leaves the camera");
         }
         finally
         {
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station);
+            TestVessels.remove(server, ship);
+            TestVessels.remove(server, station);
         }
         ctx.succeed();
     }

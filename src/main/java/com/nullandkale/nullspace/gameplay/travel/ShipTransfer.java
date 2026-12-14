@@ -1,12 +1,15 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.ChunkHolds;
 import com.nullandkale.nullspace.core.save.Journals;
 import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.StoreRecords;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.computer.ComputerService;
 import com.nullandkale.nullspace.gameplay.crew.ShipRespawns;
+import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.navigation.Jumps;
 import com.nullandkale.nullspace.gameplay.navigation.Piloting;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
@@ -20,6 +23,7 @@ import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.LooseBlocks;
 import com.nullandkale.nullspace.gameplay.ship.structure.Occupants;
+import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService.Outcome;
@@ -28,8 +32,11 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService.Result;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.power.PowerBus;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import net.minecraft.core.*;
 import net.minecraft.core.registries.Registries;
@@ -37,10 +44,20 @@ import net.minecraft.nbt.*;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
+import net.minecraft.world.entity.decoration.HangingEntity;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.*;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.*;
@@ -255,12 +272,12 @@ final class ShipTransfer
             transform = placement.transform();
         else if (landing != null)
         {
-            var ports = new ArrayList<com.nullandkale.nullspace.gameplay.docking.DockingPorts.Port>();
-            for (var at : scan.blocks().stream().sorted(java.util.Comparator.comparingLong(BlockPos::asLong)).toList())
-                if (source.getBlockState(at).is(com.nullandkale.nullspace.content.ModBlocks.DOCKING_BASE))
+            var ports = new ArrayList<DockingPorts.Port>();
+            for (var at : scan.blocks().stream().sorted(Comparator.comparingLong(BlockPos::asLong)).toList())
+                if (source.getBlockState(at).is(ModBlocks.DOCKING_BASE))
                     try
                     {
-                        var port = com.nullandkale.nullspace.gameplay.docking.DockingPorts.readPort(source, vessel.copy(), at, false);
+                        var port = DockingPorts.readPort(source, vessel.copy(), at, false);
                         ports.add(port);
                         entranceIds.put(at.subtract(sourceBase), port.id());
                     }
@@ -280,12 +297,12 @@ final class ShipTransfer
             {
                 // Hand-built hulls may have an exterior door without docking hardware.
                 var exits = new LinkedHashMap<BlockPos, Direction>();
-                for (var at : scan.blocks().stream().sorted(java.util.Comparator.comparingLong(BlockPos::asLong)).toList())
+                for (var at : scan.blocks().stream().sorted(Comparator.comparingLong(BlockPos::asLong)).toList())
                 {
                     var state = source.getBlockState(at);
-                    if (!(state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) || !com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors.root(state))
+                    if (!(state.getBlock() instanceof DoorBlock) || !ShipDoors.root(state))
                         continue;
-                    var facing = state.getValue(net.minecraft.world.level.block.DoorBlock.FACING);
+                    var facing = state.getValue(DoorBlock.FACING);
                     boolean front = scan.pressure().breathable(at.relative(facing));
                     boolean back = scan.pressure().breathable(at.relative(facing.getOpposite()));
                     if (front != back)
@@ -329,26 +346,26 @@ final class ShipTransfer
         }
         for (int x = targetMin.getX() >> 4; x <= targetMax.getX() >> 4; x++)
             for (int z = targetMin.getZ() >> 4; z <= targetMax.getZ() >> 4; z++)
-                com.nullandkale.nullspace.core.ChunkHolds.hold(target, x, z);
+                ChunkHolds.hold(target, x, z);
         if (!HullEntities.ready(target, new HullScan.Bounds(targetMin, targetMax)))
             return Result.waiting();
         var found = HullEntities.inBounds(target, new HullScan.Bounds(targetMin, targetMax));
         // A painting or frame with nothing behind it is a leftover of a vessel that is gone (it would pop off at its next survival check, but a slot that
         // is not ticking never gets one): it is taken away, and never blocks a ship.
         for (var entity : found)
-            if (entity instanceof net.minecraft.world.entity.decoration.HangingEntity hanging && !hanging.survives())
+            if (entity instanceof HangingEntity hanging && !hanging.survives())
                 hanging.discard();
         // A ship joining a dock moves into open space, where a creature drifting in vacuum (a station's suited crew following a player out) would otherwise
         // refuse the join for as long as it floats there: it is nudged out of the way, just outside the space the ship takes. A player is never moved.
-        var nudged = new java.util.HashSet<net.minecraft.world.entity.Entity>();
+        var nudged = new HashSet<Entity>();
         if (dock != null)
             for (var entity : found)
-                if (!entity.isRemoved() && entity instanceof net.minecraft.world.entity.Mob)
+                if (!entity.isRemoved() && entity instanceof Mob)
                 {
                     nudgeClear(entity, targetMin, targetMax);
                     nudged.add(entity);
                 }
-        var blockers = found.stream().filter(e -> !e.isRemoved() && !nudged.contains(e) && (landing == null || !(e instanceof net.minecraft.world.entity.item.ItemEntity))).toList();
+        var blockers = found.stream().filter(e -> !e.isRemoved() && !nudged.contains(e) && (landing == null || !(e instanceof ItemEntity))).toList();
         if (!blockers.isEmpty())
         {
             var blocker = blockers.getFirst();
@@ -359,7 +376,7 @@ final class ShipTransfer
     }
 
     /** Moves an entity straight out through the nearest side of the box min..max, to two blocks beyond it. */
-    static void nudgeClear(net.minecraft.world.entity.Entity entity, BlockPos min, BlockPos max)
+    static void nudgeClear(Entity entity, BlockPos min, BlockPos max)
     {
         double x = entity.getX(), y = entity.getY(), z = entity.getZ();
         double halfWidth = entity.getBbWidth() / 2, height = entity.getBbHeight();
@@ -379,9 +396,9 @@ final class ShipTransfer
         NullSpace.LOGGER.info("Moved {} {} clear of a docking ship to {}", entity.getType(), entity.getUUID(), entity.blockPosition().toShortString());
     }
 
-    private boolean arrivalClear(net.minecraft.world.level.block.state.BlockState state)
+    private boolean arrivalClear(BlockState state)
     {
-        return state.isAir() || HullScan.cover(state) || landing != null && (state.is(net.minecraft.world.level.block.Blocks.LAVA) || state.is(net.minecraft.world.level.block.Blocks.WATER));
+        return state.isAir() || HullScan.cover(state) || landing != null && (state.is(Blocks.LAVA) || state.is(Blocks.WATER));
     }
 
     /** Crew still match the loading screen, recall moves no one, and launch fuel is paid. */
@@ -395,7 +412,7 @@ final class ShipTransfer
         crew = occupants.crew();
         if (recall && !crew.isEmpty())
             return Result.rejected("Recall cancelled: someone boarded the ship");
-        if (current != null && !crew.stream().map(Entity::getUUID).collect(java.util.stream.Collectors.toSet()).equals(current.crew.keySet().stream().filter(uuid -> server.getPlayerList().getPlayer(uuid) != null).collect(java.util.stream.Collectors.toSet())))
+        if (current != null && !crew.stream().map(Entity::getUUID).collect(Collectors.toSet()).equals(current.crew.keySet().stream().filter(uuid -> server.getPlayerList().getPlayer(uuid) != null).collect(Collectors.toSet())))
             return Result.rejected("Passenger list changed; inspect and launch again");
         var fuelShip = vessel == null ? new CompoundTag() : vessel;
         if (vessel == null)
@@ -422,9 +439,9 @@ final class ShipTransfer
         {
             journal = Journals.create(store.directory, Journals.Kind.MOVE, dock != null ? dock.dock.operation() : recall ? "recall" : target.dimension().equals(SPACE) ? "launch" : "landing", List.of(id));
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         journal.putString("source", source.dimension().identifier().toString());
         journal.putString("target", target.dimension().identifier().toString());
@@ -438,7 +455,7 @@ final class ShipTransfer
         for (var block : scan.blocks())
         {
             var above = block.above();
-            if (!scan.blocks().contains(above) && source.getBlockState(above).is(net.minecraft.world.level.block.Blocks.SNOW))
+            if (!scan.blocks().contains(above) && source.getBlockState(above).is(Blocks.SNOW))
                 restored.add(above);
         }
         saved.getListOrEmpty("blocks").removeIf(entry ->
@@ -500,7 +517,7 @@ final class ShipTransfer
             entry.put("data", output.buildResult());
             var riders = new ListTag();
             for (Entity rider : entity.getIndirectPassengers())
-                if (!(rider instanceof net.minecraft.world.entity.player.Player))
+                if (!(rider instanceof Player))
                     riders.add(StringTag.valueOf(rider.getUUID().toString()));
             entry.put("riders", riders);
             entities.add(entry);
@@ -528,7 +545,7 @@ final class ShipTransfer
         next.put("crew", members);
         // Boarding another ship commits one authoritative crew assignment. An old ship
         // must not later recall or relocate this passenger through a stale crew entry.
-        var boarded = members.stream().map(t -> ((CompoundTag) t).getStringOr("id", "")).collect(java.util.stream.Collectors.toSet());
+        var boarded = members.stream().map(t -> ((CompoundTag) t).getStringOr("id", "")).collect(Collectors.toSet());
         for (var tag : ships)
             ((CompoundTag) tag).getListOrEmpty("crew").removeIf(t -> boarded.contains(((CompoundTag) t).getStringOr("id", "")));
         RotatedShipState.ship(next, transform);
@@ -589,7 +606,7 @@ final class ShipTransfer
         {
             Jumps.randomizeArrival(server, next);
             var arrival = Jumps.arrivalOrigin(server, next);
-            com.nullandkale.nullspace.core.save.ShipRepository.setPosition(next, arrival);
+            ShipRepository.setPosition(next, arrival);
         }
         next.putLong("controller", transform.apply(controller).asLong());
         if (!mainEntrance.isEmpty())
@@ -602,11 +619,11 @@ final class ShipTransfer
         if (mainExit != null)
             next.putLong("mainExit", mainExit.asLong());
         var home = landing != null ? landing : inspected.pad();
+        // The ship's name ("home") stays its own: only its pad changes.
         if (home != null)
-        {
-            next.putString("home", home.name());
             next.putString("homeId", home.id());
-        }
+        if (!next.contains("home") && home != null)
+            next.putString("home", home.name());
         if (actor != null)
             CrewRelease.authorize(next, actor);
         // Recall lands an empty ship on a planet pad; storing moves one into space instead.
@@ -713,10 +730,10 @@ final class ShipTransfer
         // Snow or grass on the pad gives way to the landing ship instead of ending up inside it.
         for (var at : BlockPos.betweenClosed(targetMin, targetMax))
             if (!target.getBlockState(at).isAir() && arrivalClear(target.getBlockState(at)))
-                target.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                target.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
         if (landing != null)
             for (var entity : HullEntities.inBounds(target, new HullScan.Bounds(targetMin, targetMax)))
-                if (entity instanceof net.minecraft.world.entity.item.ItemEntity item)
+                if (entity instanceof ItemEntity item)
                 {
                     // Keep dropped loot at the pad edge, outside the arriving hull and cabin.
                     item.setPos(landing.bounds().minX() - 1.5, landing.bounds().y() + 2, landing.bounds().minZ() - 1.5);
@@ -780,14 +797,14 @@ final class ShipTransfer
             }
             Vec3 arrival = transform.apply(entity.position());
             float yaw = transform.yaw(entity.getYRot());
-            if (entity instanceof net.minecraft.world.entity.decoration.BlockAttachedEntity attached)
+            if (entity instanceof BlockAttachedEntity attached)
             {
                 arrival = Vec3.atCenterOf(transform.apply(attached.getPos()));
-                if (entity instanceof net.minecraft.world.entity.decoration.HangingEntity hanging)
+                if (entity instanceof HangingEntity hanging)
                 {
                     hanging.rotate(transform.rotation());
                     yaw = hanging.getYRot();
-                    if (hanging instanceof net.minecraft.world.entity.decoration.ItemFrame frame && frame.getDirection().getAxis().isVertical())
+                    if (hanging instanceof ItemFrame frame && frame.getDirection().getAxis().isVertical())
                         frame.setRotation(Math.floorMod(frame.getRotation() + 2 * transform.turns() * frame.getDirection().getAxisDirection().getStep(), 8));
                 }
             }
@@ -797,7 +814,7 @@ final class ShipTransfer
         }
         for (var rider : riderPositions.entrySet())
         {
-            var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, rider.getKey());
+            var entity = HullEntities.byId(target, rider.getKey());
             if (entity != null)
             {
                 entity.snapTo(rider.getValue().x, rider.getValue().y, rider.getValue().z, riderYaws.get(rider.getKey()), entity.getXRot());
@@ -807,31 +824,31 @@ final class ShipTransfer
             player.teleport(new TeleportTransition(target, transform.apply(player.position()), Vec3.ZERO, transform.yaw(player.getYRot()), player.getXRot(), TeleportTransition.PLACE_PORTAL_TICKET));
         for (var mount : mounts.entrySet())
         {
-            var vehicle = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, mount.getValue());
+            var vehicle = HullEntities.byId(target, mount.getValue());
             if (vehicle != null)
                 mount.getKey().startRiding(vehicle, true, true);
         }
         for (var leash : leashes.entrySet())
         {
-            var holder = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, leash.getValue());
-            if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, leash.getKey()) instanceof Leashable leashed && holder != null)
+            var holder = HullEntities.byId(target, leash.getValue());
+            if (HullEntities.byId(target, leash.getKey()) instanceof Leashable leashed && holder != null)
                 leashed.setLeashedTo(holder, true);
         }
         for (var tied : posts.entrySet())
         {
             var at = transform.apply(tied.getValue());
-            if (!(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, tied.getKey()) instanceof Leashable leashed))
+            if (!(HullEntities.byId(target, tied.getKey()) instanceof Leashable leashed))
                 continue;
-            if (target.getBlockState(at).is(net.minecraft.tags.BlockTags.FENCES))
+            if (target.getBlockState(at).is(BlockTags.FENCES))
                 leashed.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(target, at), true);
             else
                 snapped.add(tied.getKey());
         }
         for (var id : snapped)
         {
-            var animal = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(target, id);
+            var animal = HullEntities.byId(target, id);
             if (animal != null)
-                animal.spawnAtLocation(target, net.minecraft.world.item.Items.LEAD);
+                animal.spawnAtLocation(target, Items.LEAD);
         }
     }
 }

@@ -34,7 +34,6 @@ class JournalsTest
         assertEquals(34, done.saveNumber());
         assertTrue(done.finished());
         assertNull(Journals.parse(journal("7b79fe87-6a11-4112-977f-8649768f4543.nbt")));
-        assertTrue(Journals.legacy(journal("a7642942-1c29-434f-bf47-b7b946562df1.nbt")), "A file named only by its id is a version 1 journal");
     }
 
     @Test

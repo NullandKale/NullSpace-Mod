@@ -2,7 +2,12 @@ package com.nullandkale.nullspace.gameplay.farms;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.testing.TestBlocks;
+import com.nullandkale.nullspace.testing.TestCounts;
 import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.ArrayList;
@@ -12,8 +17,9 @@ import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.Container;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
@@ -22,10 +28,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The Mining Laser and the farm system under it (docs/design/planet-farms.md#mining-laser, docs/development/0.10.0-build-plan.md#commit-1-the-farm-foundation-and-the-mining-laser):
+ * The Mining Laser and the farm system under it (docs/design/planet-farms.md#mining-laser, docs/history/0.10.0-build-plan.md#commit-1-the-farm-foundation-and-the-mining-laser):
  * a shot's core and ore sweep into the chest above, the blast that hurts creatures and spares items, the generator off a ship that powers it, every stop
  * and its released ticket, the shaft taken up where it was left, and the chunk loading switch at its limit.
  */
@@ -57,15 +64,6 @@ public final class MiningLaserGameTest
     private static MiningLaserBlockEntity entity(ServerLevel level, BlockPos at)
     {
         return (MiningLaserBlockEntity) level.getBlockEntity(at);
-    }
-
-    private static int count(Container container, net.minecraft.world.item.Item item)
-    {
-        int total = 0;
-        for (int i = 0; i < container.getContainerSize(); i++)
-            if (container.getItem(i).is(item))
-                total += container.getItem(i).getCount();
-        return total;
     }
 
     private static Mob still(ServerLevel level, Vec3 at)
@@ -110,8 +108,8 @@ public final class MiningLaserGameTest
                 var chest = laser.output(level);
                 ctx.assertTrue(run.note().equals(FarmStop.NO_TNT.text()), "It stops when the TNT is used up: " + run.note());
                 ctx.assertTrue(laser.shots() == 2 && laser.getItem(0).isEmpty(), "Two shots used two TNT: " + laser.shots());
-                ctx.assertTrue(count(chest, Items.COBBLESTONE) == 26, "The second core's stone is in the chest (26 stone and the water): " + count(chest, Items.COBBLESTONE));
-                ctx.assertTrue(count(chest, Items.RAW_IRON) == 1 && count(chest, Items.RAW_GOLD) == 1 && count(chest, Items.DIAMOND) == 1, "Every ore of both slabs is in the chest, as a diamond pickaxe drops it");
+                ctx.assertTrue(TestCounts.items(chest, Items.COBBLESTONE) == 26, "The second core's stone is in the chest (26 stone and the water): " + TestCounts.items(chest, Items.COBBLESTONE));
+                ctx.assertTrue(TestCounts.items(chest, Items.RAW_IRON) == 1 && TestCounts.items(chest, Items.RAW_GOLD) == 1 && TestCounts.items(chest, Items.DIAMOND) == 1, "Every ore of both slabs is in the chest, as a diamond pickaxe drops it");
                 ctx.assertTrue(level.getBlockState(at.offset(9, -2, 0)).is(Blocks.COAL_ORE), "Ore past the reach stays");
                 ctx.assertTrue(level.getBlockState(at.offset(4, -2, 0)).is(Blocks.STONE) && level.getBlockState(at.offset(-2, -5, 0)).is(Blocks.STONE), "The stone round the shaft and the ore stays");
                 for (int dy = 1; dy <= 6; dy++)
@@ -146,8 +144,8 @@ public final class MiningLaserGameTest
         var bedrock = laser(ctx, square.offset(240, 0, 40), 0, true, 8);
         TestWaits.loaded(ctx, () ->
         {
-            com.nullandkale.nullspace.testing.TestBlocks.set(level, noChest.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            com.nullandkale.nullspace.testing.TestBlocks.set(level, noGenerator.east(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            TestBlocks.set(level, noChest.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            TestBlocks.set(level, noGenerator.east(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             var chest = entity(level, full).output(level);
             for (int i = 0; i < chest.getContainerSize(); i++)
                 chest.setItem(i, new ItemStack(Items.DIRT, 64));
@@ -157,7 +155,7 @@ public final class MiningLaserGameTest
             var players = new ArrayList<UUID>();
             var expected = List.of(FarmStop.NO_TNT, FarmStop.NO_OUTPUT, FarmStop.NO_GENERATOR, FarmStop.NO_FUEL, FarmStop.OUTPUT_FULL, FarmStop.BEDROCK);
             var places = List.of(noTnt, noChest, noGenerator, noFuel, full, bedrock);
-            var runs = new ArrayList<com.nullandkale.nullspace.core.operations.Operation>();
+            var runs = new ArrayList<Operation>();
             for (var at : places)
             {
                 players.add(UUID.randomUUID());
@@ -175,7 +173,7 @@ public final class MiningLaserGameTest
                     ctx.assertTrue(i == 0 || laser.getItem(0).getCount() == 3, "A stopped shot uses no TNT");
                     ctx.assertTrue(FarmMachines.ticketed(level, places.get(i)).isEmpty(), "A stopped laser holds no ticket: " + expected.get(i));
                 }
-                ctx.assertTrue(count(chest, Items.DIRT) == 64 * chest.getContainerSize(), "A full chest loses nothing");
+                ctx.assertTrue(TestCounts.items(chest, Items.DIRT) == 64 * chest.getContainerSize(), "A full chest loses nothing");
                 ctx.assertTrue(level.getBlockState(full.below()).is(Blocks.STONE), "A shot whose ore would not fit takes no block");
                 ctx.assertTrue(level.getBlockState(bedrock.below()).is(Blocks.BEDROCK), "Bedrock stays");
                 // Nothing changed, so the next pass starts none of them again: a stopped machine costs its record.
@@ -215,7 +213,7 @@ public final class MiningLaserGameTest
                     laser.owner(player, "farm-ticket-test");
                     var tag = laser.saveWithoutMetadata(level.registryAccess());
                     var copy = new MiningLaserBlockEntity(at, laser.getBlockState());
-                    copy.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), tag));
+                    copy.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), tag));
                     ctx.assertTrue(copy.shots() == 1 && copy.status() == FarmStop.NO_TNT && player.equals(copy.ownerId()) && copy.ownerName().equals("farm-ticket-test"), "Its shaft's depth, status and owner are saved");
                     // TNT put back starts it again from the next pass, three blocks lower than the first shot.
                     laser.setItem(0, new ItemStack(Items.TNT, 1));
@@ -286,23 +284,23 @@ public final class MiningLaserGameTest
             laser.setItem(0, new ItemStack(Items.TNT, 3));
             ctx.assertTrue(laser.problem(level) == null, "Ready to fire");
             // A vessel's record round the laser, then one in the shaft below it: added and removed within this tick, so no system sees a ship without its blocks.
-            var store = com.nullandkale.nullspace.core.save.WorldStore.get(level.getServer());
+            var store = WorldStore.get(level.getServer());
             var around = vessel(level, at.offset(-4, -2, -4));
-            com.nullandkale.nullspace.testing.TestVessels.add(store, around);
+            TestVessels.add(store, around);
             var aboard = laser.problem(level);
-            com.nullandkale.nullspace.testing.TestVessels.remove(store, around);
+            TestVessels.remove(store, around);
             ctx.assertTrue(aboard == FarmStop.ABOARD, "A laser aboard a ship does not work: " + aboard);
             var hab = vessel(level, at.offset(-4, -2, -4));
             hab.putBoolean("hab", true);
-            com.nullandkale.nullspace.testing.TestVessels.add(store, hab);
+            TestVessels.add(store, hab);
             var inHab = laser.problem(level);
-            com.nullandkale.nullspace.testing.TestVessels.remove(store, hab);
+            TestVessels.remove(store, hab);
             ctx.assertTrue(inHab == null, "A hab is ground for a farm: " + inHab);
             var below = vessel(level, at.offset(-1, -12, -1));
-            com.nullandkale.nullspace.testing.TestVessels.add(store, below);
+            TestVessels.add(store, below);
             var first = laser.work(level);
             var second = laser.work(level);
-            com.nullandkale.nullspace.testing.TestVessels.remove(store, below);
+            TestVessels.remove(store, below);
             ctx.assertTrue(first == null, "The first shot is clear of the ship: " + first);
             ctx.assertTrue(second == FarmStop.IN_THE_WAY, "A ship in the next core stops the shaft: " + second);
             ctx.assertTrue(laser.shots() == 1 && laser.getItem(0).getCount() == 2 && level.getBlockState(at.offset(0, -4, 0)).is(Blocks.STONE), "The stopped shot takes nothing and uses no TNT");
@@ -311,9 +309,9 @@ public final class MiningLaserGameTest
     }
 
     /** A vessel's record of 8 blocks each way at a corner: its bounds are all that the laser reads. */
-    private static net.minecraft.nbt.CompoundTag vessel(ServerLevel level, BlockPos base)
+    private static CompoundTag vessel(ServerLevel level, BlockPos base)
     {
-        var record = new net.minecraft.nbt.CompoundTag();
+        var record = new CompoundTag();
         record.putString("id", UUID.randomUUID().toString());
         record.putString("dimension", level.dimension().identifier().toString());
         record.putLong("base", base.asLong());

@@ -1,4 +1,4 @@
-"""Writes the resources of the farm blocks, the Cargo Scoop, the drone and the Pad Package: textures, models, blockstates, items, loot, recipes, recipe unlocks and lang entries.
+"""Writes the resources of the farm blocks, the Drone Bay, the drone and the Pad Package: textures, models, blockstates, items, loot, recipes, recipe unlocks and lang entries.
 
 The blocks are in src/main/java/com/nullandkale/nullspace/gameplay/farms/FarmBlocks.java and the design in docs/design/planet-farms.md. The farm recipes
 unlock when the player first picks up a green gem (a charcoal block's when they pick up charcoal), as vanilla recipes appear with an ingredient. Run from the
@@ -258,11 +258,11 @@ def main():
     save(tree_farm_top(), 'tree_farm_top')
     write_json(ASSETS / 'models/block/tree_farm.json', {'parent': 'minecraft:block/cube_bottom_top', 'textures': {
         'top': 'nullspace:block/tree_farm_top', 'bottom': 'nullspace:block/mining_laser_top', 'side': 'nullspace:block/tree_farm_side'}})
-    save(scoop_side(), 'cargo_scoop_side')
-    save(scoop_top(), 'cargo_scoop_top')
-    write_json(ASSETS / 'models/block/cargo_scoop.json', {'parent': 'minecraft:block/cube_bottom_top', 'textures': {
-        'top': 'nullspace:block/cargo_scoop_top', 'bottom': 'nullspace:block/mining_laser_top', 'side': 'nullspace:block/cargo_scoop_side'}})
-    for name in ('charcoal_block', 'mining_laser', 'tree_farm', 'cargo_scoop'):
+    save(scoop_side(), 'drone_bay_side')
+    save(scoop_top(), 'drone_bay_top')
+    write_json(ASSETS / 'models/block/drone_bay.json', {'parent': 'minecraft:block/cube_bottom_top', 'textures': {
+        'top': 'nullspace:block/drone_bay_top', 'bottom': 'nullspace:block/mining_laser_top', 'side': 'nullspace:block/drone_bay_side'}})
+    for name in ('charcoal_block', 'mining_laser', 'tree_farm', 'drone_bay'):
         write_json(ASSETS / f'blockstates/{name}.json', {'variants': {'': {'model': f'nullspace:block/{name}'}}})
         write_json(ASSETS / f'items/{name}.json', {'model': {'type': 'minecraft:model', 'model': f'nullspace:block/{name}'}})
         loot(name)
@@ -284,7 +284,7 @@ def main():
         'block.nullspace.charcoal_block': 'Block of Charcoal',
         'block.nullspace.mining_laser': 'Mining Laser',
         'block.nullspace.tree_farm': 'Tree Farm',
-        'block.nullspace.cargo_scoop': 'Cargo Scoop',
+        'block.nullspace.drone_bay': 'Drone Bay',
         'item.nullspace.drone': 'Drone',
         'entity.nullspace.drone': 'Drone',
         'item.nullspace.pad_package': 'Pad Package',
@@ -313,11 +313,11 @@ def main():
         'result': {'id': 'nullspace:tree_farm', 'count': 1}})
     unlock('tree_farm', 'nullspace:green_gem')
     # A scoop takes one gem, under the hopper its mouth is, in a copper body.
-    write_json(DATA / 'nullspace/recipe/cargo_scoop.json', {
+    write_json(DATA / 'nullspace/recipe/drone_bay.json', {
         'type': 'minecraft:crafting_shaped', 'category': 'misc', 'pattern': ['IHI', 'CGC', 'CCC'],
         'key': {'G': 'nullspace:green_gem', 'I': 'minecraft:iron_ingot', 'C': 'minecraft:copper_ingot', 'H': 'minecraft:hopper'},
-        'result': {'id': 'nullspace:cargo_scoop', 'count': 1}})
-    unlock('cargo_scoop', 'nullspace:green_gem')
+        'result': {'id': 'nullspace:drone_bay', 'count': 1}})
+    unlock('drone_bay', 'nullspace:green_gem')
     # A drone takes no gem: copper round a glass eye, with redstone for its mind.
     write_json(DATA / 'nullspace/recipe/drone.json', {
         'type': 'minecraft:crafting_shaped', 'category': 'misc', 'pattern': ['CGC', 'CRC'],

@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.boss.SpaceNests;
 import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.navigation.ControllerPackets.Button;
 import com.nullandkale.nullspace.gameplay.navigation.ControllerPackets.ChartPlace;
@@ -223,7 +224,7 @@ public final class ControllerScreen
                 var f = (GalaxyPlan.Feature) place;
                 kind = f.type().label;
                 zone = f.id();
-                summary = f.type().label + (f.steppingStone() ? " | stepping stone" : "") + (f.id().equals(com.nullandkale.nullspace.gameplay.boss.SpaceNests.zone(server)) ? " | a space wither nests here" : "");
+                summary = f.type().label + (f.steppingStone() ? " | stepping stone" : "") + (f.id().equals(SpaceNests.zone(server)) ? " | a space wither nests here" : "");
             }
             boolean inRange = ly <= range + 1e-9;
             double fuel = place == here ? 0 : GalaxyPlan.jumpFuel(ly);

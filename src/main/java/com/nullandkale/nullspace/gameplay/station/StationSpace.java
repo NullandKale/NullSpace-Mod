@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.station;
 
+import com.nullandkale.nullspace.core.ChunkHolds;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
 import com.nullandkale.nullspace.worldgen.stations.StationLayout;
@@ -47,7 +48,7 @@ public final class StationSpace
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
             {
-                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
+                ChunkHolds.hold(level, x, z);
                 level.getChunk(x, z);
             }
     }

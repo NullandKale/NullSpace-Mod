@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.gameplay.habs;
 
+import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
@@ -13,6 +15,7 @@ import java.util.Set;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -88,7 +91,7 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
                         }
                     if (!available)
                         throw new AssertionError("Exploration exhausted every nearby hab candidate: " + records);
-                    return new String[]{"none", String.valueOf(com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, "natural-habs"))};
+                    return new String[]{"none", String.valueOf(ServerSystems.passes(server, "natural-habs"))};
                 });
                 if (next[0].equals("working"))
                 {
@@ -103,14 +106,14 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
                     if (build == null && saving == null)
                     {
                         // Nothing of it running: the system's next pass takes it up.
-                        long passes = world.getServer().computeOnServer(server -> com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, "natural-habs"));
-                        ClientWaits.waitFor(world.getServer(), server -> com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, "natural-habs") > passes);
+                        long passes = world.getServer().computeOnServer(server -> ServerSystems.passes(server, "natural-habs"));
+                        ClientWaits.waitFor(world.getServer(), server -> ServerSystems.passes(server, "natural-habs") > passes);
                     }
                 }
                 else if (next[0].equals("none"))
                 {
                     long passes = Long.parseLong(next[1]);
-                    ClientWaits.waitFor(world.getServer(), server -> com.nullandkale.nullspace.core.systems.ServerSystems.passes(server, "natural-habs") > passes);
+                    ClientWaits.waitFor(world.getServer(), server -> ServerSystems.passes(server, "natural-habs") > passes);
                 }
             }
             System.setProperty("nullspace.habs.enabled", "false");
@@ -119,7 +122,7 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
             var door = origin.offset(build.entrance());
             shoot(c, world, surface[0], door.relative(build.outside(), 24).above(7), build.outside().getOpposite().toYRot(), 18, "nullspace-natural-hab-surface");
             // The hab's pad beside its entrance (docs/design/procedural-generation.md#pad-package), from above its far side, looking back at the door.
-            var pad = world.getServer().computeOnServer(server -> com.nullandkale.nullspace.core.save.PadRepository.get(server).id(found[0].getStringOr("pad", "")));
+            var pad = world.getServer().computeOnServer(server -> PadRepository.get(server).id(found[0].getStringOr("pad", "")));
             if (pad == null)
                 throw new AssertionError("The hab has no registered pad: " + found[0]);
             var padMiddle = new BlockPos(pad.bounds().minX() + 16, pad.bounds().y(), pad.bounds().minZ() + 16);
@@ -143,7 +146,7 @@ public final class NaturalHabClientGameTest implements FabricClientGameTest
         ClientTestEvidence.passed(getClass());
     }
 
-    private static void shoot(ClientGameTestContext c, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world, ServerLevel level, BlockPos at, float yaw, float pitch, String name)
+    private static void shoot(ClientGameTestContext c, TestSingleplayerContext world, ServerLevel level, BlockPos at, float yaw, float pitch, String name)
     {
         world.getServer().runOnServer(server ->
         {

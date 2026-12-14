@@ -2,8 +2,14 @@ package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
+import com.nullandkale.nullspace.gameplay.habs.HabPads;
 import com.nullandkale.nullspace.gameplay.navigation.ControllerChecks;
 import com.nullandkale.nullspace.gameplay.navigation.JourneyService;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
@@ -27,6 +33,7 @@ import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
@@ -42,7 +49,7 @@ public final class TravelService
     static final String DETACH = "@leave-loose-blocks";
 
     public static final ResourceKey<Level> SPACE = ResourceKey.create(Registries.DIMENSION, Identifier.parse("nullspace:space"));
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Pending>> PENDING = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("travel-pending", server -> new java.util.LinkedHashMap<>()));
+    static final ServerSystem<Map<UUID, Pending>> PENDING = ServerSystems.register(ServerSystem.holding("travel-pending", server -> new LinkedHashMap<>()));
 
     static Map<UUID, Pending> pending(MinecraftServer server)
     {
@@ -50,7 +57,7 @@ public final class TravelService
     }
 
     /** Players who joined and are moved to their saved place on the next tick. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<UUID>> ARRIVALS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("travel-arrivals", server -> new HashSet<>()));
+    private static final ServerSystem<Set<UUID>> ARRIVALS = ServerSystems.register(ServerSystem.holding("travel-arrivals", server -> new HashSet<>()));
 
     public static boolean worldMutation()
     {
@@ -94,10 +101,10 @@ public final class TravelService
      * Its subject is the ship's id, or {@code pending:<id>} for a move with no ship yet. Moves are not saved: a move cut short by a stop is finished by
      * transfer recovery from its journal when the server starts.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<Pending> TRANSFER = new com.nullandkale.nullspace.core.operations.OperationKind<>("transfer", ServerContext.Phase.TRAVEL, Integer.MAX_VALUE)
+    public static final OperationKind<Pending> TRANSFER = new OperationKind<>("transfer", ServerContext.Phase.TRAVEL, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Pending pending)
+        protected Step step(MinecraftServer server, Operation operation, Pending pending)
         {
             boolean movedBefore = pending.moved;
             pending.waited = false;
@@ -131,9 +138,9 @@ public final class TravelService
     }
 
     /** The move of a ship in progress, if it has one. */
-    public static Optional<com.nullandkale.nullspace.core.operations.Operation> transferOf(MinecraftServer server, String ship)
+    public static Optional<Operation> transferOf(MinecraftServer server, String ship)
     {
-        return com.nullandkale.nullspace.core.operations.Operations.current(server, TRANSFER, ship);
+        return Operations.current(server, TRANSFER, ship);
     }
 
     static final class Pending
@@ -200,7 +207,7 @@ public final class TravelService
             TransferRecovery.recover(server);
         });
         PENDING.ticking(ServerContext.Phase.TRAVEL, TravelService::tick);
-        com.nullandkale.nullspace.core.operations.Operations.register(TRANSFER);
+        Operations.register(TRANSFER);
         // Fabric JOIN can run before PlayerList finishes adding the player to its captured
         // login level. Cross-dimension teleporting there leaves a callback in the wrong world.
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> ARRIVALS.state(server).add(handler.player.getUUID()));
@@ -299,7 +306,7 @@ public final class TravelService
                     throw new IllegalArgumentException("Bring everyone tethered on EVA back aboard before travel");
             }
         pending(server).put(pending.id, pending);
-        com.nullandkale.nullspace.core.operations.Operations.start(server, TRANSFER, subject(pending), pending);
+        Operations.start(server, TRANSFER, subject(pending), pending);
         broadcast(server, pending, "Preparing ship", "", false);
     }
 
@@ -363,15 +370,9 @@ public final class TravelService
         NavigationService.closeShip(server, vessel.getStringOr("id", ""));
         ShipSystems.cancelTransit(level, vessel);
         pending(server).put(pending.id, pending);
-        com.nullandkale.nullspace.core.operations.Operations.start(server, TRANSFER, subject(pending), pending);
+        Operations.start(server, TRANSFER, subject(pending), pending);
         broadcast(server, pending, move.operation().equals("undock") ? "Separating from the berth" : "Joining the docking arm", "", false);
         return null;
-    }
-
-    /** The move a player is waiting on, as their client learns it from the progress packets; for tests that stand in for a client. */
-    public static Optional<UUID> pendingFor(ServerPlayer player)
-    {
-        return pending(player.level().getServer()).values().stream().filter(p -> p.crew.containsKey(player.getUUID())).map(p -> p.id).findFirst();
     }
 
     private static void tickDock(MinecraftServer server, Pending pending)
@@ -531,7 +532,7 @@ public final class TravelService
                 if (pending.landingPad != null)
                     try
                     {
-                        com.nullandkale.nullspace.gameplay.habs.HabPads.landed(server, pending.landingPad);
+                        HabPads.landed(server, pending.landingPad);
                     }
                     catch (RuntimeException wreck)
                     {
@@ -568,7 +569,7 @@ public final class TravelService
         {
             var player = server.getPlayerList().getPlayer(id);
             if (player != null && !pending.arrived.contains(id))
-                player.connection.disconnect(net.minecraft.network.chat.Component.literal("Arrival timed out. Reconnect to finish boarding safely."));
+                player.connection.disconnect(Component.literal("Arrival timed out. Reconnect to finish boarding safely."));
             else if (player != null)
                 TransferRecovery.clearTarget(player);
         }
@@ -583,7 +584,7 @@ public final class TravelService
         // A docking move tells its crew through the docking messages instead.
         var actor = pending.dock == null ? server.getPlayerList().getPlayer(pending.actor) : null;
         if (actor != null)
-            actor.sendSystemMessage(net.minecraft.network.chat.Component.literal(message));
+            actor.sendSystemMessage(Component.literal(message));
     }
 
     /**

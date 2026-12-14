@@ -6,7 +6,7 @@ Decided with the owner: **do it**, in the order proposed (translation, then rota
 
 ## Organizing the design
 
-The same four parts the [station work](tiny-ships-and-stations.md#organizing-the-design) uses:
+The same four parts the [station work](station-generation.md#organizing-the-design) uses:
 
 | Part | Owns |
 | --- | --- |

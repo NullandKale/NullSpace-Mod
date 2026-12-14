@@ -3,7 +3,11 @@ package com.nullandkale.nullspace.worldgen.stations;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.SplittableRandom;
+
+import net.minecraft.core.Direction;
 
 import org.junit.jupiter.api.Test;
 
@@ -64,7 +68,7 @@ class HabPlannerTest
                     assertEquals(2, grove.levels(), "tall enough for a tree");
                     assertTrue(grove.w() >= 19 && grove.d() >= 19 && grove.w() % 2 == 1, "big, and odd so the tree stands on the middle line: " + grove.w() + " by " + grove.d());
                     assertTrue(hab.plan().berths().isEmpty(), "nothing docks at a hab");
-                    var plain = StationProfiles.program(spec(Maker.BASTION, purpose, size, seed), new java.util.SplittableRandom(seed * 0x9E3779B97F4A7C15L ^ (1 * 0xBF58476D1CE4E5B9L + 0x94D049BB133111EBL)));
+                    var plain = StationProfiles.program(spec(Maker.BASTION, purpose, size, seed), new SplittableRandom(seed * 0x9E3779B97F4A7C15L ^ (1 * 0xBF58476D1CE4E5B9L + 0x94D049BB133111EBL)));
                     for (var item : plain)
                         if (item.required())
                         {
@@ -104,7 +108,7 @@ class HabPlannerTest
     @Test
     void everyLayoutFormIsUsedAndEveryFormPlansSoundlyWithItsRoomsInItsWings()
     {
-        var seen = new java.util.EnumMap<HabPlanner.Form, Integer>(HabPlanner.Form.class);
+        var seen = new EnumMap<HabPlanner.Form, Integer>(HabPlanner.Form.class);
         for (var maker : Maker.values())
             for (var size : StationSpec.Size.values())
                 for (long seed = 1; seed <= 24; seed++)
@@ -149,7 +153,7 @@ class HabPlannerTest
                             var first = doors.getFirst();
                             if (first.through().getAxis() != other.through().getAxis())
                                 continue;
-                            int across = first.through().getAxis() == net.minecraft.core.Direction.Axis.X ? Math.abs(first.at().getZ() - other.at().getZ()) : Math.abs(first.at().getX() - other.at().getX());
+                            int across = first.through().getAxis() == Direction.Axis.X ? Math.abs(first.at().getZ() - other.at().getZ()) : Math.abs(first.at().getX() - other.at().getX());
                             assertTrue(across <= 2, plan.spec().description() + " " + room.id() + ": doors in line, off by " + across);
                         }
                     }

@@ -2,9 +2,11 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.StationConstruction;
+import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.worldgen.encounters.OrbitalStations;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.StationPlanner;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
@@ -18,9 +20,11 @@ import net.minecraft.commands.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 
 import com.mojang.brigadier.arguments.*;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 /**
  * Builds a planned, furnished station in space beside the player's ship, so it can be seen and
@@ -39,7 +43,7 @@ public final class GeneratedStations
         var size = Commands.argument("size", StringArgumentType.word()).suggests((ctx, builder) -> SharedSuggestionProvider.suggest(ids(StationSpec.Size.values()), builder)).executes(ctx -> run(ctx, false)).then(seeded);
         var purpose = Commands.argument("purpose", StringArgumentType.word()).suggests((ctx, builder) -> SharedSuggestionProvider.suggest(ids(StationSpec.Purpose.values()), builder)).then(size);
         var maker = Commands.argument("maker", StringArgumentType.word()).suggests((ctx, builder) -> SharedSuggestionProvider.suggest(ids(Maker.values()), builder)).then(purpose);
-        var literal = Commands.literal("new").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).then(maker);
+        var literal = Commands.literal("new").requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).then(maker);
         var orbital = Commands.literal("orbital").executes(GeneratedStations::listOrbital);
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("station").then(literal).then(orbital))));
     }
@@ -48,13 +52,13 @@ public final class GeneratedStations
     private static int listOrbital(CommandContext<CommandSourceStack> ctx)
     {
         var server = ctx.getSource().getServer();
-        var galaxy = com.nullandkale.nullspace.gameplay.navigation.StarSystems.galaxy(server);
+        var galaxy = StarSystems.galaxy(server);
         long seed = server.overworld().getSeed();
         int count = 0;
         for (var zone : galaxy.zones())
-            if (com.nullandkale.nullspace.worldgen.encounters.OrbitalStations.placed(seed, galaxy, zone))
+            if (OrbitalStations.placed(seed, galaxy, zone))
             {
-                var spec = com.nullandkale.nullspace.worldgen.encounters.OrbitalStations.spec(seed, zone);
+                var spec = OrbitalStations.spec(seed, zone);
                 var place = LocalSpaces.get(server, zone);
                 String where = place == null ? zone : place.systemName() + " / " + place.name();
                 ctx.getSource().sendSuccess(() -> Component.literal(where + ": " + spec.description()), false);
@@ -70,7 +74,7 @@ public final class GeneratedStations
         return Arrays.stream(values).map(value -> value.name().toLowerCase(Locale.ROOT)).toList();
     }
 
-    private static int run(CommandContext<CommandSourceStack> ctx, boolean seeded) throws com.mojang.brigadier.exceptions.CommandSyntaxException
+    private static int run(CommandContext<CommandSourceStack> ctx, boolean seeded) throws CommandSyntaxException
     {
         var player = ctx.getSource().getPlayerOrException();
         try

@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationGraph;
@@ -20,6 +21,7 @@ import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.*;
@@ -32,20 +34,6 @@ public final class DockingPorts
 {
     public record Port(String id, BlockPos controller, BlockPos outer, BlockPos inner, Direction facing, Set<BlockPos> cells, List<BlockPos> anchors)
     {}
-
-    public static boolean cycleOwnedInner(ServerPlayer p, CompoundTag s, BlockPos door)
-    {
-        for (var port : ports(p.level(), s))
-            if (port.inner().equals(door))
-            {
-                var d = DockingService.link(p.level().getServer(), s, port.controller());
-                if (d != null && !d.getStringOr("state", "").equals("CLAMPED"))
-                    throw new IllegalArgumentException("Wait for capture before cycling a dock-owned door");
-                safeInner(p, s, readPort(p.level(), s, port.controller(), true));
-                return true;
-            }
-        return false;
-    }
 
     public static Port readPort(ServerLevel level, CompoundTag s, BlockPos controller, boolean requirePower)
     {
@@ -248,7 +236,7 @@ public final class DockingPorts
     {
         if (ShipDoors.powered(level, door))
             throw new IllegalArgumentException("Airlock has a redstone override");
-        if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new AABB(door).expandTowards(0, 1, 0)).isEmpty())
+        if (!HullEntities.inBox(level, Entity.class, new AABB(door).expandTowards(0, 1, 0)).isEmpty())
             throw new IllegalArgumentException("Move clear of the airlock doorway");
         ShipDoors.setOpen(level, door, false);
         if (!ShipDoors.sealed(level, door))
@@ -309,7 +297,7 @@ public final class DockingPorts
 
     static BlockPos anchor(ServerLevel level, Port port)
     {
-        return port.anchors().stream().filter(p -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new AABB(p).expandTowards(0, 1, 0)).isEmpty()).findFirst().orElseThrow(() -> new IllegalArgumentException("Destination chamber is occupied; wait for the previous passenger"));
+        return port.anchors().stream().filter(p -> HullEntities.inBox(level, Entity.class, new AABB(p).expandTowards(0, 1, 0)).isEmpty()).findFirst().orElseThrow(() -> new IllegalArgumentException("Destination chamber is occupied; wait for the previous passenger"));
     }
 
     static void safeInner(ServerPlayer p, CompoundTag s, Port port)

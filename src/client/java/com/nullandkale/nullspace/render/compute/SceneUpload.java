@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.render.SpaceSettings;
 
 import java.nio.ByteBuffer;
 import java.util.*;
+import java.util.stream.IntStream;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
@@ -157,7 +158,7 @@ final class SceneUpload
             }
             else
             {
-                // Compatibility with old frame fixtures/saves which predate an explicit planet profile.
+                // A scene with air but no profile of its own (the compute fixtures) gets a temperate planet just under the observer.
                 var observer = scene.getListOrEmpty("subjects").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(scene.getStringOr("observer", ""))).findFirst().orElse(new CompoundTag());
                 o.atmosphereCenter = new Vec3(observer.getDoubleOr("x", 0), observer.getDoubleOr("y", 0), observer.getDoubleOr("z", 0)).subtract(eye).subtract(new Vec3(o.surfaceUp.x, o.surfaceUp.y, o.surfaceUp.z).scale(o.atmosphere.radius() + .05));
             }
@@ -218,7 +219,7 @@ final class SceneUpload
         p.scalar("StarTime", (float) (o.currentTime % 4096));
         p.scalar("StarTravel", (float) o.starTravel);
         p.integer("BodyCount", o.bodyCount);
-        int[] lights = java.util.stream.IntStream.range(0, o.current.bodies.size()).filter(i -> o.current.bodies.get(i).emission() > 0).limit(8).toArray();
+        int[] lights = IntStream.range(0, o.current.bodies.size()).filter(i -> o.current.bodies.get(i).emission() > 0).limit(8).toArray();
         p.integer("LightCount", lights.length);
         if (lights.length > 0)
             glUniform1iv(p.uniform("Lights"), lights);

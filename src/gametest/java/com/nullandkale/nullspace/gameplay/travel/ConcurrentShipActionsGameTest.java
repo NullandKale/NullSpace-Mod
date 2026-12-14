@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
@@ -18,6 +19,9 @@ import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestPlayers;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
@@ -29,6 +33,7 @@ import java.util.*;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
@@ -38,6 +43,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
 import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.util.ReferenceCountUtil;
 
 /** Real handshake tokens, world transfers and independent release of per-vessel reservations. */
 public final class ConcurrentShipActionsGameTest
@@ -72,7 +78,7 @@ public final class ConcurrentShipActionsGameTest
             {
                 if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && !progress.done())
                     latest = progress;
-                io.netty.util.ReferenceCountUtil.release(packet);
+                ReferenceCountUtil.release(packet);
             }
             if (latest == null)
                 throw new AssertionError("Preparation did not issue an acknowledgement token");
@@ -101,7 +107,7 @@ public final class ConcurrentShipActionsGameTest
         var f = new ShipStorageGameTest.Fixture(ctx, index);
         var id = f.player.getUUID();
         f.close();
-        var cookie = CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile(id, "parallel-" + index), false);
+        var cookie = CommonListenerCookie.createInitial(TestPlayers.profile(id, "parallel-" + index), false);
         f.player = new ServerPlayer(ctx.getLevel().getServer(), ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new Connection(PacketFlow.SERVERBOUND);
         var channel = new EmbeddedChannel(connection);
@@ -113,7 +119,7 @@ public final class ConcurrentShipActionsGameTest
         return client;
     }
 
-    private static net.minecraft.nbt.CompoundTag ground(Client client)
+    private static CompoundTag ground(Client client)
     {
         var f = client.fixture;
         var preset = ShipBlueprints.get("rivet_bolt");
@@ -158,7 +164,7 @@ public final class ConcurrentShipActionsGameTest
             {
                 a.request(controllerA, "");
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -180,7 +186,7 @@ public final class ConcurrentShipActionsGameTest
                 ctx.assertTrue(!a.fixture.surface.getBlockState(controllerA).is(ModBlocks.COMPUTER) && !b.fixture.surface.getBlockState(controllerB).is(ModBlocks.COMPUTER), "Both authoritative source copies are removed");
                 a.ready(tokenA, true);
                 b.ready(tokenB, true);
-                TestWaits.after(ctx, java.util.List.of(() -> TravelService.transferOf(server, a.fixture.id), () -> TravelService.transferOf(server, b.fixture.id)), () ->
+                TestWaits.after(ctx, List.of(() -> TravelService.transferOf(server, a.fixture.id), () -> TravelService.transferOf(server, b.fixture.id)), () ->
                 {
                     a.close();
                     b.close();
@@ -247,7 +253,7 @@ public final class ConcurrentShipActionsGameTest
             {
                 b.land(a.pad());
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -261,12 +267,12 @@ public final class ConcurrentShipActionsGameTest
             var tokenB = b.land(b.pad());
             double previousX = c.fixture.ship().getDoubleOr("simX", 0);
             double previousZ = c.fixture.ship().getDoubleOr("simZ", 0);
-            com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(c.fixture.ship(), -2800, -2800);
+            TestPlaces.sceneXZ(c.fixture.ship(), -2800, -2800);
             ctx.assertTrue(DockingManeuver.readiness(c.player(), c.fixture.ship()).ready(), "A third ship's docking controls remain available during two landings and station" + " construction");
             // This is only a local-flight readiness probe. Keep later tests' docking area clear,
             // including when another test explicitly saves and reloads the vessel repository.
-            com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(c.fixture.ship(), previousX, previousZ);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, station); // Cancel the unpaid test plan before any blocks are built.
+            TestPlaces.sceneXZ(c.fixture.ship(), previousX, previousZ);
+            TestVessels.remove(server, station); // Cancel the unpaid test plan before any blocks are built.
             ctx.assertTrue(!tokenA.equals(tokenB) && TransferLocks.physicalBusy(a.player()) && TransferLocks.physicalBusy(b.player()), "Both ships hold independent preparation jobs");
             ctx.assertTrue(TransferLocks.locked(a.fixture.space, WorldStore.pos(a.fixture.ship(), "controller")) && TransferLocks.locked(b.fixture.surface, b.fixture.padBase.above()), "Source hull and destination pad are reserved throughout preparation");
             a.ready(tokenA, false);
@@ -275,7 +281,7 @@ public final class ConcurrentShipActionsGameTest
             {
                 ctx.assertTrue(a.player().level() == a.fixture.surface && b.player().level() == b.fixture.space, "A completes its physical move while B still awaits its own preparation" + " acknowledgement");
                 a.ready(tokenA, true);
-                TestWaits.after(ctx, java.util.List.of(() -> TravelService.transferOf(server, a.fixture.id)), () ->
+                TestWaits.after(ctx, List.of(() -> TravelService.transferOf(server, a.fixture.id)), () ->
                 {
                     ctx.assertTrue(!TransferLocks.physicalBusy(a.player()) && TransferLocks.physicalBusy(b.player()), "Finishing A never clears B's job");
                     b.ready(tokenB, false);
@@ -283,7 +289,7 @@ public final class ConcurrentShipActionsGameTest
                     {
                         ctx.assertTrue(b.player().level() == b.fixture.surface && a.fixture.ship().getStringOr("dimension", "").equals("minecraft:overworld"), "B's commit preserves A's already committed ship metadata");
                         b.ready(tokenB, true);
-                        TestWaits.after(ctx, java.util.List.of(() -> TravelService.transferOf(server, b.fixture.id)), () ->
+                        TestWaits.after(ctx, List.of(() -> TravelService.transferOf(server, b.fixture.id)), () ->
                         {
                             ctx.assertTrue(!TransferLocks.physicalBusy(b.player()), "B releases its own arrival reservation");
                             a.close();
@@ -317,13 +323,13 @@ public final class ConcurrentShipActionsGameTest
             // A landing moves blocks and players, so it still waits for its client; the jumps move nobody and wait for none.
             c.ready(land, false);
             // Each ship turns to its heading and gathers speed before it jumps (JumpSpool): wait for both jumps, not for a count of ticks.
-            TestWaits.after(ctx, java.util.List.of(() -> NavigationService.jumpOf(server, a.fixture.id), () -> NavigationService.jumpOf(server, b.fixture.id)), () -> TestWaits.until(ctx, () -> JourneyService.cruising(a.fixture.ship()) && JourneyService.cruising(b.fixture.ship()), () ->
+            TestWaits.after(ctx, List.of(() -> NavigationService.jumpOf(server, a.fixture.id), () -> NavigationService.jumpOf(server, b.fixture.id)), () -> TestWaits.until(ctx, () -> JourneyService.cruising(a.fixture.ship()) && JourneyService.cruising(b.fixture.ship()), () ->
             {
                 ctx.assertTrue(a.fixture.ship().getCompoundOrEmpty("journey").getStringOr("destination", "").equals("sol_luna") && b.fixture.ship().getCompoundOrEmpty("journey").getStringOr("destination", "").equals("sol_ares"), "Both jumps commit, each to its own destination, with no client acknowledging them");
                 ctx.assertTrue(!NavigationService.pending(server, a.fixture.id) && !NavigationService.pending(server, b.fixture.id), "No jump is left waiting for a client");
                 ctx.assertTrue(c.player().level() == c.fixture.surface, "An unrelated physical transfer proceeds beside both jumps");
                 c.ready(land, true);
-                TestWaits.after(ctx, java.util.List.of(() -> TravelService.transferOf(server, c.fixture.id)), () ->
+                TestWaits.after(ctx, List.of(() -> TravelService.transferOf(server, c.fixture.id)), () ->
                 {
                     a.close();
                     b.close();
@@ -363,7 +369,7 @@ public final class ConcurrentShipActionsGameTest
                 TestWaits.onPhase(ctx, TravelService.transferOf(server, c.fixture.id).orElseThrow(), "COMMITTED", () ->
                 {
                     c.ready(token[0], true);
-                    TestWaits.after(ctx, java.util.List.of(() -> TravelService.transferOf(server, c.fixture.id)), () ->
+                    TestWaits.after(ctx, List.of(() -> TravelService.transferOf(server, c.fixture.id)), () ->
                     {
                         ctx.assertTrue(!TransferLocks.physicalBusy(c.player()), "The landing releases its job");
                         a.close();

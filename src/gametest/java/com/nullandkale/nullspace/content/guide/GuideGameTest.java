@@ -2,18 +2,29 @@ package com.nullandkale.nullspace.content.guide;
 
 import com.nullandkale.nullspace.dev.RecipeLab;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.*;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
+
+import com.mojang.serialization.JsonOps;
+import io.netty.buffer.Unpooled;
 
 public final class GuideGameTest
 {
@@ -33,7 +44,7 @@ public final class GuideGameTest
         var recipe = RecipeLab.recipe(ctx.getLevel().getServer(), "field_guide");
         var result = recipe.assemble(CraftingInput.EMPTY);
         ctx.assertTrue(result.is(FieldGuide.ITEM) && result.has(DataComponents.WRITTEN_BOOK_CONTENT), "Crafting must produce a readable written guide");
-        var buffer = new RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), ctx.getLevel().registryAccess());
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), ctx.getLevel().registryAccess());
         try
         {
             ItemStack.STREAM_CODEC.encode(buffer, result);
@@ -58,22 +69,22 @@ public final class GuideGameTest
         {
             var actual = RecipeLab.recipe(server, page.name());
             var result = actual.assemble(CraftingInput.EMPTY);
-            ctx.assertTrue(page.output().equals(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(result.getItem()).toString()) && page.count() == result.getCount(), "Exact displayed result for " + page.name());
-            var cells = new java.util.ArrayList<ItemStack>();
+            ctx.assertTrue(page.output().equals(BuiltInRegistries.ITEM.getKey(result.getItem()).toString()) && page.count() == result.getCount(), "Exact displayed result for " + page.name());
+            var cells = new ArrayList<ItemStack>();
             for (int slot = 0; slot < 9; slot++)
             {
                 var choices = page.cells().get(slot);
                 int x = slot % 3, y = slot / 3;
-                var ingredient = x < actual.getWidth() && y < actual.getHeight() ? actual.getIngredients().get(y * actual.getWidth() + x) : Optional.<net.minecraft.world.item.crafting.Ingredient>empty();
-                var expected = ingredient.map(i -> i.items().map(h -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(h.value()).toString()).collect(java.util.stream.Collectors.toSet())).orElse(java.util.Set.of());
-                ctx.assertTrue(new java.util.HashSet<>(choices).equals(expected), "Every accepted tag alternative and empty slot must match: " + page.name() + " slot " + slot);
-                cells.add(choices.isEmpty() ? ItemStack.EMPTY : new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(choices.getFirst()))));
+                var ingredient = x < actual.getWidth() && y < actual.getHeight() ? actual.getIngredients().get(y * actual.getWidth() + x) : Optional.<Ingredient>empty();
+                var expected = ingredient.map(i -> i.items().map(h -> BuiltInRegistries.ITEM.getKey(h.value()).toString()).collect(Collectors.toSet())).orElse(Set.of());
+                ctx.assertTrue(new HashSet<>(choices).equals(expected), "Every accepted tag alternative and empty slot must match: " + page.name() + " slot " + slot);
+                cells.add(choices.isEmpty() ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(choices.getFirst()))));
             }
             ctx.assertTrue(actual.matches(CraftingInput.of(3, 3, cells), ctx.getLevel()), "The displayed grid must actually craft " + page.name());
         }
-        var encoded = GuideRecipes.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, graphics).getOrThrow();
-        ctx.assertTrue(graphics.equals(GuideRecipes.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, encoded).getOrThrow()), "Graphical pages must survive saved-book serialization");
-        var buffer = new RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), ctx.getLevel().registryAccess());
+        var encoded = GuideRecipes.CODEC.encodeStart(JsonOps.INSTANCE, graphics).getOrThrow();
+        ctx.assertTrue(graphics.equals(GuideRecipes.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow()), "Graphical pages must survive saved-book serialization");
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), ctx.getLevel().registryAccess());
         try
         {
             ItemStack.STREAM_CODEC.encode(buffer, stack);
@@ -110,7 +121,7 @@ public final class GuideGameTest
         var p = ctx.makeMockServerPlayerInLevel();
         try
         {
-            p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            p.setGameMode(GameType.SURVIVAL);
             var pos = ctx.absolutePos(new BlockPos(2, 2, 2));
             var level = ctx.getLevel();
             level.setBlock(pos, Blocks.LECTERN.defaultBlockState(), 18);

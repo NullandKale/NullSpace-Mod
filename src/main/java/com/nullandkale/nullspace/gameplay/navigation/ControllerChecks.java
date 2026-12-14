@@ -64,13 +64,11 @@ public final class ControllerChecks
         if (action == Action.CANCEL)
             return phase.isEmpty() || phase.equals("CLAMPED") || incoming ? "No outgoing maneuver to cancel" : "";
         if (action == Action.ACCEPT || action == Action.DECLINE)
-            return phase.equals("WAITING_CONSENT") && incoming ? "" : "No incoming docking request";
+            return DockingService.incoming(p.level().getServer(), ship) != null ? "" : "No incoming docking request";
         if (action == Action.SELECT)
             return JourneyService.cruising(ship) ? "Journey underway: investigate or arrive before changing destination" : "";
         if (action == Action.CLOSE_DOORS || action == Action.AIRLOCK)
             return "";
-        if (action == Action.WAYPOINT || action == Action.SHOWCASE)
-            return space ? "" : "Launch into space first";
         if (action == Action.CAMERA)
             return space ? "" : "Launch into space first";
         if (StationAccess.station(ship))

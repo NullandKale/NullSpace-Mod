@@ -7,6 +7,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 
 /** Always reachable; has no dependency on ship equipment or a destination list. */
 public final class RescueScreen extends Screen
@@ -14,7 +15,7 @@ public final class RescueScreen extends Screen
     private final Screen parent;
     private boolean called;
     private int ticks;
-    private net.minecraft.world.phys.Vec3 start;
+    private Vec3 start;
     private Object startLevel;
 
     public RescueScreen(Screen parent)

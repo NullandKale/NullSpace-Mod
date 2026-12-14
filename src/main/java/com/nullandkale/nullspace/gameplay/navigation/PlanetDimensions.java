@@ -1,9 +1,11 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 
 import net.minecraft.core.registries.Registries;
@@ -18,7 +20,7 @@ import net.minecraft.world.level.storage.*;
 /** Recreates the saved planet levels before recovery and before players receive their dimension list. */
 public final class PlanetDimensions
 {
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<ResourceKey<Level>, Long>> SEEDS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("planet-seeds", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<ResourceKey<Level>, Long>> SEEDS = ServerSystems.register(ServerSystem.holding("planet-seeds", server -> new HashMap<>()));
 
     /**
      * The difficulty score of each planet surface by dimension id ({@link GalaxyPlan#score}: type points plus hops from Sol), set at world
@@ -26,7 +28,7 @@ public final class PlanetDimensions
      * concurrent map and never asks the galaxy ({@link com.nullandkale.nullspace.worldgen.OreRichness},
      * {@link com.nullandkale.nullspace.worldgen.SignatureOreFeature}).
      */
-    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> SCORES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Integer> SCORES = new ConcurrentHashMap<>();
 
     /** A surface's difficulty score; 0 for Terra and anything that is not a planet surface. */
     public static int score(Level level)

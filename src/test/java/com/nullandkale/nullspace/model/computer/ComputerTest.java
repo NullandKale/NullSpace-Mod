@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.model.computer;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -93,7 +94,7 @@ class ComputerTest
     {
         var c = new VirtualComputer((n, a) -> "ok");
         c.input("echo " + "~".repeat(300) + "\r");
-        long shown = java.util.stream.IntStream.range(0, 25).mapToLong(row -> c.display.row(row).chars().filter(ch -> ch == '~').count()).sum();
+        long shown = IntStream.range(0, 25).mapToLong(row -> c.display.row(row).chars().filter(ch -> ch == '~').count()).sum();
         assertEquals(600, shown, "Both the typed command and its executed output survive the batch");
     }
 
@@ -104,7 +105,7 @@ class ComputerTest
         c.files.write("/home/crew/out.sh", "echo script_output");
         c.run("/home/crew/out.sh", ScriptLanguage.Syntax.BASH, false);
         c.tick(true, true);
-        assertTrue(java.util.stream.IntStream.range(0, 25).anyMatch(row -> c.display.row(row).contains("script_output")));
+        assertTrue(IntStream.range(0, 25).anyMatch(row -> c.display.row(row).contains("script_output")));
     }
 
     @Test

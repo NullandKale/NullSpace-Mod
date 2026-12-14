@@ -1,7 +1,7 @@
 package com.nullandkale.nullspace.gameplay.farms;
 
 import com.nullandkale.nullspace.content.AlienPlants;
-import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
+import com.nullandkale.nullspace.gameplay.pads.PadFloor;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.systems.PlantAir;
@@ -9,7 +9,6 @@ import com.nullandkale.nullspace.gameplay.systems.PlantAir;
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +24,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -507,7 +507,7 @@ public final class TreeFarmBlockEntity extends BaseContainerBlockEntity implemen
             // A pad's floor (grass, which is not in the dirt tag, and dirt), anything else of the dirt tag a tree turns its floor into (podzol, rooted dirt),
             // and on an airless world its own ground, which its alien saplings grow on.
             var state = level.getBlockState(pos);
-            if (com.nullandkale.nullspace.gameplay.pads.PadFloor.cell(state) != null || state.is(BlockTags.DIRT) || ground != null && state.is(ground))
+            if (PadFloor.cell(state) != null || state.is(BlockTags.DIRT) || ground != null && state.is(ground))
                 return PadScanner.Cell.DIRT;
             return state.is(Blocks.COBBLESTONE) ? PadScanner.Cell.BORDER : PadScanner.Cell.OTHER;
         }, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), 1, 0);
@@ -602,13 +602,13 @@ public final class TreeFarmBlockEntity extends BaseContainerBlockEntity implemen
     /** Saplings that grow a giant tree from a 2×2. */
     static boolean giant(Item item)
     {
-        return item == net.minecraft.world.item.Items.JUNGLE_SAPLING || item == net.minecraft.world.item.Items.SPRUCE_SAPLING || giantOnly(item);
+        return item == Items.JUNGLE_SAPLING || item == Items.SPRUCE_SAPLING || giantOnly(item);
     }
 
     /** Saplings that grow only as a 2×2. */
     static boolean giantOnly(Item item)
     {
-        return item == net.minecraft.world.item.Items.DARK_OAK_SAPLING || item == net.minecraft.world.item.Items.PALE_OAK_SAPLING;
+        return item == Items.DARK_OAK_SAPLING || item == Items.PALE_OAK_SAPLING;
     }
 
     /** A sapling a farm plants: a sapling block that grows from a random tick (a mangrove's propagule grows roots the farm cannot fell, so it is not one, and a cinder fungus grows only with bone meal). */
@@ -622,20 +622,10 @@ public final class TreeFarmBlockEntity extends BaseContainerBlockEntity implemen
         return state.canBeReplaced() && !(state.getBlock() instanceof SaplingBlock);
     }
 
-    /** The containers touching the farm: chests and the like, not machines (a generator's fuel slots or another farm machine's slot). */
+    /** The containers touching this machine (FarmMachine.containersAround). */
     private List<Container> containers(ServerLevel level)
     {
-        var found = new ArrayList<Container>();
-        for (var direction : Direction.values())
-        {
-            var at = worldPosition.relative(direction);
-            if (!level.hasChunkAt(at) || level.getBlockEntity(at) instanceof MachineBlockEntity || level.getBlockEntity(at) instanceof FarmMachine)
-                continue;
-            var container = HopperBlockEntity.getContainerAt(level, at);
-            if (container != null)
-                found.add(container);
-        }
-        return found;
+        return FarmMachine.containersAround(level, worldPosition);
     }
 
     /** The saplings in the containers, by kind, in the order found. */

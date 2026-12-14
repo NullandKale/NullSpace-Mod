@@ -3,6 +3,8 @@ package com.nullandkale.nullspace.gameplay.start;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.guide.FieldGuide;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
 
@@ -14,6 +16,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -27,6 +30,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -128,7 +132,7 @@ public final class StartSupplies
             for (var side : Direction.Plane.HORIZONTAL)
             {
                 var door = level.getBlockState(at.relative(side));
-                if (door.getBlock() instanceof DoorBlock && door.getValue(DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER)
+                if (door.getBlock() instanceof DoorBlock && door.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER)
                 {
                     inside = at;
                     inward = side.getOpposite();
@@ -166,7 +170,7 @@ public final class StartSupplies
     /** Standing room for a stand: air for two blocks over a solid floor, breathable, and nobody standing there. */
     static boolean standable(ServerLevel level, CompoundTag ship, BlockPos cell)
     {
-        return level.getBlockState(cell).isAir() && level.getBlockState(cell.above()).isAir() && level.getBlockState(cell.below()).isFaceSturdy(level, cell.below(), Direction.UP) && ShipAir.breathable(level, ship, cell.above()) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new AABB(cell).expandTowards(0, 1, 0)).isEmpty();
+        return level.getBlockState(cell).isAir() && level.getBlockState(cell.above()).isAir() && level.getBlockState(cell.below()).isFaceSturdy(level, cell.below(), Direction.UP) && ShipAir.breathable(level, ship, cell.above()) && HullEntities.inBox(level, Entity.class, new AABB(cell).expandTowards(0, 1, 0)).isEmpty();
     }
 
     /** A free cell for the suit's stand by the helm: standing room in air, out of doorways, not the helm's own spot, and not another player's stand. */
@@ -187,7 +191,7 @@ public final class StartSupplies
             }
             if (at.distManhattan(helm) < 2 || !level.getBlockState(at).isAir() || !level.getBlockState(at.above()).isAir() || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP) || nearWay(level, at.above()))
                 continue;
-            if (!ShipAir.breathable(level, ship, at.above()) || !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new AABB(at).expandTowards(0, 1, 0)).isEmpty())
+            if (!ShipAir.breathable(level, ship, at.above()) || !HullEntities.inBox(level, Entity.class, new AABB(at).expandTowards(0, 1, 0)).isEmpty())
                 continue;
             if (best == null || at.distSqr(helm) < best.distSqr(helm) || at.distSqr(helm) == best.distSqr(helm) && at.asLong() < best.asLong())
                 best = at.immutable();
@@ -219,7 +223,7 @@ public final class StartSupplies
                 for (var wall : Direction.Plane.HORIZONTAL)
                 {
                     var behind = frameCell.relative(wall);
-                    if (level.getBlockState(behind).isFaceSturdy(level, behind, wall.getOpposite()) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, HangingEntity.class, new AABB(frameCell)).isEmpty())
+                    if (level.getBlockState(behind).isFaceSturdy(level, behind, wall.getOpposite()) && HullEntities.inBox(level, HangingEntity.class, new AABB(frameCell)).isEmpty())
                     {
                         spots.add(frameCell);
                         faces.put(frameCell, wall.getOpposite());
@@ -297,7 +301,7 @@ public final class StartSupplies
     /** The inside of the exit door nearest the helm, or null for a ship without a docking door. */
     static BlockPos mainExit(ServerLevel level, CompoundTag ship, BlockPos helm)
     {
-        return com.nullandkale.nullspace.gameplay.docking.DockingPorts.ports(level, ship).stream().map(com.nullandkale.nullspace.gameplay.docking.DockingPorts.Port::inner).min(Comparator.comparingDouble((BlockPos p) -> p.distSqr(helm)).thenComparingLong(BlockPos::asLong)).orElse(null);
+        return DockingPorts.ports(level, ship).stream().map(DockingPorts.Port::inner).min(Comparator.comparingDouble((BlockPos p) -> p.distSqr(helm)).thenComparingLong(BlockPos::asLong)).orElse(null);
     }
 
     /** Marks a starting ship whose canister frames have been trimmed, so a later survivor's start does not trim them again. */
@@ -312,9 +316,9 @@ public final class StartSupplies
         if (ship.getBooleanOr(TRIMMED, false))
             return;
         ship.putBoolean(TRIMMED, true);
-        var frames = new ArrayList<>(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().is(ModBlocks.AIR_CANISTER)).toList());
+        var frames = new ArrayList<>(HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().is(ModBlocks.AIR_CANISTER)).toList());
         var keep = new HashSet<ItemFrame>();
-        for (var port : com.nullandkale.nullspace.gameplay.docking.DockingPorts.ports(level, ship))
+        for (var port : DockingPorts.ports(level, ship))
             frames.stream().filter(f -> !keep.contains(f) && f.blockPosition().distManhattan(port.inner()) <= NEAR_HELM).min(Comparator.comparingDouble((ItemFrame f) -> f.blockPosition().distSqr(port.inner())).thenComparingInt(ItemFrame::getId)).ifPresent(keep::add);
         for (var frame : frames)
             if (!keep.contains(frame))

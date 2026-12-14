@@ -1,11 +1,17 @@
 package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.Power;
 import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
-import com.nullandkale.nullspace.gameplay.docking.DockingService;
+import com.nullandkale.nullspace.gameplay.docking.DockingTunnel;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
+import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
+import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
@@ -21,11 +27,15 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -58,9 +68,9 @@ public final class GeneratedStationGameTest
         poll[0] = () ->
         {
             // The build's journal commits after the station is ready; cleaning up before it does lets the commit put blocks back.
-            if (!StationAccess.ready(station) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, station.getStringOr("id", "")))
+            if (!StationAccess.ready(station) || BuildJournal.pending(server, station.getStringOr("id", "")))
             {
-                TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, station.getStringOr("id", "")));
+                TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, station.getStringOr("id", "")));
                 return;
             }
             var level = server.getLevel(TravelService.SPACE);
@@ -68,13 +78,13 @@ public final class GeneratedStationGameTest
             {
                 var box = WorldStore.bounds(station).box().inflate(4);
                 ctx.assertTrue(DockingPorts.ports(level, station).size() >= 1, "The planned station has a working docking port");
-                int placed = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).size();
+                int placed = HullEntities.inBox(level, ItemFrame.class, box).size();
                 ctx.assertTrue(placed >= frames * 8 / 10, "Item frames appear once the build is done: " + placed + " of " + frames);
-                int standing = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ArmorStand.class, box).size();
+                int standing = HullEntities.inBox(level, ArmorStand.class, box).size();
                 ctx.assertTrue(standing >= stands * 8 / 10, "Armor stands appear once the build is done: " + standing + " of " + stands);
                 int stocked = 0;
                 for (var at : BlockPos.betweenClosed(WorldStore.bounds(station).min(), WorldStore.bounds(station).max()))
-                    if ((level.getBlockEntity(at) instanceof BarrelBlockEntity || level.getBlockEntity(at) instanceof ChestBlockEntity) && level.getBlockEntity(at) instanceof net.minecraft.world.Container container && !container.isEmpty())
+                    if ((level.getBlockEntity(at) instanceof BarrelBlockEntity || level.getBlockEntity(at) instanceof ChestBlockEntity) && level.getBlockEntity(at) instanceof Container container && !container.isEmpty())
                         stocked++;
                 ctx.assertTrue(stocked == 0, "Designed rooms leave every container empty, found " + stocked + " stocked");
                 ctx.succeed();
@@ -111,9 +121,9 @@ public final class GeneratedStationGameTest
         {
             try
             {
-                if (!StationAccess.ready(station) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, station.getStringOr("id", "")))
+                if (!StationAccess.ready(station) || BuildJournal.pending(server, station.getStringOr("id", "")))
                 {
-                    TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, station.getStringOr("id", "")));
+                    TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, station.getStringOr("id", "")));
                     return;
                 }
                 var ports = DockingPorts.ports(space, station);
@@ -133,17 +143,17 @@ public final class GeneratedStationGameTest
                     requested[0] = true;
                     var found = WorldStore.get(server).repository().find(station.getStringOr("id", ""));
                     ctx.assertTrue(found != null, "The station is found by id");
-                    ctx.assertTrue(com.nullandkale.nullspace.model.galaxy.LocalSpaces.together(ship, found), "Ship and station share a space: " + ship.getStringOr("localSpace", "") + " / " + found.getStringOr("localSpace", ""));
+                    ctx.assertTrue(LocalSpaces.together(ship, found), "Ship and station share a space: " + ship.getStringOr("localSpace", "") + " / " + found.getStringOr("localSpace", ""));
                     ctx.assertTrue(StationAccess.allowed(player, found), "A visitor is allowed: access " + found.getStringOr("access", ""));
                     ctx.assertTrue(StationAccess.ready(found) && !found.contains("dock"), "The station is idle: " + found.getCompoundOrEmpty("dock"));
                     var asked = DockingManeuver.request(player, ship, station.getStringOr("id", ""), ports.getFirst().controller().subtract(WorldStore.pos(station, "base")));
                     ctx.assertTrue(asked.ready(), "The station accepts the visit: " + asked.message());
                 }
                 var current = WorldStore.get(server).repository().find(ship.getStringOr("id", ""));
-                if (current == null || !current.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED") || !current.getCompoundOrEmpty("dock").getBooleanOr("joined", false) || com.nullandkale.nullspace.gameplay.travel.TransferLocks.busy(server, current))
+                if (current == null || !current.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED") || !current.getCompoundOrEmpty("dock").getBooleanOr("joined", false) || TransferLocks.busy(server, current))
                 {
-                    com.nullandkale.nullspace.testing.TestWaits.describing(ctx, () -> "the ship capturing and joining the berth: " + (current == null ? "record missing" : current.getStringOr("flightStatus", "") + " " + current.getCompoundOrEmpty("dock")));
-                    TestWaits.after(ctx, () -> poll[0].run(), () -> current == null ? java.util.Optional.empty() : DockingManeuver.begin(server, current), () -> com.nullandkale.nullspace.gameplay.travel.TravelService.transferOf(server, ship.getStringOr("id", "")));
+                    TestWaits.describing(ctx, () -> "the ship capturing and joining the berth: " + (current == null ? "record missing" : current.getStringOr("flightStatus", "") + " " + current.getCompoundOrEmpty("dock")));
+                    TestWaits.after(ctx, () -> poll[0].run(), () -> current == null ? Optional.empty() : DockingManeuver.begin(server, current), () -> TravelService.transferOf(server, ship.getStringOr("id", "")));
                     return;
                 }
                 // The ship's blocks stand beside the generated station's berth, just outside its area, joined by a walkable arm.
@@ -151,9 +161,9 @@ public final class GeneratedStationGameTest
                 var area = WorldStore.bounds(current).box();
                 ctx.assertTrue(!area.intersects(WorldStore.bounds(host).box()) && area.inflate(.5).intersects(WorldStore.bounds(host).box()), "The ship stands beside the generated station: " + area + " / " + WorldStore.bounds(host).box());
                 var berth = WorldStore.pos(host, "base").offset(WorldStore.pos(current.getCompoundOrEmpty("dock"), "targetPort"));
-                var facing = space.getBlockState(berth).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING);
+                var facing = space.getBlockState(berth).getValue(HorizontalDirectionalBlock.FACING);
                 int arm = (int) Math.round(current.getCompoundOrEmpty("dock").getDoubleOr("gap", 0));
-                ctx.assertTrue(arm == 0 || com.nullandkale.nullspace.gameplay.docking.DockingTunnel.walkway(space, berth.above().relative(facing)), "The docking arm leads from the berth door: " + arm + " blocks");
+                ctx.assertTrue(arm == 0 || DockingTunnel.walkway(space, berth.above().relative(facing)), "The docking arm leads from the berth door: " + arm + " blocks");
                 visitorUsesAnUnownedStation(ctx, space, player, host);
                 ship.putLong("base", current.getLongOr("base", 0));
                 ship.putInt("width", current.getIntOr("width", 32));
@@ -178,7 +188,7 @@ public final class GeneratedStationGameTest
      */
     private static void visitorUsesAnUnownedStation(GameTestHelper ctx, ServerLevel space, ServerPlayer visitor, CompoundTag station)
     {
-        ctx.assertTrue(!visitor.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER), "The visitor is not an operator");
+        ctx.assertTrue(!visitor.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER), "The visitor is not an operator");
         var containers = new ArrayList<BlockPos>();
         for (var at : BlockPos.betweenClosed(WorldStore.bounds(station).min(), WorldStore.bounds(station).max()))
             if (space.getBlockEntity(at) instanceof BaseContainerBlockEntity container && BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(container.getType()).getNamespace().equals("minecraft") && !(container instanceof ShulkerBoxBlockEntity) && !(container instanceof ChestBlockEntity && ChestBlock.isChestBlockedAt(space, at)))
@@ -196,11 +206,11 @@ public final class GeneratedStationGameTest
                 heart = at;
         }
         ctx.assertTrue(heart != null, "The station has room for a warp core");
-        space.setBlock(heart, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState(), 18);
+        space.setBlock(heart, WarpCores.WARP_CORE.defaultBlockState(), 18);
         station.putString("owner", owner.toString());
         station.putLong("heart", heart.asLong());
-        com.nullandkale.nullspace.gameplay.claims.Power.set(space.getServer(), owner, 10);
-        com.nullandkale.nullspace.gameplay.claims.Power.set(space.getServer(), visitor.getUUID(), 0);
+        Power.set(space.getServer(), owner, 10);
+        Power.set(space.getServer(), visitor.getUUID(), 0);
         try
         {
             ctx.assertTrue(!opens(space, visitor, owned), "A player's station keeps its containers closed to a visitor: " + space.getBlockState(owned));
@@ -211,8 +221,8 @@ public final class GeneratedStationGameTest
             station.putString("owner", "");
             station.remove("heart");
             // Burnt out first: taking out a lit core would crack its socket.
-            space.setBlock(heart, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState().setValue(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.LIT, false), 18);
-            space.setBlock(heart, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+            space.setBlock(heart, WarpCores.WARP_CORE.defaultBlockState().setValue(WarpCores.LIT, false), 18);
+            space.setBlock(heart, Blocks.AIR.defaultBlockState(), 18);
         }
         ctx.assertTrue(opens(space, visitor, unowned), "A visitor opens a container in an unowned station: " + space.getBlockState(unowned));
         ctx.assertTrue(visitor.gameMode.destroyBlock(unowned) && space.getBlockState(unowned).isAir(), "A visitor breaks a block in an unowned station");

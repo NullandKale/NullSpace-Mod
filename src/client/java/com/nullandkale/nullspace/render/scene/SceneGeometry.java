@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.render.scene;
 
+import com.nullandkale.nullspace.model.space.BrokenRocks;
 import com.nullandkale.nullspace.model.space.ScenePose;
 import com.nullandkale.nullspace.render.scene.SceneMeshes.Quad;
 import com.nullandkale.nullspace.render.scene.SceneViewport.BodyMesh;
@@ -97,7 +98,7 @@ final class SceneGeometry
         if (o.stars.isEmpty() || o.starSeed != scene.getLongOr("seed", 79419843))
         {
             var generated = new ArrayList<Quad>();
-            var random = new java.util.Random(scene.getLongOr("seed", 79419843));
+            var random = new Random(scene.getLongOr("seed", 79419843));
             for (int n = 0; n < 1200; n++)
             {
                 double y = random.nextDouble() * 2 - 1, a = random.nextDouble() * Math.PI * 2, r = Math.sqrt(1 - y * y);
@@ -115,8 +116,8 @@ final class SceneGeometry
         output.addAll(o.stars);
         var definition = scene.getCompoundOrEmpty("catalog");
         var catalog = definition.getListOrEmpty("bodies");
-        int[] broken = com.nullandkale.nullspace.model.space.BrokenRocks.broken(definition);
-        int hash = catalog.hashCode() * 31 + java.util.Arrays.hashCode(broken);
+        int[] broken = BrokenRocks.broken(definition);
+        int hash = catalog.hashCode() * 31 + Arrays.hashCode(broken);
         if (o.bodies.isEmpty() || o.bodyHash != hash)
         {
             var sun = catalog.stream().map(t -> (CompoundTag) t).filter(t -> t.getBooleanOr("emissive", false)).findFirst().orElse(new CompoundTag());
@@ -125,7 +126,7 @@ final class SceneGeometry
             for (int index = 0; index < catalog.size(); index++)
             {
                 // A broken loose rock is left out, as the compute renderer leaves it out.
-                if (com.nullandkale.nullspace.model.space.BrokenRocks.isBroken(definition, index))
+                if (BrokenRocks.isBroken(definition, index))
                     continue;
                 var b = (CompoundTag) catalog.get(index);
                 var center = new Vec3(b.getDoubleOr("x", 0), b.getDoubleOr("y", 0), b.getDoubleOr("z", 0));

@@ -3,8 +3,14 @@ package com.nullandkale.nullspace.gameplay.systems;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.model.power.PowerBus;
+import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
+
+import java.util.ArrayList;
+import java.util.function.Predicate;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.BlockPos;
@@ -59,7 +65,7 @@ public final class Turrets
     {
         gather(level, turret, pos);
         turret.scanned();
-        boolean hostile = turret.hostile() && com.nullandkale.nullspace.worldgen.encounters.SiteDefences.guarded(ship);
+        boolean hostile = turret.hostile() && SiteDefences.guarded(ship);
         var target = target(level, hostile, intruders(level, ship), pos, bounds);
         if (target != null)
             turret.aim(Vec3.atCenterOf(pos).add(0, 0.7, 0), target.getEyePosition());
@@ -73,7 +79,7 @@ public final class Turrets
         var step = to.subtract(from).scale(1 / 6.0);
         for (int i = 1; i <= 6; i++)
             level.sendParticles(ParticleTypes.CRIT, from.x + step.x * i, from.y + step.y * i, from.z + step.z * i, 1, 0, 0, 0, 0);
-        com.nullandkale.nullspace.gameplay.sound.ShipSounds.play(level, from, "turret.fire");
+        ShipSounds.play(level, from, "turret.fire");
     }
 
     /** The nearest living thing this turret may shoot, or null. */
@@ -92,7 +98,7 @@ public final class Turrets
      * The players a player's turret shoots besides mobs: on a claimed ship, with the server's PvP on, everyone outside its crew who is not in creative or
      * spectator (docs/design/crews-and-claims.md#turrets). None on an unclaimed ship.
      */
-    public static java.util.function.Predicate<Player> intruders(ServerLevel level, CompoundTag ship)
+    public static Predicate<Player> intruders(ServerLevel level, CompoundTag ship)
     {
         var server = level.getServer();
         if (!ShipClaims.claimed(server, ship) || !server.getGameRules().get(GameRules.PVP))
@@ -101,19 +107,19 @@ public final class Turrets
     }
 
     /** The nearest living thing a turret may shoot: players for a hostile one; hostile mobs and the given intruders for any other. */
-    public static LivingEntity target(ServerLevel level, boolean hostile, java.util.function.Predicate<Player> intruders, BlockPos pos, HullScan.Bounds bounds)
+    public static LivingEntity target(ServerLevel level, boolean hostile, Predicate<Player> intruders, BlockPos pos, HullScan.Bounds bounds)
     {
         var from = Vec3.atCenterOf(pos).add(0, 0.7, 0);
         var box = new AABB(pos).inflate(RANGE);
         LivingEntity best = null;
         double distance = Double.MAX_VALUE;
-        var players = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Player.class, box).stream().filter(p -> !p.isCreative() && !p.isSpectator());
-        var candidates = new java.util.ArrayList<LivingEntity>();
+        var players = HullEntities.inBox(level, Player.class, box).stream().filter(p -> !p.isCreative() && !p.isSpectator());
+        var candidates = new ArrayList<LivingEntity>();
         if (hostile)
             candidates.addAll(players.toList());
         else
         {
-            candidates.addAll(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, box).stream().filter(m -> m instanceof Enemy).toList());
+            candidates.addAll(HullEntities.inBox(level, Mob.class, box).stream().filter(m -> m instanceof Enemy).toList());
             candidates.addAll(players.filter(intruders).toList());
         }
         for (var candidate : candidates)
@@ -133,7 +139,7 @@ public final class Turrets
     private static void gather(ServerLevel level, TurretBlockEntity turret, BlockPos pos)
     {
         var box = new AABB(pos).inflate(REACH);
-        for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, box))
+        for (var item : HullEntities.inBox(level, ItemEntity.class, box))
         {
             var rest = turret.insert(item.getItem());
             if (rest.isEmpty())
@@ -141,7 +147,7 @@ public final class Turrets
             else
                 item.setItem(rest);
         }
-        for (var orb : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ExperienceOrb.class, box))
+        for (var orb : HullEntities.inBox(level, ExperienceOrb.class, box))
         {
             turret.addExperience(orb.getValue());
             orb.discard();

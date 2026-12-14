@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
 import java.io.*;
 import java.nio.file.*;
+import java.util.Locale;
 import java.util.Properties;
 
 /**
@@ -60,7 +61,7 @@ public record WorldStartSettings(boolean space, String ship, boolean crash, bool
 
     public static WorldStartSettings from(Properties properties)
     {
-        return new WorldStartSettings(Boolean.parseBoolean(properties.getProperty("nullspace-space-start", "false").trim()), properties.getProperty("nullspace-starting-ship", ShipBlueprints.DEFAULT_STARTER).trim(), Boolean.parseBoolean(properties.getProperty("nullspace-crash-start", "false").trim()), properties.getProperty("nullspace-crash-mode", "single").trim().equalsIgnoreCase("multi"), properties.getProperty("nullspace-starting-planet", "random").trim().toLowerCase(java.util.Locale.ROOT), Boolean.parseBoolean(properties.getProperty("nullspace-derelict-start", "false").trim()));
+        return new WorldStartSettings(Boolean.parseBoolean(properties.getProperty("nullspace-space-start", "false").trim()), properties.getProperty("nullspace-starting-ship", ShipBlueprints.DEFAULT_STARTER).trim(), Boolean.parseBoolean(properties.getProperty("nullspace-crash-start", "false").trim()), properties.getProperty("nullspace-crash-mode", "single").trim().equalsIgnoreCase("multi"), properties.getProperty("nullspace-starting-planet", "random").trim().toLowerCase(Locale.ROOT), Boolean.parseBoolean(properties.getProperty("nullspace-derelict-start", "false").trim()));
     }
 
     public void write(Path worldRoot) throws IOException

@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
@@ -13,6 +14,7 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.computer.ScriptLanguage;
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.model.space.BrokenRocks;
 import com.nullandkale.nullspace.model.space.SpaceBvh;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 
@@ -23,6 +25,7 @@ import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -74,7 +77,7 @@ public final class Piloting
         {
             NavigationService.close(p.level().getServer(), p.getUUID());
             if (ShipControl.open(p, l.helm, "Returned to ship controls") == null)
-                p.sendSystemMessage(net.minecraft.network.chat.Component.literal("View closed: ship controls are no longer reachable"));
+                p.sendSystemMessage(Component.literal("View closed: ship controls are no longer reachable"));
             return true;
         }
         if (input.sequence < 0 || input.sequence <= l.sequence || (input.buttons & ~FlightDynamics.ALL) != 0 || !l.pilot && input.buttons != 0)
@@ -105,7 +108,7 @@ public final class Piloting
     public static void apply(CompoundTag s, FlightDynamics.State next)
     {
         var origin = next.center().subtract(FlightDynamics.rotate(FlightDynamics.orientation(next.yaw(), next.pitch(), next.roll()), new Vec3(16, 16, 16)));
-        com.nullandkale.nullspace.core.save.ShipRepository.setPosition(s, origin);
+        ShipRepository.setPosition(s, origin);
         s.putDouble("simYaw", next.yaw());
         s.putDouble("simPitch", next.pitch());
         s.putDouble("simRoll", next.roll());
@@ -134,7 +137,7 @@ public final class Piloting
         {
             var body = definition.bodies().get(index);
             // A broken rock is gone until it comes back (docs/design/planet-farms.md#rock-regrowth).
-            if (body.kind() == 3 && com.nullandkale.nullspace.model.space.BrokenRocks.isBroken(catalog, index))
+            if (body.kind() == 3 && BrokenRocks.isBroken(catalog, index))
                 continue;
             var center = body.at(time);
             double bound = body.radius() * (1 + body.roughness()) + radius;

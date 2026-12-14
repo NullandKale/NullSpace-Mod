@@ -4,12 +4,19 @@ import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 
@@ -33,9 +40,9 @@ final class PerfRun
         String run(int count);
 
         /** The game's operations a pending run waits for (a build, its save, an area loading): it runs again once they have all finished. */
-        default java.util.List<com.nullandkale.nullspace.core.operations.Operation> awaiting()
+        default List<com.nullandkale.nullspace.core.operations.Operation> awaiting()
         {
-            return java.util.List.of();
+            return List.of();
         }
     }
 
@@ -58,8 +65,8 @@ final class PerfRun
     private long tickStart, lastStage, operationStart, stepStart, lastSchedule, backgroundAt, bytesWritten;
     private boolean pending, measuring;
     private final Map<Path, Long> writeBytes = new HashMap<>();
-    private java.util.function.Consumer<WorldStore.WriteProgress> previousWriter;
-    private java.util.function.Consumer<String> previousStages;
+    private Consumer<WorldStore.WriteProgress> previousWriter;
+    private Consumer<String> previousStages;
     private final List<Double> tickMs = new ArrayList<>(), operationMs = new ArrayList<>();
     private final List<String> refusals = new ArrayList<>();
     private boolean warming = true, finished;
@@ -223,11 +230,11 @@ final class PerfRun
     }
 
     /** GameTestServer overrides vanilla pacing; the opt-in benchmark restores the normal 50 ms tick budget. */
-    private static void pace(double elapsedMs)
+    static void pace(double elapsedMs)
     {
         long wait = 50_000_000L - (long) (elapsedMs * 1e6);
         if (wait > 0)
-            java.util.concurrent.locks.LockSupport.parkNanos(wait);
+            LockSupport.parkNanos(wait);
     }
 
     /** Ships in space drift a little each tick, as piloted ships do, so the store changes like a live one. */
@@ -354,9 +361,9 @@ final class PerfRun
             Files.createDirectories(output.getParent());
             Files.writeString(output, new GsonBuilder().setPrettyPrinting().create().toJson(root));
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         after.getAsBoolean();
     }
@@ -369,8 +376,8 @@ final class PerfRun
         try
         {
             json.addProperty("storeBytesOnDisk", Files.exists(file) ? Files.size(file) : -1);
-            var raw = new java.io.ByteArrayOutputStream();
-            net.minecraft.nbt.NbtIo.write(store.snapshot(), new java.io.DataOutputStream(raw));
+            var raw = new ByteArrayOutputStream();
+            NbtIo.write(store.snapshot(), new DataOutputStream(raw));
             json.addProperty("storeBytesRaw", raw.size());
             json.addProperty("rawBytesPerShip", store.ships().isEmpty() ? 0 : raw.size() / store.ships().size());
             try (var journals = Files.list(store.directory.resolve("transfers")))
@@ -378,7 +385,7 @@ final class PerfRun
                 json.addProperty("journals", journals.count());
             }
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             json.addProperty("error", error.toString());
         }

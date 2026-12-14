@@ -2,7 +2,10 @@ package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.rocks.Rocks;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.worldgen.OreRichness;
 
@@ -129,7 +132,7 @@ public final class OreSurvey
             player.sendSystemMessage(Component.literal("Survey: the Scanner has no power"));
             return;
         }
-        for (var line : com.nullandkale.nullspace.gameplay.rocks.Rocks.report(level.getServer(), com.nullandkale.nullspace.model.galaxy.LocalSpaces.address(ship)))
+        for (var line : Rocks.report(level.getServer(), LocalSpaces.address(ship)))
             player.sendSystemMessage(Component.literal("Survey: " + line));
     }
 
@@ -140,7 +143,7 @@ public final class OreSurvey
         var entity = level.getBlockEntity(scanner);
         if (!(entity instanceof MachineBlockEntity machine))
             return;
-        if (level.dimension().equals(com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE))
+        if (level.dimension().equals(TravelService.SPACE))
         {
             rocks(player, scanner);
             return;

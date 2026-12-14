@@ -10,6 +10,7 @@ import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.phys.Vec3;
 
 import static com.nullandkale.nullspace.gameplay.systems.ShipSystems.*;
 
@@ -19,7 +20,7 @@ final class DoorSystem
     {
         if (!r.doors.isEmpty())
         {
-            if (r.commander != null && (!r.commander.isAlive() || r.commander.level() != level || r.commander.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(r.commandController)) > 64 || !r.blocks.contains(r.commandController)))
+            if (r.commander != null && (!r.commander.isAlive() || r.commander.level() != level || r.commander.distanceToSqr(Vec3.atCenterOf(r.commandController)) > 64 || !r.blocks.contains(r.commandController)))
             {
                 r.result = "Door batch CANCELLED: controller unavailable";
                 r.doorResults.add(r.result);

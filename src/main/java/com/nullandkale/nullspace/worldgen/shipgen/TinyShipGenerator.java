@@ -75,7 +75,7 @@ public final class TinyShipGenerator
             grid.set(new BlockPos(4, 4, z), LIGHT);
 
         var rooms = List.of(new ShipGenerator.Landmark("Bridge", RoomUse.BRIDGE, new BlockPos(4, 1, 3), new BlockPos(7, 1, 7)), new ShipGenerator.Landmark("Engineering", RoomUse.ENGINEERING, new BlockPos(4, 1, 10), new BlockPos(1, 1, 13)));
-        return new ShipGenerator.Ship(new Spec(maker, Spec.Shape.SPINE, Spec.Tier.SMALL, Spec.Role.SCOUT, seed), Map.copyOf(grid.cells()), Set.copyOf(interior), 9, 5, 15, 1, new BlockPos(7, 1, 3), rooms, new BlockPos(4, 1, 1));
+        return new ShipGenerator.Ship(new Spec(maker, Spec.Role.SCOUT, seed), Map.copyOf(grid.cells()), Set.copyOf(interior), 9, 5, 15, 1, new BlockPos(7, 1, 3), rooms, new BlockPos(4, 1, 1));
     }
 
     private static void door(Grid grid, int z, Direction facing)

@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.render.entity;
 
 import com.nullandkale.nullspace.gameplay.boss.SpaceBoss;
 
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.WitherBossRenderer;
 import net.minecraft.client.renderer.entity.state.WitherRenderState;
@@ -16,7 +17,7 @@ public final class SpaceWitherRenderer extends WitherBossRenderer
 
     public static void register()
     {
-        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(SpaceBoss.SPACE_WITHER, SpaceWitherRenderer::new);
+        EntityRendererRegistry.register(SpaceBoss.SPACE_WITHER, SpaceWitherRenderer::new);
     }
 
     public SpaceWitherRenderer(EntityRendererProvider.Context context)

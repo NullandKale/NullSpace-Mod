@@ -1,7 +1,7 @@
 package com.nullandkale.nullspace.worldgen.encounters;
 
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.condition.DerelictHistory;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
 
 import java.util.*;
 
@@ -30,13 +30,13 @@ public final class DerelictLoot
         }
     }
 
-    public static boolean has(List<Piece.Point> points)
+    public static boolean has(List<NamedPoint> points)
     {
         return points.stream().anyMatch(p -> p.name().equals("roomloot"));
     }
 
     /** The marked chests, in the order the planner listed the rooms. */
-    public static List<Spot> spots(List<Piece.Point> points)
+    public static List<Spot> spots(List<NamedPoint> points)
     {
         var out = new ArrayList<Spot>();
         for (var point : points)
@@ -109,7 +109,7 @@ public final class DerelictLoot
     }
 
     /** Which table each marked chest takes, with the roll seeds the game uses. */
-    public static List<SiteLoot.Assignment> assignments(BlockPos base, List<Piece.Point> points, String treasure, int danger, long seed, String name)
+    public static List<SiteLoot.Assignment> assignments(BlockPos base, List<NamedPoint> points, String treasure, int danger, long seed, String name)
     {
         return assignments(base, points, treasure, danger, seed, seed, name);
     }
@@ -118,13 +118,13 @@ public final class DerelictLoot
      * As above, with the history read from {@code historySeed}: the site's own seed, the one the damage pass used, so a
      * power-failure vessel gives its dead variants even after the site has reset and its roll seeds have changed.
      */
-    public static List<SiteLoot.Assignment> assignments(BlockPos base, List<Piece.Point> points, String treasure, int danger, long seed, long historySeed, String name)
+    public static List<SiteLoot.Assignment> assignments(BlockPos base, List<NamedPoint> points, String treasure, int danger, long seed, long historySeed, String name)
     {
         return assignments(base, points, treasure, danger, seed, DerelictHistory.of(historySeed, danger), name);
     }
 
     /** As above, with the history itself, for a site whose history was chosen rather than drawn. */
-    public static List<SiteLoot.Assignment> assignments(BlockPos base, List<Piece.Point> points, String treasure, int danger, long seed, DerelictHistory history, String name)
+    public static List<SiteLoot.Assignment> assignments(BlockPos base, List<NamedPoint> points, String treasure, int danger, long seed, DerelictHistory history, String name)
     {
         var spots = spots(points);
         var hoard = hoard(spots);
@@ -139,7 +139,7 @@ public final class DerelictLoot
     }
 
     /** Gives every marked chest its table. Returns how many were stocked. */
-    public static int stock(ServerLevel level, BlockPos base, List<Piece.Point> points, String treasure, int danger, long seed, String name)
+    public static int stock(ServerLevel level, BlockPos base, List<NamedPoint> points, String treasure, int danger, long seed, String name)
     {
         return SiteLoot.apply(level, assignments(base, points, treasure, danger, seed, name));
     }

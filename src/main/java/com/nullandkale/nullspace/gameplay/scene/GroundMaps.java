@@ -1,18 +1,24 @@
 package com.nullandkale.nullspace.gameplay.scene;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.space.GroundGrid;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntBinaryOperator;
 
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
@@ -25,7 +31,9 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -44,7 +52,7 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class GroundMaps
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("ground-maps").workers(1, Thread.MIN_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.CANCEL);
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("ground-maps").workers(1, Thread.MIN_PRIORITY, ServerSystem.Shutdown.CANCEL);
 
     /** One near level: {@code dimension, level, cell, x, z} (its centre), {@code sea, fluid, palette, biomes, heights}. */
     public record Near(CompoundTag data) implements CustomPacketPayload
@@ -163,7 +171,7 @@ public final class GroundMaps
          * Heights for a size x size grid, sampled at every other cell and filled in between: the height estimate is the costly part of
          * sampling, and the biome, sampled at every cell, carries the detail. Null when {@code stop} says the job is no longer wanted.
          */
-        int[] heights(int size, java.util.function.IntBinaryOperator at, java.util.function.BooleanSupplier stop)
+        int[] heights(int size, IntBinaryOperator at, BooleanSupplier stop)
         {
             int coarse = size / 2 + 1;
             int[] samples = new int[coarse * coarse];
@@ -188,9 +196,9 @@ public final class GroundMaps
         }
 
         /** True for an ocean or river biome. A planet biome is named after its planet first ({@code planet/ocean_mushroom_fields}). */
-        static boolean sea(net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> holder)
+        static boolean sea(Holder<Biome> holder)
         {
-            if (holder.is(net.minecraft.tags.BiomeTags.IS_OCEAN) || holder.is(net.minecraft.tags.BiomeTags.IS_RIVER))
+            if (holder.is(BiomeTags.IS_OCEAN) || holder.is(BiomeTags.IS_RIVER))
                 return true;
             String path = holder.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
             if (path.startsWith("planet/"))
@@ -233,7 +241,7 @@ public final class GroundMaps
             return list;
         }
 
-        CompoundTag near(int level, int cx, int cz, java.util.function.BooleanSupplier stop)
+        CompoundTag near(int level, int cx, int cz, BooleanSupplier stop)
         {
             int size = GroundGrid.NEAR_SIZE;
             byte[] biomeCells = new byte[size * size];
@@ -261,7 +269,7 @@ public final class GroundMaps
             return tag;
         }
 
-        CompoundTag planet(java.util.function.BooleanSupplier stop)
+        CompoundTag planet(BooleanSupplier stop)
         {
             int size = GroundGrid.PLANET_SIZE;
             byte[] biomeCells = new byte[size * size], heights = new byte[size * size];
@@ -303,7 +311,7 @@ public final class GroundMaps
         PayloadTypeRegistry.clientboundPlay().register(PlanetMap.TYPE, PlanetMap.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PlanetRequest.TYPE, PlanetRequest.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(PlanetRequest.TYPE, (packet, context) -> context.server().execute(() -> request(context.player(), packet)));
-        SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SCENES, server ->
+        SYSTEM.ticking(ServerContext.Phase.SCENES, server ->
         {
             for (var player : server.getPlayerList().getPlayers())
                 if (ServerPlayNetworking.canSend(player, Near.TYPE))
@@ -368,7 +376,7 @@ public final class GroundMaps
                 try
                 {
                     // A job queued for a world that has since stopped, or a player who has left it, is dropped.
-                    java.util.function.BooleanSupplier stop = () -> server != serverGeneration || VIEWERS.get(id) == null || VIEWERS.get(id).generation != generation;
+                    BooleanSupplier stop = () -> server != serverGeneration || VIEWERS.get(id) == null || VIEWERS.get(id).generation != generation;
                     data = stop.getAsBoolean() ? null : new Sampler(level).near(levelIndex, cx, cz, stop);
                 }
                 catch (RuntimeException failure)
@@ -541,7 +549,7 @@ public final class GroundMaps
             var tag = NbtIo.readCompressed(file, NbtAccounter.create(16L * 1024 * 1024));
             return tag.getIntOr("version", 0) == MAP_VERSION && tag.getIntOr("size", 0) == GroundGrid.PLANET_SIZE ? tag : null;
         }
-        catch (java.io.IOException | RuntimeException failure)
+        catch (IOException | RuntimeException failure)
         {
             NullSpace.LOGGER.warn("Ignoring unreadable planet map {}", file, failure);
             return null;
@@ -555,22 +563,10 @@ public final class GroundMaps
             Files.createDirectories(file.getParent());
             NbtIo.writeCompressed(map, file);
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
             NullSpace.LOGGER.warn("Cannot keep the planet map {}", file, failure);
         }
-    }
-
-    /** Samples a level's planet map now, on the calling thread (the review test's orbit picture). */
-    public static CompoundTag planetNow(ServerLevel level)
-    {
-        return new Sampler(level).planet(() -> false);
-    }
-
-    /** Samples one near level now, on the calling thread. */
-    public static CompoundTag nearNow(ServerLevel level, int index, double x, double z)
-    {
-        return new Sampler(level).near(index, GroundGrid.center(index, x), GroundGrid.center(index, z), () -> false);
     }
 
     private GroundMaps()

@@ -6,6 +6,7 @@ import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 
 import java.util.*;
 
@@ -15,9 +16,14 @@ import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.*;
 
 /**
@@ -72,13 +78,13 @@ public final class StationAccess
 
     public static boolean owner(ServerPlayer p, CompoundTag s)
     {
-        return s.getStringOr("owner", "").equals(p.getUUID().toString()) || p.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+        return s.getStringOr("owner", "").equals(p.getUUID().toString()) || p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
     }
 
     /** An operator in creative mode: the only player who changes neutral ground. */
     static boolean keeper(ServerPlayer p)
     {
-        return p.isCreative() && p.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+        return p.isCreative() && p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
     }
 
     /** Whether the player builds here: the claim's crew, or anyone while nobody holds it. Not a raider, who may break in but builds nothing of theirs. */
@@ -86,7 +92,7 @@ public final class StationAccess
     {
         if (!station(s))
             return true;
-        if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s))
+        if (WarpCores.neutral(s))
             return keeper(p);
         if (ShipClaims.governs(s))
         {
@@ -129,7 +135,7 @@ public final class StationAccess
             return true;
         if (station(s) && !ready(s))
             return false;
-        if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s))
+        if (WarpCores.neutral(s))
             return keeper(p);
         if (ShipClaims.governs(s))
             return ShipClaims.mayEdit(p, s);
@@ -143,7 +149,7 @@ public final class StationAccess
             return !ShipClaims.governs(s) || ShipClaims.mayUse(p, s, at);
         if (!ready(s))
             return false;
-        if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s) || unowned(s) && !ShipClaims.governs(s))
+        if (WarpCores.neutral(s) || unowned(s) && !ShipClaims.governs(s))
             return true;
         if (ShipClaims.hab(s))
             return ShipClaims.mayUse(p, s, at);
@@ -153,7 +159,7 @@ public final class StationAccess
         var state = p.level().getBlockState(at);
         if (!builder(p, s) && (allowed(p, s) || returningVisitor(p, s)) && state.getBlock() instanceof DoorBlock)
         {
-            var door = state.getValue(DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER ? at.below() : at;
+            var door = state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER ? at.below() : at;
             if (p.level().getBlockState(door.below()).is(ModBlocks.DOCKING_BASE))
                 return true;
             return ShipDoors.framed(p.level(), door);
@@ -162,13 +168,13 @@ public final class StationAccess
     }
 
     /** Whether the player may hit this entity here: players aboard a ship are PvP's to decide, not its claim's; anything else is as editing. */
-    public static boolean mayAttack(ServerPlayer p, net.minecraft.world.entity.Entity entity)
+    public static boolean mayAttack(ServerPlayer p, Entity entity)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), entity.blockPosition());
-        if (entity instanceof net.minecraft.world.entity.player.Player && ShipClaims.governs(s))
+        if (entity instanceof Player && ShipClaims.governs(s))
             return true;
         // Neutral ground keeps its frames and stands, but anyone may fight what wanders in.
-        if (entity instanceof net.minecraft.world.entity.Mob && com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s))
+        if (entity instanceof Mob && WarpCores.neutral(s))
             return true;
         return mayEdit(p, entity.blockPosition());
     }
@@ -177,7 +183,7 @@ public final class StationAccess
     public static void refused(ServerPlayer p, BlockPos at)
     {
         var s = WorldStore.get(p.level().getServer()).at(p.level(), at);
-        if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s))
+        if (WarpCores.neutral(s))
             p.sendOverlayMessage(Component.literal("Neutral ground: nobody can change this station"));
         else if (ShipClaims.governs(s) && ShipClaims.claimed(p.level().getServer(), s))
             p.sendOverlayMessage(Component.literal(ShipClaims.header(p, s)));
@@ -191,7 +197,7 @@ public final class StationAccess
         var state = level.getBlockState(at);
         if (!station(WorldStore.get(level.getServer()).at(level, at)) || !(state.getBlock() instanceof DoorBlock) || !mayUse(p, at))
             return false;
-        var door = state.getValue(DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER ? at.below() : at;
+        var door = state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER ? at.below() : at;
         if (DockingPorts.ownsDoor(level, door))
             return false;
         if (!ShipDoors.powered(level, door))

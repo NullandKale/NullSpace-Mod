@@ -14,18 +14,26 @@ import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.*;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.level.storage.LevelResource;
 
 import com.mojang.renderpearl.backend.opengl.GlTexture;
+import org.joml.Matrix4f;
 
 import static org.lwjgl.opengl.GL43C.*;
 
@@ -45,9 +53,9 @@ public final class ResourceReloadClientGameTest implements FabricClientGameTest
             Files.createDirectories(file.getParent());
             Files.writeString(file, text);
         }
-        catch (java.io.IOException e)
+        catch (IOException e)
         {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -110,7 +118,7 @@ public final class ResourceReloadClientGameTest implements FabricClientGameTest
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer);
             program.use();
             program.scalar("NullSpaceVolumeEnabled", 1);
-            program.matrix("NullSpaceInverseView", new org.joml.Matrix4f());
+            program.matrix("NullSpaceInverseView", new Matrix4f());
             glUniform4f(program.uniform("NullSpaceVolumeInfo"), 1, 1, 1, 24);
             program.dispatch(1, 1, 1, 1);
             glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
@@ -137,11 +145,11 @@ public final class ResourceReloadClientGameTest implements FabricClientGameTest
         {
             ClientWaits.chunksRendered(world.getConnection());
             var dataReload = new AtomicReference<CompletableFuture<Void>>();
-            var book = new net.minecraft.world.item.ItemStack(FieldGuide.ITEM);
+            var book = new ItemStack(FieldGuide.ITEM);
             world.getServer().runOnServer(server ->
             {
                 FieldGuide.refresh(book, server.overworld());
-                var root = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.DATAPACK_DIR).resolve("nullspace-guide-regression");
+                var root = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("nullspace-guide-regression");
                 var format = SharedConstants.getCurrentVersion().packVersion(PackType.SERVER_DATA);
                 write(root.resolve("pack.mcmeta"), "{\"pack\":{\"description\":\"Disposable recipe override\",\"min_format\":[" + format.major() + "," + format.minor() + "],\"max_format\":[" + format.major() + "," + format.minor() + "]}}");
                 write(root.resolve("data/nullspace/recipe/computer_base.json"), """
@@ -160,13 +168,13 @@ public final class ResourceReloadClientGameTest implements FabricClientGameTest
             {
                 dataReload.get().join();
                 var recipe = RecipeLab.recipe(server, "computer_base");
-                var cells = java.util.stream.IntStream.range(0, 9).mapToObj(i -> switch (i)
+                var cells = IntStream.range(0, 9).mapToObj(i -> switch (i)
                 {
-                    case 0, 2, 6, 8 -> new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COPPER_INGOT);
-                    case 4 -> new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.REDSTONE_TORCH);
-                    default -> net.minecraft.world.item.ItemStack.EMPTY;
+                    case 0, 2, 6, 8 -> new ItemStack(Items.COPPER_INGOT);
+                    case 4 -> new ItemStack(Items.REDSTONE_TORCH);
+                    default -> ItemStack.EMPTY;
                 }).toList();
-                var input = net.minecraft.world.item.crafting.CraftingInput.of(3, 3, cells);
+                var input = CraftingInput.of(3, 3, cells);
                 check(recipe.matches(input, server.overworld()) && recipe.assemble(input).getCount() == 3, "Overridden recipe must actually craft the new output");
                 FieldGuide.refresh(book, server.overworld());
                 var page = book.get(GuideRecipes.COMPONENT).recipes().stream().filter(r -> r.name().equals("computer_base")).findFirst().orElseThrow();
@@ -235,9 +243,9 @@ public final class ResourceReloadClientGameTest implements FabricClientGameTest
                         for (var path : paths.sorted(Comparator.reverseOrder()).toList())
                             Files.delete(path);
                     }
-                    catch (java.io.IOException e)
+                    catch (IOException e)
                     {
-                        throw new java.io.UncheckedIOException(e);
+                        throw new UncheckedIOException(e);
                     }
             }
         }

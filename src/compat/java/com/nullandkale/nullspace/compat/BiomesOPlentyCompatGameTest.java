@@ -1,14 +1,20 @@
 package com.nullandkale.nullspace.compat;
 
-import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.pads.PadComputers;
+import com.nullandkale.nullspace.gameplay.shipyard.ShipYard;
 import com.nullandkale.nullspace.gameplay.travel.EntityTravelGameTest;
+import com.nullandkale.nullspace.testing.TestVessels;
+import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
 import java.util.function.Consumer;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -61,7 +67,7 @@ public final class BiomesOPlentyCompatGameTest
             throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
         var make = ModCompatGameTest.bed(ctx, slot);
-        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var start = bed.floor().getFirst();
@@ -77,7 +83,7 @@ public final class BiomesOPlentyCompatGameTest
     {
         var level = site.level();
         level.getServer().getPlayerList().remove(site.bed().player());
-        com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(site.bed().shipId()));
+        TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(site.bed().shipId()));
         ModCompatGameTest.conclude(ctx, name, notes, anomalies);
     }
 
@@ -149,7 +155,7 @@ public final class BiomesOPlentyCompatGameTest
             for (int i = 0; i < fluids.size(); i++)
             {
                 var center = site.areas().get(i);
-                String name = net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(fluids.get(i)).toString();
+                String name = BuiltInRegistries.FLUID.getKey(fluids.get(i)).toString();
                 if (!fluidAround(level, center, fluids.get(i)).equals(before.get(i)))
                     anomalies.put(name, "after the trip: " + fluidAround(level, center, fluids.get(i)) + " (before: " + before.get(i) + ")");
                 if (!ringIntact(level, center))
@@ -160,7 +166,7 @@ public final class BiomesOPlentyCompatGameTest
                 for (int i = 0; i < fluids.size(); i++)
                 {
                     var center = site.areas().get(i);
-                    String name = net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(fluids.get(i)).toString();
+                    String name = BuiltInRegistries.FLUID.getKey(fluids.get(i)).toString();
                     if (!fluidAround(level, center, fluids.get(i)).equals(before.get(i)))
                         anomalies.put(name + " after 60 ticks", fluidAround(level, center, fluids.get(i)) + " (before: " + before.get(i) + ")");
                     for (int dx = -1; dx <= 1; dx++)
@@ -323,18 +329,18 @@ public final class BiomesOPlentyCompatGameTest
                 level.getChunk(x, z);
         try
         {
-            com.nullandkale.nullspace.gameplay.shipyard.ShipYard.buildPad(level, base, 8, 8, "OriginGrassPad " + UUID.randomUUID().toString().substring(0, 6));
+            ShipYard.buildPad(level, base, 8, 8, "OriginGrassPad " + UUID.randomUUID().toString().substring(0, 6));
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
         for (int x = 0; x < 8; x++)
             for (int z = 0; z < 8; z++)
                 level.setBlock(base.offset(x, 0, z), BOPBlocks.ORIGIN_GRASS_BLOCK.defaultBlockState(), 18);
         var computer = base.offset(-1, 1, 3);
-        level.setBlock(computer, com.nullandkale.nullspace.gameplay.pads.PadComputers.BLOCK.defaultBlockState(), 18);
-        var result = com.nullandkale.nullspace.gameplay.pads.PadComputers.inspect(level, computer);
+        level.setBlock(computer, PadComputers.BLOCK.defaultBlockState(), 18);
+        var result = PadComputers.inspect(level, computer);
         ctx.assertTrue(result.valid(), "A pad floored with Origin Grass scans as a valid pad: " + result.message());
         ctx.succeed();
     }

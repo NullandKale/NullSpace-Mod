@@ -2,12 +2,15 @@ package com.nullandkale.nullspace.content.entity;
 
 import com.nullandkale.nullspace.worldgen.encounters.SiteThreats;
 
+import java.util.List;
+
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
@@ -40,7 +43,7 @@ public final class SuitedCrew
         }
 
         @Override
-        protected void customServerAiStep(net.minecraft.server.level.ServerLevel level)
+        protected void customServerAiStep(ServerLevel level)
         {
             super.customServerAiStep(level);
             VacuumPursuit.tick(level, this);
@@ -64,7 +67,7 @@ public final class SuitedCrew
         }
 
         @Override
-        protected void customServerAiStep(net.minecraft.server.level.ServerLevel level)
+        protected void customServerAiStep(ServerLevel level)
         {
             super.customServerAiStep(level);
             VacuumPursuit.tick(level, this);
@@ -88,7 +91,7 @@ public final class SuitedCrew
         }
 
         @Override
-        protected void customServerAiStep(net.minecraft.server.level.ServerLevel level)
+        protected void customServerAiStep(ServerLevel level)
         {
             super.customServerAiStep(level);
             VacuumPursuit.tick(level, this);
@@ -111,7 +114,7 @@ public final class SuitedCrew
         }
 
         @Override
-        protected void customServerAiStep(net.minecraft.server.level.ServerLevel level)
+        protected void customServerAiStep(ServerLevel level)
         {
             super.customServerAiStep(level);
             VacuumPursuit.tick(level, this);
@@ -134,7 +137,7 @@ public final class SuitedCrew
         }
 
         @Override
-        protected void customServerAiStep(net.minecraft.server.level.ServerLevel level)
+        protected void customServerAiStep(ServerLevel level)
         {
             super.customServerAiStep(level);
             VacuumPursuit.tick(level, this);
@@ -167,7 +170,7 @@ public final class SuitedCrew
 
     public static void initialize()
     {
-        for (var type : java.util.List.of(ZOMBIE, ZOMBIE_VILLAGER, SKELETON, STRAY, WITHER_SKELETON))
+        for (var type : List.of(ZOMBIE, ZOMBIE_VILLAGER, SKELETON, STRAY, WITHER_SKELETON))
             Stowaways.place(type, false);
         FabricDefaultAttributeRegistry.register(ZOMBIE, Zombie.createAttributes());
         FabricDefaultAttributeRegistry.register(ZOMBIE_VILLAGER, Zombie.createAttributes());

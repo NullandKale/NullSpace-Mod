@@ -2,12 +2,16 @@ package com.nullandkale.nullspace.gameplay.computer;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.synth.Synths;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.combat.ShipCombat;
 import com.nullandkale.nullspace.gameplay.navigation.Jumps;
 import com.nullandkale.nullspace.gameplay.navigation.Piloting;
+import com.nullandkale.nullspace.gameplay.ownership.ShipTitles;
 import com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
@@ -31,6 +35,7 @@ import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -160,7 +165,7 @@ public final class ComputerService
         final Map<UUID, Session> sessions = new HashMap<>();
     }
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("computers", server -> new State()));
+    private static final ServerSystem<State> KEY = ServerSystems.register(ServerSystem.holding("computers", server -> new State()));
 
     private static State state(MinecraftServer s)
     {
@@ -188,7 +193,7 @@ public final class ComputerService
         var ship = ship(m);
         if (!m.ship.isEmpty() && ship == null)
             throw new ScriptLanguage.Unavailable("Ship metadata is unavailable");
-        if (ship != null && com.nullandkale.nullspace.gameplay.ownership.ShipTitles.stored(ship))
+        if (ship != null && ShipTitles.stored(ship))
             throw new ScriptLanguage.Unavailable("Ship is stored");
         String dim = ship == null ? m.dimension : ship.getStringOr("dimension", "");
         var level = WorldStore.level(m.server, dim);
@@ -344,7 +349,7 @@ public final class ComputerService
         {
             if (r.machines.size() >= 256)
             {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("World computer limit reached"));
+                player.sendSystemMessage(Component.literal("World computer limit reached"));
                 return;
             }
             // A terminal placed where a broken one stood gets that computer back, its files and jobs included.
@@ -526,7 +531,7 @@ public final class ComputerService
         return switch (name)
         {
             case "status" -> SystemsConsole.summary(l.level, ship);
-            case "synth" -> com.nullandkale.nullspace.content.synth.Synths.command(l.level, ship, l.position, args.stream().map(ScriptLanguage::text).toList());
+            case "synth" -> Synths.command(l.level, ship, l.position, args.stream().map(ScriptLanguage::text).toList());
             case "rooms" -> ShipAir.rooms(l.level, ship).stream().limit(128).map(r -> Map.of("id", r.number(), "oxygen", r.oxygenPercent(), "volume", r.volume(), "leaks", r.leaks())).toList();
             case "pressure" ->
             {

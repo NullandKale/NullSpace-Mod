@@ -6,20 +6,26 @@ import com.nullandkale.nullspace.content.machine.MachineMenus;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingTunnel;
 import com.nullandkale.nullspace.gameplay.navigation.JourneyService;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
+import com.nullandkale.nullspace.gameplay.navigation.PlanetApproach;
 import com.nullandkale.nullspace.gameplay.scene.ScenePackets.Definition;
 import com.nullandkale.nullspace.gameplay.scene.ScenePackets.Frame;
 import com.nullandkale.nullspace.gameplay.scene.ScenePackets.KeepAlive;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.station.StationSpace;
+import com.nullandkale.nullspace.gameplay.systems.EngineEffects;
 import com.nullandkale.nullspace.gameplay.systems.EquipmentPanel;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
+import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.flight.ShipHeading;
+import com.nullandkale.nullspace.model.flight.TravelVisuals;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.space.ScenePose;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
@@ -29,13 +35,21 @@ import java.util.*;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.Vec3;
+
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 /**
  * Bounded observation leases. Scene snapshots never change the player's chunk center or spawn fake
@@ -44,7 +58,7 @@ import net.minecraft.world.phys.Vec3;
 public final class SceneService
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("scenes");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("scenes");
 
     public static final int MAX_SUBJECTS = 12, MAX_RENDER_SECTIONS = 64, INTERVAL = 20;
 
@@ -60,7 +74,7 @@ public final class SceneService
     /** The FTL clock given to a ship slowing after its bubble closed: long enough after the jump that its stars were at full speed. */
     static final double SLOWING_FROM = 1000;
 
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, String>> SENT_DEFINITIONS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("scene-definitions-sent", server -> new java.util.HashMap<>()));
+    static final ServerSystem<Map<UUID, String>> SENT_DEFINITIONS = ServerSystems.register(ServerSystem.holding("scene-definitions-sent", server -> new HashMap<>()));
 
     static Map<UUID, String> definitions(MinecraftServer server)
     {
@@ -108,7 +122,7 @@ public final class SceneService
         }
     }
 
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Lease>> LEASES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("scene-leases", server -> new java.util.HashMap<>()));
+    static final ServerSystem<Map<UUID, Lease>> LEASES = ServerSystems.register(ServerSystem.holding("scene-leases", server -> new HashMap<>()));
 
     /** Whether the player holds a scene lease: a camera or monitor view the server is feeding. */
     public static boolean leased(MinecraftServer server, UUID player)
@@ -122,7 +136,7 @@ public final class SceneService
     }
 
     /** True while a player looks through the camera or monitor at {@code pos}: a view leased from it that has not expired. Its power is then in use. */
-    public static boolean viewing(MinecraftServer server, net.minecraft.server.level.ServerLevel level, BlockPos pos)
+    public static boolean viewing(MinecraftServer server, ServerLevel level, BlockPos pos)
     {
         var leases = LEASES.existing(server);
         if (leases == null || leases.isEmpty())
@@ -146,7 +160,7 @@ public final class SceneService
     }
 
     /** Moves a vessel in the simulation, leaving its turn. */
-    public static void setPosition(CompoundTag ship, net.minecraft.world.phys.Vec3 position)
+    public static void setPosition(CompoundTag ship, Vec3 position)
     {
         ShipRepository.setPosition(ship, position);
     }
@@ -182,7 +196,7 @@ public final class SceneService
             else if (level.getBlockState(console).is(ModBlocks.MONITOR))
             {
                 // A monitor nobody has set shows the nearest camera.
-                var cameras = com.nullandkale.nullspace.gameplay.systems.ShipSystems.connected(level, owner).stream().filter(p -> level.getBlockState(p).is(ModBlocks.CAMERA) && (!com.nullandkale.nullspace.gameplay.systems.ShipSystems.enabled(owner) || com.nullandkale.nullspace.gameplay.systems.ShipSystems.active(owner, p))).sorted(java.util.Comparator.comparingLong(BlockPos::asLong)).toList();
+                var cameras = ShipSystems.connected(level, owner).stream().filter(p -> level.getBlockState(p).is(ModBlocks.CAMERA) && (!ShipSystems.enabled(owner) || ShipSystems.active(owner, p))).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
                 lease.selection = ViewportDefaults.nearest(cameras, console);
             }
         }
@@ -197,7 +211,7 @@ public final class SceneService
             return false;
         // An operator's free camera needs only the permission. A camera or monitor needs its console within reach.
         if (lease.freeCamera != null)
-            return player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+            return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
         return consoleInReach(player, lease);
     }
 
@@ -241,7 +255,7 @@ public final class SceneService
         var bow = ShipHeading.forward(level, ship);
         data.putString("bow", bow.getName());
         // A thrusting ship's nozzles, for the viewport to draw the exhaust (it never draws the world's particles).
-        var exhausts = com.nullandkale.nullspace.gameplay.systems.EngineEffects.exhausts(level, ship);
+        var exhausts = EngineEffects.exhausts(level, ship);
         if (!exhausts.isEmpty())
         {
             var nozzles = new ListTag();
@@ -265,7 +279,7 @@ public final class SceneService
         var journey = ship.getCompoundOrEmpty("journey");
         boolean cruising = JourneyService.cruising(ship);
         double sinceClosed = level.getServer().overworld().getGameTime() / 20.0 - ship.getDoubleOr(BUBBLE_CLOSED, Double.NEGATIVE_INFINITY);
-        boolean slowing = !cruising && sinceClosed >= 0 && sinceClosed < com.nullandkale.nullspace.model.flight.TravelVisuals.FADE_OUT;
+        boolean slowing = !cruising && sinceClosed >= 0 && sinceClosed < TravelVisuals.FADE_OUT;
         data.putBoolean("ftl", cruising || slowing);
         if (cruising)
         {
@@ -352,7 +366,7 @@ public final class SceneService
     }
 
     /** The ships in a dimension that share this ship's local space within {@link #NEAR} (and those docked with it), nearest first, up to the most a scene draws. */
-    static List<CompoundTag> neighbours(net.minecraft.server.MinecraftServer server, String dimension, CompoundTag ship)
+    static List<CompoundTag> neighbours(MinecraftServer server, String dimension, CompoundTag ship)
     {
         var near = new ArrayList<CompoundTag>();
         for (var tag : WorldStore.get(server).ships())
@@ -366,10 +380,10 @@ public final class SceneService
     }
 
     /** /nullspace viewport <x> <y> <z>: an operator opens a remote view of a block, for development. */
-    private static int openViewport(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c) throws com.mojang.brigadier.exceptions.CommandSyntaxException
+    private static int openViewport(CommandContext<CommandSourceStack> c) throws CommandSyntaxException
     {
         var p = c.getSource().getPlayerOrException();
-        var at = net.minecraft.commands.arguments.coordinates.BlockPosArgument.getBlockPos(c, "position");
+        var at = BlockPosArgument.getBlockPos(c, "position");
         var l = new Lease(p, p.blockPosition(), at, p.getYRot(), p.getXRot());
         l.expires = p.level().getServer().getTickCount() + 100;
         leases(p.level().getServer()).put(p.getUUID(), l);
@@ -411,11 +425,11 @@ public final class SceneService
                     }
                     catch (IllegalArgumentException unavailable)
                     {
-                        c.player().sendSystemMessage(net.minecraft.network.chat.Component.literal("View closed: " + unavailable.getMessage()));
+                        c.player().sendSystemMessage(Component.literal("View closed: " + unavailable.getMessage()));
                     }
                 }
                 if (lease.returnMachine && !MachineMenus.open(c.player(), lease.console))
-                    c.player().sendSystemMessage(net.minecraft.network.chat.Component.literal("View closed: camera or monitor is no longer reachable"));
+                    c.player().sendSystemMessage(Component.literal("View closed: camera or monitor is no longer reachable"));
                 return;
             }
             if (Math.abs((long) p.selection()) > 10000 || !valid(c.player(), lease))
@@ -429,7 +443,7 @@ public final class SceneService
         {
             if (!SYSTEM.due(server, INTERVAL))
             {
-                if ((NavigationService.moving(server) || com.nullandkale.nullspace.gameplay.navigation.PlanetApproach.moving(server)) && SYSTEM.due(server, 2))
+                if ((NavigationService.moving(server) || PlanetApproach.moving(server)) && SYSTEM.due(server, 2))
                     refresh(server);
                 return;
             }
@@ -457,35 +471,35 @@ public final class SceneService
         {
             SceneSnapshots.clear(server);
         });
-        var position = Commands.argument("position", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(SceneService::openViewport);
-        var viewport = Commands.literal("viewport").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).then(position);
+        var position = Commands.argument("position", BlockPosArgument.blockPos()).executes(SceneService::openViewport);
+        var viewport = Commands.literal("viewport").requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).then(position);
         CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> dispatcher.register(Commands.literal("nullspace").then(viewport)));
         CommandRegistrationCallback.EVENT.register((dispatcher, access, env) ->
         {
             String[] fields = {"x", "y", "z", "yaw", "pitch", "roll"};
-            var last = Commands.argument("roll", com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(-360, 360)).executes(c ->
+            var last = Commands.argument("roll", DoubleArgumentType.doubleArg(-360, 360)).executes(c ->
             {
                 var player = c.getSource().getPlayerOrException();
                 var ship = observer(player);
                 if (ship == null || !player.level().dimension().equals(TravelService.SPACE) || TransferLocks.busy(player) || TransferLocks.locked(player.level(), WorldStore.pos(ship, "base")))
                 {
-                    c.getSource().sendFailure(net.minecraft.network.chat.Component.literal("Board a ship in space and finish travel before setting its" + " scene pose"));
+                    c.getSource().sendFailure(Component.literal("Board a ship in space and finish travel before setting its" + " scene pose"));
                     return 0;
                 }
                 String[] keys = {"simX", "simY", "simZ", "simYaw", "simPitch", "simRoll"};
                 WorldStore.get(c.getSource().getServer()).repository().mutate(new ShipRepository.ShipId(ship.getStringOr("id", "")), ShipRepository.Mutation.SIMULATION, candidate ->
                 {
                     for (int n = 0; n < fields.length; n++)
-                        candidate.putDouble(keys[n], com.mojang.brigadier.arguments.DoubleArgumentType.getDouble(c, fields[n]));
+                        candidate.putDouble(keys[n], DoubleArgumentType.getDouble(c, fields[n]));
                 });
                 for (var viewer : c.getSource().getServer().getPlayerList().getPlayers())
                     SceneFrames.background(viewer);
-                c.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal("Simulated ship pose saved; physical blocks and everyone aboard stay" + " in their storage frame"), false);
+                c.getSource().sendSuccess(() -> Component.literal("Simulated ship pose saved; physical blocks and everyone aboard stay" + " in their storage frame"), false);
                 return 1;
             });
             for (int n = 4; n >= 0; n--)
-                last = Commands.argument(fields[n], com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(n < 3 ? -1e12 : -360, n < 3 ? 1e12 : 360)).then(last);
-            dispatcher.register(Commands.literal("nullspace").then(Commands.literal("scene").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).then(Commands.literal("pose").then(last))));
+                last = Commands.argument(fields[n], DoubleArgumentType.doubleArg(n < 3 ? -1e12 : -360, n < 3 ? 1e12 : 360)).then(last);
+            dispatcher.register(Commands.literal("nullspace").then(Commands.literal("scene").requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).then(Commands.literal("pose").then(last))));
         });
     }
 

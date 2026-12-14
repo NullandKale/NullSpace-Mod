@@ -5,24 +5,31 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.CabinPaths;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.travel.MoveTestState;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
+
+import java.io.IOException;
+import java.util.UUID;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 
 public final class SphereGameTest
 {
     @GameTest(maxTicks = 400)
-    public void sphereDecksRoomsPressureAndFullSizeTravel(GameTestHelper ctx) throws java.io.IOException
+    public void sphereDecksRoomsPressureAndFullSizeTravel(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
-        String name = "Sphere " + java.util.UUID.randomUUID().toString().substring(0, 8), destination = name + " XL";
+        var base = TestPlaces.ground(ctx, 64);
+        String name = "Sphere " + UUID.randomUUID().toString().substring(0, 8), destination = name + " XL";
         SphereLab.buildPad(level, base, name);
         SphereLab.buildShip(level, base);
         SphereLab.buildPad(level, base.offset(48, 0, 0), destination);
@@ -86,12 +93,12 @@ public final class SphereGameTest
             var computer = WorldStore.pos(vessel, "controller");
             TravelService.transfer(player, computer, destination, ShipService.preflight(space, computer));
             var arrivedShip = WorldStore.get(server).repository().find(vessel.getStringOr("id", ""));
-            var arrival = com.nullandkale.nullspace.gameplay.travel.MoveTestState.arrived(arrivedShip, controller, 3);
+            var arrival = MoveTestState.arrived(arrivedShip, controller, 3);
             ctx.assertTrue(player.level() == level && level.getBlockState(arrival.apply(controller)).is(ModBlocks.COMPUTER) && level.getBlockState(controller).isAir(), "Sphere must land on an equally large empty pad with one authoritative copy");
             for (int deck = 0; deck < SphereLab.DECKS.size(); deck++)
                 for (int x : new int[]{6, 25})
                 {
-                    var cargo = (net.minecraft.world.Container) level.getBlockEntity(arrival.apply(base.offset(x, SphereLab.DECKS.get(deck) + 1, 15)));
+                    var cargo = (Container) level.getBlockEntity(arrival.apply(base.offset(x, SphereLab.DECKS.get(deck) + 1, 15)));
                     ctx.assertTrue(cargo.getItem(0).getCount() == deck + 1, "Room cargo must survive maximum-size travel");
                 }
             ctx.assertTrue(player.getInventory().countItem(Items.EMERALD) == 11, "Crew inventory must survive");
@@ -100,7 +107,7 @@ public final class SphereGameTest
         });
     }
 
-    private static void door(net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean open)
+    private static void door(ServerLevel level, BlockPos pos, boolean open)
     {
         ((DoorBlock) level.getBlockState(pos).getBlock()).setOpen(null, level, level.getBlockState(pos), pos, open);
     }

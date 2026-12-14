@@ -4,20 +4,27 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
+import com.nullandkale.nullspace.gameplay.station.StationBuilds;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestPlayers;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.encounters.SpacePopulation;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 
 /** The Creative System Upgrade makes a Scanner tier 4 and lets it spawn star systems and encounters as destinations. */
 public final class CreativeSpawnsGameTest
@@ -40,7 +47,7 @@ public final class CreativeSpawnsGameTest
             var machine = (MachineBlockEntity) level.getBlockEntity(at.above());
             ctx.assertTrue(!machine.canPlaceItem(0, creative), "Only a Scanner takes it: " + block.getName().getString());
         }
-        ctx.assertTrue(level.getServer().getRecipeManager().byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, net.minecraft.resources.Identifier.parse("nullspace:creative_system_upgrade"))).isEmpty(), "It has no recipe");
+        ctx.assertTrue(level.getServer().getRecipeManager().byKey(ResourceKey.create(Registries.RECIPE, Identifier.parse("nullspace:creative_system_upgrade"))).isEmpty(), "It has no recipe");
         ctx.succeed();
     }
 
@@ -53,7 +60,7 @@ public final class CreativeSpawnsGameTest
         var original = StarSystems.galaxy(server);
         try
         {
-            var before = StarSystems.destinations(server).stream().map(LocalSpaces.Destination::id).collect(java.util.stream.Collectors.toSet());
+            var before = StarSystems.destinations(server).stream().map(LocalSpaces.Destination::id).collect(Collectors.toSet());
             int systems = StarSystems.galaxy(server).systems().size();
             String line = CreativeSpawns.system(server, ship);
             var galaxy = StarSystems.galaxy(server);
@@ -87,12 +94,7 @@ public final class CreativeSpawnsGameTest
         ctx.assertTrue(LocalSpaces.get(server, zone.id()) != null && StarSystems.destinations(server).stream().anyMatch(d -> d.id().equals(zone.id())), "The encounter is a destination");
         ctx.assertTrue(StarSystems.danger(server, zone.id()) == 2, "Its danger is the one chosen");
         source.putString("localSpace", zone.id());
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("creative-visitor"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
-        server.getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+        var player = TestPlayers.join(ctx, ctx.getLevel(), "creative-visitor", GameType.CREATIVE);
         var at = StationGameTest.boardingPoint(space, source);
         player.teleportTo(space, at.x, at.y, at.z, Set.of(), 0, 0, true);
         var sites = SpacePopulation.plan(server, zone.id());
@@ -103,7 +105,7 @@ public final class CreativeSpawnsGameTest
             var station = WorldStore.get(server).repository().find(sites.getFirst().id());
             if (station == null || !StationAccess.ready(station) || BuildJournal.pending(server, sites.getFirst().id()))
             {
-                TestWaits.after(ctx, () -> poll[0].run(), () -> station == null ? SpacePopulation.populationOf(server, zone.id()) : com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, sites.getFirst().id()));
+                TestWaits.after(ctx, () -> poll[0].run(), () -> station == null ? SpacePopulation.populationOf(server, zone.id()) : StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, sites.getFirst().id()));
                 return;
             }
             try

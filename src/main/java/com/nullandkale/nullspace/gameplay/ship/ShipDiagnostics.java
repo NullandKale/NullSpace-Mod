@@ -2,12 +2,18 @@ package com.nullandkale.nullspace.gameplay.ship;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /** Short-lived, bounded sensor highlights. No off-thread world reads. */
@@ -16,9 +22,9 @@ public final class ShipDiagnostics
     private record Highlight(String dimension, List<BlockPos> points, int expires)
     {}
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Highlight>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-diagnostics", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Highlight>> KEY = ServerSystems.register(ServerSystem.holding("ship-diagnostics", server -> new HashMap<>()));
 
-    private static Map<UUID, Highlight> highlights(net.minecraft.server.MinecraftServer server)
+    private static Map<UUID, Highlight> highlights(MinecraftServer server)
     {
         return KEY.state(server);
     }
@@ -37,10 +43,10 @@ public final class ShipDiagnostics
     private static void draw(ServerPlayer p, List<BlockPos> points)
     {
         for (var at : points)
-            p.level().sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME, at.getX() + .5, at.getY() + .5, at.getZ() + .5, 3, .12, .12, .12, 0);
+            p.level().sendParticles(ParticleTypes.FLAME, at.getX() + .5, at.getY() + .5, at.getZ() + .5, 3, .12, .12, .12, 0);
     }
 
-    public static String summary(net.minecraft.server.level.ServerLevel level, HullScan.Result scan)
+    public static String summary(ServerLevel level, HullScan.Result scan)
     {
         var remaining = new HashSet<BlockPos>();
         for (var p : BlockPos.betweenClosed(scan.bounds().min(), scan.bounds().max()))
@@ -57,7 +63,7 @@ public final class ShipDiagnostics
                 var p = queue.removeFirst();
                 if (!remaining.remove(p))
                     continue;
-                for (var d : net.minecraft.core.Direction.values())
+                for (var d : Direction.values())
                     if (remaining.contains(p.relative(d)))
                         queue.add(p.relative(d));
             }

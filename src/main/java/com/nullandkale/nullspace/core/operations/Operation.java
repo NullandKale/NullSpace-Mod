@@ -3,6 +3,8 @@ package com.nullandkale.nullspace.core.operations;
 import java.util.*;
 import java.util.function.Consumer;
 
+import net.minecraft.server.MinecraftServer;
+
 /**
  * One piece of work that takes more than one tick: a build, a dock, a transfer, an inspection (see docs/design/operations.md). It says what it is
  * waiting for, reports named phases as it passes them, and runs what was attached to it when it finishes. Its kind does the work and keeps the
@@ -18,7 +20,7 @@ public final class Operation
     private static long next;
 
     final long serial = next++;
-    final net.minecraft.server.MinecraftServer server;
+    final MinecraftServer server;
     final OperationKind<?> kind;
     final String subject;
     final Object job;
@@ -36,7 +38,7 @@ public final class Operation
     /** Asleep until an event wakes it ({@link #sleep}): not stepped meanwhile. */
     private boolean asleep;
 
-    Operation(net.minecraft.server.MinecraftServer server, OperationKind<?> kind, String subject, Object job, long startedTick)
+    Operation(MinecraftServer server, OperationKind<?> kind, String subject, Object job, long startedTick)
     {
         this.server = server;
         this.kind = kind;

@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 
 /** One seeded inventory of places per orbital region, independent of who arrives first. */
@@ -19,12 +20,12 @@ public final class SpacePopulationPlan
         public Vec3 candidate(int attempt)
         {
             double angle = new Random(seed).nextDouble() * Math.PI * 2 + attempt * Math.PI / 4;
-            double radius = (role.equals("waypoint") ? 640 : role.equals("exchange") ? 1100 : role.equals("orbital") ? 900 : 1600) + attempt / 8 * 384;
+            double radius = (role.equals("orbital") ? 900 : 1600) + attempt / 8 * 384;
             return new Vec3(Math.cos(angle) * radius, 48 + Math.floorMod(seed, 96), Math.sin(angle) * radius);
         }
     }
 
-    /** The full set: a Waypoint, an Exchange and one to three salvage ships. */
+    /** The default set: one to three salvage ships. */
     public static List<Site> sites(long worldSeed, LocalSpaces.Destination region)
     {
         return sites(worldSeed, region, null);
@@ -38,11 +39,6 @@ public final class SpacePopulationPlan
     {
         var random = new Random(worldSeed ^ region.seed() ^ region.id().hashCode() * 0x9e3779b97f4a7c15L);
         var sites = new ArrayList<Site>();
-        long waypointSeed = random.nextLong(), exchangeSeed = random.nextLong();
-        if (population == null || population.waypoint())
-            sites.add(site(worldSeed, region, "waypoint", region.name() + " Waypoint Station", waypointSeed));
-        if (population == null || population.exchange())
-            sites.add(site(worldSeed, region, "exchange", region.name() + " Manufacturer Exchange", exchangeSeed));
         int ships = 1 + random.nextInt(3);
         if (population != null)
             ships = population.salvage();
@@ -57,7 +53,7 @@ public final class SpacePopulationPlan
     }
 
     /** The one encounter a creative Scanner spawned in a zone of its own; its identity depends on the zone alone. */
-    public static Site creative(long worldSeed, LocalSpaces.Destination region, net.minecraft.nbt.CompoundTag spawned)
+    public static Site creative(long worldSeed, LocalSpaces.Destination region, CompoundTag spawned)
     {
         return site(worldSeed, region, "creative", spawned.getStringOr("name", "Signal"), spawned.getLongOr("seed", 1));
     }

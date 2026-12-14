@@ -11,6 +11,9 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestPlayers;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 
@@ -26,6 +29,7 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.phys.Vec3;
 
 public final class ShipStorageGameTest
 {
@@ -56,7 +60,7 @@ public final class ShipStorageGameTest
         var crew = new ListTag();
         crew.add(visitor);
         visited.put("crew", crew);
-        com.nullandkale.nullspace.testing.TestVessels.add(f.surface.getServer(), visited);
+        TestVessels.add(f.surface.getServer(), visited);
         CrewRelease.rememberDeath(f.player);
         ctx.assertTrue(f.ship().getCompoundOrEmpty("recallUsers").getBooleanOr(f.player.getUUID().toString(), false), "A visiting crew member retains their own home ship");
         ctx.assertTrue(!visited.getCompoundOrEmpty("recallUsers").getBooleanOr(f.player.getUUID().toString(), false), "Visiting another mobile ship never grants ownership by dying there");
@@ -101,7 +105,7 @@ public final class ShipStorageGameTest
             ctx.assertTrue(f.ship().getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()) && WorldStore.pos(f.ship(), "base").equals(f.base), "Recovery restores the authoritative original ship");
             for (var pos : BlockPos.betweenClosed(f.padBase.above(), f.padBase.offset(11, 10, 11)))
                 ctx.assertTrue(f.surface.getBlockState(pos).isAir(), "Rollback removes every destination copy");
-            ctx.assertTrue(f.player.level() == f.surface && f.player.position().distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.computer)) < .01, "Rollback never relocates the requester");
+            ctx.assertTrue(f.player.level() == f.surface && f.player.position().distanceToSqr(Vec3.atBottomCenterOf(f.computer)) < .01, "Rollback never relocates the requester");
             f.close();
             ctx.succeed();
         });
@@ -109,20 +113,7 @@ public final class ShipStorageGameTest
 
     public static ServerPlayer player(GameTestHelper ctx, int index)
     {
-        var server = ctx.getLevel().getServer();
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("recall-" + index), false);
-        var p = new ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
-        server.getPlayerList().placeNewPlayer(connection, p, cookie);
-        TestWaits.onFinish(ctx, () ->
-        {
-            if (server.getPlayerList().getPlayer(p.getUUID()) == p || p.level().players().contains(p))
-                server.getPlayerList().remove(p);
-            channel.finishAndReleaseAll();
-        });
-        p.setGameMode(GameType.SURVIVAL);
-        return p;
+        return TestPlayers.join(ctx, ctx.getLevel(), "recall-" + index, GameType.SURVIVAL);
     }
 
     public static final class Fixture
@@ -136,8 +127,8 @@ public final class ShipStorageGameTest
         {
             surface = ctx.getLevel();
             space = surface.getServer().getLevel(TravelService.SPACE);
-            base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
-            padBase = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+            base = TestPlaces.space(ctx.getLevel().getServer(), 96);
+            padBase = TestPlaces.ground(ctx, 70);
             // Keep this rectangular recall pad aligned with the generated north entrance.
             computer = padBase.offset(3, 1, -1);
             // Big enough for the smallest generated ship (23 x 29), with room for loose blocks beside it.
@@ -145,17 +136,17 @@ public final class ShipStorageGameTest
                 for (int z = -1; z <= 32; z++)
                     surface.setBlock(padBase.offset(x, 0, z), (x == -1 || z == -1 || x == 26 || z == 32 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
             surface.setBlock(computer, PadComputers.BLOCK.defaultBlockState(), 18);
-            TestPads.register(surface, computer, new PadScanner.Pad(padBase.getX(), padBase.getX() + 25, padBase.getY(), padBase.getZ(), padBase.getZ() + 31), "Recall " + index + " " + java.util.UUID.randomUUID().toString().substring(0, 6));
+            TestPads.register(surface, computer, new PadScanner.Pad(padBase.getX(), padBase.getX() + 25, padBase.getY(), padBase.getZ(), padBase.getZ() + 31), "Recall " + index + " " + UUID.randomUUID().toString().substring(0, 6));
             // Its place in Terra's space is far from every other test's vessels (TestPlaces.farScene); it takes no lane.
             var ship = StationGameTest.fixtureAt(space, base, true);
-            com.nullandkale.nullspace.testing.TestPlaces.sceneAt(ship, com.nullandkale.nullspace.testing.TestPlaces.farScene(ctx.getLevel().getServer()));
+            TestPlaces.sceneAt(ship, TestPlaces.farScene(ctx.getLevel().getServer()));
             id = ship.getStringOr("id", "");
             TestWaits.onFinish(ctx, () ->
             {
                 var current = ship();
                 if (current != null)
                     if (current.getBooleanOr("stored", false))
-                        com.nullandkale.nullspace.testing.TestVessels.remove(surface.getServer(), current);
+                        TestVessels.remove(surface.getServer(), current);
                     else
                         StationGameTest.cleanup(WorldStore.level(surface.getServer(), current.getStringOr("dimension", "")), current);
             });

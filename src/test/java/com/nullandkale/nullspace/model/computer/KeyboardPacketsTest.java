@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.model.computer;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +25,6 @@ class KeyboardPacketsTest
             assertEquals(text, decoded.toString(), "UTF-16 offset " + prefix);
         }
         assertTrue(KeyboardPackets.split("").isEmpty());
-        assertEquals(java.util.List.of("x".repeat(256), "x"), KeyboardPackets.split("x".repeat(257)));
+        assertEquals(List.of("x".repeat(256), "x"), KeyboardPackets.split("x".repeat(257)));
     }
 }

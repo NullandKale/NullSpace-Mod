@@ -5,6 +5,9 @@ import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Arrays;
 import java.util.Set;
 import javax.imageio.ImageIO;
 
@@ -112,11 +115,11 @@ public final class FogBlendClientGameTest implements FabricClientGameTest
                 var far = average(image, w / 4, w * 3 / 4, edge + 1, edge + 2);
                 var near = average(image, w / 4, w * 3 / 4, edge + 60, edge + 70);
                 double seam = distance(sky, far);
-                System.out.println("FOGBLEND edge row " + edge + " sky " + java.util.Arrays.toString(sky) + " terrain below the edge " + java.util.Arrays.toString(far) + " near terrain " + java.util.Arrays.toString(near) + " seam colour distance " + seam);
+                System.out.println("FOGBLEND edge row " + edge + " sky " + Arrays.toString(sky) + " terrain below the edge " + Arrays.toString(far) + " near terrain " + Arrays.toString(near) + " seam colour distance " + seam);
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
         }
         ClientTestEvidence.passed(getClass());

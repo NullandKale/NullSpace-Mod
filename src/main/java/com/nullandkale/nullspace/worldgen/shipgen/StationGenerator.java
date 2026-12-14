@@ -69,7 +69,6 @@ public final class StationGenerator
     {
         var layout = new Layout();
         layout.station = kit;
-        layout.cx = TILE / 2;
         layout.hullH = 0;
         layout.hullV = 0;
         // A dome is always roofed in glass: with few windows its walls are mostly solid, with many it is glass all round.
@@ -94,8 +93,8 @@ public final class StationGenerator
         }
         // Where reachability is rooted: the landing, which is always clear.
         layout.dockWall = new BlockPos(4, BASE + 1, TILE - 2).north();
-        var spec = new Spec(maker, Spec.Shape.SPINE, Spec.Tier.MEDIUM, Spec.Role.SCOUT, 0);
-        return ShipGenerator.assemble(spec, layout, false);
+        var spec = new Spec(maker, Spec.Role.SCOUT, 0);
+        return ShipGenerator.assemble(spec, layout);
     }
 
     private StationGenerator()

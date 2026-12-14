@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
 import java.util.*;
+import java.util.function.UnaryOperator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -8,6 +9,9 @@ import net.minecraft.nbt.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.ticks.*;
 
 /** Scheduled work belongs to the captured blocks, including after a process restart erased the source queue. */
@@ -22,9 +26,9 @@ public final class JournalTicks
         positions.forEach(p -> chunks.add(new ChunkPos(p.getX() >> 4, p.getZ() >> 4)));
         for (var at : chunks)
         {
-            var chunk = (net.minecraft.world.level.chunk.LevelChunk) level.getChunk(at.x(), at.z());
-            ((LevelChunkTicks<net.minecraft.world.level.block.Block>) chunk.getBlockTicks()).getAll().filter(t -> positions.contains(t.pos())).forEach(t -> blocks.add(encode(level, t, BuiltInRegistries.BLOCK.getKey(t.type()).toString())));
-            ((LevelChunkTicks<net.minecraft.world.level.material.Fluid>) chunk.getFluidTicks()).getAll().filter(t -> positions.contains(t.pos())).forEach(t -> fluids.add(encode(level, t, BuiltInRegistries.FLUID.getKey(t.type()).toString())));
+            var chunk = (LevelChunk) level.getChunk(at.x(), at.z());
+            ((LevelChunkTicks<Block>) chunk.getBlockTicks()).getAll().filter(t -> positions.contains(t.pos())).forEach(t -> blocks.add(encode(level, t, BuiltInRegistries.BLOCK.getKey(t.type()).toString())));
+            ((LevelChunkTicks<Fluid>) chunk.getFluidTicks()).getAll().filter(t -> positions.contains(t.pos())).forEach(t -> fluids.add(encode(level, t, BuiltInRegistries.FLUID.getKey(t.type()).toString())));
         }
         result.put("blocks", blocks);
         result.put("fluids", fluids);
@@ -47,7 +51,7 @@ public final class JournalTicks
         restore(level, saved, p -> p.offset(delta));
     }
 
-    public static void restore(ServerLevel level, CompoundTag saved, java.util.function.UnaryOperator<BlockPos> move)
+    public static void restore(ServerLevel level, CompoundTag saved, UnaryOperator<BlockPos> move)
     {
         for (var element : saved.getListOrEmpty("blocks"))
         {

@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -154,7 +155,7 @@ public final class StartingShipScreen extends Screen
             int cut = floor + 2;
             var colors = new int[w * d];
             var heights = new int[w * d];
-            java.util.Arrays.fill(heights, Integer.MIN_VALUE);
+            Arrays.fill(heights, Integer.MIN_VALUE);
             int engines = 0, generators = 0, airs = 0;
             for (var e : blocks.entrySet())
             {

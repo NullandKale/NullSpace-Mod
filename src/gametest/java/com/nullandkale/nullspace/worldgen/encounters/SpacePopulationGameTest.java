@@ -9,17 +9,24 @@ import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.station.StationGraph;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestPlayers;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 
 public final class SpacePopulationGameTest
@@ -33,12 +40,7 @@ public final class SpacePopulationGameTest
         String address = GalaxyPlan.population(StarSystems.galaxy(server)).keySet().stream().filter(z -> !z.equals(LocalSpaces.HOME)).findFirst().orElseThrow();
         var source = StationGameTest.fixture(space, true);
         source.putString("localSpace", address);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("orbital-explorer"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
-        server.getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+        var player = TestPlayers.join(ctx, ctx.getLevel(), "orbital-explorer", GameType.CREATIVE);
         var at = StationGameTest.boardingPoint(space, source);
         player.teleportTo(space, at.x, at.y, at.z, Set.of(), 0, 0, true);
         var sites = SpacePopulation.plan(server, address);
@@ -51,7 +53,7 @@ public final class SpacePopulationGameTest
             // world-generated, which the travel barrier never counts (TransferLocks.physicalTransferActive, StationAccess.exclusiveConstruction).
             if (stations.stream().anyMatch(s -> s != null && !StationAccess.ready(s)))
                 ctx.assertTrue(stations.stream().filter(s -> s != null && !StationAccess.ready(s)).allMatch(s -> s.getBooleanOr("worldGenerated", false)), "Background population never installs a global travel/boarding barrier");
-            if (stations.stream().anyMatch(s -> s == null || !StationAccess.ready(s) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, s.getStringOr("id", ""))))
+            if (stations.stream().anyMatch(s -> s == null || !StationAccess.ready(s) || BuildJournal.pending(server, s.getStringOr("id", ""))))
             {
                 TestWaits.after(ctx, () -> poll[0].run(), () -> SpacePopulation.populationOf(server, address));
                 return;
@@ -70,10 +72,10 @@ public final class SpacePopulationGameTest
             var generators = ShipSystems.connected(space, station).stream().filter(p -> space.getBlockState(p).is(ModBlocks.GENERATOR)).toList();
             for (var generator : generators)
             {
-                if (space.getBlockEntity(generator) instanceof net.minecraft.world.Container inventory)
+                if (space.getBlockEntity(generator) instanceof Container inventory)
                     inventory.clearContent();
             }
-            var expectedIds = stations.stream().map(s -> s.getStringOr("id", "")).collect(java.util.stream.Collectors.toSet());
+            var expectedIds = stations.stream().map(s -> s.getStringOr("id", "")).collect(Collectors.toSet());
             store.save();
             WorldStore.get(server).reload();
             SpacePopulation.discover(server, address);
@@ -85,10 +87,10 @@ public final class SpacePopulationGameTest
                 ctx.assertTrue(actualIds.size() == expectedIds.size() && new HashSet<>(actualIds).equals(expectedIds), "Reload preserves the exact region inventory without duplicates; other regions" + " may populate independently");
                 ctx.assertTrue(space.getBlockState(core).isAir(), "Revisiting does not rebuild a broken controller");
                 for (var generator : generators)
-                    ctx.assertTrue(!(space.getBlockEntity(generator) instanceof net.minecraft.world.Container inventory) || inventory.isEmpty(), "Revisiting never refills fuel");
+                    ctx.assertTrue(!(space.getBlockEntity(generator) instanceof Container inventory) || inventory.isEmpty(), "Revisiting never refills fuel");
                 // Intentionally remove a registered place. Its saved inventory is a tombstone, not
                 // a respawn timer.
-                com.nullandkale.nullspace.testing.TestVessels.removeIf(loaded, t -> ((CompoundTag) t).getStringOr("id", "").equals(sites.getLast().id()));
+                TestVessels.removeIf(loaded, t -> ((CompoundTag) t).getStringOr("id", "").equals(sites.getLast().id()));
                 loaded.save();
                 TestWaits.nextPass(ctx, "space-population", () -> TestWaits.after(ctx, () ->
                 {
@@ -106,10 +108,10 @@ public final class SpacePopulationGameTest
         TestWaits.loaded(ctx, poll[0]);
     }
 
-    private static void cleanup(net.minecraft.server.level.ServerLevel level, CompoundTag station)
+    private static void cleanup(ServerLevel level, CompoundTag station)
     {
         var store = WorldStore.get(level.getServer());
-        com.nullandkale.nullspace.testing.TestVessels.removeIf(store, t -> ((CompoundTag) t).getStringOr("id", "").equals(station.getStringOr("id", "")));
+        TestVessels.removeIf(store, t -> ((CompoundTag) t).getStringOr("id", "").equals(station.getStringOr("id", "")));
         for (var at : BlockPos.betweenClosed(WorldStore.bounds(station).min(), WorldStore.bounds(station).max()))
             if (!level.getBlockState(at).isAir())
             {

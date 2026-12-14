@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.ownership.ShipStorage;
@@ -21,9 +22,12 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.phys.Vec3;
+
+import org.joml.Quaterniond;
 
 /**
  * Jumping between regions and journeys: checks, departure, arrival position and resuming a paused
@@ -45,11 +49,11 @@ public final class Jumps
         Mode mode = Mode.START;
         CompoundTag journey;
         /** The run-up into FTL ({@link JumpSpool}): the turn from and to, its angle, ticks into the current part, and the run along the heading. */
-        org.joml.Quaterniond spoolFrom, spoolGoal;
+        Quaterniond spoolFrom, spoolGoal;
         double spoolAngle;
         int spoolTick;
         boolean running;
-        net.minecraft.world.phys.Vec3 runFrom, runDirection;
+        Vec3 runFrom, runDirection;
 
         Jump(ServerPlayer p, CompoundTag vessel, BlockPos helm, String destination)
         {
@@ -185,7 +189,7 @@ public final class Jumps
         ShipSystems.cancelTransit(p.level(), s);
         // Committed on the next navigation tick: nobody moves, so there is no screen to wait behind (see NavigationService.tick).
         NavigationService.state(server).jumps.put(j.ship, j);
-        com.nullandkale.nullspace.core.operations.Operations.start(server, NavigationService.JUMP, j.ship, j);
+        Operations.start(server, NavigationService.JUMP, j.ship, j);
         return j.token;
     }
 
@@ -224,7 +228,7 @@ public final class Jumps
         catch (RuntimeException failure)
         {
             s.getCompoundOrEmpty("journey").putBoolean("autoVisit", false);
-            p.sendSystemMessage(net.minecraft.network.chat.Component.literal("Could not go to the signal by itself: " + failure.getMessage() + ". Use Visit signal in the Trip panel."));
+            p.sendSystemMessage(Component.literal("Could not go to the signal by itself: " + failure.getMessage() + ". Use Visit signal in the Trip panel."));
         }
     }
 

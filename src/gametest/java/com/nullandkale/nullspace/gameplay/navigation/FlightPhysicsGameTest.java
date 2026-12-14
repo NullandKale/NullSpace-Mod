@@ -1,9 +1,12 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.Set;
@@ -27,7 +30,7 @@ public final class FlightPhysicsGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var anchor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var anchor = TestPlaces.ground(ctx, 96);
         var base = new BlockPos(anchor.getX(), 96, anchor.getZ());
         var helm = ShipTestFixture.build(level, base);
         var ship = new CompoundTag();
@@ -36,8 +39,8 @@ public final class FlightPhysicsGameTest
         ship.putString("dimension", TravelService.SPACE.identifier().toString());
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", helm.asLong());
-        com.nullandkale.nullspace.testing.TestPlaces.scene(ctx, ship, -2500, 0, -2500);
-        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
+        TestPlaces.scene(ctx, ship, -2500, 0, -2500);
+        TestVessels.add(server, ship);
         var p = ctx.makeMockServerPlayerInLevel();
         p.teleportTo(level, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
         var lease = NavigationService.open(p, helm, true);
@@ -67,8 +70,8 @@ public final class FlightPhysicsGameTest
                     TestWaits.until(ctx, () -> WorldStore.get(server).repository().find(id).getIntOr("thrustDemand", 0) == 0, () ->
                     {
                         double before = speed(WorldStore.get(server).repository().find(id));
-                        var at = com.nullandkale.nullspace.gameplay.scene.SceneService.pose(WorldStore.get(server).repository().find(id)).position();
-                        TestWaits.until(ctx, () -> com.nullandkale.nullspace.gameplay.scene.SceneService.pose(WorldStore.get(server).repository().find(id)).position().distanceToSqr(at) > 0, () ->
+                        var at = SceneService.pose(WorldStore.get(server).repository().find(id)).position();
+                        TestWaits.until(ctx, () -> SceneService.pose(WorldStore.get(server).repository().find(id)).position().distanceToSqr(at) > 0, () ->
                         {
                             try
                             {
@@ -81,7 +84,7 @@ public final class FlightPhysicsGameTest
                             {
                                 NavigationService.closeShip(server, id);
                                 server.getPlayerList().remove(p);
-                                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
+                                TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
                             }
                         });
                     });
@@ -91,7 +94,7 @@ public final class FlightPhysicsGameTest
             {
                 NavigationService.closeShip(server, id);
                 server.getPlayerList().remove(p);
-                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
+                TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
                 throw failure;
             }
         });
@@ -102,17 +105,17 @@ public final class FlightPhysicsGameTest
     public void anUnpilotedShipWithNoPowerDriftsOnAtItsSpeedAndMovesThroughSpace(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
-        var anchor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var anchor = TestPlaces.ground(ctx, 96);
         var ship = new CompoundTag();
         String id = UUID.randomUUID().toString();
         ship.putString("id", id);
         ship.putString("dimension", TravelService.SPACE.identifier().toString());
         ship.putLong("base", new BlockPos(anchor.getX(), 96, anchor.getZ()).asLong());
         ship.putLong("controller", new BlockPos(anchor.getX(), 96, anchor.getZ()).asLong());
-        com.nullandkale.nullspace.testing.TestPlaces.scene(ctx, ship, 4000, 0, 4000);
+        TestPlaces.scene(ctx, ship, 4000, 0, 4000);
         ship.putDouble("simVX", 6);
         ship.putDouble("simSpinYaw", 20);
-        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
+        TestVessels.add(server, ship);
         // Until it has moved through space past where a second of its speed takes it.
         TestWaits.until(ctx, () -> WorldStore.get(server).repository().find(id).getDoubleOr("simX", 4000) > 4000 + 6 * .05 * 20, () ->
         {
@@ -127,7 +130,7 @@ public final class FlightPhysicsGameTest
             }
             finally
             {
-                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
+                TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
             }
         });
     }
@@ -138,7 +141,7 @@ public final class FlightPhysicsGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var anchor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var anchor = TestPlaces.ground(ctx, 96);
         var base = new BlockPos(anchor.getX(), 96, anchor.getZ());
         var helm = ShipTestFixture.build(level, base);
         var ship = new CompoundTag();
@@ -147,10 +150,10 @@ public final class FlightPhysicsGameTest
         ship.putString("dimension", TravelService.SPACE.identifier().toString());
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", helm.asLong());
-        com.nullandkale.nullspace.testing.TestPlaces.scene(ctx, ship, -5000, 0, 5000);
+        TestPlaces.scene(ctx, ship, -5000, 0, 5000);
         ship.putDouble("simVX", 3);
         ship.putDouble("simSpinYaw", 15);
-        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
+        TestVessels.add(server, ship);
         // Braking begins (the speed falls below 3) without stopping the ship in a tick; then the computer brings speed and spin to rest.
         TestWaits.until(ctx, () -> speed(WorldStore.get(server).repository().find(id)) < 3, () ->
         {
@@ -169,7 +172,7 @@ public final class FlightPhysicsGameTest
             }
             finally
             {
-                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
+                TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(id));
             }
         });
     }

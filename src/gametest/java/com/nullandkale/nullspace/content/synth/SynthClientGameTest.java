@@ -12,6 +12,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.BlockHitResult;
+
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** The Synth block's screen changes its patch, Play makes real sound on the client, and a cue sent to the player plays too. */
 public final class SynthClientGameTest implements FabricClientGameTest
@@ -32,8 +35,8 @@ public final class SynthClientGameTest implements FabricClientGameTest
             });
             ClientWaits.chunksRendered(world.getConnection());
             c.getInput().lookAt(synth[0]);
-            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(synth[0]));
-            c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
+            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(synth[0]));
+            c.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("SYNTH"));
             c.takeScreenshot("nullspace-synth-screen");
             // The first [+] on the screen raises the tone's pitch by a semitone.

@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Generated builds never pay out valuable blocks when torn apart. */
@@ -24,7 +25,7 @@ public final class GenerationPaletteGameTest
 
     private static BlockState block(GameTestHelper ctx, String id)
     {
-        var key = net.minecraft.resources.Identifier.parse("minecraft:" + id);
+        var key = Identifier.parse("minecraft:" + id);
         ctx.assertTrue(BuiltInRegistries.BLOCK.containsKey(key), "No block " + id);
         return BuiltInRegistries.BLOCK.getValue(key).defaultBlockState();
     }

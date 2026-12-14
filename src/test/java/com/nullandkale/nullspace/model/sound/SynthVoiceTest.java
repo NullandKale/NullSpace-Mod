@@ -1,5 +1,8 @@
 package com.nullandkale.nullspace.model.sound;
 
+import java.io.ByteArrayOutputStream;
+import java.util.stream.IntStream;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -9,7 +12,7 @@ class SynthVoiceTest
     /** Renders a voice to the end, or for {@code seconds}, in the stream's tenth-of-a-second chunks. */
     private static short[] render(SynthVoice voice, double seconds)
     {
-        var out = new java.io.ByteArrayOutputStream();
+        var out = new ByteArrayOutputStream();
         var chunk = new short[SynthVoice.RATE / 10];
         int total = 0;
         while (total < seconds * SynthVoice.RATE)
@@ -39,7 +42,7 @@ class SynthVoiceTest
         var samples = render(voice, 10);
         assertTrue(voice.finished());
         assertEquals(patch.length() * SynthVoice.RATE, samples.length, SynthVoice.RATE * .02, "It lasts its attack, hold and release");
-        assertTrue(java.util.stream.IntStream.range(0, samples.length).map(i -> Math.abs(samples[i])).max().orElse(0) > 10000, "It is audible");
+        assertTrue(IntStream.range(0, samples.length).map(i -> Math.abs(samples[i])).max().orElse(0) > 10000, "It is audible");
     }
 
     @Test
@@ -80,7 +83,7 @@ class SynthVoiceTest
     {
         var voice = new SynthVoice(SynthPatch.parse("tone square 600; env 0.001 0 0.05; pulse 4 0.5; loop on"), 4);
         var samples = render(voice, 2);
-        long silent = java.util.stream.IntStream.range(0, samples.length).filter(i -> Math.abs(samples[i]) < 2000).count();
+        long silent = IntStream.range(0, samples.length).filter(i -> Math.abs(samples[i]) < 2000).count();
         assertEquals(.5, silent / (double) samples.length, .1, "About half the time it is off");
     }
 

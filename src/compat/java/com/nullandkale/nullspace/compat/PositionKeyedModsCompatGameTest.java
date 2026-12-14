@@ -2,6 +2,9 @@ package com.nullandkale.nullspace.compat;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.travel.EntityTravelGameTest;
+import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestVessels;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 import java.util.function.BiConsumer;
@@ -16,8 +19,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 
+import com.supermartijn642.chunkloaders.ChunkLoaderBlockEntity;
 import com.supermartijn642.chunkloaders.capability.ChunkLoadingCapability;
 import com.supermartijn642.movingelevators.elevator.ElevatorGroupCapability;
 
@@ -53,7 +58,7 @@ public final class PositionKeyedModsCompatGameTest
             throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
         var make = ModCompatGameTest.bed(ctx, slot);
-        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var start = bed.floor().getFirst();
@@ -74,7 +79,7 @@ public final class PositionKeyedModsCompatGameTest
     {
         var level = site.level();
         level.getServer().getPlayerList().remove(site.bed().player());
-        com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(site.bed().shipId()));
+        TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(site.bed().shipId()));
         ModCompatGameTest.conclude(ctx, "position-" + name, notes, anomalies);
     }
 
@@ -110,7 +115,7 @@ public final class PositionKeyedModsCompatGameTest
             var uid = placed.get().getWaystoneUid();
             // The pinned mod's createBoundScroll helper constructs a warp scroll instead.
             // Bind the actual registered item, and prove the reference works before travel.
-            var bound = new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("waystones:bound_scroll")));
+            var bound = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("waystones:bound_scroll")));
             WaystonesAPI.setBoundWaystone(bound, placed.get());
             var originalBinding = WaystonesAPI.getBoundWaystone(site.bed().player(), bound);
             ctx.assertTrue(originalBinding.isPresent() && originalBinding.get().isValid() && originalBinding.get().getWaystoneUid().equals(uid) && originalBinding.get().getPos().equals(site.spot()) && originalBinding.get().getDimension() == level.dimension(), "The scroll must resolve to the actual waystone base before the trip");
@@ -119,11 +124,11 @@ public final class PositionKeyedModsCompatGameTest
             notes.add("database held " + known + " waystone(s) before the trip");
             ctx.runAfterDelay(20, () ->
             {
-                var previous = com.nullandkale.nullspace.gameplay.travel.TravelService.failureInjector;
+                var previous = TravelService.failureInjector;
                 boolean[] reachedSpace = {false};
                 try
                 {
-                    com.nullandkale.nullspace.gameplay.travel.TravelService.failureInjector = stage ->
+                    TravelService.failureInjector = stage ->
                     {
                         previous.accept(stage);
                         if (!stage.equals("COMMITTED") || site.bed().player().level() != site.bed().space())
@@ -139,7 +144,7 @@ public final class PositionKeyedModsCompatGameTest
                 }
                 finally
                 {
-                    com.nullandkale.nullspace.gameplay.travel.TravelService.failureInjector = previous;
+                    TravelService.failureInjector = previous;
                 }
                 if (!reachedSpace[0])
                     anomalies.put("orbit check", "The identity assertion must actually run in space");
@@ -174,7 +179,7 @@ public final class PositionKeyedModsCompatGameTest
                 anomalies.put("(placing)", problem);
             var chunk = ChunkPos.containing(site.spot());
             var owner = site.bed().player().getUUID();
-            var loader = level.getBlockEntity(site.spot()) instanceof com.supermartijn642.chunkloaders.ChunkLoaderBlockEntity entity ? entity : null;
+            var loader = level.getBlockEntity(site.spot()) instanceof ChunkLoaderBlockEntity entity ? entity : null;
             notes.add("loader block entity: " + (loader == null ? "missing" : "owner " + (loader.hasOwner() ? loader.getOwner() : "none")));
             // A loader only holds its chunk for an owner who is active, as a player in the world is.
             notes.add("owner made active: " + ChunkLoadingCapability.get(level).castServer().togglePlayerActivity(owner, true));

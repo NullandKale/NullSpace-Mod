@@ -6,9 +6,12 @@ import com.nullandkale.nullspace.gameplay.docking.DockingTargets;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.worldgen.encounters.SpacePopulation;
+import com.nullandkale.nullspace.worldgen.sites.TerraHarbor;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -28,7 +31,7 @@ public record ShipDestination(Kind kind, String reference, BlockPos port, String
         return UUID.nameUUIDFromBytes((kind + ":" + reference + ":" + port.asLong()).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    public static ShipDestination region(net.minecraft.server.MinecraftServer server, String address)
+    public static ShipDestination region(MinecraftServer server, String address)
     {
         var region = LocalSpaces.get(server, address);
         return new ShipDestination(Kind.REGION, address, BlockPos.ZERO, address, region.systemName() + " / " + region.name(), "Orbit");
@@ -105,7 +108,7 @@ public record ShipDestination(Kind kind, String reference, BlockPos port, String
         // last, so a long list that a screen cuts short loses them before any place that can be reached.
         var server = player.level().getServer();
         for (var region : LocalSpaces.destinations(server))
-            for (var site : com.nullandkale.nullspace.worldgen.encounters.SpacePopulation.unbuilt(server, region.id()))
+            for (var site : SpacePopulation.unbuilt(server, region.id()))
                 result.add(new ShipDestination(Kind.VESSEL, PLANNED + site.id(), BlockPos.ZERO, region.id(), site.name(), (site.role().equals("orbital") ? "Station" : "Ship") + ": charted"));
         // So are the pads that are built on first need: a planet's landing pad (made when someone first jumps there) and the Terra Harbor (made for the first
         // rescue). Choosing one builds it then, so a course can end by landing on it.
@@ -137,10 +140,10 @@ public record ShipDestination(Kind kind, String reference, BlockPos port, String
             return chosen;
         if (chosen.kind() != Kind.PAD)
             return region(server, chosen.region());
-        java.util.function.Predicate<PadRegistry.Pad> built;
+        Predicate<PadRegistry.Pad> built;
         if (chosen.reference().equals(PLANNED_HARBOR))
         {
-            com.nullandkale.nullspace.worldgen.sites.TerraHarbor.ensure(server);
+            TerraHarbor.ensure(server);
             built = pad -> pad.name().equals(HARBOR);
         }
         else

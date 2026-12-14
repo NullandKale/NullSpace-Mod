@@ -2,14 +2,21 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
+import com.nullandkale.nullspace.worldgen.shipgen.Spec;
 import com.nullandkale.nullspace.worldgen.stations.EncounterStations;
+import com.nullandkale.nullspace.worldgen.stations.StationPlanner;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
+import com.nullandkale.nullspace.worldgen.stations.StationStructure;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.Blocks;
 
 /** A player's station plans (docs/design/stations.md#building-a-station): each design a harbor, clear of the platform; and the cores of the world's stations. */
@@ -21,7 +28,7 @@ public final class StationPlansGameTest
         for (var design : StationPlans.Design.values())
             for (int station = 0; station < 3; station++)
             {
-                long id = UUID.nameUUIDFromBytes((design + "-" + station).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString().hashCode() * 31L;
+                long id = UUID.nameUUIDFromBytes((design + "-" + station).getBytes(StandardCharsets.UTF_8)).toString().hashCode() * 31L;
                 var specs = new ArrayList<StationSpec>();
                 for (int attempt = 0; attempt < StationPlans.ATTEMPTS; attempt++)
                     specs.add(new StationSpec(design.maker, StationSpec.Purpose.HARBOR, StationSpec.Size.LARGE, StationSpec.Condition.OPERATIONAL, id + attempt));
@@ -38,9 +45,9 @@ public final class StationPlansGameTest
                 var hall = planned.room(plan.arrival());
                 ctx.assertTrue(socket != null && WarpCores.lit(planned.blocks().blocks().get(socket)) && planned.rooms().get(hall.id()).containsKey(socket), what + " has the socket for its lit warp core in the arrival hall");
                 ctx.assertTrue(planned.blocks().blocks().get(planned.blocks().core()).is(ModBlocks.STATION_CORE) && planned.rooms().get(hall.id()).containsKey(planned.blocks().core()), what + " has its Station Core in the arrival hall");
-                int shared = planned.rooms().values().stream().mapToInt(java.util.Map::size).sum();
+                int shared = planned.rooms().values().stream().mapToInt(Map::size).sum();
                 ctx.assertTrue(shared >= planned.blocks().blocks().size(), what + " shares every block among its rooms");
-                ctx.assertTrue(StationPlans.next(new net.minecraft.nbt.CompoundTag(), planned).equals(java.util.List.of(hall)), what + " builds its arrival hall first");
+                ctx.assertTrue(StationPlans.next(new CompoundTag(), planned).equals(List.of(hall)), what + " builds its arrival hall first");
                 for (var room : plan.rooms())
                     ctx.assertTrue(StationPlans.cost(room) == (room.w() * room.d() >= 150 ? 2 : 1), what + " prices its rooms by size");
             }
@@ -65,7 +72,7 @@ public final class StationPlansGameTest
                 }
         }
         ctx.assertTrue(cores > 0, "The world's stations carry warp cores in their engineering rooms");
-        var operational = com.nullandkale.nullspace.worldgen.stations.StationStructure.build(com.nullandkale.nullspace.worldgen.stations.StationPlanner.generate(new StationSpec(com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker.HALCYON, StationSpec.Purpose.RESEARCH, StationSpec.Size.LARGE, StationSpec.Condition.OPERATIONAL, 7919)));
+        var operational = StationStructure.build(StationPlanner.generate(new StationSpec(Spec.Maker.HALCYON, StationSpec.Purpose.RESEARCH, StationSpec.Size.LARGE, StationSpec.Condition.OPERATIONAL, 7919)));
         var core = operational.blocks().entrySet().stream().filter(e -> e.getValue().is(WarpCores.WARP_CORE)).findFirst();
         ctx.assertTrue(core.isEmpty() || operational.blocks().getOrDefault(core.get().getKey().above(), Blocks.AIR.defaultBlockState()).is(Blocks.GLASS), "An operational station's core rises through a glass shaft");
         ctx.succeed();

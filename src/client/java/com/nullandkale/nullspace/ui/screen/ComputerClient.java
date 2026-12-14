@@ -1,9 +1,11 @@
 package com.nullandkale.nullspace.ui.screen;
 
 import com.nullandkale.nullspace.gameplay.computer.ComputerService;
+import com.nullandkale.nullspace.model.computer.KeyboardPackets;
 import com.nullandkale.nullspace.ui.terminal.StreamTerminal;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.UUID;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -13,7 +15,7 @@ public final class ComputerClient
     private record Pending(UUID session, String text)
     {}
 
-    private static final java.util.ArrayDeque<Pending> PENDING = new java.util.ArrayDeque<>();
+    private static final ArrayDeque<Pending> PENDING = new ArrayDeque<>();
     private static UUID session;
     private static StreamTerminal device;
     private static TerminalScreen screen;
@@ -43,7 +45,7 @@ public final class ComputerClient
                     int queued = PENDING.stream().mapToInt(q -> q.text.length()).sum();
                     if (queued + text.length() > 32768)
                         return;
-                    for (var packet : com.nullandkale.nullspace.model.computer.KeyboardPackets.split(text))
+                    for (var packet : KeyboardPackets.split(text))
                         PENDING.addLast(new Pending(id, packet));
                 });
                 screen = new TerminalScreen(device, () ->
@@ -52,7 +54,7 @@ public final class ComputerClient
                     {
                         var key = PENDING.removeFirst();
                         var batch = new StringBuilder(key.text);
-                        while (!PENDING.isEmpty() && PENDING.getFirst().session.equals(key.session) && batch.length() + PENDING.getFirst().text.length() <= com.nullandkale.nullspace.model.computer.KeyboardPackets.MAX_LENGTH)
+                        while (!PENDING.isEmpty() && PENDING.getFirst().session.equals(key.session) && batch.length() + PENDING.getFirst().text.length() <= KeyboardPackets.MAX_LENGTH)
                             batch.append(PENDING.removeFirst().text);
                         ClientPlayNetworking.send(new ComputerService.Input(key.session, batch.toString(), false));
                     }

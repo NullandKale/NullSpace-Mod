@@ -1,20 +1,27 @@
 package com.nullandkale.nullspace.compat;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.pads.PadFloor;
 import com.nullandkale.nullspace.gameplay.travel.EntityTravelGameTest;
+import com.nullandkale.nullspace.testing.TestVessels;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -35,7 +42,7 @@ public final class ModBehaviorGameTest
             throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
         var make = ModCompatGameTest.bed(ctx, 70);
-        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
@@ -66,7 +73,7 @@ public final class ModBehaviorGameTest
             ctx.assertTrue(filled[0] > 0, "The container sweep must actually fill inventory slots");
             var notes = List.of(states.size() + " container candidates, " + filled[0] + " slots filled with " + ContainerFill.pool(spaces).size() + " kinds of item");
             level.getServer().getPlayerList().remove(bed.player());
-            com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+            TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
             ModCompatGameTest.conclude(ctx, "containers", notes, anomalies);
         });
     }
@@ -79,7 +86,7 @@ public final class ModBehaviorGameTest
     /** Full glass walls isolate each two-block-high fixture from fluid flow and neighboring variants. */
     private static final BlockState WALL = Blocks.STAINED_GLASS.red().defaultBlockState();
 
-    private static void place(ServerLevel level, net.minecraft.server.level.ServerPlayer player, List<Slot> slots, Map<BlockPos, BlockState> walls)
+    private static void place(ServerLevel level, ServerPlayer player, List<Slot> slots, Map<BlockPos, BlockState> walls)
     {
         for (var slot : slots)
         {
@@ -128,7 +135,7 @@ public final class ModBehaviorGameTest
             var data = ModCompatGameTest.data(level, slot.pos());
             if (data != null)
                 text.append(' ').append(data);
-            for (var direction : net.minecraft.core.Direction.values())
+            for (var direction : Direction.values())
                 text.append(' ').append(BuiltInRegistries.BLOCK.getKey(level.getBlockState(slot.pos().relative(direction)).getBlock()).getPath());
             results.add(text.toString());
         }
@@ -167,7 +174,7 @@ public final class ModBehaviorGameTest
             throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
         var make = ModCompatGameTest.bed(ctx, 71);
-        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
@@ -188,7 +195,7 @@ public final class ModBehaviorGameTest
                     if (!(state.isRandomlyTicking() || state.hasBlockEntity() || !state.getFluidState().isEmpty()))
                         continue;
                     // A trapdoor framed on four sides must be shut and dry to count as sealed, so open and waterlogged ones are refused, as with any trapdoor.
-                    if (state.getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock && (state.getValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN) || state.getValue(net.minecraft.world.level.block.TrapDoorBlock.WATERLOGGED)))
+                    if (state.getBlock() instanceof TrapDoorBlock && (state.getValue(TrapDoorBlock.OPEN) || state.getValue(TrapDoorBlock.WATERLOGGED)))
                         continue;
                     considered++;
                     BlockPos spot = null;
@@ -244,7 +251,7 @@ public final class ModBehaviorGameTest
             {
                 var at = new BlockPos(x, y, z);
                 var state = level.getBlockState(at);
-                if (com.nullandkale.nullspace.gameplay.pads.PadFloor.is(state))
+                if (PadFloor.is(state))
                     continue;
                 var names = new TreeSet<String>();
                 for (var slot : slots)
@@ -264,7 +271,7 @@ public final class ModBehaviorGameTest
             if (compared[0] == 0 || compared[1] == 0)
                 anomalies.put("(coverage)", "Both the stable-tick and survival comparisons must execute on actual supported states");
             level.getServer().getPlayerList().remove(bed.player());
-            com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+            TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
             ModCompatGameTest.conclude(ctx, "behavior", notes, anomalies);
             return;
         }
@@ -289,7 +296,7 @@ public final class ModBehaviorGameTest
             var survivedAlone = new HashSet<Integer>();
             for (int i = 0; i < slots.size(); i++)
                 // Leaves that are not persistent are meant to decay, at random, so lasting 40 ticks says nothing about them.
-                if (level.getBlockState(slots.get(i).pos()).is(slots.get(i).state().getBlock()) && !(slots.get(i).state().hasProperty(net.minecraft.world.level.block.LeavesBlock.PERSISTENT) && !slots.get(i).state().getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT)))
+                if (level.getBlockState(slots.get(i).pos()).is(slots.get(i).state().getBlock()) && !(slots.get(i).state().hasProperty(LeavesBlock.PERSISTENT) && !slots.get(i).state().getValue(LeavesBlock.PERSISTENT)))
                     survivedAlone.add(i);
             reset(level, slots, walls);
             place(level, bed.player(), slots, walls);

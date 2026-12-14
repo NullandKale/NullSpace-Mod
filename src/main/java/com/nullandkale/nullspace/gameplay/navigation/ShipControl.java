@@ -3,8 +3,13 @@ package com.nullandkale.nullspace.gameplay.navigation;
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineMenus;
+import com.nullandkale.nullspace.core.Jitter;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Requests;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.navigation.ControllerPackets.Input;
@@ -34,6 +39,7 @@ import java.util.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -46,8 +52,8 @@ public final class ShipControl
     {
         SELECT, LAUNCH, JUMP, LAND, DOCK, UNDOCK, PILOT, CAMERA, // flight and docking
         ADVANCED, CLOSE_DOORS, AIRLOCK, // the advanced screen, doors and the airlock
-        DEPLOY, WAYPOINT, ACCEPT, DECLINE, CANCEL, // stations and requests
-        REFRESH, CLOSE, INSPECT, SHOWCASE, EXPLAIN, SHOW_PROBLEM, // the screen and diagnostics
+        DEPLOY, ACCEPT, DECLINE, CANCEL, // stations and requests
+        REFRESH, CLOSE, INSPECT, EXPLAIN, SHOW_PROBLEM, // the screen and diagnostics
         INVESTIGATE, RESUME, // journeys
         REVIEW_LOOSE_BLOCKS, CONFIRM_LEAVE_BLOCKS, // loose blocks
         ENGAGE, DISENGAGE, MARK, // courses
@@ -81,7 +87,7 @@ public final class ShipControl
         }
     }
 
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Session>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-control", server -> new java.util.HashMap<>()));
+    static final ServerSystem<Map<UUID, Session>> KEY = ServerSystems.register(ServerSystem.holding("ship-control", server -> new HashMap<>()));
 
     /** The player's live ship controller session, or null: the one a controller screen must show to be served. */
     /** How many controller inputs the server has handled for a player's controller session, refused ones included; 0 without a session. */
@@ -230,7 +236,7 @@ public final class ShipControl
             String label = action.get().name().toLowerCase(Locale.ROOT);
             label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
             session.message = reason.isEmpty() ? label + " is ready now. Press it again to start." : label + " blocked: " + reason;
-            p.sendSystemMessage(net.minecraft.network.chat.Component.literal(session.message));
+            p.sendSystemMessage(Component.literal(session.message));
             return session.message;
         }
         if (session.scanner && !Set.of(Action.SELECT, Action.REFRESH, Action.ADVANCED).contains(packet.action()))
@@ -289,8 +295,8 @@ public final class ShipControl
                             else
                                 result = PlanetApproach.begin(p, ship, target, false);
                         }
-                        case CLAIM -> result = com.nullandkale.nullspace.gameplay.claims.ShipClaims.claim(p, ship);
-                        case UNCLAIM -> result = com.nullandkale.nullspace.gameplay.claims.ShipClaims.unclaim(p, ship);
+                        case CLAIM -> result = ShipClaims.claim(p, ship);
+                        case UNCLAIM -> result = ShipClaims.unclaim(p, ship);
                         case EMERGENCY_LAND ->
                         {
                             int now = p.level().getServer().getTickCount();
@@ -324,8 +330,8 @@ public final class ShipControl
                                 var port = target.port();
                                 var docking = ship;
                                 String[] said = {"The ship's hull is still loading: docking is requested as soon as it has."};
-                                com.nullandkale.nullspace.core.operations.Requests.whenReady(p, q -> said[0] = DockingManeuver.request(q, docking, reference, port).message(), q ->
-                                {}, (q, refused) -> q.sendSystemMessage(net.minecraft.network.chat.Component.literal(refused.getMessage())));
+                                Requests.whenReady(p, q -> said[0] = DockingManeuver.request(q, docking, reference, port).message(), q ->
+                                {}, (q, refused) -> q.sendSystemMessage(Component.literal(refused.getMessage())));
                                 result = said[0];
                             }
                         }
@@ -354,7 +360,6 @@ public final class ShipControl
                             StationDeployment.start(p, ship);
                             result = "Station construction started";
                         }
-                        case WAYPOINT, SHOWCASE -> result = "Stations are discovered automatically. Choose Destination > Ports.";
                         case REFRESH -> result = "Destinations refreshed";
                         case REVIEW_LOOSE_BLOCKS ->
                         {
@@ -423,7 +428,7 @@ public final class ShipControl
     {
         PayloadTypeRegistry.clientboundPlay().register(View.TYPE, View.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Input.TYPE, Input.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (packet, context) -> context.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(context.server(), context.player().getUUID(), () ->
+        ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (packet, context) -> context.server().execute(() -> Jitter.inOrder(context.server(), context.player().getUUID(), () ->
         {
             try
             {

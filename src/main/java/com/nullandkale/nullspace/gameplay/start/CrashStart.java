@@ -1,12 +1,16 @@
 package com.nullandkale.nullspace.gameplay.start;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.content.BrokenMachines;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.crew.ShipRespawns;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.ownership.CrewRelease;
+import com.nullandkale.nullspace.gameplay.ship.ShipIntegrity;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.shipyard.RoomEntities;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
@@ -21,10 +25,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -144,7 +152,7 @@ public final class CrashStart
             }
             player.addTag(SpaceStart.SUPPLIES);
         }
-        com.nullandkale.nullspace.gameplay.crew.ShipRespawns.bindStart(player, ship);
+        ShipRespawns.bindStart(player, ship);
         unlockRecipes(player);
         player.setAirSupply(player.getMaxAirSupply());
         server.getPlayerList().saveAll();
@@ -207,7 +215,7 @@ public final class CrashStart
             if (preset.planned())
             {
                 allocated.putBoolean("generatedRooms", true);
-                com.nullandkale.nullspace.gameplay.shipyard.RoomEntities.spawn(level, base, ShipBlueprints.points(preset));
+                RoomEntities.spawn(level, base, ShipBlueprints.points(preset));
                 allocated.putBoolean("roomEntities", true);
             }
             SystemsUpgrade.upgrade(level, allocated);
@@ -218,7 +226,7 @@ public final class CrashStart
         });
         construction.commitNow();
         var landed = store.repository().find(shipId);
-        com.nullandkale.nullspace.gameplay.ship.ShipIntegrity.stamp(level, WorldStore.pos(landed, "controller"), shipId);
+        ShipIntegrity.stamp(level, WorldStore.pos(landed, "controller"), shipId);
         return landed;
     }
 
@@ -276,7 +284,7 @@ public final class CrashStart
         else
         {
             for (var at : BlockPos.betweenClosed(WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max()))
-                if (com.nullandkale.nullspace.content.BrokenMachines.broken(level.getBlockState(at)))
+                if (BrokenMachines.broken(level.getBlockState(at)))
                     points.add(at.immutable());
         }
         return points.stream().min(Comparator.comparingDouble(p -> p.distSqr(from))).orElse(null);
@@ -313,9 +321,9 @@ public final class CrashStart
      * has no wall for is dropped at the helm instead.
      */
     /** The kit by the helm, in its order along the wall: water and lava make cobblestone, the sapling in the dirt makes wood. */
-    public static List<net.minecraft.world.item.Item> kit()
+    public static List<Item> kit()
     {
-        return List.of(net.minecraft.world.item.Items.WATER_BUCKET, net.minecraft.world.item.Items.LAVA_BUCKET, net.minecraft.world.item.Items.OAK_SAPLING, net.minecraft.world.item.Items.DIRT);
+        return List.of(Items.WATER_BUCKET, Items.LAVA_BUCKET, Items.OAK_SAPLING, Items.DIRT);
     }
 
     /** Marks the kit's frames among the ship's own furnishings (a farm room has frames of dirt and water too). */
@@ -353,10 +361,10 @@ public final class CrashStart
         {
             if (i >= chosen.size())
             {
-                level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, helm.getX() + .5, helm.getY() + .5, helm.getZ() + .5, items.get(i)));
+                level.addFreshEntity(new ItemEntity(level, helm.getX() + .5, helm.getY() + .5, helm.getZ() + .5, items.get(i)));
                 continue;
             }
-            var frame = new net.minecraft.world.entity.decoration.ItemFrame(level, chosen.get(i), faces.get(chosen.get(i)));
+            var frame = new ItemFrame(level, chosen.get(i), faces.get(chosen.get(i)));
             frame.setItem(items.get(i));
             frame.addTag(KIT_FRAME);
             level.addFreshEntity(frame);
@@ -385,7 +393,7 @@ public final class CrashStart
         var levelKey = PlanetSurfaces.dimension(server, record.getStringOr("planet", LocalSpaces.HOME));
         if (levelKey != null && server.getLevel(levelKey) != null)
             level = server.getLevel(levelKey);
-        var corner = level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD) ? level.getRespawnData().pos() : PlanetSurfaces.landingSite(level);
+        var corner = level.dimension().equals(Level.OVERWORLD) ? level.getRespawnData().pos() : PlanetSurfaces.landingSite(level);
         level.getChunk(corner.getX() >> 4, corner.getZ() >> 4);
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, corner.getX(), corner.getZ());
         player.teleportTo(level, corner.getX() + .5, y, corner.getZ() + .5, Set.of(), 0, 0, true);

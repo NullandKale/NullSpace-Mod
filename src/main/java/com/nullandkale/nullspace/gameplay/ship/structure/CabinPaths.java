@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
  * Bounded standing-player traversal; collision geometry handles full blocks, stairs and slabs.
@@ -124,7 +125,7 @@ public final class CabinPaths
         // A floor hatch can be stepped through; a high roof hatch needs a climbable route.
         if (hatch.getY() > feet + 1.25 && !climbable(level, p))
             return false;
-        var hit = level.clip(new ClipContext(eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+        var hit = level.clip(new ClipContext(eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(hatch);
     }
 

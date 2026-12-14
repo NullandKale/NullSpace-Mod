@@ -7,7 +7,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StairBlock;
 
 /**
- * The rooms only a hab has (see {@code docs/design/hab-room-catalog.md}): the homes of the crew, their shrine, the power plant, the shaft
+ * The rooms only a hab has (see {@code docs/design/habs.md}): the homes of the crew, their shrine, the power plant, the shaft
  * to the seam, the bees and the room the whole hab is run from. They are as large as a hab's rooms are, so each repeats its bays.
  */
 final class RoomsHab

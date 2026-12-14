@@ -1,8 +1,11 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
+import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 
+import java.util.Locale;
 import java.util.Set;
 
 import net.minecraft.nbt.CompoundTag;
@@ -43,17 +46,17 @@ public record TripPresentation(Phase phase, String title, String hint)
                 return new TripPresentation(Phase.ARRIVAL_READY, "Arrival ready", NavigationService.crewAboard(player.level(), ship) ? "Waiting for the current transfer to finish. Arrival retries automatically." : "Return everyone to safe cabins. Arrival continues automatically.");
             int seconds = Math.max(0, (journey.getIntOr("duration", 0) - journey.getIntOr("elapsed", 0) + 19) / 20);
             boolean signal = JourneyService.contact(ship);
-            return new TripPresentation(signal ? Phase.SIGNAL : Phase.CRUISING, "FTL: " + seconds / 60 + ":" + String.format(java.util.Locale.ROOT, "%02d", seconds % 60) + " remaining", signal ? !JourneyService.resolving(server, ship) ? "Optional signal available. Ignore it to keep travelling." : "Signal resolving. Visit signal goes to it as soon as it has resolved." : "Stay aboard; you can move around. Arrival is automatic.");
+            return new TripPresentation(signal ? Phase.SIGNAL : Phase.CRUISING, "FTL: " + seconds / 60 + ":" + String.format(Locale.ROOT, "%02d", seconds % 60) + " remaining", signal ? !JourneyService.resolving(server, ship) ? "Optional signal available. Ignore it to keep travelling." : "Signal resolving. Visit signal goes to it as soon as it has resolved." : "Stay aboard; you can move around. Arrival is automatic.");
         }
         if (PlanetApproach.active(ship))
         {
-            String planet = com.nullandkale.nullspace.model.galaxy.LocalSpaces.get(server, com.nullandkale.nullspace.model.galaxy.LocalSpaces.address(ship)).name();
+            String planet = LocalSpaces.get(server, LocalSpaces.address(ship)).name();
             return PlanetApproach.emergency(ship) ? new TripPresentation(Phase.APPROACH, "Falling toward " + planet, "No fuel to brake: brace for a crash landing. The bridge keeps its air.") : new TripPresentation(Phase.APPROACH, "Approaching " + planet, "Flying close before landing. Stop halts the approach.");
         }
         var dock = ship.getCompoundOrEmpty("dock");
         String dockState = dock.getStringOr("state", "");
         if (dockState.equals("CLAMPED"))
-            return com.nullandkale.nullspace.gameplay.docking.DockingManeuver.dockingOf(server, id).isPresent() || BuildJournal.pending(server, id) || TransferLocks.inTransit(server, ship) || CourseService.active(ship) ? new TripPresentation(Phase.CAPTURING, "Securing the docking connection", "Wait for the collar to be saved before boarding or continuing.") : new TripPresentation(Phase.CAPTURED, "Docked", JourneyService.active(ship) ? "Open the dock door to visit. Continue journey departs automatically." : "Open the connected dock door to board; return through the same port.");
+            return DockingManeuver.dockingOf(server, id).isPresent() || BuildJournal.pending(server, id) || TransferLocks.inTransit(server, ship) || CourseService.active(ship) ? new TripPresentation(Phase.CAPTURING, "Securing the docking connection", "Wait for the collar to be saved before boarding or continuing.") : new TripPresentation(Phase.CAPTURED, "Docked", JourneyService.active(ship) ? "Open the dock door to visit. Continue journey departs automatically." : "Open the connected dock door to board; return through the same port.");
         if (Set.of("SEPARATING", "UNDOCKING", "EMERGENCY_BACKOFF").contains(dockState))
             return new TripPresentation(Phase.DEPARTING, "Leaving the dock", "Backing away safely. Stay aboard until departure finishes.");
         if (!dockState.isEmpty())

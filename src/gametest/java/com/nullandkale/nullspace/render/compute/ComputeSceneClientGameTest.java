@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.render.compute;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
+import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.optics.SceneCamera;
 import com.nullandkale.nullspace.model.space.SpaceDefinition;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
@@ -10,13 +12,29 @@ import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.nbt.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.Vec3;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import org.joml.Matrix4f;
+import org.joml.Quaterniond;
+import org.joml.Vector3f;
 
 import static org.lwjgl.opengl.GL43C.*;
 
@@ -34,16 +52,16 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
 
     private static void saveStarFrame(String name, float[] pixels)
     {
-        var bytes = java.nio.ByteBuffer.allocate(pixels.length * Float.BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        var bytes = ByteBuffer.allocate(pixels.length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
         for (float value : pixels)
             bytes.putFloat(value);
         try
         {
-            java.nio.file.Files.write(java.nio.file.Path.of(name + ".f32"), bytes.array());
+            Files.write(Path.of(name + ".f32"), bytes.array());
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
     }
 
@@ -126,11 +144,11 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
     {
         for (long seed = 1; seed <= 12; seed++)
         {
-            var galaxy = com.nullandkale.nullspace.model.galaxy.GalaxyPlan.generate(seed);
+            var galaxy = GalaxyPlan.generate(seed);
             for (var zone : galaxy.zones())
-                SpaceDefinitionCodec.decode(com.nullandkale.nullspace.gameplay.navigation.StarSystems.scene(galaxy, zone));
+                SpaceDefinitionCodec.decode(StarSystems.scene(galaxy, zone));
         }
-        var galaxy = com.nullandkale.nullspace.model.galaxy.GalaxyPlan.generate(7);
+        var galaxy = GalaxyPlan.generate(7);
         int shot = 0;
         var zones = new ArrayList<String>();
         for (var system : galaxy.systems())
@@ -144,7 +162,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
             Vec3 toward = null;
             for (var zone : zones)
             {
-                var candidate = SpaceDefinitionCodec.decode(com.nullandkale.nullspace.gameplay.navigation.StarSystems.scene(galaxy, zone));
+                var candidate = SpaceDefinitionCodec.decode(StarSystems.scene(galaxy, zone));
                 check(!candidate.fields().isEmpty(), "Every orbit has rocks of its own: " + zone);
                 var volume = candidate.volumes().stream().filter(v -> v.id().endsWith(kind)).findFirst();
                 var body = candidate.bodies().stream().filter(b -> b.id().endsWith(kind)).findFirst();
@@ -328,7 +346,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
         boolean clouds = SpaceSettings.get().clouds;
         SpaceSettings.get().clouds = false;
         int width = 129, height = 97;
-        var projection = new org.joml.Matrix4f().perspective((float) Math.toRadians(70), (float) width / height, 1000000, .05f, true).lookAt(0, 0, 0, -1, 0, 0, 0, 1, 0);
+        var projection = new Matrix4f().perspective((float) Math.toRadians(70), (float) width / height, 1000000, .05f, true).lookAt(0, 0, 0, -1, 0, 0, 0, 1, 0);
         double[] contrast = new double[3];
         float[] clearSpace = null;
         try (var view = new SceneViewport(width, height))
@@ -353,7 +371,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
             }
         }
         SpaceSettings.get().clouds = clouds;
-        NullSpace.LOGGER.info("Atmosphere star contrast: {}", java.util.Arrays.toString(contrast));
+        NullSpace.LOGGER.info("Atmosphere star contrast: {}", Arrays.toString(contrast));
         check(contrast[0] > .01, "The night fixture contains visible star detail");
         check(contrast[1] < contrast[0] * .8 && contrast[1] > contrast[0] * .1, "Stars fade gradually through atmospheric twilight");
         check(contrast[2] < contrast[0] * .05, "Atmospheric daytime sky contains no bright star speckles");
@@ -363,7 +381,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
     {
         var sun = new SpaceDefinition.Body("sun", 0, new Vec3(0, 100, 100), Vec3.ZERO, 12, 0xffffd07a, 12, 0, 3, 0);
         var scene = frame(new SpaceDefinition("test:weather", 1, 42, 1, 0, List.of(sun), List.of(), List.of()), new int[32768]);
-        var projection = new org.joml.Matrix4f().perspective((float) Math.toRadians(70), 1, 1000000, .05f, true).lookAt(0, 0, 0, 0, 1, 1, 0, 1, 0);
+        var projection = new Matrix4f().perspective((float) Math.toRadians(70), 1, 1000000, .05f, true).lookAt(0, 0, 0, 0, 1, 1, 0, 1, 0);
         int pixel = (16 * 33 + 16) * 4;
         try (var view = new SceneViewport(33, 33))
         {
@@ -392,7 +410,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
             scene.getListOrEmpty("subjects").getCompound(0).orElseThrow().putDouble("pitch", 180);
             view.compute().surfaces(scene, Vec3.ZERO, projection);
             check(view.compute().inspectRadiance()[pixel] < thunder[pixel] * .1, "Nighttime storm skies must remain dark");
-            var level = net.minecraft.client.Minecraft.getInstance().level;
+            var level = Minecraft.getInstance().level;
             float oldRain = level.getRainLevel(1), oldThunder = level.getThunderLevel(1);
             try
             {
@@ -466,7 +484,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                         float[] reversedPrefix = reference.compute().inspectPrefixes();
                         for (int i = 0; i < prefix.length; i++)
                             check(Math.abs(prefix[i] - reversedPrefix[i]) < .004, "Overlapping volumes depend on definition order at " + i);
-                        var projection = new org.joml.Matrix4f().perspective((float) Math.toRadians(70), 65f / 49, 1000000, .05f, true).lookAt(0, 0, 0, 0, 0, 1, 0, 1, 0);
+                        var projection = new Matrix4f().perspective((float) Math.toRadians(70), 65f / 49, 1000000, .05f, true).lookAt(0, 0, 0, 0, 0, 1, 0, 1, 0);
                         view.compute().surfaces(scene, Vec3.ZERO, projection);
                         long reused = view.compute().historyReuses();
                         view.compute().surfaces(scene, Vec3.ZERO, projection);
@@ -483,7 +501,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                         view.compute().surfaces(switched, Vec3.ZERO, projection);
                         check(view.compute().historyResets() > channelResets, "Channel changes must reset history even at the same camera pose");
                         long fovResets = view.compute().historyResets();
-                        view.compute().surfaces(scene, Vec3.ZERO, new org.joml.Matrix4f().perspective((float) Math.toRadians(90), 65f / 49, 1000000, .05f, true).lookAt(0, 0, 0, 0, 0, 1, 0, 1, 0));
+                        view.compute().surfaces(scene, Vec3.ZERO, new Matrix4f().perspective((float) Math.toRadians(90), 65f / 49, 1000000, .05f, true).lookAt(0, 0, 0, 0, 0, 1, 0, 1, 0));
                         check(view.compute().historyResets() > fovResets, "FOV changes must reset history");
                         view.render(scene, 5, 0, 70);
                         view.render(scene, 10, 0, 70);
@@ -503,20 +521,20 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                     {
                         var planet = new SpaceDefinition.Body("stationary", 1, new Vec3(0, 0, 100), Vec3.ZERO, 25, 0xff2161aa, 0, 0, 4, 0);
                         var scene = frame(new SpaceDefinition("test:walk-bob", 1, 42, 1, 0, List.of(planet), List.of(), List.of()), new int[32768]);
-                        boolean zeroOne = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
-                        var nativeProjection = new org.joml.Matrix4f().perspective((float) Math.toRadians(70), 1, 1024, .05f, zeroOne);
-                        var nativeView = new org.joml.Matrix4f().rotationY((float) Math.PI);
+                        boolean zeroOne = RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
+                        var nativeProjection = new Matrix4f().perspective((float) Math.toRadians(70), 1, 1024, .05f, zeroOne);
+                        var nativeView = new Matrix4f().rotationY((float) Math.PI);
                         for (int i = 0; i < 12; i++)
                         {
                             float phase = i * (float) Math.PI / 6;
-                            var effects = new org.joml.Matrix4f().translate((float) Math.sin(phase) * .2f, -Math.abs((float) Math.cos(phase)) * .15f, 0).rotateZ((float) Math.sin(phase) * .05f).rotateX(Math.abs((float) Math.cos(phase)) * .04f);
-                            var original = new org.joml.Matrix4f(nativeProjection).mul(effects).mul(nativeView);
-                            var aligned = SceneCamera.compose(nativeProjection, new org.joml.Matrix4f(nativeProjection).mul(effects), nativeView, new org.joml.Quaterniond(), zeroOne);
+                            var effects = new Matrix4f().translate((float) Math.sin(phase) * .2f, -Math.abs((float) Math.cos(phase)) * .15f, 0).rotateZ((float) Math.sin(phase) * .05f).rotateX(Math.abs((float) Math.cos(phase)) * .04f);
+                            var original = new Matrix4f(nativeProjection).mul(effects).mul(nativeView);
+                            var aligned = SceneCamera.compose(nativeProjection, new Matrix4f(nativeProjection).mul(effects), nativeView, new Quaterniond(), zeroOne);
                             var shift = aligned.eyeOffset();
                             var eye = new Vec3(shift.x, shift.y, shift.z);
-                            var inverse = new org.joml.Matrix4f(original).invert();
-                            var near = inverse.transformProject(new org.joml.Vector3f(0, 0, 1));
-                            var far = inverse.transformProject(new org.joml.Vector3f(0, 0, .5f));
+                            var inverse = new Matrix4f(original).invert();
+                            var near = inverse.transformProject(new Vector3f(0, 0, 1));
+                            var far = inverse.transformProject(new Vector3f(0, 0, .5f));
                             var direction = far.sub(near).normalize();
                             double expected = SpaceShapes.intersect(eye, new Vec3(direction.x, direction.y, direction.z), planet, 0, 1e6);
                             scene.putDouble("cameraX", eye.x);
@@ -536,7 +554,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                         {
                             var scene = frame(new SpaceDefinition("test:stable-stars", 1, 42, 1, 0, List.of(), List.of(), List.of()), new int[32768]);
                             stars.render(scene, 0, 0, 70);
-                            var projection = new org.joml.Matrix4f().perspective((float) Math.toRadians(70), 65f / 49, 1000000, .05f, true).lookAt(0, 0, 0, 0, 0, 1, 0, 1, 0);
+                            var projection = new Matrix4f().perspective((float) Math.toRadians(70), 65f / 49, 1000000, .05f, true).lookAt(0, 0, 0, 0, 0, 1, 0, 1, 0);
                             stars.compute().surfaces(scene, Vec3.ZERO, projection);
                             float[] stable = stars.compute().inspectRadiance();
                             for (int f = 0; f < 4; f++)
@@ -568,7 +586,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                         int center = (24 * 65 + 32) * 4;
                         check(Math.abs(large.compute().inspectHits()[center] - 75) < .02, "GPU camera-relative precision must survive 1e11 origins");
                         var sunDirection = new Vec3(-60, 50, 60).normalize();
-                        var projection = new org.joml.Matrix4f().perspective((float) Math.toRadians(70), 65f / 49, 1000000, .05f, true).lookAt(0, 0, 0, (float) sunDirection.x, (float) sunDirection.y, (float) sunDirection.z, 0, 1, 0);
+                        var projection = new Matrix4f().perspective((float) Math.toRadians(70), 65f / 49, 1000000, .05f, true).lookAt(0, 0, 0, (float) sunDirection.x, (float) sunDirection.y, (float) sunDirection.z, 0, 1, 0);
                         large.compute().surfaces(scene, shift, projection);
                         float[] hit = large.compute().inspectHits();
                         check(hit[center + 1] == 1 && Math.abs(hit[center] - (new Vec3(-60, 50, 60).length() - 8)) < .03, "Nonzero body indices must retain std430 material/position offsets");
@@ -631,7 +649,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                 }
             });
             var surviving = new SceneViewport[1];
-            var reload = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<Void>>();
+            var reload = new AtomicReference<CompletableFuture<Void>>();
             context.runOnClient(client ->
             {
                 surviving[0] = new SceneViewport(81, 47);
@@ -700,7 +718,7 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                             quadAllocations[0] = benchmark[0].transformedQuadsCreated();
                             quadAllocations[1] = monitors[0].transformedQuadsCreated();
                             quadAllocations[2] = monitors[1].transformedQuadsCreated();
-                            check(java.util.Arrays.stream(quadAllocations).allMatch(n -> n > 0), "All three populated views must allocate actual transformed quads before reuse is checked");
+                            check(Arrays.stream(quadAllocations).allMatch(n -> n > 0), "All three populated views must allocate actual transformed quads before reuse is checked");
                         }
                         if (replay)
                         {
@@ -709,17 +727,17 @@ public final class ComputeSceneClientGameTest implements FabricClientGameTest
                     });
                     ClientWaits.timeline(context, 1, "the next moving view and alternate monitor capture");
                 }
-                var captured = new java.util.concurrent.atomic.AtomicBoolean();
-                context.runOnClient(client -> net.minecraft.client.Screenshot.takeScreenshot(benchmark[0].target, image ->
+                var captured = new AtomicBoolean();
+                context.runOnClient(client -> Screenshot.takeScreenshot(benchmark[0].target, image ->
                 {
                     try
                     {
                         image.writeToFile(client.gameDirectory.toPath().resolve("compute-populated-scene.png"));
                         captured.set(true);
                     }
-                    catch (java.io.IOException e)
+                    catch (IOException e)
                     {
-                        throw new java.io.UncheckedIOException(e);
+                        throw new UncheckedIOException(e);
                     }
                     finally
                     {

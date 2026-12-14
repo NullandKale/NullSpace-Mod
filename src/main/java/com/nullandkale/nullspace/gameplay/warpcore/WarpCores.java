@@ -6,7 +6,9 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
+import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
@@ -27,6 +29,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -205,7 +208,7 @@ public final class WarpCores
         var server = level.getServer();
         var box = WorldStore.bounds(s).box().inflate(1);
         boolean claimed = ShipClaims.claimed(server, s);
-        for (var p : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ServerPlayer.class, box))
+        for (var p : HullEntities.inBox(level, ServerPlayer.class, box))
             if (!claimed || ShipClaims.access(p, s) == ShipClaims.Access.CREW)
             {
                 p.addEffect(new MobEffectInstance(MobEffects.HASTE, EFFECT_TICKS, 0, true, true));
@@ -240,7 +243,7 @@ public final class WarpCores
         int room = ShipAir.roomNumber(level, s, at);
         var box = room < 0 ? new AABB(at).inflate(SPAWN_RANGE) : WorldStore.bounds(s).box();
         int count = 0;
-        for (var mob : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, box))
+        for (var mob : HullEntities.inBox(level, Mob.class, box))
             if (mob instanceof Stowaways.Breach && mob.isAlive() && (room < 0 || ShipAir.roomNumber(level, s, mob.blockPosition()) == room))
                 count++;
         return count;
@@ -282,7 +285,7 @@ public final class WarpCores
     /** A lit core has left its socket: the socket is cracked and lets monsters through until a block is put in it. Not when the world itself moves blocks. */
     static void broken(ServerLevel level, BlockPos pos, int color)
     {
-        if (TravelService.worldMutation() || com.nullandkale.nullspace.gameplay.station.StationService.placing() || level.getBlockState(pos).is(WARP_CORE))
+        if (TravelService.worldMutation() || StationService.placing() || level.getBlockState(pos).is(WARP_CORE))
             return;
         var s = station(level, pos);
         if (s == null || neutral(s))
@@ -301,7 +304,7 @@ public final class WarpCores
     }
 
     /** Steps every loaded cracked socket: one with a block put in it is sealed and forgotten; the rest let monsters through as a spawner does. */
-    static void crackTick(net.minecraft.server.MinecraftServer server)
+    static void crackTick(MinecraftServer server)
     {
         var pauses = CRACKS.state(server);
         for (var tag : WorldStore.get(server).ships())

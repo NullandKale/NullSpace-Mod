@@ -1,7 +1,10 @@
 package com.nullandkale.nullspace.worldgen.encounters;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 
 import java.util.*;
 
@@ -24,7 +27,7 @@ public final class SiteResetGameTest
         var server = ctx.getLevel().getServer();
         var space = server.getLevel(TravelService.SPACE);
         var store = WorldStore.get(server);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.space(server);
+        var base = TestPlaces.space(server);
         var ship = new CompoundTag();
         String id = UUID.randomUUID().toString();
         ship.putString("id", id);
@@ -35,7 +38,7 @@ public final class SiteResetGameTest
         ship.putInt("depth", 8);
         ship.putInt("height", 8);
         ship.putBoolean("salvage", true);
-        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
+        TestVessels.add(store, ship);
         // The derelict's hull, plus a chest a player left inside and a dropped item.
         for (int x = 0; x < 8; x++)
             for (int z = 0; z < 8; z++)
@@ -82,21 +85,21 @@ public final class SiteResetGameTest
 
         ctx.assertTrue(space.getBlockState(abandoned.base()).isAir(), "A reset removes the hull");
         ctx.assertTrue(space.getBlockState(abandoned.base().offset(3, 1, 3)).isAir(), "A reset removes containers players left inside");
-        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box()).isEmpty(), "A reset removes dropped items: " + com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box()));
+        ctx.assertTrue(HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box()).isEmpty(), "A reset removes dropped items: " + HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box()));
         ctx.assertTrue(store.repository().find(abandoned.ship().getStringOr("id", "")) == null && abandoned.site().getStringOr("state", "").equals("planned") && abandoned.site().getLongOr("resets", 0) == 1 && abandoned.site().getLongOr("seed", 42) != 42, "The site is planned again with a new seed, so population rebuilds a new variation");
         ctx.assertTrue(space.getBlockState(occupied.base()).is(Blocks.STONE_BRICKS) && occupied.site().getLongOr("seen", 0) == now, "A site with a player in its zone does not reset, and counts as just seen");
         ctx.assertTrue(space.getBlockState(claimed.base()).is(Blocks.STONE_BRICKS) && claimed.site().getStringOr("state", "").equals("claimed"), "A claimed derelict is a player's ship and never resets");
         ctx.assertTrue(space.getBlockState(fresh.base()).is(Blocks.STONE_BRICKS) && fresh.site().getStringOr("state", "").equals("placed"), "A site left recently waits for the full reset time");
 
         for (var s : List.of(occupied, claimed, fresh))
-            com.nullandkale.nullspace.testing.TestVessels.remove(store, s.ship());
+            TestVessels.remove(store, s.ship());
         for (var s : List.of(abandoned, occupied, claimed, fresh))
         {
             store.section("spacePopulation").remove(s.address());
             for (var at : BlockPos.betweenClosed(s.base(), s.base().offset(7, 7, 7)))
                 space.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
         }
-        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box().inflate(256)).forEach(ItemEntity::discard);
+        HullEntities.inBox(space, ItemEntity.class, WorldStore.bounds(abandoned.ship()).box().inflate(256)).forEach(ItemEntity::discard);
         ctx.succeed();
     }
 }

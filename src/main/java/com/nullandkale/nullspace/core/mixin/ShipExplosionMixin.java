@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.core.mixin;
 
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.combat.ShipCombat;
+import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 
 import java.util.List;
 
@@ -18,7 +20,7 @@ public abstract class ShipExplosionMixin
     @Inject(method = "calculateExplodedPositions", at = @At("RETURN"))
     private void nullspace$protectClaims(CallbackInfoReturnable<List<BlockPos>> ci)
     {
-        com.nullandkale.nullspace.gameplay.claims.ShipClaims.filter((ServerExplosion) (Object) this, ci.getReturnValue());
+        ShipClaims.filter((ServerExplosion) (Object) this, ci.getReturnValue());
     }
 
     @Inject(method = "explode", at = @At("RETURN"))
@@ -26,6 +28,6 @@ public abstract class ShipExplosionMixin
     {
         var explosion = (ServerExplosion) (Object) this;
         ShipCombat.localExplosion(explosion.level(), explosion.center(), explosion.radius(), explosion.getDirectSourceEntity());
-        com.nullandkale.nullspace.gameplay.systems.ShipAir.blast(explosion.level(), explosion.center(), explosion.radius());
+        ShipAir.blast(explosion.level(), explosion.center(), explosion.radius());
     }
 }

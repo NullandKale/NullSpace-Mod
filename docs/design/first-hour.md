@@ -1,6 +1,6 @@
 # The first hour: supplies, the start message and soft locks
 
-**Status (November 25): built** (chunk 6 of [the build plan](../development/first-hour-build-plan.md)), not yet playtested. The decisions below are the owner's, from the November 25 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Planets, ores, plants, fuel and mobs are in [planet resources](planet-resources.md); the stories this serves are in [player stories](player-stories.md). The build order is in [the build plan](../development/first-hour-build-plan.md).
+**Status (November 25): built** (chunk 6 of [the build plan](../history/first-hour-build-plan.md)), not yet playtested. The decisions below are the owner's, from the November 25 discussion. Anything marked *proposed* is Claude's proposal: it stands and gets built unless the owner changes it, now or after a playtest. Planets, ores, plants, fuel and mobs are in [planet resources](planet-resources.md); the stories this serves are in [player stories](player-stories.md). The build order is in [the build plan](../history/first-hour-build-plan.md).
 
 ## Decisions
 
@@ -108,10 +108,10 @@ From reading the starts, the respawn code and the recipes, and one run of the op
 
 | Need | Orbit start | Crash on a breathable planet | Crash on an airless planet |
 | --- | --- | --- | --- |
-| Wood | safe: the ship already flies, so nothing needs wood at first | safe: trees | safe: the world's alien trees (see below) |
+| Wood | safe: the ship already flies, so nothing needs wood at first | safe: trees | safe: the world's alien trees (December 7, see below) |
 | First tool | safe: tools in the ship | slow: punch a tree | slow: the first planks come from the grown tree |
 | Stone | safe: cobblestone in the ship | safe | safe once there is a pickaxe: the kit's water and lava make cobblestone |
-| Food | slow: 16 bread, then what the player finds | safe: animals and crops | slow: 16 bread and rotten flesh; the owner has set food aside for now |
+| Food | slow: 16 bread, then what the player finds | safe: animals and crops | safe since December 8: each airless type's berry bushes ([plants](planet-resources.md#plants)) |
 | Air | safe while fuel lasts | safe | slow: the cabin has air while fuel lasts (about 2.2 hours for a crashed Rivet Spark), then the suit |
 | Coming back after dying | built: the respawn point is on the ship | built: the respawn point is on the ship | built |
 | Fuel to fly | safe | safe: wood and coal | safe once there is a pickaxe: coal ore is plentiful ([fuel results](ship-fuel-and-power-design.md#investigation-results-november-25)) |

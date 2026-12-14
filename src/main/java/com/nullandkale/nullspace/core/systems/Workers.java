@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.core.systems;
 
 import com.nullandkale.nullspace.NullSpace;
 
+import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
@@ -19,7 +20,7 @@ final class Workers
     private final ServerSystem.Shutdown shutdown;
     private final ThreadPoolExecutor pool;
     private final AtomicLong done = new AtomicLong(), failed = new AtomicLong();
-    private final java.util.Set<CompletableFuture<?>> pending = ConcurrentHashMap.newKeySet();
+    private final Set<CompletableFuture<?>> pending = ConcurrentHashMap.newKeySet();
     private volatile boolean cancelled;
 
     Workers(String system, int threads, int priority, ServerSystem.Shutdown shutdown)

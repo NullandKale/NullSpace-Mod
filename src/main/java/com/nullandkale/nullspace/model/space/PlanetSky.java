@@ -8,6 +8,7 @@ import com.nullandkale.nullspace.model.optics.AtmosphereProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.phys.Vec3;
 
 import org.joml.Quaterniond;
@@ -29,7 +30,7 @@ public final class PlanetSky
         var sun = catalog.getListOrEmpty("bodies").stream().map(t -> (CompoundTag) t).filter(b -> b.getBooleanOr("emissive", false)).findFirst().orElse(new CompoundTag());
         var center = new Vec3(body.getDoubleOr("x", 0), body.getDoubleOr("y", 0), body.getDoubleOr("z", 0));
         var toSun = new Vector3d(sun.getDoubleOr("x", -12000) - center.x, sun.getDoubleOr("y", 6000) - center.y, sun.getDoubleOr("z", -18000) - center.z).normalize();
-        double angle = Math.toRadians(level.environmentAttributes().getDimensionValue(net.minecraft.world.attribute.EnvironmentAttributes.SUN_ANGLE));
+        double angle = Math.toRadians(level.environmentAttributes().getDimensionValue(EnvironmentAttributes.SUN_ANGLE));
         var rotation = orientation(angle, new Vec3(toSun.x, toSun.y, toSun.z));
         var radial = rotation.transform(new Vector3d(0, body.getDoubleOr("radius", 2200) + .05, 0));
         var surface = new ScenePose(center.add(radial.x, radial.y, radial.z), rotation);

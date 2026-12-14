@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.testing;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.core.ChunkHolds;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.testing.mixin.ChunkMapAccessor;
 import com.nullandkale.nullspace.testing.mixin.ServerChunkCacheAccessor;
@@ -8,6 +9,7 @@ import com.nullandkale.nullspace.testing.mixin.TicketAccessor;
 import com.nullandkale.nullspace.testing.mixin.TicketStorageAccessor;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -16,9 +18,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.FullChunkStatus;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.Ticket;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
+
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 /**
  * What keeps a test server's chunks loaded, logged when each class ends (NULLSPACE_CHUNKS): for each level with chunks, how many it holds and how many
@@ -63,7 +69,7 @@ public final class ChunkCensus
     }
 
     /** The holds and portal tickets of a level by the vessel they stand on, the most first, and the fewest and most ticks they have left. */
-    private static String portals(MinecraftServer server, net.minecraft.server.level.ServerLevel level, it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<java.util.List<net.minecraft.server.level.Ticket>> tickets)
+    private static String portals(MinecraftServer server, ServerLevel level, Long2ObjectOpenHashMap<List<Ticket>> tickets)
     {
         var store = WorldStore.existing(server);
         Map<Long, String> owners = new HashMap<>();
@@ -84,7 +90,7 @@ public final class ChunkCensus
         long fewest = Long.MAX_VALUE, most = Long.MIN_VALUE;
         for (var entry : tickets.long2ObjectEntrySet())
             for (var ticket : entry.getValue())
-                if (ticket.getType() == TicketType.PORTAL || ticket.getType() == com.nullandkale.nullspace.core.ChunkHolds.HOLD)
+                if (ticket.getType() == TicketType.PORTAL || ticket.getType() == ChunkHolds.HOLD)
                 {
                     counts.merge(owners.getOrDefault(entry.getLongKey(), "no vessel"), 1, Integer::sum);
                     long left = ((TicketAccessor) ticket).nullspace$ticksLeft();

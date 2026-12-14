@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
@@ -36,8 +37,8 @@ public final class TestbedStock
     public static List<ItemStack> everything()
     {
         var out = new ArrayList<ItemStack>();
-        for (var item : net.minecraft.core.registries.BuiltInRegistries.ITEM)
-            if (net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).getNamespace().equals("nullspace"))
+        for (var item : BuiltInRegistries.ITEM)
+            if (BuiltInRegistries.ITEM.getKey(item).getNamespace().equals("nullspace"))
                 add(out, item, item == ModBlocks.CREATIVE_UPGRADE ? 1 : item == SpaceMaterials.GREEN_GEM ? 64 : EACH);
         return out;
     }

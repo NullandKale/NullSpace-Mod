@@ -1,8 +1,10 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.model.engineering.EngineeringCommands;
+import com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity;
 import com.nullandkale.nullspace.model.engineering.ShipCommand;
+import com.nullandkale.nullspace.model.power.MachinePower;
+import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
 
 import java.util.*;
 
@@ -111,7 +113,7 @@ final class EngineeringExecutor
             var device = matches.getFirst();
             var at = WorldStore.pos(ship, "base").offset(BlockPos.of(device.getLongOr("position", 0)));
             var kind = PowerSystem.kind(level.getBlockState(at));
-            if (kind == null || kind == com.nullandkale.nullspace.model.power.MachinePower.Kind.DOORS)
+            if (kind == null || kind == MachinePower.Kind.DOORS)
                 throw new IllegalArgumentException("That device has no power level");
             device.putInt("level", Integer.parseInt(words[2]));
             return "Device " + words[1] + " level " + words[2];
@@ -120,9 +122,9 @@ final class EngineeringExecutor
         {
             // A turret is named by its place in the vessel, as the Systems page lists it: it is no device of the ship's power.
             var at = WorldStore.pos(ship, "base").offset(BlockPos.of(Long.parseUnsignedLong(words[1], 16)));
-            if (!r.turrets.contains(at) || !(level.getBlockEntity(at) instanceof com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity turret))
+            if (!r.turrets.contains(at) || !(level.getBlockEntity(at) instanceof TurretBlockEntity turret))
                 throw new IllegalArgumentException("That turret is gone. Refresh the page");
-            if (turret.hostile() && com.nullandkale.nullspace.worldgen.encounters.SiteDefences.guarded(ship))
+            if (turret.hostile() && SiteDefences.guarded(ship))
                 throw new IllegalArgumentException("A security turret answers only to whoever takes control at the Station Core");
             turret.enabled(words[2].equals("on"));
             return "Turret " + words[2];

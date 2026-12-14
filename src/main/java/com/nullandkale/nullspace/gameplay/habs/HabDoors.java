@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.habs;
 
+import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.worldgen.stations.HabStructure;
 
@@ -31,7 +32,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 /**
- * Doors that only power opens (see {@code docs/design/hab-rooms.md}). A door panel stands where a stone pressure plate would, on each side of the
+ * Doors that only power opens (see {@code docs/design/habs.md}). A door panel stands where a stone pressure plate would, on each side of the
  * door, and works like one (stepping on it powers the iron door beside it) but only while one of the hab's generators has fuel. Each panel
  * remembers the generators of its hab in its block entity, which {@link #link} fills when the hab is placed, so a door works from anywhere in the
  * hab. A panel remembers whether it last saw power, for the times its generators' chunks are not loaded. Opening a door burns a little fuel.
@@ -60,7 +61,7 @@ public final class HabDoors
     {
         var generators = new ArrayList<Long>();
         for (var e : build.plan().blocks().entrySet())
-            if (e.getValue().is(com.nullandkale.nullspace.content.ModBlocks.GENERATOR))
+            if (e.getValue().is(ModBlocks.GENERATOR))
                 generators.add(origin.offset(e.getKey()).asLong());
         int linked = 0;
         for (var e : build.plan().blocks().entrySet())

@@ -1,17 +1,28 @@
 package com.nullandkale.nullspace.core.save;
 
 import com.nullandkale.nullspace.NullSpace;
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.computer.ComputerService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 
+import java.io.DataOutputStream;
+import java.io.FilterOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.nio.file.StandardOpenOption;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.function.Consumer;
 
 import net.minecraft.core.*;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
@@ -25,11 +36,11 @@ public final class WorldStore
     {}
 
     /** Fault-injection seam used by the opt-in local process-crash tests. */
-    public static java.util.function.Consumer<WriteProgress> writeObserver = progress ->
+    public static Consumer<WriteProgress> writeObserver = progress ->
     {};
 
     /** The store of a running server: the first system, so it opens before every other and closes after (docs/design/lifecycle.md). */
-    public static final com.nullandkale.nullspace.core.systems.ServerSystem<WorldStore> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("world-store", WorldStore::new));
+    public static final ServerSystem<WorldStore> SYSTEM = ServerSystems.register(ServerSystem.holding("world-store", WorldStore::new));
     private final ShipRepository repository;
     private final long loadNanos;
     /** What the store last written held, as a digest of its NBT: a save of the same store is skipped. Not a copy, which is the size of the store. */
@@ -39,8 +50,7 @@ public final class WorldStore
     private long newest, older;
     private final List<StoreSlots.Damaged> damaged;
     private final Set<Path> failedReplays;
-    private boolean migrated;
-    private java.util.function.Consumer<CompoundTag> saveCapture = snapshot ->
+    private Consumer<CompoundTag> saveCapture = snapshot ->
     {};
     public final Path directory;
 
@@ -63,7 +73,6 @@ public final class WorldStore
             newest = loaded.saveNumber();
             older = loaded.olderNumber();
             damaged = loaded.damaged();
-            migrated = loaded.migrated();
             for (var bad : damaged)
                 NullSpace.LOGGER.error("Ship store copy {} was damaged ({}); it was kept as {} and copy {} was loaded with {} journals replayed", bad.slot(), bad.reason(), bad.keptAs().getFileName(), loaded.saveNumber(), replayed);
             // The newest copy on disk is behind the store in memory after a replay or a damaged copy, so it must be written.
@@ -213,19 +222,19 @@ public final class WorldStore
             return;
         if (!force && server.getAllLevels() != null && allSavingOff(server))
             return;
-        com.nullandkale.nullspace.gameplay.systems.ShipSystems.flushLargeAir(server);
+        ShipSystems.flushLargeAir(server);
         if (force)
         {
             store.save();
             if (flush)
-                com.nullandkale.nullspace.gameplay.travel.BuildJournal.worldSaved(server, force);
+                BuildJournal.worldSaved(server, force);
         }
         else
             try
             {
                 store.save();
                 if (flush)
-                    com.nullandkale.nullspace.gameplay.travel.BuildJournal.worldSaved(server, force);
+                    BuildJournal.worldSaved(server, force);
             }
             catch (RuntimeException error)
             {
@@ -256,22 +265,17 @@ public final class WorldStore
         return newest;
     }
 
-    public synchronized long olderSaveNumber()
-    {
-        return older;
-    }
-
     /** Captures an operation's rollback records before an intermediate metadata save can reach disk. */
-    public SaveCapture captureSaves(java.util.function.Consumer<CompoundTag> capture)
+    public SaveCapture captureSaves(Consumer<CompoundTag> capture)
     {
         return new SaveCapture(capture);
     }
 
     public final class SaveCapture implements AutoCloseable
     {
-        private final java.util.function.Consumer<CompoundTag> previous;
+        private final Consumer<CompoundTag> previous;
 
-        private SaveCapture(java.util.function.Consumer<CompoundTag> capture)
+        private SaveCapture(Consumer<CompoundTag> capture)
         {
             previous = saveCapture;
             saveCapture = snapshot ->
@@ -296,7 +300,7 @@ public final class WorldStore
         var encoded = repository.snapshot();
         saveCapture.accept(encoded);
         var contents = digest(encoded);
-        if (lastSaved != null && java.util.Arrays.equals(lastSaved, contents) && slot != null && !Journals.needsRotation(directory, older, newest))
+        if (lastSaved != null && Arrays.equals(lastSaved, contents) && slot != null && !Journals.needsRotation(directory, older, newest))
         {
             requested = false;
             return;
@@ -307,18 +311,6 @@ public final class WorldStore
         newest = number;
         lastSaved = contents;
         requested = !repository.encoded().equals(encoded);
-        if (migrated)
-        {
-            try
-            {
-                StoreSlots.retireLegacy(directory);
-                migrated = false;
-            }
-            catch (java.io.IOException error)
-            {
-                NullSpace.LOGGER.warn("Could not rename the old ships.nbt; the new store copies take precedence", error);
-            }
-        }
         Journals.prune(directory, older);
     }
 
@@ -330,20 +322,20 @@ public final class WorldStore
     {
         try
         {
-            var sha = java.security.MessageDigest.getInstance("SHA-256");
-            try (var out = new java.io.DataOutputStream(new java.security.DigestOutputStream(java.io.OutputStream.nullOutputStream(), sha)))
+            var sha = MessageDigest.getInstance("SHA-256");
+            try (var out = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), sha)))
             {
                 NbtIo.write(root, out);
             }
             return sha.digest();
         }
-        catch (java.io.IOException | java.security.NoSuchAlgorithmException failure)
+        catch (IOException | NoSuchAlgorithmException failure)
         {
             throw new IllegalStateException("Cannot digest the ship store", failure);
         }
     }
 
-    public static CompoundTag read(Path file) throws java.io.IOException
+    public static CompoundTag read(Path file) throws IOException
     {
         // This quota accounts for decoded objects as well as encoded bytes. A legitimate
         // 300-ship store exceeds 64 MiB in the reader even when its raw NBT is smaller.
@@ -366,12 +358,12 @@ public final class WorldStore
             Path temp = file.resolveSibling(file.getFileName() + ".tmp");
             try (var output = Files.newOutputStream(temp))
             {
-                NbtIo.writeCompressed(tag, new java.io.FilterOutputStream(output)
+                NbtIo.writeCompressed(tag, new FilterOutputStream(output)
                 {
                     private long written;
 
                     @Override
-                    public void write(int value) throws java.io.IOException
+                    public void write(int value) throws IOException
                     {
                         out.write(value);
                         written++;
@@ -379,7 +371,7 @@ public final class WorldStore
                     }
 
                     @Override
-                    public void write(byte[] bytes, int offset, int length) throws java.io.IOException
+                    public void write(byte[] bytes, int offset, int length) throws IOException
                     {
                         out.write(bytes, offset, length);
                         written += length;
@@ -391,14 +383,14 @@ public final class WorldStore
             // blocks.
             var verified = read(temp);
             if (compare && !tag.equals(verified))
-                throw new java.io.IOException("Saved NBT differs at " + difference(tag, verified, "root") + "; refusing to replace the previous file");
+                throw new IOException("Saved NBT differs at " + difference(tag, verified, "root") + "; refusing to replace the previous file");
             try (var channel = FileChannel.open(temp, StandardOpenOption.WRITE))
             {
                 channel.force(true);
             }
             AtomicFiles.promote(temp, file);
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             throw new IllegalStateException("Could not durably save " + file, error);
         }
@@ -413,10 +405,10 @@ public final class WorldStore
     {
         if (expected instanceof CompoundTag a && actual instanceof CompoundTag b)
         {
-            var keys = new java.util.TreeSet<>(a.keySet());
+            var keys = new TreeSet<>(a.keySet());
             keys.addAll(b.keySet());
             for (var key : keys)
-                if (!java.util.Objects.equals(a.get(key), b.get(key)))
+                if (!Objects.equals(a.get(key), b.get(key)))
                     return difference(a.get(key), b.get(key), path + "." + key);
         }
         else if (expected instanceof ListTag a && actual instanceof ListTag b)
@@ -424,7 +416,7 @@ public final class WorldStore
             if (a.size() != b.size())
                 return path + ".length";
             for (int i = 0; i < a.size(); i++)
-                if (!java.util.Objects.equals(a.get(i), b.get(i)))
+                if (!Objects.equals(a.get(i), b.get(i)))
                     return difference(a.get(i), b.get(i), path + "[" + i + "]");
         }
         return path + " (" + (expected == null ? "missing" : expected.getClass().getSimpleName()) + "/" + (actual == null ? "missing" : actual.getClass().getSimpleName()) + ")";
@@ -464,7 +456,7 @@ public final class WorldStore
 
     public static ServerLevel level(MinecraftServer server, String name)
     {
-        var result = server.getLevel(ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, Identifier.parse(name)));
+        var result = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(name)));
         if (result == null)
             throw new IllegalArgumentException("Dimension unavailable: " + name);
         return result;

@@ -1,27 +1,48 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.NotReady;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.Operations;
+import com.nullandkale.nullspace.core.save.JournalReplay;
 import com.nullandkale.nullspace.core.save.Journals;
+import com.nullandkale.nullspace.core.save.StoreRecords;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.pads.PadComputers;
-import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
+import com.nullandkale.nullspace.gameplay.shipyard.ShipYard;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.ticks.TickPriority;
 
 /**
  * Each test runs in its own environment, so its own batch: they use the global failure hook and recover every journal in
@@ -33,14 +54,14 @@ import net.minecraft.world.level.block.Blocks;
 public final class JournalGameTest
 {
     /** A registered ship on its own pad: the reference build with machinery, as the crash tests use. */
-    private static BlockPos ship(GameTestHelper ctx, BlockPos base, String pad) throws java.io.IOException
+    private static BlockPos ship(GameTestHelper ctx, BlockPos base, String pad) throws IOException
     {
         var planet = ctx.getLevel().getServer().overworld();
         for (int x = base.getX() >> 4; x <= (base.getX() >> 4) + 2; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() >> 4) + 2; z++)
                 TestWaits.hold(ctx, planet, x, z);
         ShipTestFixture.build(planet, base);
-        TestPads.register(planet, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), pad, false);
+        TestPads.fixture(planet, base, pad, false);
         for (int x = 2; x <= 5; x++)
             planet.setBlock(base.offset(x, 3, 5), new Block[]{ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.AIR_SUPPLY, ModBlocks.LOCAL_SCANNER}[x - 2].defaultBlockState(), 18);
         var controller = base.offset(6, 3, 3);
@@ -49,7 +70,7 @@ public final class JournalGameTest
     }
 
     /** Takes a ship out of the world and the store, so the space slot it held is free again for other tests. */
-    private static void retire(net.minecraft.server.MinecraftServer server, String shipId)
+    private static void retire(MinecraftServer server, String shipId)
     {
         var store = WorldStore.get(server);
         var record = store.repository().find(shipId);
@@ -57,16 +78,16 @@ public final class JournalGameTest
             return;
         var bounds = WorldStore.bounds(record);
         var level = WorldStore.level(server, record.getStringOr("dimension", ""));
-        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBounds(level, bounds))
-            if (!(entity instanceof net.minecraft.world.entity.player.Player))
+        for (var entity : HullEntities.inBounds(level, bounds))
+            if (!(entity instanceof Player))
                 entity.discard();
         TransferRecovery.clear(level, bounds.min(), bounds.max());
-        com.nullandkale.nullspace.testing.TestVessels.remove(store, record);
+        TestVessels.remove(store, record);
         store.requestSave();
     }
 
     /** Journals of this ship or operation that are not finished. Other tests in the same world leave their own. */
-    private static boolean unfinished(WorldStore store, String ship, String operation) throws java.io.IOException
+    private static boolean unfinished(WorldStore store, String ship, String operation) throws IOException
     {
         for (var file : Journals.list(store.directory))
         {
@@ -81,11 +102,11 @@ public final class JournalGameTest
     }
 
     @GameTest(maxTicks = 900)
-    public void finishedJournalsArePrunedOnceBothStoreCopiesIncludeThem(GameTestHelper ctx) throws java.io.IOException
+    public void finishedJournalsArePrunedOnceBothStoreCopiesIncludeThem(GameTestHelper ctx) throws IOException
     {
         var server = ctx.getLevel().getServer();
         var planet = server.overworld();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var base = TestPlaces.ground(ctx, 96);
         var controller = ship(ctx, base, "Journal Prune");
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
@@ -119,9 +140,9 @@ public final class JournalGameTest
                 store.save();
                 retire(server, shipId[0]);
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
             finally
             {
@@ -137,13 +158,13 @@ public final class JournalGameTest
     }
 
     @GameTest(maxTicks = 900)
-    public void aRollbackKeepsEveryChangeTheMoveDidNotMake(GameTestHelper ctx) throws java.io.IOException
+    public void aRollbackKeepsEveryChangeTheMoveDidNotMake(GameTestHelper ctx) throws IOException
     {
         var server = ctx.getLevel().getServer();
         var planet = server.overworld();
         var space = server.getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
-        var otherBase = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var base = TestPlaces.ground(ctx, 96);
+        var otherBase = TestPlaces.ground(ctx, 96);
         var controller = ship(ctx, base, "Journal Mover");
         var otherController = ship(ctx, otherBase, "Journal Bystander");
         var store = WorldStore.get(server);
@@ -197,15 +218,15 @@ public final class JournalGameTest
                 ctx.assertTrue(UnresolvedJournals.all(server).stream().noneMatch(e -> e.ships().contains(moverId)), "Nothing about this ship is left unresolved");
                 store.repository().find(bystander).remove("marker");
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
             ctx.succeed();
         });
     }
 
-    private static CompoundTag fake(Path storeDirectory, String operation, List<String> ships, String dimension, BlockPos min, BlockPos max) throws java.io.IOException
+    private static CompoundTag fake(Path storeDirectory, String operation, List<String> ships, String dimension, BlockPos min, BlockPos max) throws IOException
     {
         var journal = Journals.create(storeDirectory, Journals.Kind.MOVE, operation, ships);
         journal.putString("source", dimension);
@@ -241,7 +262,7 @@ public final class JournalGameTest
         var newerFile = Journals.file(store.directory, newer);
         WorldStore.write(newerFile, newer);
         // 4. A journal whose hull cannot be restored: it waits for entities, then fails, and its area stays locked throughout.
-        var min = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var min = TestPlaces.ground(ctx, 96);
         var broken = fake(store.directory, "landing", List.of("ship-broken-hull"), "minecraft:overworld", min, min.offset(31, 31, 31));
         broken.putLong("sequence", sequence + 2);
         var template = new CompoundTag();
@@ -283,7 +304,7 @@ public final class JournalGameTest
                 ctx.assertTrue(TransferLocks.areaBusy(planet, area), "A journal set aside keeps its area locked");
                 var source = server.createCommandSourceStack();
                 server.getCommands().performPrefixedCommand(source, "nullspace recovery list");
-                var mine = java.util.Set.of("ship-missing-dimension", "ship-newer-version", "ship-broken-hull");
+                var mine = Set.of("ship-missing-dimension", "ship-newer-version", "ship-broken-hull");
                 for (var each : UnresolvedJournals.all(server).stream().filter(e -> e.ships().stream().anyMatch(mine::contains)).toList())
                     server.getCommands().performPrefixedCommand(source, "nullspace recovery discard " + each.id());
                 ctx.assertTrue(UnresolvedJournals.all(server).stream().noneMatch(e -> e.ships().stream().anyMatch(mine::contains)), "discard resolves every journal and releases its locks");
@@ -291,9 +312,9 @@ public final class JournalGameTest
                 ctx.assertTrue(!Files.exists(missingFile) && Files.exists(quarantine.resolve(brokenFile.getFileName() + ".discarded")), "A discarded journal is kept under another name");
                 ctx.assertTrue(Journals.nextSequence(store.directory) > sequence + 2, "A discarded journal keeps its sequence number, so a new one never reuses it");
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
             ctx.succeed();
         });
@@ -305,7 +326,7 @@ public final class JournalGameTest
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
         var store = WorldStore.get(server);
-        var origin = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var origin = TestPlaces.ground(ctx, 96);
         var region = new HullScan.Bounds(origin, origin.offset(3, 3, 3));
         for (int x = origin.getX() >> 4; x <= (origin.getX() + 3) >> 4; x++)
             for (int z = origin.getZ() >> 4; z <= (origin.getZ() + 3) >> 4; z++)
@@ -338,18 +359,18 @@ public final class JournalGameTest
             {
                 return WorldStore.read(p).getStringOr("operation", "").equals("test-commit");
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
         }).findFirst().orElseThrow();
         var committedJournal = WorldStore.read(committedFile);
-        com.nullandkale.nullspace.core.save.StoreRecords.apply(intermediate[0], com.nullandkale.nullspace.core.save.StoreRecords.decode(committedJournal.getListOrEmpty("records")), true);
+        StoreRecords.apply(intermediate[0], StoreRecords.decode(committedJournal.getListOrEmpty("records")), true);
         ctx.assertTrue(intermediate[0].getListOrEmpty("journalBuildOrders").isEmpty(), "Replay removes an order added and removed within one step, even if the fallback copy saved it");
 
         boolean failed = false;
-        level.scheduleTick(origin, Blocks.STONE, 400, net.minecraft.world.ticks.TickPriority.HIGH);
-        level.scheduleTick(origin, net.minecraft.world.level.material.Fluids.WATER, 400);
+        level.scheduleTick(origin, Blocks.STONE, 400, TickPriority.HIGH);
+        level.scheduleTick(origin, Fluids.WATER, 400);
         try
         {
             BuildJournal.run(level, "test-failure", List.of(), region, () ->
@@ -366,17 +387,17 @@ public final class JournalGameTest
                         {
                             return WorldStore.read(p).getStringOr("operation", "").equals("test-failure");
                         }
-                        catch (java.io.IOException error)
+                        catch (IOException error)
                         {
-                            throw new java.io.UncheckedIOException(error);
+                            throw new UncheckedIOException(error);
                         }
                     }).findFirst().orElseThrow();
                     var saved = WorldStore.read(pending);
                     ctx.assertTrue(saved.getListOrEmpty("records").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("top", "").equals("buildJournalProbe") && ((CompoundTag) t).getStringOr("before", "").equals("committed")), "Rollback records are durable before an intermediate store save");
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
                 throw new IllegalStateException("injected build failure");
             });
@@ -389,7 +410,7 @@ public final class JournalGameTest
         ctx.assertTrue(level.getBlockState(origin).is(Blocks.STONE) && level.getBlockState(origin.offset(2, 0, 0)).isAir() && level.getBlockState(origin.offset(1, 0, 0)).is(Blocks.STONE), "A failed build puts the blocks back exactly");
         ctx.assertTrue(store.snapshot().getStringOr("buildJournalProbe", "").equals("committed"), "and the records");
         ctx.assertTrue(!unfinished(store, "", "test-failure"), "and nothing is left unresolved");
-        ctx.assertTrue(level.getBlockTicks().hasScheduledTick(origin, Blocks.STONE) && level.getFluidTicks().hasScheduledTick(origin, net.minecraft.world.level.material.Fluids.WATER), "Rollback restores scheduled block and fluid work after clearing the build footprint");
+        ctx.assertTrue(level.getBlockTicks().hasScheduledTick(origin, Blocks.STONE) && level.getFluidTicks().hasScheduledTick(origin, Fluids.WATER), "Rollback restores scheduled block and fluid work after clearing the build footprint");
         var distant = origin.offset(64, 0, 0);
         level.getChunk(distant);
         var unrelated = origin.offset(65, 0, 0);
@@ -445,7 +466,7 @@ public final class JournalGameTest
             if (WorldStore.read(file).getStringOr("operation", "").startsWith("test-record") || WorldStore.read(file).getStringOr("operation", "").equals("test-nested-record"))
                 files.add(file);
         ctx.assertTrue(files.size() == 1, "Nested record edits use one journal");
-        com.nullandkale.nullspace.core.save.JournalReplay.apply(store.directory, before, save);
+        JournalReplay.apply(store.directory, before, save);
         ctx.assertTrue(before.getStringOr("recordJournalProbe", "").equals("after") && before.getStringOr("recordJournalNestedProbe", "").equals("nested"), "Both edits replay onto the saved copy");
         var previousWriter = WorldStore.writeObserver;
         boolean refused = false;
@@ -494,7 +515,7 @@ public final class JournalGameTest
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
         // Places of this test's own: the two variants run side by side.
-        var sourceFloor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var sourceFloor = TestPlaces.ground(ctx, 96);
         var controller = ship(ctx, sourceFloor, toSpace ? "Restore Source to space" : "Restore Source");
         var store = WorldStore.get(server);
         var record = store.at(level, controller);
@@ -504,21 +525,21 @@ public final class JournalGameTest
         var scan = ShipService.inspect(level, controller).scan();
         var min = scan.bounds().min();
         var max = scan.bounds().max();
-        var template = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
-        template.fillFromWorld(level, min, new net.minecraft.core.Vec3i(max.getX() - min.getX() + 1, max.getY() - min.getY() + 1, max.getZ() - min.getZ() + 1), false, List.of());
+        var template = new StructureTemplate();
+        template.fillFromWorld(level, min, new Vec3i(max.getX() - min.getX() + 1, max.getY() - min.getY() + 1, max.getZ() - min.getZ() + 1), false, List.of());
         var hull = template.save(new CompoundTag());
         hull.getListOrEmpty("blocks").removeIf(t ->
         {
             var at = ((CompoundTag) t).getListOrEmpty("pos");
             return !scan.blocks().contains(min.offset(at.getIntOr(0, 0), at.getIntOr(1, 0), at.getIntOr(2, 0)));
         });
-        var pig = net.minecraft.world.entity.EntityTypes.PIG.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var pig = EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
         pig.setPos(sourceFloor.getX() + 3.5, sourceFloor.getY() + 3, sourceFloor.getZ() + 3.5);
         pig.setNoAi(true);
         level.addFreshEntity(pig);
-        pig.setLeashedTo(net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getOrCreateKnot(level, fence), true);
+        pig.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(level, fence), true);
         var uuid = pig.getUUID();
-        var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+        var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
         ctx.assertTrue(pig.save(output), "The passenger is saved with the hull");
         var passenger = new CompoundTag();
         passenger.putString("id", uuid.toString());
@@ -546,13 +567,13 @@ public final class JournalGameTest
         var before = store.snapshot();
         var after = before.copy();
         after.getListOrEmpty("ships").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(id)).findFirst().orElseThrow().putString("dimension", "nullspace:removed_for_restore_test");
-        journal.put("records", com.nullandkale.nullspace.core.save.StoreRecords.encode(com.nullandkale.nullspace.core.save.StoreRecords.diff(before, after)));
+        journal.put("records", StoreRecords.encode(StoreRecords.diff(before, after)));
         var file = Journals.file(store.directory, journal);
         TransferRecovery.checkpoint(file, journal, "SOURCE_CLEARED");
         TransferRecovery.setAside(server, file, new IllegalStateException("operator rescue fixture"));
-        var targetFloor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var targetFloor = TestPlaces.ground(ctx, 96);
         String targetName = toSpace ? "Restore Target to space" : "Restore Target";
-        com.nullandkale.nullspace.gameplay.shipyard.ShipYard.buildPad(level, targetFloor, 8, 8, targetName);
+        ShipYard.buildPad(level, targetFloor, 8, 8, targetName);
         var targetBase = targetFloor.above();
         var blocked = targetBase.offset(min.subtract(WorldStore.pos(record, "base")));
         level.setBlock(blocked, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
@@ -565,7 +586,7 @@ public final class JournalGameTest
             {
                 JournalRestore.restore(server, entry, targetName);
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -573,16 +594,16 @@ public final class JournalGameTest
             {
                 refused = true;
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
             ctx.assertTrue(refused && level.getBlockState(blocked).is(Blocks.DIAMOND_BLOCK) && UnresolvedJournals.get(server, entry.id()) != null, "An occupied rescue pad is preserved and the original stays locked");
             level.setBlock(blocked, Blocks.AIR.defaultBlockState(), 18);
             var rescueLevel = toSpace ? server.getLevel(TravelService.SPACE) : level;
             String destination = toSpace ? "space" : targetName;
             // The slot a rescue to space would take now: other tests' ships hold the slots before it.
-            var occupiedSlot = new BlockPos(com.nullandkale.nullspace.testing.TestWaits.firstFreeSlot(server) * TravelService.SPACE_SPACING, 96, 0);
+            var occupiedSlot = new BlockPos(TestWaits.firstFreeSlot(server) * TravelService.SPACE_SPACING, 96, 0);
             var occupiedBlock = occupiedSlot.offset(min.subtract(WorldStore.pos(record, "base")));
             if (toSpace)
                 rescueLevel.setBlock(occupiedBlock, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
@@ -590,7 +611,7 @@ public final class JournalGameTest
             // A restore refused because an area is still loading names the operations it waits for: the attempt runs again once they have finished.
             Runnable[] attempt = {null};
             @SuppressWarnings("unchecked")
-            java.util.List<com.nullandkale.nullspace.core.operations.Operation>[] waits = new java.util.List[]{java.util.List.of()};
+            List<Operation>[] waits = new List[]{List.of()};
             Runnable again = () ->
             {
                 ctx.assertTrue(!waits[0].isEmpty(), "A refused restore names what it waits for");
@@ -610,7 +631,7 @@ public final class JournalGameTest
                                 if (stage.equals("PLACED"))
                                     throw new IllegalStateException("rescue commit interrupted");
                             };
-                            try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+                            try (var needs = Operations.collect())
                             {
                                 try
                                 {
@@ -631,14 +652,14 @@ public final class JournalGameTest
                         {
                             TravelService.failureInjector = previousHook;
                         }
-                        ctx.assertTrue(level.getBlockState(controller).is(ModBlocks.COMPUTER) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid) != null, "Rollback restores the original hull and passenger");
+                        ctx.assertTrue(level.getBlockState(controller).is(ModBlocks.COMPUTER) && HullEntities.byId(level, uuid) != null, "Rollback restores the original hull and passenger");
                         ctx.assertTrue(level.getBlockState(blocked).isAir(), "Rollback leaves the rescue destination empty");
                         interruptedOnce[0] = true;
                     }
                     var source = server.createCommandSourceStack();
                     server.getCommands().performPrefixedCommand(source, "nullspace recovery show " + entry.id());
                     server.getCommands().performPrefixedCommand(source, "nullspace recovery export " + entry.id());
-                    try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+                    try (var needs = Operations.collect())
                     {
                         server.getCommands().performPrefixedCommand(source, "nullspace recovery restore " + entry.id() + " " + destination);
                         waits[0] = needs.needed();
@@ -652,32 +673,32 @@ public final class JournalGameTest
                         return;
                     }
                     ctx.assertTrue(restored.getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) && (toSpace ? !rescuedBase.equals(occupiedSlot) : rescuedBase.equals(targetBase)), "The operator command chooses the requested pad or a clear space slot");
-                    ctx.assertTrue(level.getBlockState(controller).isAir() && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid) != null && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid).getX() >= rescuedBase.getX(), "The old hull is cleared and one authoritative passenger is at the destination");
+                    ctx.assertTrue(level.getBlockState(controller).isAir() && HullEntities.byId(rescueLevel, uuid) != null && HullEntities.byId(rescueLevel, uuid).getX() >= rescuedBase.getX(), "The old hull is cleared and one authoritative passenger is at the destination");
                     if (toSpace)
-                        ctx.assertTrue((com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid) == null || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, uuid).isRemoved()) && rescueLevel.getBlockState(occupiedBlock).is(Blocks.DIAMOND_BLOCK), "Cross-dimension rescue removes the old entity and preserves the occupied slot");
+                        ctx.assertTrue((HullEntities.byId(level, uuid) == null || HullEntities.byId(level, uuid).isRemoved()) && rescueLevel.getBlockState(occupiedBlock).is(Blocks.DIAMOND_BLOCK), "Cross-dimension rescue removes the old entity and preserves the occupied slot");
                     ctx.assertTrue(store.list("targets").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(offline.toString()) && ((CompoundTag) t).getStringOr("dimension", "").equals(rescueLevel.dimension().identifier().toString()) && ((CompoundTag) t).getDoubleOr("x", 0) >= rescuedBase.getX()), "Offline passengers receive saved arrival targets at the rescued ship");
                     ctx.assertTrue(UnresolvedJournals.get(server, entry.id()) == null && !TransferLocks.busy(server, restored), "A successful rescue archives the original and releases its locks");
                     ctx.assertTrue(Files.exists(store.directory.resolve("rescue").resolve(entry.id()).resolve("hull.nbt")), "Export retains a vanilla structure for manual recovery");
                     // The rescued pig ties itself to its post on its own first tick in the level: wait for that.
-                    TestWaits.until(ctx, () -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid) != null && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid).tickCount > 0, () ->
+                    TestWaits.until(ctx, () -> HullEntities.byId(rescueLevel, uuid) != null && HullEntities.byId(rescueLevel, uuid).tickCount > 0, () ->
                     {
-                        var restoredPig = (net.minecraft.world.entity.animal.pig.Pig) com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(rescueLevel, uuid);
+                        var restoredPig = (Pig) HullEntities.byId(rescueLevel, uuid);
                         var expectedFence = fence.offset(rescuedBase.subtract(WorldStore.pos(record, "base")));
-                        ctx.assertTrue(restoredPig != null && restoredPig.getLeashHolder() instanceof net.minecraft.world.entity.decoration.LeashFenceKnotEntity knot && knot.getPos().equals(expectedFence), "The rescued passenger's saved fence leash follows its hull");
+                        ctx.assertTrue(restoredPig != null && restoredPig.getLeashHolder() instanceof LeashFenceKnotEntity knot && knot.getPos().equals(expectedFence), "The rescued passenger's saved fence leash follows its hull");
                         retire(server, id);
                         if (toSpace)
                             rescueLevel.setBlock(occupiedBlock, Blocks.AIR.defaultBlockState(), 18);
                         ctx.succeed();
                     });
                 }
-                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                catch (NotReady loading)
                 {
                     ctx.assertTrue(loading.getMessage().contains("loading"), "Only saved entity loading can delay rescue: " + loading.getMessage());
                     again.run();
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
             };
             TestWaits.loaded(ctx, attempt[0]);

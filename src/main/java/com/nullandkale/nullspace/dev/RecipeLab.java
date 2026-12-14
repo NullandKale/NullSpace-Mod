@@ -2,9 +2,11 @@ package com.nullandkale.nullspace.dev;
 
 import com.nullandkale.nullspace.content.guide.GuideContent;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.dev.gallery.ShipGallery;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -46,7 +48,7 @@ public final class RecipeLab
         }
     }
 
-    public static Gallery ensure(MinecraftServer server) throws java.io.IOException
+    public static Gallery ensure(MinecraftServer server) throws IOException
     {
         var marker = server.getWorldPath(LevelResource.ROOT).resolve("nullspace-recipe-lab-v1.nbt");
         if (Files.exists(marker))

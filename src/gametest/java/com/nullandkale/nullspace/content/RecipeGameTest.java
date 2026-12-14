@@ -5,7 +5,9 @@ import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.SurvivalCrafting;
+import com.nullandkale.nullspace.testing.TestPlaces;
 
+import java.io.IOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -16,6 +18,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.*;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
@@ -92,10 +95,10 @@ public final class RecipeGameTest
                 ctx.assertTrue(drops.size() == 1 && drops.getFirst().is(result.getItem()) && drops.getFirst().getCount() == 1, "Equipment must be recoverable when mined: " + name);
             }
         }
-        var at = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var at = TestPlaces.ground(ctx, 64);
         level.setBlock(at, Blocks.CRAFTING_TABLE.defaultBlockState(), 18);
         player.teleportTo(at.getX(), at.getY() + 1, at.getZ());
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setGameMode(GameType.SURVIVAL);
         SurvivalCrafting.starter(player, at);
         var base = at.offset(8, 0, 0);
         var controller = ShipTestFixture.build(level, base);
@@ -106,7 +109,7 @@ public final class RecipeGameTest
     }
 
     @GameTest
-    public void recipeChestsFollowLoadedDataAndPreserveEdits(GameTestHelper ctx) throws java.io.IOException
+    public void recipeChestsFollowLoadedDataAndPreserveEdits(GameTestHelper ctx) throws IOException
     {
         var server = ctx.getLevel().getServer();
         var gallery = RecipeLab.ensure(server);

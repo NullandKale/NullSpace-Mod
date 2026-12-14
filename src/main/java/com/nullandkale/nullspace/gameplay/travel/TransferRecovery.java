@@ -1,27 +1,41 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.core.ChunkHolds;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.Journals;
 import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.StoreRecords;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.levelgen.structure.templatesystem.*;
 import net.minecraft.world.level.portal.TeleportTransition;
@@ -35,7 +49,7 @@ import net.minecraft.world.phys.Vec3;
 public final class TransferRecovery
 {
     /** Transfer journals that wait for their entities are retried from here; it also counts the time recovery took on this server. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.concurrent.atomic.AtomicLong> RECOVERY_NANOS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("transfer-recovery", server -> new java.util.concurrent.atomic.AtomicLong()));
+    private static final ServerSystem<AtomicLong> RECOVERY_NANOS = ServerSystems.register(ServerSystem.holding("transfer-recovery", server -> new AtomicLong()));
 
     public static long recoveryNanos(MinecraftServer server)
     {
@@ -72,7 +86,7 @@ public final class TransferRecovery
             Journals.finish(file, journal.getLongOr("saveNumber", -1));
             NullSpace.LOGGER.info(Journals.summary(journal, outcome));
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             NullSpace.LOGGER.warn("Could not mark {} finished; recovery marks it at the next start", file.getFileName(), error);
         }
@@ -115,13 +129,13 @@ public final class TransferRecovery
     public static void initialize()
     {
         // Entities load from disk on level ticks, so a journal that has to wait is retried here until it can run.
-        com.nullandkale.nullspace.core.operations.Operations.register(RECOVERY);
+        Operations.register(RECOVERY);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> notifyOperator(handler.player));
     }
 
     private static boolean operator(ServerPlayer player)
     {
-        return player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+        return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
     }
 
     private static void notifyOperator(ServerPlayer player)
@@ -131,11 +145,11 @@ public final class TransferRecovery
         var server = player.level().getServer();
         var unresolved = UnresolvedJournals.all(server);
         if (!unresolved.isEmpty())
-            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(unresolved.size() + " ship journal(s) need attention. Run /nullspace recovery list"));
+            player.sendSystemMessage(Component.literal(unresolved.size() + " ship journal(s) need attention. Run /nullspace recovery list"));
         var store = WorldStore.existing(server);
         if (store != null)
             for (var damaged : store.damagedCopies())
-                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("""
+                player.sendSystemMessage(Component.literal("""
                     Ship store copy %s was damaged at start (kept as %s). The other copy was loaded and committed \
                     journals were replayed; changes since the last world save may be missing.""".formatted(damaged.slot(), damaged.keptAs().getFileName())));
     }
@@ -144,7 +158,7 @@ public final class TransferRecovery
     {
         for (var player : server.getPlayerList().getPlayers())
             if (operator(player))
-                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(message));
+                player.sendSystemMessage(Component.literal(message));
     }
 
     /**
@@ -162,7 +176,7 @@ public final class TransferRecovery
         {
             files = Journals.list(store.directory);
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             throw new IllegalStateException("Cannot list the transfer journals", error);
         }
@@ -191,13 +205,13 @@ public final class TransferRecovery
                     var journal = WorldStore.read(file);
                     UnresolvedJournals.put(server, UnresolvedJournals.describe(journal, UnresolvedJournals.State.SET_ASIDE, reason, server.getTickCount(), file));
                 }
-                catch (java.io.IOException | RuntimeException unreadable)
+                catch (IOException | RuntimeException unreadable)
                 {
                     UnresolvedJournals.put(server, unreadableEntry(file, reason, server.getTickCount()));
                 }
             }
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             NullSpace.LOGGER.error("Cannot list quarantined journals", error);
         }
@@ -215,10 +229,10 @@ public final class TransferRecovery
      * (area-load operations, see {@link HullEntities#ready}) and tries again when they are done, until it is recovered (done) or set aside for an operator
      * (failed, with the reason). Its subject is the journal's id.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> RECOVERY = new com.nullandkale.nullspace.core.operations.OperationKind<>("recovery", ServerContext.Phase.TRAVEL, Integer.MAX_VALUE)
+    public static final OperationKind<String> RECOVERY = new OperationKind<>("recovery", ServerContext.Phase.TRAVEL, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        protected Step step(MinecraftServer server, Operation operation, String id)
         {
             var entry = UnresolvedJournals.get(server, id);
             if (entry != null && entry.state() == UnresolvedJournals.State.WAITING)
@@ -254,11 +268,6 @@ public final class TransferRecovery
             return; // A completed journal already in the loaded copy needs no decompression or recovery work.
         try
         {
-            if (Journals.legacy(file))
-            {
-                handleLegacy(server, store, file);
-                return;
-            }
             var journal = WorldStore.read(file);
             int version = journal.getIntOr("version", 0);
             if (version != Journals.VERSION)
@@ -341,7 +350,7 @@ public final class TransferRecovery
     }
 
     /** Rolls an unfinished journal back: its records, its hull, its entities and its players. Nothing else is touched. */
-    private static void rollback(MinecraftServer server, WorldStore store, Path file, CompoundTag journal) throws java.io.IOException
+    private static void rollback(MinecraftServer server, WorldStore store, Path file, CompoundTag journal) throws IOException
     {
         var records = StoreRecords.decode(journal.getListOrEmpty("records"));
         store.repository().apply(records, false, ShipRepository.Mutation.RECOVERY);
@@ -396,7 +405,7 @@ public final class TransferRecovery
         for (var level : server.getAllLevels())
             for (var id : ids)
             {
-                var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id);
+                var entity = HullEntities.byId(level, id);
                 if (entity != null)
                     entity.discard();
             }
@@ -408,7 +417,7 @@ public final class TransferRecovery
             if (entity == null)
                 throw new Unrecoverable("Could not restore a build's passenger");
             level.addFreshEntityWithPassengers(entity);
-            if (entity.isRemoved() || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, entity.getUUID()) != entity)
+            if (entity.isRemoved() || HullEntities.byId(level, entity.getUUID()) != entity)
                 throw new Unrecoverable("Could not register a build's restored passenger");
         }
     }
@@ -430,13 +439,13 @@ public final class TransferRecovery
             if (entity == null)
                 throw new Unrecoverable("Could not restore passenger " + id);
             source.addFreshEntityWithPassengers(entity);
-            if (entity.isRemoved() || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(source, entity.getUUID()) != entity)
+            if (entity.isRemoved() || HullEntities.byId(source, entity.getUUID()) != entity)
                 throw new Unrecoverable("Could not establish authoritative passenger " + id + " (" + entity.getType() + ", removed " + entity.isRemoved() + ", reason " + entity.getRemovalReason() + ")");
         }
         // A fence-post knot is never journaled: an animal leaves one at the destination when it is tied there. With the
         // animals gone it would only block the next ship, so it goes with them.
         for (var stray : HullEntities.inBounds(target, new HullScan.Bounds(ShipTransform.destinationBounds(journal).min(), ShipTransform.destinationBounds(journal).max())))
-            if (stray instanceof net.minecraft.world.entity.decoration.LeashFenceKnotEntity)
+            if (stray instanceof LeashFenceKnotEntity)
                 stray.discard();
         for (Tag tag : journal.getListOrEmpty("players"))
         {
@@ -461,13 +470,13 @@ public final class TransferRecovery
                 kept = folder.resolve(file.getFileName());
                 Files.move(file, kept, StandardCopyOption.REPLACE_EXISTING);
             }
-            var text = new StringBuilder(reason.replace('\n', ' ')).append('\n').append("Set aside at ").append(java.time.Instant.now()).append('\n');
-            var trace = new java.io.StringWriter();
-            error.printStackTrace(new java.io.PrintWriter(trace));
+            var text = new StringBuilder(reason.replace('\n', ' ')).append('\n').append("Set aside at ").append(Instant.now()).append('\n');
+            var trace = new StringWriter();
+            error.printStackTrace(new PrintWriter(trace));
             text.append(trace);
             Files.writeString(kept.resolveSibling(kept.getFileName() + ".reason.txt"), text);
         }
-        catch (java.io.IOException io)
+        catch (IOException io)
         {
             NullSpace.LOGGER.error("Could not move journal {} to quarantine; it stays where it is and stays locked", file, io);
         }
@@ -476,45 +485,11 @@ public final class TransferRecovery
             var journal = WorldStore.read(kept);
             UnresolvedJournals.put(server, UnresolvedJournals.describe(journal, UnresolvedJournals.State.SET_ASIDE, reason, server.getTickCount(), kept));
         }
-        catch (java.io.IOException | RuntimeException unreadable)
+        catch (IOException | RuntimeException unreadable)
         {
             UnresolvedJournals.put(server, unreadableEntry(kept, reason, server.getTickCount()));
         }
         notifyOperators(server, "A ship journal could not be recovered and was set aside: " + reason + ". Run /nullspace recovery list");
-    }
-
-    /** A version 1 journal holds whole-store copies and the whole box. It is rolled back with the rules it was written under. */
-    private static void handleLegacy(MinecraftServer server, WorldStore store, Path file) throws java.io.IOException
-    {
-        var journal = WorldStore.read(file);
-        if (journal.getIntOr("version", 0) != 1)
-            throw new Unrecoverable("Unsupported transfer journal version " + journal.getIntOr("version", 0));
-        String stage = journal.getStringOr("stage", "");
-        if (Journals.finishedStage(stage))
-        {
-            Files.delete(file); // A finished version 1 journal carries nothing replayable: the store was saved before it committed.
-            return;
-        }
-        if (!ready(server, file, journal))
-            return;
-        var source = WorldStore.level(server, journal.getStringOr("source", ""));
-        var target = WorldStore.level(server, journal.getStringOr("target", ""));
-        BlockPos min = WorldStore.pos(journal, "min"), max = WorldStore.pos(journal, "max"), delta = WorldStore.pos(journal, "delta");
-        store.replace(journal.getCompoundOrEmpty("before").copy(), ShipRepository.Mutation.RECOVERY);
-        for (Tag tag : journal.getListOrEmpty("entities"))
-            for (UUID moved : journaled((CompoundTag) tag))
-                authorityStore(store, moved, source.dimension().identifier().toString(), target.dimension().identifier().toString(), ShipTransform.destinationBounds(journal).min(), ShipTransform.destinationBounds(journal).max());
-        clear(target, ShipTransform.destinationBounds(journal).min(), ShipTransform.destinationBounds(journal).max());
-        var template = new StructureTemplate();
-        template.load(source.registryAccess().lookupOrThrow(Registries.BLOCK), journal.getCompoundOrEmpty("template"));
-        TransferReplay.placeInBox(source, template, min);
-        restoreEntitiesAndPlayers(store, journal, source, target, min, max, delta);
-        store.requestSave();
-        for (ServerPlayer player : server.getPlayerList().getPlayers())
-            resolveArrival(player);
-        server.saveEverything(true, true, true);
-        NullSpace.LOGGER.warn("Recovered version 1 journal {}", file.getFileName());
-        Files.delete(file);
     }
 
     /** Asks for the chunks around a hull and says whether their saved entities are loaded yet. */
@@ -522,7 +497,7 @@ public final class TransferRecovery
     {
         for (int x = (bounds.min().getX() - 2) >> 4; x <= (bounds.max().getX() + 2) >> 4; x++)
             for (int z = (bounds.min().getZ() - 2) >> 4; z <= (bounds.max().getZ() + 2) >> 4; z++)
-                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
+                ChunkHolds.hold(level, x, z);
         return HullEntities.ready(level, bounds);
     }
 

@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.habs.HabPads;
 import com.nullandkale.nullspace.gameplay.habs.HabSites;
 import com.nullandkale.nullspace.gameplay.habs.NaturalHabs;
 import com.nullandkale.nullspace.gameplay.navigation.JourneyService;
@@ -31,6 +32,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.StructureTags;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -197,6 +199,8 @@ public final class PadPackages
         var pad = site.hab() ? hab(level, operation, site) : village(level, operation, site);
         if (pad == WAIT)
             return OperationKind.Step.PROGRESSED;
+        // A village port's pad holds a crashed ship until someone clears it (owner, December 10): from orbit, the package does, for a ship that fits.
+        boolean cleared = pad != null && !site.hab() && fits(pad, ship) && VillagePorts.clearWreck(level, pad.computer());
         if (pad == null || !free(server, pad, ship))
         {
             WorldStore.get(server).repository().mutate(new ShipRepository.ShipId(id), ShipRepository.Mutation.CONFIGURATION, candidate -> candidate.getCompoundOrEmpty(TAG).putInt("next", next + 1));
@@ -212,7 +216,7 @@ public final class PadPackages
         WorldStore.get(server).requestSave();
         // A hab's pad is already a wreck when it is found (playtest, December 7: the old wording said the landing would break it, and spoke of pad crews and
         // beacons that do not exist). The landing still wrecks a pad that was whole.
-        tell(server, search, "Course set for " + pad.name() + "'s landing pad at " + (pad.bounds().minX() + pad.bounds().width() / 2) + ", " + (pad.bounds().minZ() + pad.bounds().depth() / 2) + "." + (com.nullandkale.nullspace.gameplay.habs.HabPads.hab(server, pad.id()).isPresent() ? " The pad is wrecked: you will set down on what is left of it." : ""));
+        tell(server, search, "Course set for " + pad.name() + "'s landing pad at " + (pad.bounds().minX() + pad.bounds().width() / 2) + ", " + (pad.bounds().minZ() + pad.bounds().depth() / 2) + "." + HabPads.hab(server, pad.id()).map(hab -> " The pad is wrecked: you will set down on what is left of it. A repair kit to mend it is " + (hab.getBooleanOr("padOnly", false) ? "on its ring beside the Pad Computer." : "just inside the hab's door.")).orElse("") + (cleared ? " A wrecked ship stood on the pad: the package cleared it from orbit." : ""));
         operation.done("destination " + pad.name());
         return OperationKind.Step.FINISHED;
     }
@@ -269,7 +273,13 @@ public final class PadPackages
     static boolean free(MinecraftServer server, PadRegistry.Pad pad, CompoundTag ship)
     {
         var state = PadRegistry.state(server, pad).state();
-        return (state == PadRegistry.State.READY || state == PadRegistry.State.UNKNOWN) && ship.getIntOr("width", 32) <= pad.bounds().width() && ship.getIntOr("depth", 32) <= pad.bounds().depth();
+        return (state == PadRegistry.State.READY || state == PadRegistry.State.UNKNOWN) && fits(pad, ship);
+    }
+
+    /** Whether the ship's footprint fits on the pad. */
+    static boolean fits(PadRegistry.Pad pad, CompoundTag ship)
+    {
+        return ship.getIntOr("width", 32) <= pad.bounds().width() && ship.getIntOr("depth", 32) <= pad.bounds().depth();
     }
 
     private static OperationKind.Step fail(MinecraftServer server, Operation operation, CompoundTag ship, String why)
@@ -282,7 +292,7 @@ public final class PadPackages
         var player = player(server, search);
         if (player != null)
         {
-            player.getInventory().placeItemBackInInventory(stack, net.minecraft.util.Prediction.SERVER_ONLY);
+            player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY);
         }
         else
         {

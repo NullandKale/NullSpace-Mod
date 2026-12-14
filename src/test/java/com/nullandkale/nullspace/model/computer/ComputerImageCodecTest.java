@@ -1,5 +1,10 @@
 package com.nullandkale.nullspace.model.computer;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
 import net.minecraft.nbt.*;
 
 import org.junit.jupiter.api.Test;
@@ -99,9 +104,9 @@ class ComputerImageCodecTest
     {
         var root = new CompoundTag();
         root.put("image", ComputerImageCodec.encode("disk ✓ " + "z".repeat(70_000)));
-        var out = new java.io.ByteArrayOutputStream();
+        var out = new ByteArrayOutputStream();
         NbtIo.writeCompressed(root, out);
-        var read = NbtIo.readCompressed(new java.io.ByteArrayInputStream(out.toByteArray()), NbtAccounter.unlimitedHeap());
+        var read = NbtIo.readCompressed(new ByteArrayInputStream(out.toByteArray()), NbtAccounter.unlimitedHeap());
         assertEquals("disk ✓ " + "z".repeat(70_000), ComputerImageCodec.decode(read.get("image")));
     }
 
@@ -109,9 +114,9 @@ class ComputerImageCodecTest
     {
         try
         {
-            return java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+            return MessageDigest.getInstance("SHA-256").digest(bytes);
         }
-        catch (java.security.NoSuchAlgorithmException impossible)
+        catch (NoSuchAlgorithmException impossible)
         {
             throw new AssertionError(impossible);
         }

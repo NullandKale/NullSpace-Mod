@@ -26,6 +26,7 @@ import com.mojang.blaze3d.vertex.*;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import org.joml.Matrix4f;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -114,11 +115,6 @@ public final class SceneViewport implements AutoCloseable
         return transformedQuadsCreated;
     }
 
-    public int transformedCapacity()
-    {
-        return transformed.size();
-    }
-
     Quad transformed(Quad original)
     {
         Quad q;
@@ -142,11 +138,6 @@ public final class SceneViewport implements AutoCloseable
     {
         SHARED.clear();
         sharedQuads = 0;
-    }
-
-    public static int sharedMeshCount()
-    {
-        return SHARED.size();
     }
 
     private Tag sourceSubjects, sourceCatalog;
@@ -415,8 +406,8 @@ public final class SceneViewport implements AutoCloseable
                     if (useCompute && !background)
                     {
                         pass.setUniform("ComputeView", compute.viewBuffer());
-                        pass.setUniform("Sampler1", compute.prefix(), RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST));
-                        pass.setUniform("Sampler2", compute.depth(), RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST));
+                        pass.setUniform("Sampler1", compute.prefix(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+                        pass.setUniform("Sampler2", compute.depth(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
                     }
                     pass.setVertexBuffer(0, info.vertexBuffer().slice());
                     pass.setIndexBuffer(info.indexBuffer(), info.indexType());

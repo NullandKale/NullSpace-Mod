@@ -3,11 +3,12 @@ package com.nullandkale.nullspace.gameplay.shipyard;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.guide.FieldGuide;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.dev.ShipGallery;
+import com.nullandkale.nullspace.dev.gallery.ShipGallery;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
@@ -15,6 +16,7 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.util.*;
 
@@ -25,10 +27,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
 
 /** Opt-in showroom and working delivery pads. Reserved once; visits never rebuild player edits. */
 public final class ShipYard
@@ -64,7 +69,7 @@ public final class ShipYard
 
     public static void initialize()
     {
-        CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("shipyard").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).executes(ctx ->
+        CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("shipyard").requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).executes(ctx ->
         {
             var player = ctx.getSource().getPlayerOrException();
             if (TransferLocks.busy(player))
@@ -75,7 +80,7 @@ public final class ShipYard
                 var at = yard.spawn();
                 player.teleportTo(player.level().getServer().overworld(), at.getX() + .5, at.getY(), at.getZ() + .5, Set.of(), 0, 0, true);
                 FieldGuide.supply(player);
-                player.sendSystemMessage(Component.literal("Shipyard: " + ShipBlueprints.PRESETS.size() + " display ships behind the delivery" + " pads. Right-click a copper Ship Beacon, select" + " a design, then Deliver ship. Purchases are" + " FREE; keep delivery pads clear."));
+                player.sendSystemMessage(Component.literal("Shipyard: " + ShipBlueprints.PRESETS.size() + " display ships behind the delivery" + " pads. Right-click a copper Ship Beacon, select" + " a design, then Deliver ship. Each ship costs" + " green gem blocks; keep delivery pads clear."));
                 return 1;
             }
             catch (Exception error)
@@ -86,7 +91,7 @@ public final class ShipYard
         }))));
     }
 
-    public static Yard ensure(MinecraftServer server) throws java.io.IOException
+    public static Yard ensure(MinecraftServer server) throws IOException
     {
         // A new reserved gallery leaves the earlier galleries and all player edits intact.
         var marker = server.getWorldPath(LevelResource.ROOT).resolve("nullspace-shipyard-v4.nbt");
@@ -118,7 +123,7 @@ public final class ShipYard
                 continue;
             if (TransferLocks.areaBusy(level, new HullScan.Bounds(new BlockPos(x, y, z), new BlockPos(x + WIDTH - 1, y + 33, z + DEPTH - 1))))
                 continue;
-            if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new net.minecraft.world.phys.AABB(x, y, z, x + WIDTH, y + 34, z + DEPTH)).stream().filter(e -> e.isAlive()).toList().isEmpty())
+            if (!HullEntities.inBox(level, Entity.class, new AABB(x, y, z, x + WIDTH, y + 34, z + DEPTH)).stream().filter(e -> e.isAlive()).toList().isEmpty())
                 continue;
             String prefix = "Yard";
             for (int suffix = 2; conflicts(server, prefix); suffix++)
@@ -142,7 +147,7 @@ public final class ShipYard
             var base = yard.delivery(index);
             buildPad(level, base, 32, 32, yard.prefix() + " Delivery " + (index + 1));
             level.setBlock(yard.deliveryBeacon(index), ModBlocks.SHIP_BEACON.defaultBlockState(), 18);
-            ShipGallery.label(level, base.offset(1, 1, -3), DyeColor.CYAN, "DELIVERY " + (index + 1), "Choose at beacon", "ALL SHIPS FREE", "Keep pad clear");
+            ShipGallery.label(level, base.offset(1, 1, -3), DyeColor.CYAN, "DELIVERY " + (index + 1), "Choose at beacon", "PAY IN GEM BLOCKS", "Keep pad clear");
         }
         for (int index = 0; index < ShipBlueprints.PRESETS.size(); index++)
         {
@@ -165,7 +170,7 @@ public final class ShipYard
                 RoomEntities.spawn(level, at, ShipBlueprints.points(preset));
             }
             SystemsUpgrade.upgrade(level, ship);
-            ShipGallery.label(level, base.offset(1, 1, -3), DyeColor.GREEN, preset.name(), preset.size(), preset.decks() + " DECKS", "FREE at beacon");
+            ShipGallery.label(level, base.offset(1, 1, -3), DyeColor.GREEN, preset.name(), preset.size(), preset.decks() + " DECKS", preset.price() + " GEM BLOCKS");
         }
         server.saveEverything(true, true, true);
         saved.putBoolean("complete", true);
@@ -178,7 +183,7 @@ public final class ShipYard
         return PadRegistry.read(server).stream().anyMatch(p -> p.name().startsWith(prefix + " "));
     }
 
-    public static void buildPad(ServerLevel level, BlockPos base, int width, int depth, String name) throws java.io.IOException
+    public static void buildPad(ServerLevel level, BlockPos base, int width, int depth, String name) throws IOException
     {
         for (int x = -1; x <= width; x++)
             for (int z = -1; z <= depth; z++)

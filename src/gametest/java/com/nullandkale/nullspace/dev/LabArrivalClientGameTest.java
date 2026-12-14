@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.dev;
 
+import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.dev.gallery.ShipGallery;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
@@ -11,13 +13,19 @@ import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.DistanceManager;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 
 /** Reproduce first-time lab placement of a player whose saved login dimension is space. */
@@ -49,8 +57,8 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
             if (!root.startsWith(Path.of(".").toAbsolutePath().normalize().resolve("saves")))
                 throw new AssertionError("Unexpected test save location: " + root);
             Files.delete(root.resolve("nullspace-lab-boarded-" + playerId));
-            var joinedInSpace = new java.util.concurrent.atomic.AtomicBoolean();
-            net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+            var joinedInSpace = new AtomicBoolean();
+            ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
             {
                 if (handler.player.getUUID().equals(playerId))
                     joinedInSpace.set(handler.player.level().dimension().equals(TravelService.SPACE));
@@ -72,9 +80,9 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
                 world.getServer().runOnServer(LabArrivalClientGameTest::checkTracking);
             }
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         finally
         {
@@ -86,14 +94,14 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
         ClientTestEvidence.passed(getClass());
     }
 
-    private static void launch(ClientGameTestContext context, TestSingleplayerContext world, int plot) throws java.io.IOException
+    private static void launch(ClientGameTestContext context, TestSingleplayerContext world, int plot) throws IOException
     {
         world.getServer().runOnServer(server ->
         {
             var gallery = ShipGallery.ensure(server);
             var base = gallery.base(plot);
             var player = world.getConnection().getServerPlayer();
-            player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            player.setGameMode(GameType.CREATIVE);
             player.teleportTo(server.overworld(), base.getX() + 6.5, base.getY() + 2, base.getZ() + 7.5, Set.of(), 0, 0, true);
             ShipService.open(player, gallery.controller(plot), "Inspect lab arrival regression ship");
         });
@@ -101,7 +109,7 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
         ClientWaits.terminal(context);
         // A launch takes the ship's passengers, which load after their chunks: wait for the ship's area to load, as the launch itself would refuse otherwise.
         var controller = world.getServer().computeOnServer(server -> ShipGallery.ensure(server).controller(plot));
-        ClientWaits.operation(world.getServer(), server -> java.util.Optional.of(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.load(server.overworld(), com.nullandkale.nullspace.core.save.WorldStore.bounds(com.nullandkale.nullspace.core.save.WorldStore.get(server).at(server.overworld(), controller)))));
+        ClientWaits.operation(world.getServer(), server -> Optional.of(HullEntities.load(server.overworld(), WorldStore.bounds(WorldStore.get(server).at(server.overworld(), controller)))));
         send(context, ComputerTerminal.Action.INSPECT);
         ClientWaits.waitFor(context, c -> c.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Ship ready"));
         send(context, ComputerTerminal.Action.LAUNCH);
@@ -117,13 +125,13 @@ public final class LabArrivalClientGameTest implements FabricClientGameTest
     {
         try
         {
-            var field = net.minecraft.server.level.DistanceManager.class.getDeclaredField("playersPerChunk");
+            var field = DistanceManager.class.getDeclaredField("playersPerChunk");
             field.setAccessible(true);
             for (var player : server.getPlayerList().getPlayers())
             {
                 int copies = 0;
                 for (var world : server.getAllLevels())
-                    if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(world, player.getUUID()) == player)
+                    if (HullEntities.byId(world, player.getUUID()) == player)
                         copies++;
                 if (copies != 1)
                     throw new AssertionError("Player must be registered in exactly one native world, got " + copies);

@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.render.compute;
 
+import com.nullandkale.nullspace.model.space.BrokenRocks;
 import com.nullandkale.nullspace.model.space.SpaceBvh;
 import com.nullandkale.nullspace.model.space.SpaceDefinition;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
@@ -55,7 +56,7 @@ public final class PreparedScenes
             return old;
         var definition = SpaceDefinitionCodec.decode(catalog);
         // Broken rocks are left out until they come back; the server raises the revision when the list changes (docs/design/planet-farms.md#rock-regrowth).
-        var next = new Prepared(catalog.copy(), definition, com.nullandkale.nullspace.model.space.BrokenRocks.standing(catalog, definition.instances()));
+        var next = new Prepared(catalog.copy(), definition, BrokenRocks.standing(catalog, definition.instances()));
         DEFINITIONS.put(key, next);
         while (DEFINITIONS.size() > 4)
             DEFINITIONS.remove(DEFINITIONS.keySet().iterator().next());

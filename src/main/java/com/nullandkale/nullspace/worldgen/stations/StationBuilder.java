@@ -1,7 +1,6 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.*;
-import com.nullandkale.nullspace.worldgen.stations.StationProfiles.Item;
 
 import java.util.*;
 import java.util.random.RandomGenerator;
@@ -102,7 +101,7 @@ final class StationBuilder
 
     /** True when the arrival hall carries stair flights: it is more than one deck tall. */
     /**
-     * A harbor: a large station whose purpose is docking, laid out by its maker's harbor design (docs/design/procedural-ships.md#harbors): Rivet's
+     * A harbor: a large station whose purpose is docking, laid out by its maker's harbor design (docs/design/ship-generator.md#harbors): Rivet's
      * straight cargo piers, Halcyon's docking ring on spokes, Bastion's docking arms. A player's own station is one.
      */
     boolean harbor()

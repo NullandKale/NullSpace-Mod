@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.worldgen.blueprint;
 import com.nullandkale.nullspace.content.ModBlocks;
 
 import java.util.*;
+import java.util.function.ToIntFunction;
 
 import net.minecraft.core.*;
 import net.minecraft.world.level.block.*;
@@ -41,7 +42,7 @@ public final class VesselTemplate
         shell(footprint, floor, p -> height - 1, hull, deck);
     }
 
-    public void shell(Set<BlockPos> footprint, int floor, java.util.function.ToIntFunction<BlockPos> ceiling, Block hull, Block deck)
+    public void shell(Set<BlockPos> footprint, int floor, ToIntFunction<BlockPos> ceiling, Block hull, Block deck)
     {
         for (var at : footprint)
         {

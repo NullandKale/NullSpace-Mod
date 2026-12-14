@@ -1,12 +1,18 @@
 package com.nullandkale.nullspace.render.compute;
 
+import java.io.IOException;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
+import org.lwjgl.system.MemoryStack;
 
 import static org.lwjgl.opengl.GL43C.*;
 
@@ -73,15 +79,15 @@ public final class ComputeProgram implements AutoCloseable
         var id = Identifier.parse("nullspace:shaders/compute/" + name);
         try (var reader = Minecraft.getInstance().getResourceManager().getResourceOrThrow(id).openAsReader())
         {
-            String source = reader.lines().collect(java.util.stream.Collectors.joining("\n"));
-            var includes = java.util.regex.Pattern.compile("(?m)^\\s*#include \\\"([^\\\"]+)\\\"\\s*$").matcher(source);
+            String source = reader.lines().collect(Collectors.joining("\n"));
+            var includes = Pattern.compile("(?m)^\\s*#include \\\"([^\\\"]+)\\\"\\s*$").matcher(source);
             var result = new StringBuilder();
             while (includes.find())
-                includes.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(source(includes.group(1), stack)));
+                includes.appendReplacement(result, Matcher.quoteReplacement(source(includes.group(1), stack)));
             includes.appendTail(result);
             return result.toString();
         }
-        catch (java.io.IOException e)
+        catch (IOException e)
         {
             throw new IllegalStateException("Cannot read " + id, e);
         }
@@ -111,9 +117,9 @@ public final class ComputeProgram implements AutoCloseable
         glUniform1f(uniform(name), value);
     }
 
-    public void matrix(String name, org.joml.Matrix4f value)
+    public void matrix(String name, Matrix4f value)
     {
-        try (var stack = org.lwjgl.system.MemoryStack.stackPush())
+        try (var stack = MemoryStack.stackPush())
         {
             glUniformMatrix4fv(uniform(name), false, value.get(stack.mallocFloat(16)));
         }

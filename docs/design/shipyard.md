@@ -2,14 +2,24 @@
 
 A **Ship Beacon** calls a catalog ship onto a registered landing pad. This document explains how delivery works and why it is built to survive interruption and abuse. The code is [`gameplay/shipyard`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard) ([`ShipYardService`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/ShipYardService.java), [`ShipYard`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/ShipYard.java)), `worldgen/ships/ShipBlueprints`, and the beacon's screen. The ships themselves are generated, see [the ship generator](ship-generator.md).
 
-Deliveries are free for now: no money, XP, items or materials are required, and there is no economy or delivery animation. The beacon is a way to get a ship onto a pad, not a shop.
+**A delivery costs green gem blocks** (owner, December 10). Free delivery let a crash start skip its repair, a vanilla start skip building a ship, and any player break delivered machines down for parts; the Endgame Testbed, with its vault of netherite and nether stars, was free to everyone. The price is each design's `price` in [`catalog/ships.json`](../../src/main/resources/data/nullspace/catalog/ships.json):
+
+| Ships | Green gem blocks |
+| --- | --- |
+| Tiny (Rivet Spark, Halcyon Wisp, Bastion Dart) | 16 |
+| Small (Rivet Bolt, Halcyon Swift, Bastion Ward) | 32 |
+| Medium (Rivet Hauler, Halcyon Courier, Bastion Tender) | 64 |
+| Large (Rivet Ranger, Halcyon Horizon, Bastion Pioneer) | 128 |
+| Endgame Testbed | 256 |
+
+The blocks are taken from the buyer's inventory when the ship is delivered, and only then: a delivery refused for any reason takes nothing. The beacon's screen shows the price and how many blocks the buyer carries, and refuses a buyer who carries too few with how many more to bring. A player in creative mode pays nothing. There is no other economy and no delivery animation. A green gem block is nine green gems from the surface geodes of airless worlds ([green gems](habs-and-rewards.md#green-gems)); how often geodes come is tuned in playtest.
 
 ## Using a beacon in survival
 
 1. Register a grass or dirt pad with its Pad Computer, and keep the cobblestone ring complete (see [pads](pad-previews-and-hatches.md)).
 2. Place a **Ship Beacon** on another block of the ring. Its facing does not matter, and both controllers stay on the ground.
 3. Stand beside the ring and right-click the beacon. Select a design in the catalog to read its size and what it has.
-4. Select **Deliver ship**. The server checks the real pad again, then constructs the ship centered on it.
+4. Select **Deliver ship** with the price in green gem blocks in your inventory. The server checks the real pad again, takes the blocks, then constructs the ship centered on it.
 5. Walk up the entry ramp, open the door and enter. Larger ships have a bridge upstairs. Inspect and launch at the Ship Controller, and the delivery pad becomes its home landing destination.
 
 The ship's pad footprint must fit its width and depth, and its size is shown as **width × height × depth**. The beacon never rotates a hull to make it fit. Every delivery needs clear sky over the whole pad. Existing blocks, fluids and ships are preserved, and players, creatures, items and other entities must be outside the new hull's volume. Entity data must finish loading before construction begins. If the beacon says the area is loading, wait a moment and try again.
@@ -45,11 +55,13 @@ The beacon cannot clear a damaged ship or merge two ships. Once a ship is comple
 | Bastion Pioneer | Twin hull | Large | Explorer: workshops, stores and mining bays in both hulls |
 | Endgame Testbed | Spine, one deck | Small | Testbed: a farm, a pen, a lava farm and a vault of late-game gear, for testing ([endgame testbed](endgame-testbed.md)) |
 
-Designs are entries in [`catalog/ships.json`](../../src/main/resources/data/nullspace/catalog/ships.json) with the generator settings that build them. [`ShipBlueprints`](../../src/main/java/com/nullandkale/nullspace/worldgen/ships/ShipBlueprints.java) loads them, and the showroom and the delivery service build the same block-state maps. To hand-edit a design, load it with the [authoring tools](../development/authoring.md#editing-a-shipyard-design) and save: a saved template replaces the generated ship.
+Designs are entries in [`catalog/ships.json`](../../src/main/resources/data/nullspace/catalog/ships.json) with the generator settings that build them. [`ShipBlueprints`](../../src/main/java/com/nullandkale/nullspace/worldgen/ships/ShipBlueprints.java) loads them, and the showroom and the delivery service build the same block-state maps.
 
-The six box-shaped ships from earlier versions (Sparrow, Skylark, Mule, Wayfarer, Aegis, Atlas) were removed when ships became generated. `ShipBlueprints.get` maps each to its nearest replacement, so an old reference to a preset resolves (Sparrow to Rivet Bolt, Mule to Rivet Hauler, and so on). The space-start setting validates against the current catalog directly and does not apply this mapping (see [starting in space](space-start.md)).
+The six box-shaped ships from earlier versions (Sparrow, Skylark, Mule, Wayfarer, Aegis, Atlas) were removed when ships became generated. `ShipBlueprints.get` knows only the current catalog and refuses any other id, as the space-start setting does (see [starting in space](space-start.md)).
 
-Every design includes one Ship Controller, generators, batteries, an air supply, a programmable terminal, a Scanner, a small mounted camera, and monitors on the bridge. Each has a framed compact docking door on a Docking Base. Each generator gets one finite stack of coal, and batteries start empty and charge from surplus. Delivery needs no separate upgrade step. Cargo storage starts empty. Doors and room air are physical, so airless surfaces need a suit until the cabin has air.
+Every design includes one Ship Controller, generators, batteries, an air supply, a programmable terminal, a Scanner, a small mounted camera, and monitors on the bridge. Each has a framed compact docking door on a Docking Base. Each generator gets 8 coal, the same as a starting ship's, and batteries start empty and charge from surplus. Delivery needs no separate upgrade step. Cargo storage starts empty. Doors and room air are physical, so airless surfaces need a suit until the cabin has air.
+
+A bought ship is named for its buyer and its design ("gold0079's Rivet Hauler"), and keeps that name wherever it lands. Every ship keeps its name: a ship once took the name of each pad it landed on, and in the December 12 playtest two ships on one pad were both called "Landing pad 2". A player-built ship is first named for the pad it was built on.
 
 Existing ships and showroom builds keep their construction and edits. Retrofit them with the [docking instructions](stations.md#add-a-port-to-your-ship).
 
@@ -59,11 +71,7 @@ The docking door sits two blocks above the ground, because the hull has a floor 
 
 ## Why delivery is journaled
 
-Building a ship means placing thousands of blocks, and a server can stop at any time. Delivery is therefore written to be resumable and never destructive.
-
-**Intent first.** Before the first block, the order is persisted in `ships.nbt` under `shipyardOrders`: the preset and version, the original pad, the beacon and the construction origin. At completion the hull passes the same scan as a player-built ship, receives its ordinary identity and finite systems, and its chunks and metadata are saved *before* the order is removed. At most 64 orders may be pending.
-
-**Resume.** An interrupted delivery resumes on server startup, with bounded retries while entities load, or when the player selects the same design at the same beacon and delivers again. Resume fills in missing planned blocks and keeps matching blocks and their contents. Conflicts stop it: player edits in the way, a removed beacon, a changed ring or a different order are refused with a message saying what to restore. The system never rotates, moves or overwrites a conflicting build during recovery.
+Building a ship means placing thousands of blocks, and a server can stop at any time. A delivery is therefore one BUILD journal ([`BuildJournal`](../../src/main/java/com/nullandkale/nullspace/gameplay/travel/BuildJournal.java), begun in [`ShipYardService.deliver`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/ShipYardService.java)): before the first block it records the ship footprint and the empty pad assignments it retires, then places the hull, scans it as a player-built ship, gives it its ordinary identity and finite systems, and commits with the next world save. A crash before the commit rolls the delivery back like any other unfinished BUILD, restoring only that journal's records and blocks ([journals and save recovery](journals-and-save-recovery.md)), so the pad is empty again and the player calls the ship once more.
 
 **Authorization.** The beacon uses the ordinary expiring server terminal session. It only authorizes catalog, detail and delivery actions. A forged client cannot use a beacon session to launch, land or operate engineering. Clients send stable preset ids, and the server rechecks the block, dimension, range, interaction permission, pad, size, obstructions and entities. Requests serialize on the server thread, so a second buyer on the same pad sees the first ship as occupied terrain.
 
@@ -73,7 +81,7 @@ Operators can run **`/nullspace shipyard`**. It builds a lit platform with three
 
 Generation reserves its site in `nullspace-shipyard-v3.nbt` before writing any block. Returning reads that marker and preserves edits, delivered ships and emptied display pads. A new version of the gallery reserves a fresh site, leaving older ones unchanged. An incomplete marker refuses automatic rebuilding, since it never clears a site to start over. The search is bounded and does not promise a site in a heavily built or height-limited world, and a large build can briefly stall the server.
 
-Three more operator commands build review galleries: `shipyard random [seed]`, `shipyard rooms` and `shipyard stations`, described in [the ship generator](ship-generator.md#random-gallery). `shipyard farms` and `shipyard pads` show the farm machines and the hab pads of 0.10.0 ([planet farms](planet-farms.md#review-galleries)).
+Three more operator commands build review galleries: `shipyard random [seed]`, `shipyard rooms` and `shipyard stations`, described in [the ship generator](ship-generator.md#review-galleries). `shipyard farms` and `shipyard pads` show the farm machines and the hab pads of 0.10.0 ([planet farms](planet-farms.md#review-galleries)).
 
 ## Where this is tested
 

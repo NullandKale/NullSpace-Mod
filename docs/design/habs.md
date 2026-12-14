@@ -1,12 +1,45 @@
-# Habs: generation
+# Habs
 
-Status, December 8: **the shells, layouts, rooms, powered doors, depth ramp, stock, logs, trees, Station Core registration and natural surface placement are built, and so are the controller, player-made habs, and the turrets and green fluid by floor.** On December 7 the owner decided the controller is the Station Core, with the tree on its Ship Systems page, and that players make habs from a dungeon's sapling ([habs and what space is for](habs-and-rewards.md#the-hab-controller)). What a hab is for, and why, is in [habs and what space is for](habs-and-rewards.md#habs); this page is how one is generated and how it is reviewed. The work is split in [the work plan](rewards-work-plan.md#track-b-habs).
+Status, December 8: **the shells, layouts, rooms, powered doors, depth ramp, stock, logs, trees, Station Core registration and natural surface placement are built, and so are the controller, player-made habs, and the turrets and green fluid by floor.** On December 7 the owner decided the controller is the Station Core, with the tree on its Ship Systems page, and that players make habs from a dungeon's sapling ([habs and what space is for](habs-and-rewards.md#the-hab-controller)). What a hab is for in the game's loops, and the rewards it gives, is in [habs and what space is for](habs-and-rewards.md#habs); this page is the hab itself: its story, how one is generated, its rooms and how it is reviewed. The work is split in [the work plan](rewards-work-plan.md#track-b-habs).
 
-**Decided** marks what the owner decided. Everything else on this page is a reading of those decisions that I chose so the shell could be built and looked at; each is listed again under [open points](#open-points) so it can be corrected.
+**Decided** marks what the owner decided. On November 17, after reviewing the first furnishing pass, the owner decided that layouts need variety (hub clusters, rooms that open into each other and shorter corridors as options chosen by the seed) and that hab rooms need their own designs, not station rooms with a new colour; the owner accepted the story below, the build order, a toned-down dormitory, the chapel and apiary, and a mine head that digs a real cave. Everything else on this page is a reading of those decisions that I chose so the hab could be built and looked at; the points still open are under [open points](#open-points).
 
 ## What a hab is
 
 **Decided.** A hab is a station in the ground. Floor 1 is at the surface and the hab goes down from there; it is basically an inverted station. Generated habs are dungeons with good loot, harder than a station of the same size, and each holds one golden apple tree on its deepest floor.
+
+## The story
+
+**Decided.** The question is why anyone lives on a planet with no air. The answer in this game's own terms is **the ship loop**: a ship cannot carry unlimited fuel, food and parts ([ship fuel and power](ship-fuel-and-power-design.md)), and the planets hold what ships need (copper, iron, the green gems, ancient debris on lava worlds). So a hab is a **ground outpost of the manufacturers' exploration**: a crew stays on a planet to mine it, grow food, refit and refuel the ships that pass, and hold the claim. They are not settlers who love the place; they are **a mining and supply crew who ended up living there**, which is why a hab has family quarters and a chapel next to a foundry.
+
+**Why it goes down, and which end is oldest.** On an airless world the surface is the enemy: no air, cold or heat, radiation. Rock is shielding, and depth is steady temperature, water and the ore seam. So the crew **started at the bottom**: they dug a shaft to a warm, wet cavern, put in the **grove first** (the tree is what let them stay), and **built upward** as the outpost grew. The **deepest floor is the oldest**, and the **lobby at the surface is the newest part**, added last when ships began to call and a door and an airlock were needed.
+
+**Why it is a dungeon now.** The outpost failed: the seam ran out, supply stopped, or what they dug into at the bottom broke through (the green fluid leaks of [layer 3](habs-and-rewards.md#how-a-hab-or-station-defends-itself) come from below, not from the ceiling). The sealed place held, and things moved in. Danger and reward rise with depth because the oldest rooms are the founders' own: the richest, the most worn and the nearest to what went wrong, which matches the [danger ramp](habs-and-rewards.md#how-a-hab-or-station-defends-itself).
+
+**A station is a different story.** A station served ship traffic and was staffed in shifts; a hab is where the crew **lived**. Hab rooms show it: personal things, family-sized spaces, a shrine, a vegetable plot, next to the working rooms.
+
+## What the player does there
+
+Arrive at the lobby, go down, pick a wing for what you need, fight, find the tree at the bottom, leave with a sapling (and what you could carry). Each wing must answer **what can I do here that makes the trip worthwhile?**
+
+| Wing | What the player gets | The reason to go there |
+| --- | --- | --- |
+| Living | Beds, a kitchen with food, the infirmary, personal chests | A place to rest and eat mid-dungeon; the best place for loot that is personal and varied (books, maps, food) |
+| Works | Tools, building materials and spares, a foundry and a workshop, repair parts, EVA gear | Practical supplies and the machine rooms the player can learn from before building their own base |
+| Gardens | Food, seeds, animals, and the grove with the tree | Food and the dungeon's goal; a calm place with its own danger |
+| Command | Labs, the archive (enchanting books and the colony's logs), the armory, the camera wall and **the controller** | The objective: reach the controller and claim it, and the hab's air, power and turrets become the player's ([layers 4 to 6](habs-and-rewards.md#how-a-hab-or-station-defends-itself)) |
+
+### What stops a player clearing it all
+
+Players will clear every room, so guiding them is the wrong aim; the right aim is that **clearing everything costs something**, so the order and the choice of what to skip matter. The pressure is already in the game:
+
+- **Air.** A suit and a canister last a fixed time ([air](habs-and-rewards.md#air-and-explosions)); a sealed wing that the colony let die has no air, so a wing is a **timed trip**.
+- **Power.** [Powered doors](#doors-that-only-power-opens) keep the command wing and the controller shut until the machine hall is fed, so the machine hall is a **prerequisite**, not another room to loot.
+- **Reinforcements.** They arrive while the player is aboard, up to a cap ([`SiteThreats`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SiteThreats.java)); a long clear is a hard clear.
+- **Depth.** The richest rooms are below the worst ones; a player turns back when the cost passes the reward.
+- **Unknown contents.** Nothing tells the player what a room holds, so skipping is a gamble. The camera wall shows rooms (not their loot), which makes scouting a real option.
+
+So a hab has no directory, wing stripes or map table. A **name sign by each wing's door** in the hall tells a new player where the doors go, and the lobby holds what a crew would keep at an airlock: suit and canister lockers.
 
 ## How it is generated
 
@@ -57,13 +90,13 @@ A hab has no Station Core in its entry hall, where a station has one. Its only c
 
 ## Reviewing it
 
-`/nullspace shipyard habs` builds [`HabGallery`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/HabGallery.java) with nothing more to type: five medium habs side by side going east, one in each layout form (arms, beads, suites, stacked and ring), each dug into the land with level ground up to its surface door and a sign by it naming its layout, with their crew in them. Inside, a sign by each hall door names the wing it leads to and the floor; the door panels open only while a generator in the machine hall has coal; the chests are stocked by floor; the tree has one to three apples. The older arguments still work and are only shortcuts: `habs small|medium|large` builds the three habs of a size, `habs <size> <form>` builds all three in one form, and `live` after either adds the crew. A large hab is up to 512 blocks across, so the gallery is built a slice at a time over many ticks and takes you there when it is ready. Seeds are fixed, so a visit shows the same habs. Walk in the iron door and down the ladder.
+`/nullspace shipyard habs` builds [`HabGallery`](../../src/main/java/com/nullandkale/nullspace/dev/gallery/HabGallery.java) with nothing more to type: five medium habs side by side going east, one in each layout form (arms, beads, suites, stacked and ring), each dug into the land with level ground up to its surface door and a sign by it naming its layout, with their crew in them. Inside, a sign by each hall door names the wing it leads to and the floor; the door panels open only while a generator in the machine hall has coal; the chests are stocked by floor; the tree has one to three apples. The older arguments still work and are only shortcuts: `habs small|medium|large` builds the three habs of a size, `habs <size> <form>` builds all three in one form, and `live` after either adds the crew. A large hab is up to 512 blocks across, so the gallery is built a slice at a time over many ticks and takes you there when it is ready. Seeds are fixed, so a visit shows the same habs. Walk in the iron door and down the ladder.
 
-It is checked by [`HabPlannerTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/stations/HabPlannerTest.java) (270 plans over every maker, size and purpose are sound; the surface holds only the entry hall; the grove is a big two-level garden on the deepest floor and no required room is lost; halls and corridors are larger than a station's; the same brief gives the same hab) and [`HabGalleryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/shipyard/HabGalleryGameTest.java) (every hab has its surface door, no windows under the ground, a tree trunk at the centre of a big two-level grove, a walkway from the door to the grove on the deepest floor that climbs the ladder, one unbroken ladder through every floor, five cameras, and rooms lit to block light 8 by the real light engine, including after the chunks unload and load again). [`HabGalleryClientGameTest`](../../src/review/java/com/nullandkale/nullspace/gameplay/shipyard/HabGalleryClientGameTest.java) takes pictures of the first one for review. A passing test does not say a hab is good to walk through; the owner's review of the gallery is what does.
+It is checked by [`HabPlannerTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/stations/HabPlannerTest.java) (270 plans over every maker, size and purpose are sound; the surface holds only the entry hall; the grove is a big two-level garden on the deepest floor and no required room is lost; halls and corridors are larger than a station's; the same brief gives the same hab) and [`HabGalleryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/dev/gallery/HabGalleryGameTest.java) (every hab has its surface door, no windows under the ground, a tree trunk at the centre of a big two-level grove, a walkway from the door to the grove on the deepest floor that climbs the ladder, one unbroken ladder through every floor, five cameras, and rooms lit to block light 8 by the real light engine, including after the chunks unload and load again). [`HabGalleryClientGameTest`](../../src/review/java/com/nullandkale/nullspace/dev/gallery/HabGalleryClientGameTest.java) takes pictures of the first one for review. A passing test does not say a hab is good to walk through; the owner's review of the gallery is what does.
 
 ## Layout forms
 
-The seed gives each hab one of five layouts ([`HabPlanner.Form`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/HabPlanner.java), chosen by [`formFor`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/HabPlanner.java): Rivet leans to arms, Bastion to suites, Halcyon to rings, and a small hab never has plazas or a ring). All have the same tall entry hall, the same four wings and the same ladder shaft, so the structure, lighting and cameras do not change. The design is in [hab rooms and layouts](hab-rooms.md).
+The seed gives each hab one of five layouts ([`HabPlanner.Form`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/HabPlanner.java), chosen by [`formFor`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/HabPlanner.java): Rivet leans to arms, Bastion to suites, Halcyon to rings, and a small hab never has plazas or a ring). All have the same tall entry hall, the same four wings and the same ladder shaft, so the structure, lighting and cameras do not change. Variety is in the **form and the room mix**, not in random placement: every form keeps the rules of the station reviews (a tree of doors, rooms flush along straight lines and mirrored, straight paths, no hidden air, one task per room).
 
 - **Arms.** A corridor out from the hall on every level, with rooms either side. The first 26 blocks of each arm are bare so crossed arms clear each other's rooms.
 - **Stacked.** The same arms, but the east and west arms take the even levels and the north and south ones the odd, so crossing arms never share a level and none needs a bare lead: rooms start 6 blocks from the hall ([`StationMethods.hubForm`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/StationMethods.java)).
@@ -85,7 +118,7 @@ A **door panel** ([`HabDoors`](../../src/main/java/com/nullandkale/nullspace/gam
 
 ## Rooms and furnishings
 
-A hab's rooms are the station designs for their use where a hab has no design of its own, and its own rooms where it has ([`RoomsHab`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/RoomsHab.java), each in the [room catalog](hab-room-catalog.md)). A hab's program turns homes into family quarters, the engineering room into the machine hall, a lookout into an observation room and a receiving bay into stores, and always has **one controller room and one machine hall**, and at most one chapel and one mine head ([`HabPlanner.program`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/HabPlanner.java)).
+A hab's rooms are the station designs for their use where a hab has no design of its own, and its own rooms where it has ([`RoomsHab`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/RoomsHab.java), each in the [room catalog](#room-catalog)). A hab's program turns homes into family quarters, the engineering room into the machine hall, a lookout into an observation room and a receiving bay into stores, and always has **one controller room and one machine hall**, and at most one chapel and one mine head ([`HabPlanner.program`](../../src/main/java/com/nullandkale/nullspace/worldgen/stations/HabPlanner.java)).
 
 - **Family quarters.** Units of one or two beds with a chest at the pillow, a toy corner in some, a partition between units, a keepsake in a frame on the wall and a lectern and shelves at the back.
 - **Chapel.** Benches facing a stone altar with a soul lantern, a wall of name tags in frames, one for each of the crew, and a lectern.
@@ -104,6 +137,40 @@ A hab's rooms are the station designs for their use where a hab has no design of
 
 The entities of the rooms (frames, suits, animals, logs), the stock, the panels' generators and (with `live`) the crew are placed by the gallery as a placed hab will have them; a live gallery also arms the security turrets. [`HabFurnishingsGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/stations/HabFurnishingsGameTest.java) checks the lobby, the stores variants, each of the new rooms, the mine head's cave and that the way through a passed-through room is clear; [`HabSystemsGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/habs/HabSystemsGameTest.java) checks the door panels, the depth ramp, the stock tables, the logs, the camera wall, gallery, ward and ore store, and the short passage of the beads.
 
+## Room catalog
+
+What each hab room is for: the **story** it tells (who used it, from [the story](#the-story)) and what the **player** does or finds there. Every room must add a distinct activity or story, judged on the same questions as the station rooms ([room set](station-generation.md#room-set-decided-november-13)), or it is cut. What is built for each is under [rooms and furnishings](#rooms-and-furnishings). The station room rules hold in habs too: a free cell round tables, item frames at eye height, no stacked containers, costly blocks once per room, doors framed with solid posts, water and soil sunk into the floor. A larger hab room gets more **bays**, not bigger furniture. Any room can be in a sealed or unpowered wing; that is the [cost to clear](#what-stops-a-player-clearing-it-all), not a room property.
+
+**Living wing**
+
+- **Family quarters** (`FAMILY_QUARTERS`). The crew's homes, the room that says the outpost was lived in: one unit per family. Each unit has one **keepsake**, the hab's personal, varied loot, and a lectern holds one family's written log.
+- **Dormitory** (the bunk room). The single crew: rows of bunks and lockers. A few occupants at most (toned down by the owner from a full ambush).
+- **Commons and kitchen.** Where the crew ate and met. Food is the loot, and the furnaces and smokers are a cooking spot mid-dungeon.
+- **Infirmary.** A small clinic. The deepest are **quarantine wards**, beds sealed behind iron bars, the first hint of what went wrong.
+- **Chapel** (`CHAPEL`, at most one). A quiet room with a wall of names, one for every crew member. No fight and no loot but a log; a place to recover and understand.
+
+**Works**
+
+- **Workshop, foundry, stores, maintenance, EVA prep** as in the stations. Stores follow their wing.
+- **Machine hall** (`MACHINE_HALL`, exactly one). The outpost's heart and **the first objective**: generators out of fuel keep the powered doors shut; feed them coal and the doors open. It is never behind a powered door.
+- **Ore store** (the cargo hold). Raw ore from the seam waiting for a ship that never came: the miner's reason to go down.
+- **Mine head** (`MINE_HEAD`, at most one). The shaft the crew dug to the seam. On the deepest floor it opens on a real cave: an optional deep trip for ore, against a short air clock.
+
+**Gardens**
+
+- **Growing bays and gardens** as in the stations, with custom floors and ponds.
+- **Apiary** (`APIARY`). Bees for the crops and the honey, with the composters; the gardens' calm, dangerous room.
+- **The grove.** The central tree, the dungeon's goal ([how it is generated](#how-it-is-generated)).
+
+**Command**
+
+- **Lab, archive, armory, brig** as in the stations. The archive holds enchanting books and the colony's logs.
+- **Camera wall** (the operations room). The crew's eyes on the hab: it shows the other rooms, so the player can scout a route.
+- **Grove gallery** (the observation room). Where the crew went to rest, looking at the grove through its camera.
+- **Controller room** (`CONTROLLER_ROOM`, exactly one). The room the crew ran everything from and **the objective**: the Station Core on a dais, guarded by depth. Claiming it gives the hab's power, air and turrets ([layer 4](habs-and-rewards.md#how-a-hab-or-station-defends-itself)).
+
+**Not in habs:** the lookout (it needs a window onto the outside), the bridge and receiving bay (they serve ships), and the cabin (replaced by family quarters).
+
 ## Trees
 
 The golden apple tree and the enchanted golden apple tree ([`GoldenTrees`](../../src/main/java/com/nullandkale/nullspace/gameplay/trees/GoldenTrees.java)) work the same way:
@@ -113,7 +180,7 @@ The golden apple tree and the enchanted golden apple tree ([`GoldenTrees`](../..
 - **Saplings.** Breaking the trunk core drops **one sapling of its own kind**; leaves drop nothing. A sapling grows into its tree with light and room, as a vanilla sapling does. Destroying a tree gives one sapling, so a tree can be moved and never multiplied.
 - **Only the golden apple tree is generated**, one in each hab's grove. **An enchanted tree comes only from nine golden apple saplings in a 3 by 3 craft**, one from each of nine hab groves.
 - **Air.** A tree breathes out beside its foot like an Air Supply at normal power and needs no power ([`AirSystem`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/AirSystem.java)), so a sealed hab with a tree has air of its own. The enchanted tree does the same. How much air one tree gives a whole hab is not tuned.
-- **Looking at them.** The materials gallery has both trees with all their apples ([`MaterialsGallery`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/MaterialsGallery.java)); every hab's grove has the golden apple tree.
+- **Looking at them.** The materials gallery has both trees with all their apples ([`MaterialsGallery`](../../src/main/java/com/nullandkale/nullspace/dev/gallery/MaterialsGallery.java)); every hab's grove has the golden apple tree.
 
 ## A hab is a large station
 
@@ -162,9 +229,22 @@ Each floor below the lobby gets the security of a site of its danger ([`HabStruc
 
 An explosion in a hab takes its rooms' air as in a ship ([`ShipAir.blast`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/ShipAir.java)). [`HabControllerGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/habs/HabControllerGameTest.java) checks the controller, made habs, taking a hab, the blast and the security by floor.
 
+## Fit with other features
+
+| Feature | How it fits |
+| --- | --- |
+| [Golden apple tree](#trees) | The grove is the deepest room in every form (the ring shows it from the loop). It is the reward and the air. |
+| Air and power | The machine hall holds the real generators; the controller shows them. |
+| Security turrets and the controller | The controller room is the objective; turrets stand by doorways by floor ([security by floor](#security-by-floor)). |
+| Cameras and viewports | The camera wall and the grove gallery give them a job; unset monitors show the nearest camera. |
+| [Repair bay](habs-and-rewards.md#repair-bay-tier-2) | A rare find in the works at high danger, as in sites. |
+| Lost crew and threats | The existing threats spawn per room from the same system; the depth ramp scales them. |
+| Station planner and galleries | One planner, one structure builder, one gallery, so stations and habs stay the same kind of place, which the [two loops](habs-and-rewards.md#two-loops) require. |
+
 ## Not built yet
 
-- **The trees in the field guide.** They are not in it yet. Everything else here, and all of [the room catalog](hab-room-catalog.md), is built.
+- **The trees and the hab-only rooms in the field guide.** They are not in it yet.
+- **Room histories.** Hab rooms do not read differently by a history (left in order, left in a hurry, held to the end) as derelict stations do through [`DerelictHistory`](../../src/main/java/com/nullandkale/nullspace/worldgen/condition/DerelictHistory.java); only the machine hall's leak and the quarantine wards vary by chance and depth.
 
 ## Open points
 
@@ -172,3 +252,5 @@ An explosion in a hab takes its rooms' air as in a ship ([`ShipAir.blast`](../..
 2. **Floors and widths** in the table above. They follow the station sizes and the 32-block limit.
 3. **The grove is its own room at a corridor's end.** It is not one of the program's rooms, so it adds to the hab and no other room is lost; it needs the free end of a corridor on the deepest floor.
 4. **Windows only at the surface.** Underground rooms have none; a skylight shaft or a lit garden dome for the grove is possible and not decided.
+5. **How hard clearing should be.** The air, power, reinforcement and depth costs are in place; their numbers need play, and whether a sealed, airless wing is common or rare is open.
+6. **The apiary and chapel** are lore rooms; cut them if they do not earn their cost.

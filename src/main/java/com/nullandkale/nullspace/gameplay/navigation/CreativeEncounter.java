@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.model.galaxy.EncounterKind;
 import com.nullandkale.nullspace.worldgen.condition.DerelictHistory;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
+import com.nullandkale.nullspace.worldgen.stations.EncounterStations;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
 import java.util.Locale;
@@ -55,7 +56,7 @@ public record CreativeEncounter(int kind, int danger, long seed, String design, 
     /** The station's brief: the chosen maker, purpose and size, and the seed's own pick for each one left open. */
     public StationSpec spec()
     {
-        var drawn = com.nullandkale.nullspace.worldgen.stations.EncounterStations.encounter(seed);
+        var drawn = EncounterStations.encounter(seed);
         return new StationSpec(maker != null ? maker : drawn.maker(), purpose != null ? purpose : drawn.purpose(), size != null ? size : drawn.size(), StationSpec.Condition.DERELICT, seed);
     }
 

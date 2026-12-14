@@ -4,15 +4,24 @@ import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.guide.FieldGuide;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.crew.ShipRespawns;
 import com.nullandkale.nullspace.gameplay.navigation.Jumps;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.ownership.CrewRelease;
+import com.nullandkale.nullspace.gameplay.ship.ShipIntegrity;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.shipyard.RoomEntities;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
@@ -28,6 +37,7 @@ import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.*;
@@ -38,13 +48,13 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class SpaceStart
 {
     /** The world's start settings, read when the server starts (docs/design/lifecycle.md). An invalid file stops the server from starting. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<WorldStartSettings> SETTINGS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-start-settings", SpaceStart::readSettings));
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> ARRIVALS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-start-arrivals", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<WorldStartSettings> SETTINGS = ServerSystems.register(ServerSystem.holding("space-start-settings", SpaceStart::readSettings));
+    private static final ServerSystem<Map<UUID, Integer>> ARRIVALS = ServerSystems.register(ServerSystem.holding("space-start-arrivals", server -> new HashMap<>()));
     /** New arrivals whose cover has not gone up yet, with the tick they joined. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> UNCOVERED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-start-uncovered", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Integer>> UNCOVERED = ServerSystems.register(ServerSystem.holding("space-start-uncovered", server -> new HashMap<>()));
     /** How long a start waits for the client to take the cover before building anyway. */
     private static final int COVER_WAIT = 100;
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> FAILURES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-start-failures", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Integer>> FAILURES = ServerSystems.register(ServerSystem.holding("space-start-failures", server -> new HashMap<>()));
     static final String SUPPLIES = "nullspace_start_supplies";
 
     public static void initialize()
@@ -189,12 +199,12 @@ public final class SpaceStart
             record.putBoolean("derelict", settings.derelict());
             starts.put(key, record);
             store.requestSave();
-            com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(server, "prepare-space-start", before);
+            RecordJournal.commit(server, "prepare-space-start", before);
         }
         PlanetSurfaces.ensureLanding(server, record.getStringOr("planet", LocalSpaces.HOME));
         var preset = ShipBlueprints.get(record.getStringOr("preset", "rivet_bolt"));
         var ship = store.repository().find(record.getStringOr("ship", ""));
-        com.nullandkale.nullspace.gameplay.travel.BuildJournal.Job construction = null;
+        BuildJournal.Job construction = null;
         if (ship == null)
         {
             BlockPos base = null;
@@ -213,7 +223,7 @@ public final class SpaceStart
                         clear = false;
                         break;
                     }
-                if (clear && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBounds(level, new HullScan.Bounds(candidate, candidate.offset(31, 31, 31))).isEmpty())
+                if (clear && HullEntities.inBounds(level, new HullScan.Bounds(candidate, candidate.offset(31, 31, 31))).isEmpty())
                     base = candidate;
             }
             if (base == null)
@@ -232,8 +242,8 @@ public final class SpaceStart
             ship.putString("localSpace", record.getStringOr("planet", LocalSpaces.HOME));
             ship.put("crew", new ListTag());
             var arrival = Jumps.arrivalOrigin(server, ship);
-            com.nullandkale.nullspace.core.save.ShipRepository.setPosition(ship, arrival);
-            construction = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "starting-ship", List.of(ship.getStringOr("id", "")), new HullScan.Bounds(base, base.offset(31, 31, 31)));
+            ShipRepository.setPosition(ship, arrival);
+            construction = BuildJournal.begin(level, "starting-ship", List.of(ship.getStringOr("id", "")), new HullScan.Bounds(base, base.offset(31, 31, 31)));
             var allocated = ship;
             var prepared = construction;
             construction.step(() ->
@@ -245,7 +255,7 @@ public final class SpaceStart
             });
         }
         if (construction == null)
-            construction = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "starting-ship-migration", List.of(ship.getStringOr("id", "")), WorldStore.bounds(ship));
+            construction = BuildJournal.begin(level, "starting-ship-migration", List.of(ship.getStringOr("id", "")), WorldStore.bounds(ship));
         var startedShip = ship;
         var at = construction.step(() -> buildHull(player, level, store, startedShip, preset, key));
         construction.commitNow();
@@ -262,13 +272,13 @@ public final class SpaceStart
                 giveSupplies(player);
             player.addTag(SUPPLIES);
         }
-        com.nullandkale.nullspace.gameplay.crew.ShipRespawns.bindStart(player, ship);
+        ShipRespawns.bindStart(player, ship);
         player.setAirSupply(player.getMaxAirSupply());
         server.getPlayerList().saveAll();
         var beforeCompletion = store.before();
         record.putBoolean("completed", true);
         store.requestSave();
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(server, "complete-space-start", beforeCompletion);
+        RecordJournal.commit(server, "complete-space-start", beforeCompletion);
         player.sendSystemMessage(Component.literal(derelict ? "You are aboard the " + preset.name() + ", a derelict above " + LocalSpaces.get(server, LocalSpaces.address(ship)).name() + ". It still flies; your suit, a canister and an axe are on board. Fly from the Ship Controller." : "You are aboard the " + preset.name() + ", above " + LocalSpaces.get(server, LocalSpaces.address(ship)).name() + ". Your suit and supplies are on board; fly from the Ship Controller."));
         return ship;
     }
@@ -317,7 +327,7 @@ public final class SpaceStart
         return StartPlanets.resolve(StarSystems.galaxy(server), settings.planet(), server.overworld().getSeed() ^ player.getMostSignificantBits()).id();
     }
 
-    private static BlockPos buildHull(ServerPlayer player, net.minecraft.server.level.ServerLevel level, WorldStore store, CompoundTag ship, ShipBlueprints.Preset preset, String key)
+    private static BlockPos buildHull(ServerPlayer player, ServerLevel level, WorldStore store, CompoundTag ship, ShipBlueprints.Preset preset, String key)
     {
         var base = WorldStore.pos(ship, "base");
         for (int x = 0; x < 32; x += 16)
@@ -341,7 +351,7 @@ public final class SpaceStart
             ship.putBoolean("generatedRooms", true);
             if (!ship.getBooleanOr("roomEntities", false))
             {
-                com.nullandkale.nullspace.gameplay.shipyard.RoomEntities.spawn(level, base, ShipBlueprints.points(preset));
+                RoomEntities.spawn(level, base, ShipBlueprints.points(preset));
                 ship.putBoolean("roomEntities", true);
             }
         }
@@ -363,7 +373,7 @@ public final class SpaceStart
         ship.put("crew", crew);
         store.requestSave();
         ship.remove("buildJournal");
-        com.nullandkale.nullspace.gameplay.ship.ShipIntegrity.stamp(level, WorldStore.pos(ship, "controller"), ship.getStringOr("id", ""));
+        ShipIntegrity.stamp(level, WorldStore.pos(ship, "controller"), ship.getStringOr("id", ""));
         return at;
     }
 

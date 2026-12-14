@@ -4,9 +4,13 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.guide.FieldGuide;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.crew.ShipRespawns;
+import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
+import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -33,7 +37,7 @@ final class PlacedSupplies
     {
         var controller = WorldStore.pos(ship, "controller");
         var helm = controller.relative(level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING));
-        return (int) com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ArmorStand.class, WorldStore.bounds(ship).box()).stream().filter(s -> s.getItemBySlot(EquipmentSlot.HEAD).is(ModBlocks.HELMET) && s.getItemBySlot(EquipmentSlot.CHEST).is(ModBlocks.CHEST) && s.getItemBySlot(EquipmentSlot.LEGS).is(ModBlocks.LEGS) && s.getItemBySlot(EquipmentSlot.FEET).is(ModBlocks.BOOTS)).filter(s -> s.blockPosition().distManhattan(helm) <= 2 * StartSupplies.NEAR_HELM && ShipAir.breathable(level, ship, s.blockPosition().above())).count();
+        return (int) HullEntities.inBox(level, ArmorStand.class, WorldStore.bounds(ship).box()).stream().filter(s -> s.getItemBySlot(EquipmentSlot.HEAD).is(ModBlocks.HELMET) && s.getItemBySlot(EquipmentSlot.CHEST).is(ModBlocks.CHEST) && s.getItemBySlot(EquipmentSlot.LEGS).is(ModBlocks.LEGS) && s.getItemBySlot(EquipmentSlot.FEET).is(ModBlocks.BOOTS)).filter(s -> s.blockPosition().distManhattan(helm) <= 2 * StartSupplies.NEAR_HELM && ShipAir.breathable(level, ship, s.blockPosition().above())).count();
     }
 
     /** How many of the item are in the ship's chests and barrels (not its generators). */
@@ -73,19 +77,19 @@ final class PlacedSupplies
         else
         {
             ctx.assertTrue(stowed(level, ship, Items.IRON_PICKAXE) == 0 && stowed(level, ship, Items.IRON_AXE) == 0, "A crash has no tools");
-            long framed = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().has(net.minecraft.core.component.DataComponents.TOOL)).count();
+            long framed = HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().has(DataComponents.TOOL)).count();
             ctx.assertTrue(framed == 0, "A crash has no tools hung in frames either: " + framed);
         }
-        long canisters = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().is(ModBlocks.AIR_CANISTER) && f.getItem().getDamageValue() == f.getItem().getMaxDamage()).count();
+        long canisters = HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.getItem().is(ModBlocks.AIR_CANISTER) && f.getItem().getDamageValue() == f.getItem().getMaxDamage()).count();
         if (canister)
             ctx.assertTrue(canisters >= players, "An empty canister hangs in a frame for each player where there is no air: " + canisters);
-        int exits = com.nullandkale.nullspace.gameplay.docking.DockingPorts.ports(level, ship).size();
+        int exits = DockingPorts.ports(level, ship).size();
         ctx.assertTrue(canisters <= exits + (canister ? players : 0), "A starting ship keeps one canister frame by each exit door: " + canisters + " frames, " + exits + " exits");
         // The bread and the guide are in other rooms than the bridge, when the ship has another room with a chest.
         var base = WorldStore.pos(ship, "base");
-        var rooms = com.nullandkale.nullspace.worldgen.blueprint.ShipRooms.rooms(ship.getStringOr("blueprint", ""));
-        boolean others = rooms.stream().anyMatch(r -> r.use() != com.nullandkale.nullspace.worldgen.blueprint.ShipRooms.Use.BRIDGE && StartSupplies.chest(level, ship, base, r) != null);
-        var bridge = rooms.stream().filter(r -> r.use() == com.nullandkale.nullspace.worldgen.blueprint.ShipRooms.Use.BRIDGE && r.supplies() != null).map(r -> level.getBlockEntity(base.offset(r.supplies()))).filter(Container.class::isInstance).map(Container.class::cast).findFirst();
+        var rooms = ShipRooms.rooms(ship.getStringOr("blueprint", ""));
+        boolean others = rooms.stream().anyMatch(r -> r.use() != ShipRooms.Use.BRIDGE && StartSupplies.chest(level, ship, base, r) != null);
+        var bridge = rooms.stream().filter(r -> r.use() == ShipRooms.Use.BRIDGE && r.supplies() != null).map(r -> level.getBlockEntity(base.offset(r.supplies()))).filter(Container.class::isInstance).map(Container.class::cast).findFirst();
         if (others && bridge.isPresent())
             ctx.assertTrue(bridge.get().countItem(Items.BREAD) == 0 && bridge.get().countItem(FieldGuide.ITEM) == 0, "The bridge holds only the suit; the bread and the guide are in other rooms");
         var back = ShipRespawns.resolve(player, TeleportTransition.DO_NOTHING);

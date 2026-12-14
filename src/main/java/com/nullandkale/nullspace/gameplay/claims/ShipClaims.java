@@ -4,10 +4,15 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
 import com.nullandkale.nullspace.gameplay.ownership.ShipStorage;
 import com.nullandkale.nullspace.gameplay.ownership.ShipTitles;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.gameplay.trees.GoldenTrees;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
+import com.nullandkale.nullspace.model.galaxy.EncounterKind;
 
 import java.util.HashMap;
 import java.util.List;
@@ -77,7 +82,7 @@ public final class ShipClaims
      */
     public static boolean station(CompoundTag s)
     {
-        return s != null && StationAccess.station(s) && !hab(s) && !com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(s) && !com.nullandkale.nullspace.model.galaxy.EncounterKind.shipSalvage(s.getIntOr("encounterKind", 0));
+        return s != null && StationAccess.station(s) && !hab(s) && !WarpCores.neutral(s) && !EncounterKind.shipSalvage(s.getIntOr("encounterKind", 0));
     }
 
     /** A place whose claim decides who may build and use it: a player ship, a hab or a station. */
@@ -109,8 +114,8 @@ public final class ShipClaims
             return true;
         var state = level.getBlockState(at);
         if (station(s))
-            return com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(state);
-        return hab(s) ? com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()) : ModBlocks.navigation(state);
+            return WarpCores.lit(state);
+        return hab(s) ? GoldenTrees.isTrunk(state.getBlock()) : ModBlocks.navigation(state);
     }
 
     public static boolean claimed(MinecraftServer server, CompoundTag s)
@@ -259,7 +264,7 @@ public final class ShipClaims
             return reason;
         var server = p.level().getServer();
         var crew = Crews.ensure(server, p);
-        return com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "claim-ship", () ->
+        return RecordJournal.run(server, "claim-ship", () ->
         {
             s.putString("owner", p.getUUID().toString());
             var users = new CompoundTag();
@@ -269,6 +274,9 @@ public final class ShipClaims
             s.putDouble("claimCharge", 1);
             s.remove("unclaimed");
             s.remove("titleSigned");
+            // A claimer standing aboard is its crew now, with no other ship to go back to (as claiming a derelict).
+            if (p.level().dimension().identifier().toString().equals(s.getStringOr("dimension", "")) && WorldStore.bounds(s).box().inflate(1).contains(p.position()))
+                LifeSupport.joinCrew(WorldStore.get(server), p, s);
             ShipTitles.ensureHeld(p, s);
             WorldStore.get(server).requestSave();
             return "You claimed " + s.getStringOr("home", "this ship") + " for " + crew.getName() + ". Its title is in your inventory";
@@ -288,7 +296,7 @@ public final class ShipClaims
     public static void end(MinecraftServer server, CompoundTag s, String why)
     {
         var members = members(server, s);
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "end-claim", () ->
+        RecordJournal.run(server, "end-claim", () ->
         {
             s.putString("owner", "");
             s.put("recallUsers", new CompoundTag());
@@ -379,7 +387,7 @@ public final class ShipClaims
             return;
         var store = WorldStore.get(server);
         // Neutral ground breaks for nobody's explosion, with claims on or off.
-        blocks.removeIf(pos -> com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(store.at(level, pos)));
+        blocks.removeIf(pos -> WarpCores.neutral(store.at(level, pos)));
         if (!ClaimRules.on(server) || blocks.isEmpty())
             return;
         var attacker = attacker(explosion);
@@ -433,7 +441,7 @@ public final class ShipClaims
     {
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, be) ->
         {
-            if (!(world instanceof ServerLevel level) || !ModBlocks.navigation(state) && !com.nullandkale.nullspace.gameplay.trees.GoldenTrees.isTrunk(state.getBlock()) && !state.is(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE))
+            if (!(world instanceof ServerLevel level) || !ModBlocks.navigation(state) && !GoldenTrees.isTrunk(state.getBlock()) && !state.is(WarpCores.WARP_CORE))
                 return;
             var s = WorldStore.get(level.getServer()).at(level, pos);
             if (s != null && claimed(level.getServer(), s) && s.contains(heartKey(s)) && pos.equals(WorldStore.pos(s, heartKey(s))))

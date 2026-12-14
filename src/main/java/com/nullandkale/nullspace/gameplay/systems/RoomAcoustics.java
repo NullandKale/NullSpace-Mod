@@ -6,6 +6,7 @@ import com.nullandkale.nullspace.model.air.Atmosphere;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
@@ -98,7 +99,7 @@ public final class RoomAcoustics
     private static Graph graph(ServerLevel level, BlockPos base, Atmosphere.Grid grid, Atmosphere.Topology topology)
     {
         int rooms = topology.rooms().size();
-        var costs = new java.util.HashMap<Long, Integer>();
+        var costs = new HashMap<Long, Integer>();
         var roomAt = topology.roomAt();
         int[][] around = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
         var touching = new int[6];

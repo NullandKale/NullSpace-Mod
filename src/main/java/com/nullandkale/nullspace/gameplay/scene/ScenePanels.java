@@ -3,7 +3,6 @@ package com.nullandkale.nullspace.gameplay.scene;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.scene.ScenePackets.Frame;
 import com.nullandkale.nullspace.gameplay.systems.MonitorWall;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
@@ -14,6 +13,7 @@ import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.model.space.PlanetSky;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
@@ -22,6 +22,7 @@ import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -159,7 +160,7 @@ public final class ScenePanels
                     source.putDouble("yaw", 0);
                     source.putDouble("pitch", 0);
                     source.putDouble("roll", 0);
-                    source.put("players", SceneFrames.players(level, WorldStore.pos(ship, "base"), new net.minecraft.world.phys.AABB(WorldStore.pos(ship, "controller")).inflate(48)));
+                    source.put("players", SceneFrames.players(level, WorldStore.pos(ship, "base"), new AABB(WorldStore.pos(ship, "controller")).inflate(48)));
                     subjects.add(source);
                 }
                 data.put("subjects", subjects);
@@ -175,7 +176,7 @@ public final class ScenePanels
             }
         }
         data.put("displays", displays);
-        SceneService.deliver(player, new Frame(UUID.nameUUIDFromBytes((System.identityHashCode(level.getServer()) + ":" + player.getUUID()).getBytes(java.nio.charset.StandardCharsets.UTF_8)), level.getServer().getTickCount(), data));
+        SceneService.deliver(player, new Frame(UUID.nameUUIDFromBytes((System.identityHashCode(level.getServer()) + ":" + player.getUUID()).getBytes(StandardCharsets.UTF_8)), level.getServer().getTickCount(), data));
     }
 
     public static void cycleMonitor(ServerPlayer player, BlockPos console)

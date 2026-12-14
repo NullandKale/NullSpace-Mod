@@ -1,11 +1,13 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
-import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.Journals;
 import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.StoreRecords;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.function.Supplier;
@@ -17,7 +19,7 @@ import net.minecraft.server.MinecraftServer;
 public final class RecordJournal
 {
     /** Whether a journal is open on a server right now, so nested edits join it (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<boolean[]> ACTIVE = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("record-journal", server -> new boolean[1]));
+    private static final ServerSystem<boolean[]> ACTIVE = ServerSystems.register(ServerSystem.holding("record-journal", server -> new boolean[1]));
 
     /** A MOVE or BUILD already owns its nested metadata edits. */
     static <T> T withinOperation(MinecraftServer server, Supplier<T> edit)
@@ -49,7 +51,7 @@ public final class RecordJournal
             write(store, operation, before);
             return result;
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             throw new UncheckedIOException(error);
         }
@@ -68,13 +70,13 @@ public final class RecordJournal
         {
             write(WorldStore.get(server), operation, before);
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             throw new UncheckedIOException(error);
         }
     }
 
-    private static void write(WorldStore store, String operation, CompoundTag before) throws java.io.IOException
+    private static void write(WorldStore store, String operation, CompoundTag before) throws IOException
     {
         var entries = StoreRecords.diff(before, store.repository().current());
         if (entries.isEmpty())
@@ -90,7 +92,7 @@ public final class RecordJournal
             TransferRecovery.checkpoint(file, journal, "COMMITTED");
             TransferRecovery.finish(file, journal, "COMMITTED");
         }
-        catch (java.io.IOException | RuntimeException | Error failure)
+        catch (IOException | RuntimeException | Error failure)
         {
             boolean committed = false;
             if (file != null && Files.exists(file))
@@ -98,7 +100,7 @@ public final class RecordJournal
                 {
                     committed = WorldStore.read(file).getStringOr("stage", "").equals("COMMITTED");
                 }
-                catch (java.io.IOException unreadable)
+                catch (IOException unreadable)
                 {
                     failure.addSuppressed(unreadable);
                 }

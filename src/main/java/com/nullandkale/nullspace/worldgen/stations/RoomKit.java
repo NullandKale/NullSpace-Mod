@@ -1,7 +1,7 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.shipgen.ShipBlocks;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.*;
 
@@ -37,7 +37,7 @@ final class RoomKit
     final StationStyle style;
     final ShipBlocks.Palette palette;
     final Map<BlockPos, BlockState> out;
-    final List<Piece.Point> points;
+    final List<NamedPoint> points;
     final Direction fwd, right, left, back;
     /** Interior size: across, deep and rows above the floor. */
     final int w, d, h;
@@ -56,17 +56,17 @@ final class RoomKit
     /** The cell just inside each opening (a doorless connection to a neighbouring open room): the cells right in front of it stay clear, but no walkway runs through the room. */
     private final List<int[]> patches = new ArrayList<>();
 
-    RoomKit(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<Piece.Point> points, Room room, Door door, RandomGenerator rng, int variant)
+    RoomKit(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<NamedPoint> points, Room room, Door door, RandomGenerator rng, int variant)
     {
         this(style, palette, out, points, room, door, List.of(), rng, variant);
     }
 
-    RoomKit(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<Piece.Point> points, Room room, Door door, List<Door> others, RandomGenerator rng, int variant)
+    RoomKit(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<NamedPoint> points, Room room, Door door, List<Door> others, RandomGenerator rng, int variant)
     {
-        this(style, palette, out, points, room, door, others, java.util.Set.of(), rng, variant);
+        this(style, palette, out, points, room, door, others, Set.of(), rng, variant);
     }
 
-    RoomKit(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<Piece.Point> points, Room room, Door door, List<Door> others, java.util.Set<Door> open, RandomGenerator rng, int variant)
+    RoomKit(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<NamedPoint> points, Room room, Door door, List<Door> others, Set<Door> open, RandomGenerator rng, int variant)
     {
         this.style = style;
         this.palette = palette;
@@ -386,7 +386,7 @@ final class RoomKit
 
     private void point(int u, int v, int row, String name, String argument)
     {
-        points.add(new Piece.Point(at(u, v, row), name, argument));
+        points.add(new NamedPoint(at(u, v, row), name, argument));
     }
 
     /**

@@ -1,6 +1,9 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
+import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
@@ -13,6 +16,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.storage.LevelResource;
@@ -98,7 +103,7 @@ public final class RoomGameTest
             var state = e.getValue();
             if ((state.is(Blocks.CHEST) || state.is(Blocks.BARREL)) && (blocks.get(e.getKey().above()) != null && (blocks.get(e.getKey().above()).is(Blocks.CHEST) || blocks.get(e.getKey().above()).is(Blocks.BARREL))))
                 problems.add(name + ": containers are stacked at " + e.getKey().toShortString());
-            if (state.is(com.nullandkale.nullspace.content.ModBlocks.LOCAL_SCANNER))
+            if (state.is(ModBlocks.LOCAL_SCANNER))
                 scanners++;
             if (state.is(Blocks.BREWING_STAND))
                 brewers++;
@@ -160,7 +165,7 @@ public final class RoomGameTest
         var source = server.createCommandSourceStack().withEntity(player);
         var dispatcher = server.getCommands().getDispatcher();
         var rooms = dispatcher.getRoot().getChild("nullspace").getChild("shipyard").getChild("rooms");
-        ctx.assertTrue(rooms != null && rooms.getChild("station") != null && rooms.getChild("ship") != null, "The rooms command has station and ship parts");
+        ctx.assertTrue(rooms != null && rooms.getChild("station") != null, "The rooms command has a station part");
         ctx.assertTrue(dispatcher.execute("nullspace shipyard rooms station bogus", source) == 0, "An unknown maker is refused");
         ctx.assertTrue(dispatcher.execute("nullspace shipyard rooms station rivet", source) == 1, "The station room gallery is placed");
         var receipt = WorldStore.read(server.getWorldPath(LevelResource.ROOT).resolve("nullspace-station-room-gallery.nbt"));
@@ -171,17 +176,17 @@ public final class RoomGameTest
         for (int cx = origin.getX() >> 4; cx <= (origin.getX() + 180) >> 4; cx++)
             for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + 260) >> 4; cz++)
             {
-                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, cx, cz);
+                TestWaits.hold(ctx, level, cx, cz);
                 forced.add(new long[]{cx, cz});
             }
-        TestWaits.loaded(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(origin, origin.offset(180, 40, 260)), () ->
+        TestWaits.loaded(ctx, level, new HullScan.Bounds(origin, origin.offset(180, 40, 260)), () ->
         {
             var area = new AABB(origin).expandTowards(200, 40, 280);
-            int frames = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, area).size();
-            int stands = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ArmorStand.class, area).size();
-            int animals = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.animal.Animal.class, area).size();
+            int frames = HullEntities.inBox(level, ItemFrame.class, area).size();
+            int stands = HullEntities.inBox(level, ArmorStand.class, area).size();
+            int animals = HullEntities.inBox(level, Animal.class, area).size();
             for (var chunk : forced)
-                com.nullandkale.nullspace.testing.TestWaits.release(ctx, level, (int) chunk[0], (int) chunk[1]);
+                TestWaits.release(ctx, level, (int) chunk[0], (int) chunk[1]);
             ctx.assertTrue(frames >= 20, "The gallery hung item frames: " + frames);
             ctx.assertTrue(stands >= 4, "The gallery stood suits on armor stands: " + stands);
             ctx.assertTrue(animals >= 2, "The gallery put animals in its pens: " + animals);

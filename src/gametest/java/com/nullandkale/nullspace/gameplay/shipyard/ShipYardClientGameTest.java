@@ -1,28 +1,44 @@
 package com.nullandkale.nullspace.gameplay.shipyard;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.SpaceMaterials;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.computer.ComputerService;
+import com.nullandkale.nullspace.gameplay.docking.DockingFixtures;
+import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationClientGameTest;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.ClientPhases;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.ShipyardScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
+import com.nullandkale.nullspace.ui.screen.TravelScreen;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.io.IOException;
 import java.util.*;
+import java.util.stream.IntStream;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.phys.BlockHitResult;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -45,11 +61,11 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 if (index < ShipBlueprints.PRESETS.size())
                 {
                     for (int page = yard.page(); page < index / 6; page++)
-                        yard.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x + 103, y + 178, new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+                        yard.mouseClicked(new MouseButtonEvent(x + 103, y + 178, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
                 }
                 int bx = index < ShipBlueprints.PRESETS.size() ? x + 40 : x + 180;
                 int by = index < ShipBlueprints.PRESETS.size() ? y + 34 + (index % 6) * 23 : y + 193;
-                yard.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(bx, by, new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+                yard.mouseClicked(new MouseButtonEvent(bx, by, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
                 return;
             }
             var terminal = (TerminalScreen) client.gui.screen();
@@ -82,24 +98,27 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 {
                     ShipYard.buildPad(server.overworld(), base, 32, 32, "Beacon Test");
                 }
-                catch (java.io.IOException failure)
+                catch (IOException failure)
                 {
                     throw new RuntimeException(failure);
                 }
                 server.overworld().setBlock(beacon, ModBlocks.SHIP_BEACON.defaultBlockState(), 18);
-                server.overworld().setBlock(base.offset(-3, 0, 1), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 18);
+                server.overworld().setBlock(base.offset(-3, 0, 1), Blocks.STONE.defaultBlockState(), 18);
                 var player = world.getConnection().getServerPlayer();
-                player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                player.setGameMode(GameType.SURVIVAL);
+                // A player in survival pays the design's price in green gem blocks (shipyard.md: prices).
+                for (int left = ShipBlueprints.get(design).price(); left > 0; left -= 64)
+                    player.getInventory().add(new ItemStack(SpaceMaterials.GREEN_GEM_BLOCK.asItem(), Math.min(64, left)));
                 player.teleportTo(server.overworld(), -2.5, base.getY() + 1, 1.5, Set.of(), -90, 25, true);
             });
             ClientWaits.teleported(world);
             ClientWaits.chunksRendered(world.getConnection());
             ClientWaits.waitFor(context, client -> client.player != null && client.player.distanceToSqr(-2.5, base.getY() + 1, 1.5) < 1);
             context.getInput().lookAt(beacon);
-            ClientWaits.waitFor(context, client -> client.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(beacon));
+            ClientWaits.waitFor(context, client -> client.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(beacon));
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof ShipyardScreen);
-            choose(context, java.util.stream.IntStream.range(0, ShipBlueprints.PRESETS.size()).filter(i -> ShipBlueprints.PRESETS.get(i).id().equals(design)).findFirst().orElseThrow());
+            choose(context, IntStream.range(0, ShipBlueprints.PRESETS.size()).filter(i -> ShipBlueprints.PRESETS.get(i).id().equals(design)).findFirst().orElseThrow());
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof ShipyardScreen t && t.selected().equals(design) && t.ready());
             context.takeScreenshot("nullspace-ship-beacon-catalog");
             choose(context, ShipBlueprints.PRESETS.size());
@@ -107,8 +126,8 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server ->
             {
                 purchased[0] = WorldStore.get(server).ships().stream().map(t -> (CompoundTag) t).filter(s -> s.getStringOr("blueprint", "").equals(design)).findFirst().orElseThrow();
-                if (!WorldStore.get(server).list("shipyardOrders").isEmpty())
-                    throw new AssertionError("Delivery order was not committed");
+                if (world.getConnection().getServerPlayer().getInventory().countItem(SpaceMaterials.GREEN_GEM_BLOCK.asItem()) != 0)
+                    throw new AssertionError("The delivery took the whole price");
             });
             choose(context, ShipBlueprints.PRESETS.size());
             ClientWaits.waitFor(context, client -> client.gui.screen() instanceof ShipyardScreen t && t.status().contains("Clear the pad"));
@@ -156,7 +175,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
             });
             String shipId = world.getServer().computeOnServer(server -> dockingVessels[0].getStringOr("id", ""));
             // Each phase starts from the state it needs, made by a fixture when the phase before it did not leave it there, so one run shows every broken step.
-            var phases = new com.nullandkale.nullspace.testing.ClientPhases(context, getClass());
+            var phases = new ClientPhases(context, getClass());
             phases.run("the orbital station chosen at the Scanner and docked", () ->
             {
                 // No generator call or Find button: entering the region creates its persistent places.
@@ -193,7 +212,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 ShipControlTestUi.action(context, ShipControl.Action.UNDOCK);
                 // Once the request has reached the server the dock is leaving, and its undocking operation runs until it is gone.
                 ClientWaits.waitFor(world.getServer(), server -> !WorldStore.get(server).repository().find(shipId).getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"));
-                ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.UNDOCKING, shipId));
+                ClientWaits.operation(world.getServer(), server -> Operations.current(server, DockingManeuver.UNDOCKING, shipId));
                 ClientWaits.waitFor(world.getServer(), server -> !WorldStore.get(server).repository().find(shipId).contains("dock"));
                 context.runOnClient(client ->
                 {
@@ -211,7 +230,7 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
                 ClientWaits.terminal(context);
                 ShipControlTestUi.destination(context, "Beacon Test", "Pads");
                 choose(context, 3);
-                ClientWaits.waitFor(context, client -> client.gui.screen() == null && client.level != null && client.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD));
+                ClientWaits.waitFor(context, client -> client.gui.screen() == null && client.level != null && client.level.dimension().equals(Level.OVERWORLD));
                 world.getServer().runOnServer(server ->
                 {
                     var player = world.getConnection().getServerPlayer();
@@ -246,9 +265,9 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
         context.takeScreenshot("nullspace-tiny-bridge");
         var door = origin.offset(4, 1, 8);
         context.getInput().lookAt(door);
-        ClientWaits.waitFor(context, client -> client.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(door));
+        ClientWaits.waitFor(context, client -> client.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(door));
         context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
-        ClientWaits.waitFor(context, client -> client.level.getBlockState(door).getValue(net.minecraft.world.level.block.DoorBlock.OPEN));
+        ClientWaits.waitFor(context, client -> client.level.getBlockState(door).getValue(DoorBlock.OPEN));
         context.getInput().lookAt(0, 0);
         context.getInput().holdKey(InputConstants.KEY_W);
         try
@@ -271,11 +290,11 @@ public final class ShipYardClientGameTest implements FabricClientGameTest
         {
             var host = WorldStore.get(server).repository().find(stationId);
             var port = DockingPorts.ports(server.getLevel(TravelService.SPACE), host).getFirst().controller();
-            return com.nullandkale.nullspace.gameplay.docking.DockingFixtures.atBerth(server, world.getConnection().getServerPlayer(), shipId, stationId, port).orElse(null);
+            return DockingFixtures.atBerth(server, world.getConnection().getServerPlayer(), shipId, stationId, port).orElse(null);
         });
         if (fixture != null)
-            ClientWaits.operation(world.getServer(), server -> java.util.Optional.of(fixture));
-        ClientWaits.waitFor(context, mc -> !(mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TravelScreen));
+            ClientWaits.operation(world.getServer(), server -> Optional.of(fixture));
+        ClientWaits.waitFor(context, mc -> !(mc.gui.screen() instanceof TravelScreen));
         // Joining moved the ship's blocks beside the berth and replaced the saved records: read them again.
         world.getServer().runOnServer(server ->
         {

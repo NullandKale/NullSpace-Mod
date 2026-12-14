@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.worldgen.blueprint;
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,7 +23,7 @@ public final class GenerationPalette
         if (BANNED.contains(state.getBlock()))
             return false;
         // Every copper storage block, cut or oxidised or waxed, is still copper.
-        String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
         return !(id.contains("copper") && (id.endsWith("copper") || id.contains("cut_copper") || id.contains("copper_block") || id.startsWith("chiseled_copper")));
     }
 

@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.dev.ShipLab;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
@@ -9,14 +10,26 @@ import com.nullandkale.nullspace.model.docking.DockingMotion;
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.model.flight.ShipHeading;
 import com.nullandkale.nullspace.model.space.ScenePose;
+import com.nullandkale.nullspace.render.SpaceSettings;
+import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.ShipPilotScreen;
-import com.nullandkale.nullspace.ui.screen.TerminalScreen;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 import org.joml.Quaterniond;
@@ -45,7 +58,7 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
         }
         try (var world = ClientWaits.world(c))
         {
-            final net.minecraft.core.BlockPos[] helm = new net.minecraft.core.BlockPos[1];
+            final BlockPos[] helm = new BlockPos[1];
             ClientWaits.chunksRendered(world.getConnection());
             world.getServer().runOnServer(server ->
             {
@@ -54,12 +67,12 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
                     var base = ShipLab.ensure(server);
                     helm[0] = base.offset(6, 3, 3);
                     var p = world.getConnection().getServerPlayer();
-                    p.teleportTo(server.overworld(), base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, java.util.Set.of(), 0, 0, true);
+                    p.teleportTo(server.overworld(), base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
                     ShipService.open(p, helm[0], "Approach review");
                 }
-                catch (java.io.IOException e)
+                catch (IOException e)
                 {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
             });
             ClientWaits.teleported(world);
@@ -72,7 +85,7 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
                     ShipService.preflight(world.getConnection().getServerPlayer().level(), helm[0]);
                     return true;
                 }
-                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                catch (NotReady loading)
                 {
                     return false;
                 }
@@ -110,11 +123,11 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
                 }
                 try
                 {
-                    java.nio.file.Files.writeString(java.nio.file.Path.of("approach-column.txt"), out.toString());
+                    Files.writeString(Path.of("approach-column.txt"), out.toString());
                 }
-                catch (java.io.IOException e)
+                catch (IOException e)
                 {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
             });
             String[] parts = {"clouds", "temporal", "samples", "shadows", "bvh"};
@@ -133,7 +146,7 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
     /** Turns one part of the space rendering on or off. */
     private static void toggle(String part, boolean on)
     {
-        var settings = com.nullandkale.nullspace.render.SpaceSettings.get();
+        var settings = SpaceSettings.get();
         switch (part)
         {
             case "clouds" -> settings.clouds = on;
@@ -147,7 +160,7 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
     }
 
     /** Puts the player's ship {@code height} blocks above Terra's surface on the side it is on, bow to the planet, still. */
-    private static com.nullandkale.nullspace.render.scene.SceneViewport pilotView(net.minecraft.client.Minecraft mc)
+    private static SceneViewport pilotView(Minecraft mc)
     {
         return mc.gui.screen() instanceof ShipPilotScreen s ? s.viewport() : null;
     }
@@ -156,7 +169,7 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
      * Moves the ship to {@code height} above the planet and waits until the pilot's view shows it there: the move reaches the client as a jump of the
      * camera, which starts the view's history over, and the picture then settles on the new place.
      */
-    private static void moved(net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext c, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world, int height)
+    private static void moved(ClientGameTestContext c, TestSingleplayerContext world, int height)
     {
         long cuts = c.computeOnClient(mc -> pilotView(mc).compute().historyResets());
         world.getServer().runOnServer(server -> place(server, world.getConnection().getServerPlayer(), height));
@@ -164,7 +177,7 @@ public final class PlanetApproachReviewClientGameTest implements FabricClientGam
         ClientWaits.settled(c, PlanetApproachReviewClientGameTest::pilotView);
     }
 
-    private static void place(net.minecraft.server.MinecraftServer server, net.minecraft.server.level.ServerPlayer player, int height)
+    private static void place(MinecraftServer server, ServerPlayer player, int height)
     {
         var ship = SceneService.observer(player);
         var level = server.getLevel(TravelService.SPACE);

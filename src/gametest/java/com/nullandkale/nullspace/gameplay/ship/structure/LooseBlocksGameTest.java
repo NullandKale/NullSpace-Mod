@@ -16,6 +16,7 @@ import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 import com.nullandkale.nullspace.gameplay.travel.TransferReplay;
 import com.nullandkale.nullspace.gameplay.travel.TravelPackets;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
@@ -24,10 +25,15 @@ import java.util.*;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+
+import io.netty.util.ReferenceCountUtil;
 
 public final class LooseBlocksGameTest
 {
@@ -56,7 +62,7 @@ public final class LooseBlocksGameTest
                 // which can invalidate a reviewed snapshot and must still cancel before transfer.
                 var seed = f.base.offset(40, 0, 0);
                 f.space.setBlock(seed, Blocks.GOLD_BLOCK.defaultBlockState(), 18);
-                var replacement = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+                var replacement = new StructureTemplate();
                 replacement.fillFromWorld(f.space, seed, new Vec3i(1, 1, 1), false, List.of());
                 TransferReplay.place(f.space, replacement, loose);
                 client.ready(handshake, false);
@@ -73,7 +79,7 @@ public final class LooseBlocksGameTest
             {
                 if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && progress.done())
                     message = progress.message();
-                io.netty.util.ReferenceCountUtil.release(packet);
+                ReferenceCountUtil.release(packet);
             }
             ctx.assertTrue(message.startsWith("Travel cancelled:") && message.contains("disconnected"), "Changed loose blocks are an ordinary preflight refusal, not a failed" + " mutation/recovery");
             ctx.assertTrue(WorldStore.pos(f.ship(), "base").equals(f.base) && f.space.getBlockState(loose).is(Blocks.GOLD_BLOCK), "Neither hull nor changed debris was moved or deleted");
@@ -169,7 +175,7 @@ public final class LooseBlocksGameTest
         {
             if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && !progress.done())
                 latest = progress;
-            io.netty.util.ReferenceCountUtil.release(packet);
+            ReferenceCountUtil.release(packet);
         }
         if (latest == null)
             throw new AssertionError("Confirmation must use the real passenger handshake");
@@ -189,7 +195,7 @@ public final class LooseBlocksGameTest
         var chest = f.base.offset(30, 2, 30);
         var outside = f.base.offset(30, 20, 30);
         var offline = UUID.randomUUID();
-        var member = new net.minecraft.nbt.CompoundTag();
+        var member = new CompoundTag();
         member.putString("id", offline.toString());
         member.putDouble("x", 30.5);
         member.putDouble("y", 20);
@@ -258,7 +264,7 @@ public final class LooseBlocksGameTest
             if (WorldStore.pos(f.ship(), "base").equals(f.base))
                 return;
             var delta = WorldStore.pos(f.ship(), "base").subtract(f.base);
-            var arrival = WorldStore.get(f.space.getServer()).list("targets").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(offline.toString())).findFirst().orElseThrow();
+            var arrival = WorldStore.get(f.space.getServer()).list("targets").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(offline.toString())).findFirst().orElseThrow();
             var feet = BlockPos.containing(arrival.getDoubleOr("x", 0), arrival.getDoubleOr("y", 0), arrival.getDoubleOr("z", 0));
             var cabin = ShipService.inspect(f.space, WorldStore.pos(f.ship(), "controller")).scan();
             ctx.assertTrue(cabin.pressure().breathable(feet) && cabin.pressure().breathable(feet.above()) && cabin.blocks().contains(feet.below()), "An offline passenger reconnects inside the surviving cabin, not at the abandoned" + " room's offset");
@@ -267,7 +273,7 @@ public final class LooseBlocksGameTest
             var debris = WorldStore.get(f.space.getServer()).at(f.space, chest);
             ctx.assertTrue(debris != null && debris.getStringOr("kind", "").equals("debris") && !debris.getStringOr("id", "").equals(f.id), "The wreck has an independent physical frame and identity");
             var pose = SceneService.pose(debris);
-            com.nullandkale.nullspace.testing.TestPlaces.sceneAt(f.ship(), com.nullandkale.nullspace.gameplay.scene.SceneService.pose(f.ship()).position().add(500, 0, 0));
+            TestPlaces.sceneAt(f.ship(), SceneService.pose(f.ship()).position().add(500, 0, 0));
             f.ship().putString("localSpace", "sol_luna");
             ctx.assertTrue(SceneService.pose(debris).equals(pose) && debris.getStringOr("localSpace", "").equals("sol_terra"), "Later ship motion and region changes cannot drag debris along");
             client.ready(handshake[0], true);
@@ -295,16 +301,16 @@ public final class LooseBlocksGameTest
             // A glass block that borders the cabin air in front of the controller. (Taking any glass
             // block from the unordered scan could pick a window that does not open the cabin.)
             var blocks = ShipService.inspect(f.space, controller, true).scan().blocks();
-            var facing = f.space.getBlockState(controller).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING);
-            var cabin = new java.util.HashSet<BlockPos>();
-            var queue = new java.util.ArrayDeque<BlockPos>(List.of(controller.relative(facing)));
+            var facing = f.space.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING);
+            var cabin = new HashSet<BlockPos>();
+            var queue = new ArrayDeque<BlockPos>(List.of(controller.relative(facing)));
             BlockPos shell = null;
             while (!queue.isEmpty() && shell == null && cabin.size() < 4000)
             {
                 var at = queue.poll();
                 if (!cabin.add(at))
                     continue;
-                for (var d : net.minecraft.core.Direction.values())
+                for (var d : Direction.values())
                 {
                     var next = at.relative(d);
                     if (blocks.contains(next) && f.space.getBlockState(next).is(Blocks.GLASS))
@@ -319,14 +325,14 @@ public final class LooseBlocksGameTest
             if (shell == null)
                 throw new AssertionError("The fixture cabin has a glass wall");
             // A window is glass the whole way through the hull: open the full run, not just its inner face.
-            var run = new java.util.ArrayDeque<BlockPos>(List.of(shell));
-            var glass = new java.util.HashSet<BlockPos>();
+            var run = new ArrayDeque<BlockPos>(List.of(shell));
+            var glass = new HashSet<BlockPos>();
             while (!run.isEmpty())
             {
                 var at = run.poll();
                 if (!glass.add(at))
                     continue;
-                for (var d : net.minecraft.core.Direction.values())
+                for (var d : Direction.values())
                     if (blocks.contains(at.relative(d)) && f.space.getBlockState(at.relative(d)).is(Blocks.GLASS) && glass.size() < 16)
                         run.add(at.relative(d));
             }
@@ -355,7 +361,7 @@ public final class LooseBlocksGameTest
         TestWaits.loaded(ctx, () ->
         {
             var controller = WorldStore.pos(f.ship(), "controller");
-            var front = controller.relative(f.space.getBlockState(controller).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));
+            var front = controller.relative(f.space.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING));
             var scan = ShipService.inspect(f.space, controller, true).scan();
             // Under the cabin ceiling, with two clear blocks below it so nobody's way is blocked, away from the helm.
             BlockPos cell = null;

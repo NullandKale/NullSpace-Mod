@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.worldgen.encounters;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationBuilds;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
@@ -12,6 +13,7 @@ import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.stations.EncounterStations;
 
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -78,7 +80,7 @@ public final class LiveStationSurveyGameTest
                         Files.createDirectories(out.toAbsolutePath().getParent());
                         Files.writeString(out, new GsonBuilder().create().toJson(root));
                     }
-                    catch (java.io.IOException failure)
+                    catch (IOException failure)
                     {
                         throw new IllegalStateException(failure);
                     }
@@ -105,14 +107,14 @@ public final class LiveStationSurveyGameTest
                 meta[0].addProperty("size", spec.size().name());
                 meta[0].addProperty("planLootChests", blueprint.points().stream().filter(p -> p.name().equals("roomloot")).count());
                 meta[0].addProperty("planFrames", blueprint.points().stream().filter(p -> p.name().equals("frame")).count());
-                TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current[0]), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, current[0].getStringOr("id", "")));
+                TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, current[0]), () -> BuildJournal.savingOf(server, current[0].getStringOr("id", "")));
                 return;
             }
             var id = current[0].getStringOr("id", "");
             var station = WorldStore.get(server).repository().find(id);
             if (station == null || !StationAccess.ready(station) || BuildJournal.pending(server, id))
             {
-                TestWaits.after(ctx, () -> poll[0].run(), () -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, current[0]), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, current[0].getStringOr("id", "")));
+                TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, current[0]), () -> BuildJournal.savingOf(server, current[0].getStringOr("id", "")));
                 return;
             }
             int containers = 0, withLoot = 0, nonEmpty = 0;
@@ -135,8 +137,8 @@ public final class LiveStationSurveyGameTest
             meta[0].addProperty("containers", containers);
             meta[0].addProperty("containersWithLootTable", withLoot);
             meta[0].addProperty("containersHoldingItems", nonEmpty);
-            meta[0].addProperty("frames", com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, box).size());
-            meta[0].addProperty("stands", com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ArmorStand.class, box).size());
+            meta[0].addProperty("frames", HullEntities.inBox(level, ItemFrame.class, box).size());
+            meta[0].addProperty("stands", HullEntities.inBox(level, ArmorStand.class, box).size());
             var tableJson = new JsonObject();
             tables.forEach(tableJson::addProperty);
             meta[0].add("tables", tableJson);

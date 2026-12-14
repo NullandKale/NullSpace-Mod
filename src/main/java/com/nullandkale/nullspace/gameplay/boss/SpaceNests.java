@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.boss;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
@@ -68,7 +69,7 @@ public final class SpaceNests
         boolean alive = false;
         if (!boss.isEmpty())
         {
-            var entity = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(space, UUID.fromString(boss));
+            var entity = HullEntities.byId(space, UUID.fromString(boss));
             alive = entity == null || entity.isAlive();
         }
         if (!due(state.getLongOr("lastKill", Long.MIN_VALUE / 2), server.overworld().getGameTime(), alive))

@@ -1,19 +1,28 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.RecordKind;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.galaxy.EncounterKind;
 import com.nullandkale.nullspace.model.galaxy.JourneyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
+import com.nullandkale.nullspace.worldgen.stations.EncounterStations;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 
 /** Saved, per-vessel gameplay time. The loading handshake is deliberately separate. */
 public final class JourneyService
@@ -59,7 +68,7 @@ public final class JourneyService
     public static CompoundTag plan(MinecraftServer server, CompoundTag ship, String destination, int cost)
     {
         // Every journey rolls its own signal; tests may fix the next one with nextSignalNonce.
-        long nonce = ship.contains("nextSignalNonce") ? ship.getLongOr("nextSignalNonce", 0) : java.util.concurrent.ThreadLocalRandom.current().nextLong();
+        long nonce = ship.contains("nextSignalNonce") ? ship.getLongOr("nextSignalNonce", 0) : ThreadLocalRandom.current().nextLong();
         ship.remove("nextSignalNonce");
         // Tests may also shorten the next journey, as they fix its signal, so that waiting through a real cruise stays cheap.
         int seconds = ship.contains("nextJourneySeconds") ? Math.max(1, ship.getIntOr("nextJourneySeconds", 1)) : -1;
@@ -99,8 +108,8 @@ public final class JourneyService
     public static CompoundTag creative(MinecraftServer server, CompoundTag ship, CreativeEncounter c)
     {
         var from = LocalSpaces.get(server, LocalSpaces.address(ship));
-        long nonce = java.util.concurrent.ThreadLocalRandom.current().nextLong();
-        var id = UUID.nameUUIDFromBytes(("nullspace:creative:" + c.seed() + ":" + nonce).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        long nonce = ThreadLocalRandom.current().nextLong();
+        var id = UUID.nameUUIDFromBytes(("nullspace:creative:" + c.seed() + ":" + nonce).getBytes(StandardCharsets.UTF_8));
         var j = new CompoundTag();
         j.putInt("version", 1);
         j.putString("destination", from.id());
@@ -160,8 +169,8 @@ public final class JourneyService
                 site.putString("design", custom.getStringOr("design", ""));
             if (custom.contains("stationSpec"))
                 site.put("stationSpec", custom.getCompoundOrEmpty("stationSpec").copy());
-            else if (j.getIntOr("kind", 0) == com.nullandkale.nullspace.model.galaxy.EncounterKind.ABANDONED_STATION.id)
-                site.put("stationSpec", com.nullandkale.nullspace.worldgen.stations.EncounterStations.encounter(j.getLongOr("seed", 1)).save());
+            else if (j.getIntOr("kind", 0) == EncounterKind.ABANDONED_STATION.id)
+                site.put("stationSpec", EncounterStations.encounter(j.getLongOr("seed", 1)).save());
             sites.put(id, site);
         }
     }
@@ -195,7 +204,7 @@ public final class JourneyService
         var j = ship.getCompoundOrEmpty("journey");
         String to = LocalSpaces.get(server, j.getStringOr("destination", "")).name();
         int remaining = Math.max(0, (j.getIntOr("duration", 0) - j.getIntOr("elapsed", 0) + 19) / 20);
-        return (!cruising(ship) ? "Journey paused" : "FTL " + remaining / 60 + ":" + String.format(java.util.Locale.ROOT, "%02d", remaining % 60)) + " to " + to + (contact(ship) ? " | Signal: " + j.getStringOr("contact", "") + " (Trip: Visit signal)" : "");
+        return (!cruising(ship) ? "Journey paused" : "FTL " + remaining / 60 + ":" + String.format(Locale.ROOT, "%02d", remaining % 60)) + " to " + to + (contact(ship) ? " | Signal: " + j.getStringOr("contact", "") + " (Trip: Visit signal)" : "");
     }
 
     /** Why this journey's signal cannot be visited, or "" if it can. A signal still resolving can: the visit waits for it (see {@link #resolving}). */
@@ -215,11 +224,11 @@ public final class JourneyService
     {
         var site = WorldStore.get(server).section("encounters").getCompoundOrEmpty(ship.getCompoundOrEmpty("journey").getStringOr("encounter", ""));
         var vessel = WorldStore.get(server).repository().find(site.getStringOr("vessel", ""));
-        return vessel == null || !StationAccess.ready(vessel) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, vessel.getStringOr("id", ""));
+        return vessel == null || !StationAccess.ready(vessel) || BuildJournal.pending(server, vessel.getStringOr("id", ""));
     }
 
     /** Select the investigated site's berth once; the paid destination stays in journey.selection. */
-    public static boolean selectEncounterDock(net.minecraft.server.level.ServerPlayer player, CompoundTag ship)
+    public static boolean selectEncounterDock(ServerPlayer player, CompoundTag ship)
     {
         if (!active(ship) || cruising(ship))
             return false;
@@ -259,7 +268,7 @@ public final class JourneyService
      * A journey through FTL (docs/design/operations.md): from the jump into FTL until the ship arrives, counting its seconds, announcing the signal it meets
      * and arriving when the time is up. It only counts while crew are aboard and no jump is in progress. Its subject is the ship's id.
      */
-    public static final com.nullandkale.nullspace.core.operations.RecordKind JOURNEY = new com.nullandkale.nullspace.core.operations.RecordKind("journey", ServerContext.Phase.NAVIGATION, 20)
+    public static final RecordKind JOURNEY = new RecordKind("journey", ServerContext.Phase.NAVIGATION, 20)
     {
         @Override
         protected boolean active(CompoundTag ship)
@@ -268,7 +277,7 @@ public final class JourneyService
         }
 
         @Override
-        protected void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
+        protected void work(MinecraftServer server, Operation operation, CompoundTag ship)
         {
             JourneyService.work(server, operation, ship);
         }
@@ -293,7 +302,7 @@ public final class JourneyService
             EncounterSites.tick(server);
     }
 
-    private static void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
+    private static void work(MinecraftServer server, Operation operation, CompoundTag ship)
     {
         if (!ship.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()))
         {
@@ -336,7 +345,7 @@ public final class JourneyService
             {
                 var vessel = WorldStore.get(server).repository().find(WorldStore.get(server).section("encounters").getCompoundOrEmpty(j.getStringOr("encounter", "")).getStringOr("vessel", ""));
                 if (vessel != null)
-                    com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.ready(WorldStore.level(server, vessel.getStringOr("dimension", "")), WorldStore.bounds(vessel));
+                    HullEntities.ready(WorldStore.level(server, vessel.getStringOr("dimension", "")), WorldStore.bounds(vessel));
                 operation.waiting("the signal vessel's berths loading");
             }
         }

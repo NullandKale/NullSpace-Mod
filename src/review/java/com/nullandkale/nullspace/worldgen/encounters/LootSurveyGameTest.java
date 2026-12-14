@@ -1,7 +1,11 @@
 package com.nullandkale.nullspace.worldgen.encounters;
 
 import com.nullandkale.nullspace.model.galaxy.EncounterKind;
+import com.nullandkale.nullspace.worldgen.stations.EncounterStations;
+import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
+import com.nullandkale.nullspace.worldgen.stations.StationPlanner;
 
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -59,7 +63,7 @@ public final class LootSurveyGameTest
                 if (kind == EncounterKind.ABANDONED_STATION)
                 {
                     // The planner's own room list: how many rooms the station has, of what size and use, against how many hold a loot chest.
-                    var stationPlan = com.nullandkale.nullspace.worldgen.stations.StationPlanner.generate(com.nullandkale.nullspace.worldgen.stations.EncounterStations.encounter(seed));
+                    var stationPlan = StationPlanner.generate(EncounterStations.encounter(seed));
                     site.addProperty("stationSize", stationPlan.spec().size().name());
                     var uses = new JsonObject();
                     int rooms = 0;
@@ -116,14 +120,14 @@ public final class LootSurveyGameTest
             Files.createDirectories(out.toAbsolutePath().getParent());
             Files.writeString(out, new GsonBuilder().create().toJson(root));
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
             throw new IllegalStateException(failure);
         }
         ctx.succeed();
     }
 
-    private static JsonObject blocks(com.nullandkale.nullspace.worldgen.stations.StationBlueprint.Plan plan)
+    private static JsonObject blocks(StationBlueprint.Plan plan)
     {
         var counts = new TreeMap<String, Integer>();
         for (var state : plan.blocks().values())

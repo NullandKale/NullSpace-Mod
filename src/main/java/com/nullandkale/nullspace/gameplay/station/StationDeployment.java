@@ -2,16 +2,19 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.ClaimRules;
+import com.nullandkale.nullspace.gameplay.claims.Crews;
+import com.nullandkale.nullspace.gameplay.claims.StationClaims;
 import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.docking.StationConstruction;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
-import com.nullandkale.nullspace.worldgen.stations.StationLayout;
 
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import net.fabricmc.fabric.api.event.player.*;
@@ -20,7 +23,9 @@ import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.*;
 
@@ -62,7 +67,7 @@ public final class StationDeployment
         for (int i = 0; i < p.getInventory().getContainerSize(); i++)
         {
             var stack = p.getInventory().getItem(i);
-            if (com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(stack))
+            if (WarpCores.lit(stack))
                 return stack;
         }
         if (p.isCreative())
@@ -87,12 +92,12 @@ public final class StationDeployment
         s.putString("constructionShip", own.getStringOr("id", ""));
         s.putLong("constructionSourcePort", source.controller().subtract(WorldStore.pos(own, "base")).asLong());
         var server = p.level().getServer();
-        if (com.nullandkale.nullspace.gameplay.claims.ClaimRules.on(server))
-            com.nullandkale.nullspace.gameplay.claims.Crews.ensure(server, p);
-        com.nullandkale.nullspace.gameplay.travel.BuildJournal.resume(p.level(), s.getStringOr("buildJournal", "")).step(() ->
+        if (ClaimRules.on(server))
+            Crews.ensure(server, p);
+        BuildJournal.resume(p.level(), s.getStringOr("buildJournal", "")).step(() ->
         {
             // The station is its deployer's from its first block: its warp core is the claim's heart.
-            com.nullandkale.nullspace.gameplay.claims.StationClaims.hold(server, s, p, WorldStore.pos(s, "base").offset(StationBlueprint.DEPLOYED_CORE));
+            StationClaims.hold(server, s, p, WorldStore.pos(s, "base").offset(StationBlueprint.DEPLOYED_CORE));
             if (!p.isCreative())
                 core.shrink(1);
             StationBuilds.redeem(p, stack, id, 1);
@@ -101,7 +106,7 @@ public final class StationDeployment
         return s;
     }
 
-    public static boolean stationStartTarget(net.minecraft.world.level.Level level, BlockPos pos)
+    public static boolean stationStartTarget(Level level, BlockPos pos)
     {
         var state = level.getBlockState(pos);
         var block = state.getBlock();
@@ -113,12 +118,12 @@ public final class StationDeployment
         return true;
     }
 
-    static boolean stationStartGesture(net.minecraft.world.entity.player.Player player, net.minecraft.world.level.Level level, InteractionHand hand)
+    static boolean stationStartGesture(Player player, Level level, InteractionHand hand)
     {
         return player.isShiftKeyDown() && level.dimension().equals(TravelService.SPACE) && player.getItemInHand(hand).is(ModBlocks.STATION_CORE.asItem());
     }
 
-    static InteractionResult startFromGesture(net.minecraft.world.entity.player.Player player, InteractionHand hand)
+    static InteractionResult startFromGesture(Player player, InteractionHand hand)
     {
         if (!(player instanceof ServerPlayer p))
             return InteractionResult.SUCCESS;

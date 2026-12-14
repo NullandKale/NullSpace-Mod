@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.model.space;
 
 import java.nio.*;
 import java.util.*;
+import java.util.stream.IntStream;
 
 import net.minecraft.world.phys.Vec3;
 
@@ -33,7 +34,7 @@ public final class SpaceBvh
         if (!Double.isFinite(time) || bodies.size() > SpaceDefinition.MAX_INSTANCES)
             throw new IllegalArgumentException("Invalid BVH");
         if (!bodies.isEmpty())
-            build(java.util.stream.IntStream.range(0, bodies.size()).boxed().toList());
+            build(IntStream.range(0, bodies.size()).boxed().toList());
     }
 
     private int build(List<Integer> ids)

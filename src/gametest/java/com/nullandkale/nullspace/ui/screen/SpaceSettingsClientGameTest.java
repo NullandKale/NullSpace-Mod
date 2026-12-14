@@ -4,9 +4,13 @@ import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
+import java.io.IOException;
+import java.nio.file.Files;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.gui.screens.TitleScreen;
 
 /**
  * The Space Graphics settings: presets, defaults, limits and the saved file, and screenshots of the screen at the top and the
@@ -58,10 +62,10 @@ public final class SpaceSettingsClientGameTest implements FabricClientGameTest
             var path = FabricLoader.getInstance().getConfigDir().resolve("nullspace-space.json");
             try
             {
-                String text = java.nio.file.Files.readString(path);
+                String text = Files.readString(path);
                 check(text.contains("cloudDensity") && text.contains("cloudCoverage") && text.contains("cloudWind") && text.contains("cloudScale") && text.contains("cloudShadows"), "The cloud settings are saved: " + text);
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
                 throw new AssertionError("The settings file is written", error);
             }
@@ -85,7 +89,7 @@ public final class SpaceSettingsClientGameTest implements FabricClientGameTest
         }
         ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-space-settings-bottom");
-        c.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);
+        c.setScreen(TitleScreen::new);
         ClientTestEvidence.passed(getClass());
     }
 }

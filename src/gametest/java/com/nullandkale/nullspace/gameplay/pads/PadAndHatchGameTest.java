@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.pads;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.PadComputerBlock;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
@@ -11,15 +12,20 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsConsole;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 
+import java.io.IOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.properties.*;
@@ -31,18 +37,18 @@ public final class PadAndHatchGameTest
         return new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
     }
 
-    private static void force(net.minecraft.gametest.framework.GameTestHelper ctx, net.minecraft.server.level.ServerLevel level, BlockPos base)
+    private static void force(GameTestHelper ctx, ServerLevel level, BlockPos base)
     {
         for (int x = base.getX() >> 4; x <= (base.getX() + 7) >> 4; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 7) >> 4; z++)
-                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
+                TestWaits.hold(ctx, level, x, z);
     }
 
     @GameTest
-    public void facingIndependentStackedPadsSelectTheirOwnShip(GameTestHelper ctx) throws java.io.IOException
+    public void facingIndependentStackedPadsSelectTheirOwnShip(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var low = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var low = TestPlaces.ground(ctx, 64);
         var high = low.above(12);
         var a = ShipTestFixture.build(level, low);
         var b = ShipTestFixture.build(level, high);
@@ -93,7 +99,7 @@ public final class PadAndHatchGameTest
     public void framedWoodAndIronHatchesSealAndOpenLikeDoors(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         var roof = base.offset(3, 6, 3);
         for (var block : List.of(Blocks.OAK_TRAPDOOR, Blocks.IRON_TRAPDOOR))
@@ -117,7 +123,7 @@ public final class PadAndHatchGameTest
     public void ladderToRoofHatchIsARealExit(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         for (int y = 3; y <= 4; y++)
             level.setBlock(base.offset(3, y, 0), Blocks.STONE.defaultBlockState(), 18);
@@ -148,7 +154,7 @@ public final class PadAndHatchGameTest
     public void poweredHatchGroupsKeepIdsAndRespectRedstone(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         var hatch = base.offset(3, 6, 3);
         level.setBlock(hatch, Blocks.IRON_TRAPDOOR.defaultBlockState(), 18);
@@ -161,7 +167,7 @@ public final class PadAndHatchGameTest
         ship.putLong("controller", helm.asLong());
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
+        TestVessels.add(level.getServer(), ship);
         SystemsUpgrade.upgrade(level, ship);
         ShipSystems.stepNow(level, ship);
         var device = ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("minecraft:iron_trapdoor")).findFirst().orElseThrow();
@@ -176,13 +182,13 @@ public final class PadAndHatchGameTest
             ctx.assertTrue(ShipDoors.open(level.getBlockState(hatch)), "A named powered group must open an iron hatch");
             SystemsConsole.action(p, helm, ComputerTerminal.Action.CLOSE_DOORS);
             // Close all moves its doors a few a step: step until its door work is done.
-            com.nullandkale.nullspace.testing.TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(level, ship), () -> ShipSystems.doorsQueued(level, ship) == 0, () -> ShipSystems.doorsQueued(level, ship), "close all finishing");
+            TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(level, ship), () -> ShipSystems.doorsQueued(level, ship) == 0, () -> ShipSystems.doorsQueued(level, ship), "close all finishing");
             ctx.assertTrue(!ShipDoors.open(level.getBlockState(hatch)), "Close all includes hatches");
             ctx.assertTrue(ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).anyMatch(d -> d.getStringOr("id", "").equals(id)), "Opening and closing cannot recreate device IDs");
             level.setBlockAndUpdate(hatch.east(), Blocks.REDSTONE_BLOCK.defaultBlockState());
             ctx.assertTrue(ShipDoors.open(level.getBlockState(hatch)), "Native redstone must open the hatch");
             SystemsConsole.action(p, helm, ComputerTerminal.Action.CLOSE_DOORS);
-            com.nullandkale.nullspace.testing.TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(level, ship), () -> ShipSystems.doorsQueued(level, ship) == 0, () -> ShipSystems.doorsQueued(level, ship), "close all finishing");
+            TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(level, ship), () -> ShipSystems.doorsQueued(level, ship) == 0, () -> ShipSystems.doorsQueued(level, ship), "close all finishing");
             ctx.assertTrue(ShipDoors.open(level.getBlockState(hatch)), "Powered close-all cannot override a live redstone signal");
             ctx.succeed();
         }
@@ -196,7 +202,7 @@ public final class PadAndHatchGameTest
     public void previewsWorkBeforeRegistrationAndExcludeDisconnectedBlocks(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         force(ctx, level, base);
         var bounds = pad(base);
@@ -225,7 +231,7 @@ public final class PadAndHatchGameTest
             {
                 ComputerTerminal.authorize(p, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.PREVIEW_PAD, "", ""));
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -246,7 +252,7 @@ public final class PadAndHatchGameTest
     public void structureBlocksAndFurnacesPassInspection(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         var at = base.offset(4, 3, 4);
         // Every block entity travels with its saved data, including operator blocks.

@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.model.space.VoxelVolume;
 
 import java.util.*;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 
 /** Bounded per-connection section cache, independent of the player's native chunk cache. */
@@ -17,9 +18,9 @@ public final class TerrainClient
     private static final IdentityHashMap<CompoundTag, CompoundTag> VIEWS = new IdentityHashMap<>();
     private static long version;
 
-    public static int state(String dimension, net.minecraft.core.BlockPos p)
+    public static int state(String dimension, BlockPos p)
     {
-        var base = new net.minecraft.core.BlockPos(Math.floorDiv(p.getX(), 16) * 16, Math.floorDiv(p.getY(), 16) * 16, Math.floorDiv(p.getZ(), 16) * 16);
+        var base = new BlockPos(Math.floorDiv(p.getX(), 16) * 16, Math.floorDiv(p.getY(), 16) * 16, Math.floorDiv(p.getZ(), 16) * 16);
         var data = CACHE.get(dimension + "/" + base.asLong());
         if (data == null)
             return -1;

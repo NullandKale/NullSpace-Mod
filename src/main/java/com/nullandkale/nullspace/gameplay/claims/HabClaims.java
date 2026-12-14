@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.claims;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination;
 import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
@@ -78,7 +79,7 @@ public final class HabClaims
         boolean on = ClaimRules.on(server);
         var heart = tree(level, s);
         var crew = on ? Crews.ensure(server, p) : null;
-        int doors = com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "claim-hab", () ->
+        int doors = RecordJournal.run(server, "claim-hab", () ->
         {
             s.putString("owner", p.getUUID().toString());
             s.putLong("heart", heart.asLong());

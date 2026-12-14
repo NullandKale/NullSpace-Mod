@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.testing.TestWaits;
 
@@ -41,10 +42,10 @@ public final class SpaceBossGameTest
         wither.hurtServer(level, level.damageSources().genericKill(), 10000F);
         ctx.assertTrue(!wither.isAlive() || wither.isDeadOrDying(), "It dies");
         // The wither's loot drops all together: once the black hole lies on the ground, every drop does.
-        TestWaits.until(ctx, () -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, new AABB(at).inflate(8)).stream().anyMatch(item -> item.getItem().is(SpaceBoss.BLACK_HOLE)), () ->
+        TestWaits.until(ctx, () -> HullEntities.inBox(level, ItemEntity.class, new AABB(at).inflate(8)).stream().anyMatch(item -> item.getItem().is(SpaceBoss.BLACK_HOLE)), () ->
         {
             var drops = new ArrayList<ItemStack>();
-            for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, new AABB(at).inflate(8)))
+            for (var item : HullEntities.inBox(level, ItemEntity.class, new AABB(at).inflate(8)))
                 drops.add(item.getItem());
             ctx.assertTrue(drops.stream().anyMatch(s -> s.is(SpaceBoss.BLACK_HOLE)), "It drops a black hole: " + drops);
             ctx.assertTrue(drops.stream().noneMatch(s -> s.is(Items.NETHER_STAR)), "It does not drop a nether star: " + drops);

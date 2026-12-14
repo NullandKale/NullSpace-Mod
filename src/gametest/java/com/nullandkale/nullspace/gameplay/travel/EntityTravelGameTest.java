@@ -1,35 +1,49 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.save.Journals;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
-import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.shipyard.ShipYard;
 import com.nullandkale.nullspace.gameplay.shipyard.ShipYardService;
+import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
+import java.util.function.Supplier;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Everything aboard has to arrive: launching and landing real ships with animals tied to fence posts,
@@ -62,36 +76,7 @@ public final class EntityTravelGameTest
         }
     }
 
-    public static void registerPad(GameTestHelper ctx, BlockPos base, String name)
-    {
-        var level = ctx.getLevel();
-        var bounds = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
-        var file = level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("nullspace-pads.json");
-        try
-        {
-            var records = java.nio.file.Files.exists(file) ? com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonArray() : new com.google.gson.JsonArray();
-            records.asList().removeIf(t -> t.getAsJsonObject().get("name").getAsString().equals(name));
-            var entry = new com.google.gson.JsonObject();
-            entry.addProperty("id", UUID.randomUUID().toString());
-            entry.addProperty("name", name);
-            entry.addProperty("dimension", level.dimension().identifier().toString());
-            entry.addProperty("computer", base.offset(-1, 1, 3).asLong());
-            entry.addProperty("minX", bounds.minX());
-            entry.addProperty("maxX", bounds.maxX());
-            entry.addProperty("minZ", bounds.minZ());
-            entry.addProperty("maxZ", bounds.maxZ());
-            entry.addProperty("y", bounds.y());
-            records.add(entry);
-            java.nio.file.Files.writeString(file, records.toString());
-            PadRegistry.reload(level.getServer());
-        }
-        catch (java.io.IOException e)
-        {
-            throw new java.io.UncheckedIOException(e);
-        }
-    }
-
-    public static int firstFreeSlot(net.minecraft.server.MinecraftServer server)
+    public static int firstFreeSlot(MinecraftServer server)
     {
         return TestWaits.firstFreeSlot(server);
     }
@@ -131,15 +116,22 @@ public final class EntityTravelGameTest
     }
 
     /** Builds the small reference ship (7 x 7) on a pad registered by name; the bed itself is made later, once its entities have loaded. */
-    public static java.util.function.Supplier<Bed> referenceBed(GameTestHelper ctx, int slot)
+    public static Supplier<Bed> referenceBed(GameTestHelper ctx, int slot)
     {
         var level = ctx.getLevel();
         var server = level.getServer();
         // A fixed place for each slot, as catalogBed has: placed from the test's plot, two slots eight apart met on the same blocks once plots were 512 apart.
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         String name = "EntityTravel " + UUID.randomUUID().toString().substring(0, 6);
-        registerPad(ctx, base, name);
+        try
+        {
+            TestPads.fixture(level, base, name);
+        }
+        catch (IOException e)
+        {
+            throw new UncheckedIOException(e);
+        }
         hold(ctx, level, base.getX() - 2, base.getX() + 9, base.getZ() - 2, base.getZ() + 9);
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
@@ -147,26 +139,26 @@ public final class EntityTravelGameTest
         holdOrbit(ctx, server.getLevel(TravelService.SPACE), orbit);
         return () ->
         {
-            var ship = com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology.resolve(level, helm);
+            var ship = ShipTopology.resolve(level, helm);
             var pad = PadRegistry.read(server).stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow();
             return new Bed(level, server.getLevel(TravelService.SPACE), player, helm, ship.getStringOr("id", ""), pad.id(), floor(level, helm), orbit);
         };
     }
 
     /** A pad of its own for a shipyard design; the design is delivered when the bed is made, once the area has loaded. */
-    public static java.util.function.Supplier<Bed> catalogBed(GameTestHelper ctx, int slot, String design)
+    public static Supplier<Bed> catalogBed(GameTestHelper ctx, int slot, String design)
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var base = TestPlaces.ground(ctx, 70);
         hold(ctx, level, base.getX() - 2, base.getX() + 33, base.getZ() - 2, base.getZ() + 33);
         try
         {
             ShipYard.buildPad(level, base, 32, 32, "EntityYard " + UUID.randomUUID().toString().substring(0, 8));
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         var beacon = base.offset(-1, 1, 1);
         level.setBlock(beacon, ModBlocks.SHIP_BEACON.defaultBlockState(), 18);
@@ -261,9 +253,9 @@ public final class EntityTravelGameTest
         }
         // Weightlessness is the place's, not the entity's (Weightless): in space, out of air, the world takes an entity's gravity away and marks it, and
         // gives it back in air. An entity that travels keeps everything of its own; whether it floats where it is now is not a change it carried.
-        if (traits.get("Tags") instanceof net.minecraft.nbt.ListTag tags)
+        if (traits.get("Tags") instanceof ListTag tags)
         {
-            var kept = new net.minecraft.nbt.ListTag();
+            var kept = new ListTag();
             boolean weightless = false;
             for (var t : tags)
                 if (t.asString().orElse("").equals("nullspace_weightless"))
@@ -316,7 +308,7 @@ public final class EntityTravelGameTest
                 continue;
             }
             var now = found.getFirst();
-            if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(elsewhere, s.id()) != null)
+            if (HullEntities.byId(elsewhere, s.id()) != null)
                 problems.add(phase + ": " + s.type() + " " + s.id() + " is also still in the other world");
             var traits = traits(now);
             if (!traits.equals(s.traits()))
@@ -352,7 +344,7 @@ public final class EntityTravelGameTest
     /** Many trips in a row burn the reference ship's coal; a test about blocks should not end because the tank did. */
     public static void refuel(ServerLevel level, CompoundTag ship)
     {
-        for (var generator : com.nullandkale.nullspace.gameplay.systems.FuelSystem.generators(level, ship))
+        for (var generator : FuelSystem.generators(level, ship))
             generator.setItem(3, new ItemStack(Items.COAL, 64));
     }
 
@@ -374,7 +366,7 @@ public final class EntityTravelGameTest
         var launched = TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(bed.level(), bed.helm()));
         if (launched.outcome() != TravelService.Outcome.COMPLETED)
         {
-            problems.add("The ship would not launch: " + launched.message() + " [fuel " + com.nullandkale.nullspace.gameplay.systems.FuelSystem.available(bed.level(), before) + ", gens " + com.nullandkale.nullspace.gameplay.systems.FuelSystem.generators(bed.level(), before).size() + "]");
+            problems.add("The ship would not launch: " + launched.message() + " [fuel " + FuelSystem.available(bed.level(), before) + ", gens " + FuelSystem.generators(bed.level(), before).size() + "]");
             return problems;
         }
         var inSpace = bed.ship();
@@ -395,7 +387,7 @@ public final class EntityTravelGameTest
         try
         {
             CompoundTag landingJournal = null;
-            for (var journalFile : com.nullandkale.nullspace.core.save.Journals.list(WorldStore.get(server).directory))
+            for (var journalFile : Journals.list(WorldStore.get(server).directory))
             {
                 var saved = WorldStore.read(journalFile);
                 if (saved.getStringOr("operation", "").equals("landing") && saved.getListOrEmpty("ships").stream().anyMatch(t -> t.asString().orElse("").equals(bed.shipId())))
@@ -414,19 +406,19 @@ public final class EntityTravelGameTest
                         var at = transform.local(new BlockPos(Integer.parseInt(xyz[0]), Integer.parseInt(xyz[1]), Integer.parseInt(xyz[2])));
                         leash = "fence post at " + at.toShortString();
                     }
-                    var traits = new java.util.TreeMap<>(prior.traits());
-                    if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(bed.level(), prior.id()) instanceof net.minecraft.world.entity.decoration.ItemFrame frame && frame.getDirection().getAxis().isVertical() && traits.containsKey("ItemRotation"))
+                    var traits = new TreeMap<>(prior.traits());
+                    if (HullEntities.byId(bed.level(), prior.id()) instanceof ItemFrame frame && frame.getDirection().getAxis().isVertical() && traits.containsKey("ItemRotation"))
                     {
-                        int old = ((net.minecraft.nbt.NumericTag) traits.get("ItemRotation")).intValue();
-                        traits.put("ItemRotation", net.minecraft.nbt.ByteTag.valueOf((byte) Math.floorMod(old + 2 * transform.turns() * frame.getDirection().getAxisDirection().getStep(), 8)));
+                        int old = ((NumericTag) traits.get("ItemRotation")).intValue();
+                        traits.put("ItemRotation", ByteTag.valueOf((byte) Math.floorMod(old + 2 * transform.turns() * frame.getDirection().getAxisDirection().getStep(), 8)));
                     }
                     seenInSpace.set(i, new Seen(prior.id(), prior.type(), traits, leash, prior.vehicle(), prior.snaps()));
                 }
             }
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
         problems.addAll(compare("Back on the pad", bed.level(), bed.space(), bed.ship(), seenInSpace, snapping.size()));
         return problems;
@@ -436,7 +428,7 @@ public final class EntityTravelGameTest
     private static void sweepOrbit(Bed bed)
     {
         double x = bed.orbit() * (double) TravelService.SPACE_SPACING;
-        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(bed.space(), Entity.class, new net.minecraft.world.phys.AABB(x - 128, -32, -128, x + 160, 256, 160)).stream().filter(e -> !(e instanceof ServerPlayer)).toList())
+        for (var entity : HullEntities.inBox(bed.space(), Entity.class, new AABB(x - 128, -32, -128, x + 160, 256, 160)).stream().filter(e -> !(e instanceof ServerPlayer)).toList())
             entity.discard();
     }
 
@@ -449,7 +441,7 @@ public final class EntityTravelGameTest
             if (!(entity instanceof ServerPlayer))
                 entity.discard();
         level.getServer().getPlayerList().remove(bed.player());
-        com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+        TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
         ctx.assertTrue(problems.isEmpty(), "Entities travel with the ship:\n" + String.join("\n", problems));
         ctx.succeed();
     }
@@ -597,7 +589,7 @@ public final class EntityTravelGameTest
         if (result != null)
             problems.add("The injected failure at " + stage + " did not stop the launch: " + result.outcome() + " " + result.message());
         // A reloaded animal ties itself back to its post on its own first tick: wait until every passenger seen has ticked in the level.
-        TestWaits.until(ctx, () -> seen.stream().allMatch(s -> com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, s.id()) == null || com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, s.id()).tickCount > 0), () ->
+        TestWaits.until(ctx, () -> seen.stream().allMatch(s -> HullEntities.byId(level, s.id()) == null || HullEntities.byId(level, s.id()).tickCount > 0), () ->
         {
             problems.addAll(compare("After a failure at " + stage, level, bed.space(), bed.ship(), seen, 0));
             if (LeashFenceKnotEntity.getKnot(level, fence).isEmpty())
@@ -614,7 +606,7 @@ public final class EntityTravelGameTest
     @GameTest(maxTicks = 600)
     public void animalsOnAFencePostTravelOnEveryShipyardDesign(GameTestHelper ctx)
     {
-        var sites = new LinkedHashMap<String, java.util.function.Supplier<Bed>>();
+        var sites = new LinkedHashMap<String, Supplier<Bed>>();
         int slot = 10;
         for (var preset : ShipBlueprints.PRESETS)
             sites.put(preset.name(), catalogBed(ctx, slot++, preset.id()));
@@ -631,7 +623,7 @@ public final class EntityTravelGameTest
         });
     }
 
-    public static void animalsOnEveryDesign(GameTestHelper ctx, Map<String, java.util.function.Supplier<Bed>> sites)
+    public static void animalsOnEveryDesign(GameTestHelper ctx, Map<String, Supplier<Bed>> sites)
     {
         var failures = new ArrayList<String>();
         for (var site : sites.entrySet())
@@ -662,7 +654,7 @@ public final class EntityTravelGameTest
                     entity.discard();
             level.getServer().getPlayerList().remove(bed.player());
             sweepOrbit(bed);
-            com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+            TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
         }
         ctx.assertTrue(failures.isEmpty(), "Every design carries leashed animals:\n" + String.join("\n", failures));
         ctx.succeed();

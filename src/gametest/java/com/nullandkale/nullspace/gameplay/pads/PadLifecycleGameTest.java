@@ -1,18 +1,24 @@
 package com.nullandkale.nullspace.gameplay.pads;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
@@ -24,9 +30,9 @@ public final class PadLifecycleGameTest
         var level = ctx.getLevel();
         var server = level.getServer();
         var repo = PadRepository.get(server);
-        var fixture = pad(ctx, level, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85), 8);
+        var fixture = pad(ctx, level, TestPlaces.ground(ctx, 85), 8);
         var computer = fixture.computer();
-        var area = new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(computer.offset(-34, -1, -34), computer.offset(34, -1, 34));
+        var area = new HullScan.Bounds(computer.offset(-34, -1, -34), computer.offset(34, -1, 34));
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(computer.getX() + .5, computer.getY(), computer.getZ() + .5);
         TestWaits.onFinish(ctx, () ->
@@ -36,14 +42,14 @@ public final class PadLifecycleGameTest
             {
                 repo.replace(repo.all().stream().filter(p -> !p.computer().equals(computer) || !p.dimension().equals(fixture.dimension()) && !p.dimension().equals(TravelService.SPACE.identifier().toString())).toList());
             }
-            catch (java.io.IOException failure)
+            catch (IOException failure)
             {
                 throw new IllegalStateException(failure);
             }
         });
-        ctx.assertTrue(!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, area), "The request must really wait for cold area entities");
+        ctx.assertTrue(!HullEntities.loaded(level, area), "The request must really wait for cold area entities");
         ctx.assertTrue(PadComputers.action(player, computer, "Deferred " + fixture.id().substring(0, 8)) == 0, "The first attempt is deferred");
-        var load = com.nullandkale.nullspace.core.operations.Operations.unfinished(server, com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.LOAD).stream().filter(o -> o.<com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.Area>job().bounds().equals(area)).findFirst().orElseThrow();
+        var load = Operations.unfinished(server, HullEntities.LOAD).stream().filter(o -> o.<HullEntities.Area>job().bounds().equals(area)).findFirst().orElseThrow();
         switch (invalidation)
         {
             case 1 -> player.teleportTo(computer.getX() + 20.5, computer.getY(), computer.getZ() + .5);
@@ -65,7 +71,7 @@ public final class PadLifecycleGameTest
         {
             // The old defect can start another area's load in the player's new dimension.
             // Wait for that work too before deciding whether a redirected scan registered.
-            var redirected = com.nullandkale.nullspace.core.operations.Operations.unfinished(server, com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.LOAD).stream().filter(o -> o.<com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.Area>job().bounds().equals(area)).toList();
+            var redirected = Operations.unfinished(server, HullEntities.LOAD).stream().filter(o -> o.<HullEntities.Area>job().bounds().equals(area)).toList();
             TestWaits.onAll(ctx, redirected, () ->
             {
                 var registered = repo.controller(fixture.dimension(), computer);
@@ -110,7 +116,7 @@ public final class PadLifecycleGameTest
     public void missingComputerAndChangedFloorReturnPadStatus(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85);
+        var base = TestPlaces.ground(ctx, 85);
         var registered = pad(ctx, level, base, 8);
         ctx.assertTrue(PadRegistry.check(level, registered).state() == PadRegistry.State.READY, "Valid pad produces a ready result");
         var state = level.getBlockState(registered.computer());
@@ -131,7 +137,7 @@ public final class PadLifecycleGameTest
     {
         var level = ctx.getLevel();
         var repo = PadRepository.get(level.getServer());
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85);
+        var base = TestPlaces.ground(ctx, 85);
         var original = pad(ctx, level, base, 8);
         var registered = new PadRegistry.Pad(original.id(), "Auto " + original.id().substring(0, 8), original.dimension(), original.computer(), original.bounds());
         var next = new ArrayList<>(repo.all());
@@ -180,7 +186,7 @@ public final class PadLifecycleGameTest
     {
         var level = ctx.getLevel();
         var repo = PadRepository.get(level.getServer());
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85);
+        var base = TestPlaces.ground(ctx, 85);
         var actual = pad(ctx, level, base, 12);
         var stale = new PadRegistry.Pad(actual.id(), "Stale " + actual.id().substring(0, 8), actual.dimension(), actual.computer(), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7));
         var next = new ArrayList<>(repo.all());
@@ -191,14 +197,14 @@ public final class PadLifecycleGameTest
         ctx.succeed();
     }
 
-    private static PadRegistry.Pad pad(net.minecraft.gametest.framework.GameTestHelper ctx, ServerLevel level, BlockPos base, int size)
+    private static PadRegistry.Pad pad(GameTestHelper ctx, ServerLevel level, BlockPos base, int size)
     {
         for (int x = -1; x <= size; x++)
             for (int z = -1; z <= size; z++)
                 level.setBlock(base.offset(x, 0, z), (x == -1 || z == -1 || x == size || z == size ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
         for (int x = (base.getX() - 1) >> 4; x <= (base.getX() + size) >> 4; x++)
             for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + size) >> 4; z++)
-                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
+                TestWaits.hold(ctx, level, x, z);
         var controller = base.offset(-1, 1, 2);
         level.setBlock(controller, PadComputers.BLOCK.defaultBlockState(), 18);
         return new PadRegistry.Pad(UUID.randomUUID().toString(), "Lifecycle", level.dimension().identifier().toString(), controller, new PadScanner.Pad(base.getX(), base.getX() + size - 1, base.getY(), base.getZ(), base.getZ() + size - 1));
@@ -209,7 +215,7 @@ public final class PadLifecycleGameTest
     {
         var server = ctx.getLevel().getServer();
         var repo = PadRepository.get(server);
-        var p = pad(ctx, ctx.getLevel(), com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85), 8);
+        var p = pad(ctx, ctx.getLevel(), TestPlaces.ground(ctx, 85), 8);
         var next = new ArrayList<>(repo.all());
         next.add(p);
         repo.replace(next);
@@ -260,7 +266,7 @@ public final class PadLifecycleGameTest
             {
                 repo.replace(List.of());
             }
-            catch (java.io.IOException expected)
+            catch (IOException expected)
             {
                 rejected = true;
             }
@@ -281,7 +287,7 @@ public final class PadLifecycleGameTest
         var level = ctx.getLevel();
         var server = level.getServer();
         var repo = PadRepository.get(server);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 85);
+        var base = TestPlaces.ground(ctx, 85);
         var large = pad(ctx, level, base, 32);
         var upper = pad(ctx, level, base.above(48), 8);
         var other = pad(ctx, level, base.offset(64, 0, 0), 8);
@@ -330,7 +336,7 @@ public final class PadLifecycleGameTest
     }
 
     /** Waits until a pad has been inspected again, asking for it at every look, then checks what the inspection found. */
-    private static void inspected(GameTestHelper ctx, net.minecraft.server.MinecraftServer server, PadRegistry.Pad pad, PadRegistry.State expected, String message, Runnable then)
+    private static void inspected(GameTestHelper ctx, MinecraftServer server, PadRegistry.Pad pad, PadRegistry.State expected, String message, Runnable then)
     {
         TestWaits.until(ctx, () -> PadRegistry.state(server, pad).state() != PadRegistry.State.UNKNOWN, () ->
         {
@@ -344,7 +350,7 @@ public final class PadLifecycleGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 100);
+        var base = TestPlaces.ground(ctx, 100);
         var controller = base.offset(-1, 1, 2);
         var p = new PadRegistry.Pad(UUID.randomUUID().toString(), "Cold", TravelService.SPACE.identifier().toString(), controller, new PadScanner.Pad(base.getX(), base.getX() + 31, base.getY(), base.getZ(), base.getZ() + 31));
         var next = new ArrayList<>(PadRepository.get(server).all());

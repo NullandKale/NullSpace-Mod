@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.content.machine;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.Jitter;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 
@@ -15,12 +16,14 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 
 public final class MachineMenus
 {
     public static final BlockEntityType<MachineBlockEntity> ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:machine"), new BlockEntityType<>(MachineBlockEntity::new, Set.of(ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.ENGINE, ModBlocks.LOCAL_SCANNER, ModBlocks.CAMERA, ModBlocks.MONITOR, ModBlocks.AIR_SUPPLY, ModBlocks.WEAPON, ModBlocks.DOCKING_BASE)));
-    public static final net.minecraft.world.inventory.MenuType<MachineMenu> MENU = Registry.register(BuiltInRegistries.MENU, Identifier.parse("nullspace:machine"), new net.minecraft.world.inventory.MenuType<>(MachineMenu::new, net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS));
+    public static final MenuType<MachineMenu> MENU = Registry.register(BuiltInRegistries.MENU, Identifier.parse("nullspace:machine"), new MenuType<>(MachineMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
     public record View(int container, CompoundTag data) implements CustomPacketPayload
     {
@@ -70,7 +73,7 @@ public final class MachineMenus
     {
         PayloadTypeRegistry.clientboundPlay().register(View.TYPE, View.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Edit.TYPE, Edit.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Edit.TYPE, (packet, context) -> context.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(context.server(), context.player().getUUID(), () ->
+        ServerPlayNetworking.registerGlobalReceiver(Edit.TYPE, (packet, context) -> context.server().execute(() -> Jitter.inOrder(context.server(), context.player().getUUID(), () ->
         {
             if (context.player().containerMenu instanceof MachineMenu menu && menu.containerId == packet.container && menu.stillValid(context.player()))
                 menu.edit(context.player(), packet.action, packet.value);

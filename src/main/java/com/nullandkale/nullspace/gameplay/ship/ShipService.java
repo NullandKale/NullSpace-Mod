@@ -2,7 +2,7 @@ package com.nullandkale.nullspace.gameplay.ship;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Requests;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.combat.ShipCombat;
 import com.nullandkale.nullspace.gameplay.navigation.Jumps;
@@ -11,6 +11,7 @@ import com.nullandkale.nullspace.gameplay.navigation.Piloting;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.LooseBlocks;
 import com.nullandkale.nullspace.gameplay.ship.structure.Occupants;
@@ -28,13 +29,17 @@ import java.util.*;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.*;
 import net.minecraft.core.*;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 
 import com.mojang.brigadier.arguments.*;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 public final class ShipService
 {
-    public record Inspection(HullScan.Result scan, PadRegistry.Pad pad, net.minecraft.nbt.CompoundTag vessel, BlockPos base)
+    public record Inspection(HullScan.Result scan, PadRegistry.Pad pad, CompoundTag vessel, BlockPos base)
     {}
 
     public static void initialize()
@@ -49,7 +54,7 @@ public final class ShipService
         });
     }
 
-    private static int act(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx, String action, String destination) throws com.mojang.brigadier.exceptions.CommandSyntaxException
+    private static int act(CommandContext<CommandSourceStack> ctx, String action, String destination) throws CommandSyntaxException
     {
         var player = ctx.getSource().getPlayerOrException();
         var pos = new BlockPos(IntegerArgumentType.getInteger(ctx, "x"), IntegerArgumentType.getInteger(ctx, "y"), IntegerArgumentType.getInteger(ctx, "z"));
@@ -58,7 +63,7 @@ public final class ShipService
 
     public static int act(ServerPlayer player, BlockPos pos, String action, String destination)
     {
-        boolean systemAction = java.util.Set.of("systems", "upgrade", "close_doors", "open_doors", "systems_locate", "configure", "claim", "unclaim", "station_design", "station_room", "station_rename", "station_access", "station_refresh", "dock_return").contains(action);
+        boolean systemAction = Set.of("systems", "upgrade", "close_doors", "open_doors", "systems_locate", "configure", "claim", "unclaim", "station_design", "station_room", "station_rename", "station_access", "station_refresh", "dock_return").contains(action);
         // A station's or a hab's Station Core opens the same Ship Systems page, and only that.
         var used = player.level().getBlockState(pos);
         if (!player.level().hasChunkAt(pos) || !(ModBlocks.navigation(used) || systemAction && used.is(ModBlocks.STATION_CORE)) || player.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) > 64 || !player.mayInteract(player.level(), pos))
@@ -97,7 +102,7 @@ public final class ShipService
             }
             if (action.equals("fire"))
             {
-                com.nullandkale.nullspace.core.operations.Requests.whenReady(player, p -> open(p, pos, ShipCombat.fire(p, pos)), p -> open(p, pos, "The target is still loading: the weapon fires as soon as it has."), (p, refused) -> open(p, pos, refused.getMessage()));
+                Requests.whenReady(player, p -> open(p, pos, ShipCombat.fire(p, pos)), p -> open(p, pos, "The target is still loading: the weapon fires as soon as it has."), (p, refused) -> open(p, pos, refused.getMessage()));
                 return 1;
             }
             if (systemAction)
@@ -117,7 +122,7 @@ public final class ShipService
                 var p = inspection.scan();
                 for (BlockPos block : p.blocks())
                     if (player.level().getRandom().nextInt(8) == 0)
-                        player.level().sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD, block.getX() + .5, block.getY() + .5, block.getZ() + .5, 1, 0, 0, 0, 0);
+                        player.level().sendParticles(ParticleTypes.END_ROD, block.getX() + .5, block.getY() + .5, block.getZ() + .5, 1, 0, 0, 0, 0);
                 open(player, pos, ShipDiagnostics.summary(player.level(), p));
             }
             else
@@ -146,10 +151,10 @@ public final class ShipService
     {
         var inspected = inspect(level, controller);
         // Who is aboard is checked again when the move starts, which waits for an area still loading; a request is never refused because it is.
-        if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, inspected.scan().bounds()))
+        if (HullEntities.loaded(level, inspected.scan().bounds()))
             Occupants.inspect(level, inspected.scan());
         else
-            com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.load(level, inspected.scan().bounds());
+            HullEntities.load(level, inspected.scan().bounds());
         return inspected;
     }
 

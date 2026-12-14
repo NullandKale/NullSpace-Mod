@@ -1,26 +1,39 @@
 package com.nullandkale.nullspace.gameplay.sound;
 
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.systems.RoomAcoustics;
 import com.nullandkale.nullspace.model.sound.SynthPatch;
+import com.nullandkale.nullspace.model.sound.SynthVoice;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -31,7 +44,7 @@ import net.minecraft.world.phys.Vec3;
 public final class ShipSounds
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("ship-sounds");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("ship-sounds");
 
     /** How far a sound in the world carries, in blocks. */
     public static final double RANGE = 40;
@@ -63,7 +76,7 @@ public final class ShipSounds
     {}
 
     private static final List<Producer> PRODUCERS = new CopyOnWriteArrayList<>();
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Map<String, Sent>>> SENT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-sent", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Map<String, Sent>>> SENT = ServerSystems.register(ServerSystem.holding("ship-sounds-sent", server -> new HashMap<>()));
 
     public static void initialize()
     {
@@ -82,10 +95,10 @@ public final class ShipSounds
      * Plays one of Minecraft's sounds once at a place, as the game plays it, quieter by {@code muffle} as Minecraft's sounds are heard through doors and walls
      * ({@link VanillaHearing}). The sound gallery uses it for the sounds the game borrows from Minecraft. Who it reaches is logged in {@link #recent}.
      */
-    public static void recording(ServerLevel level, Vec3 at, net.minecraft.resources.Identifier sound, float volume, float pitch, float muffle)
+    public static void recording(ServerLevel level, Vec3 at, Identifier sound, float volume, float pitch, float muffle)
     {
-        float loudness = volume * (muffle > 0 ? com.nullandkale.nullspace.model.sound.SynthVoice.muffledGain(muffle) : 1);
-        level.playSound(null, at.x, at.y, at.z, net.minecraft.sounds.SoundEvent.createVariableRangeEvent(sound), net.minecraft.sounds.SoundSource.BLOCKS, loudness, pitch);
+        float loudness = volume * (muffle > 0 ? SynthVoice.muffledGain(muffle) : 1);
+        level.playSound(null, at.x, at.y, at.z, SoundEvent.createVariableRangeEvent(sound), SoundSource.BLOCKS, loudness, pitch);
         // A sound carries 16 blocks for each unit of loudness above 1.
         double range = 16 * Math.max(1, loudness);
         for (var p : level.players())
@@ -140,11 +153,11 @@ public final class ShipSounds
     {
         long id = ThreadLocalRandom.current().nextLong();
         String shipId = ship.getStringOr("id", "");
-        var store = com.nullandkale.nullspace.core.save.WorldStore.get(level.getServer());
-        float wall = Hearing.rooms(com.nullandkale.nullspace.gameplay.systems.RoomAcoustics.WALL);
+        var store = WorldStore.get(level.getServer());
+        float wall = Hearing.rooms(RoomAcoustics.WALL);
         for (var p : level.players())
         {
-            var aboard = store.at(level, net.minecraft.core.BlockPos.containing(p.getEyePosition()));
+            var aboard = store.at(level, BlockPos.containing(p.getEyePosition()));
             if (aboard == null || !aboard.getStringOr("id", "").equals(shipId))
                 continue;
             float muffle = Hearing.muffle(level, p.getEyePosition(), at);
@@ -178,17 +191,17 @@ public final class ShipSounds
      * The last sounds the server decided to send each player, newest last, for diagnosing what someone heard. Kept for each player: one log for the whole
      * server kept its last 512, so a busy ship elsewhere pushed out what a player had just heard, and a reader of the newest line read another player's.
      */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, java.util.ArrayDeque<Logged>>> RECENT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-log", server -> new java.util.LinkedHashMap<>(16, .75f, true)
+    private static final ServerSystem<Map<UUID, ArrayDeque<Logged>>> RECENT = ServerSystems.register(ServerSystem.holding("ship-sounds-log", server -> new LinkedHashMap<>(16, .75f, true)
     {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<UUID, java.util.ArrayDeque<Logged>> eldest)
+        protected boolean removeEldestEntry(Map.Entry<UUID, ArrayDeque<Logged>> eldest)
         {
             return size() > KEPT_PLAYERS;
         }
     }));
 
     /** How many sounds have been logged since the server started; the next one gets this number. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.concurrent.atomic.AtomicLong> LOGGED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("ship-sounds-count", server -> new java.util.concurrent.atomic.AtomicLong()));
+    private static final ServerSystem<AtomicLong> LOGGED = ServerSystems.register(ServerSystem.holding("ship-sounds-count", server -> new AtomicLong()));
 
     private static void log(MinecraftServer server, UUID player, String line)
     {
@@ -196,7 +209,7 @@ public final class ShipSounds
         long number = LOGGED.state(server).getAndIncrement();
         synchronized (logs)
         {
-            var log = logs.computeIfAbsent(player, id -> new java.util.ArrayDeque<>());
+            var log = logs.computeIfAbsent(player, id -> new ArrayDeque<>());
             log.addLast(new Logged(number, line));
             while (log.size() > KEPT_EACH)
                 log.removeFirst();
@@ -279,7 +292,7 @@ public final class ShipSounds
     }
 
     /** The loops a player is being sent now, by key, for tests. */
-    public static java.util.Set<String> playing(ServerPlayer p)
+    public static Set<String> playing(ServerPlayer p)
     {
         return sent(p.level().getServer()).getOrDefault(p.getUUID(), Map.of()).keySet();
     }

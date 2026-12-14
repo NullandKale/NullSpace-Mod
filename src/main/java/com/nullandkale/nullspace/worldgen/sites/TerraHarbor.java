@@ -9,16 +9,21 @@ import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.worldgen.blueprint.BlueprintOrientation;
 
+import java.io.IOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.*;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -33,10 +38,12 @@ import net.minecraft.world.phys.Vec3;
 public final class TerraHarbor
 {
     /** Layout version; older harbors are relocated (if they overlap a pad) or rebuilt. */
-    static final int VERSION = 2;
+    static final int VERSION = 3;
 
     private static final int WIDTH = 48, DEPTH = 40, HALL = 14;
     private static final BlockPos COMPUTER = new BlockPos(HALL, 1, 20);
+    /** The pad's grass floor; its cobblestone ring is one block outside, with the computer on the ring's hall side. */
+    private static final int PAD_MIN_X = HALL + 1, PAD_MAX_X = HALL + 32, PAD_MIN_Z = 4, PAD_MAX_Z = 35;
 
     private static HullScan.Bounds area(BlockPos base)
     {
@@ -59,12 +66,12 @@ public final class TerraHarbor
         }
         for (var tag : WorldStore.get(server).ships())
         {
-            var ship = (net.minecraft.nbt.CompoundTag) tag;
+            var ship = (CompoundTag) tag;
             if (ship.getStringOr("dimension", "").equals(dimension) && zone.intersects(WorldStore.bounds(ship).box()))
                 return true;
         }
         var spawn = level.getRespawnData().pos();
-        int protectedRadius = (server instanceof net.minecraft.server.dedicated.DedicatedServer dedicated ? dedicated.spawnProtectionRadius() : 0) + 32;
+        int protectedRadius = (server instanceof DedicatedServer dedicated ? dedicated.spawnProtectionRadius() : 0) + 32;
         return Math.abs(base.getX() + WIDTH / 2 - spawn.getX()) < protectedRadius + WIDTH / 2 && Math.abs(base.getZ() + DEPTH / 2 - spawn.getZ()) < protectedRadius + DEPTH / 2;
     }
 
@@ -109,7 +116,7 @@ public final class TerraHarbor
         var blocks = new LinkedHashMap<BlockPos, BlockState>();
         for (int x = 0; x < WIDTH; x++)
             for (int z = 0; z < DEPTH; z++)
-                blocks.put(new BlockPos(x, 0, z), (x < HALL ? ((x + z) % 7 == 0 ? Blocks.SEA_LANTERN : Blocks.STONE_BRICKS) : Blocks.SMOOTH_STONE).defaultBlockState());
+                blocks.put(new BlockPos(x, 0, z), floor(x, z).defaultBlockState());
         for (int x = 0; x < HALL; x++)
             for (int z = 0; z < DEPTH; z++)
                 for (int y = 1; y <= 4; y++)
@@ -131,6 +138,17 @@ public final class TerraHarbor
         return blocks;
     }
 
+    private static Block floor(int x, int z)
+    {
+        if (x < HALL)
+            return (x + z) % 7 == 0 ? Blocks.SEA_LANTERN : Blocks.STONE_BRICKS;
+        boolean ringX = x == PAD_MIN_X - 1 || x == PAD_MAX_X + 1, ringZ = z == PAD_MIN_Z - 1 || z == PAD_MAX_Z + 1;
+        boolean withinX = x >= PAD_MIN_X - 1 && x <= PAD_MAX_X + 1, withinZ = z >= PAD_MIN_Z - 1 && z <= PAD_MAX_Z + 1;
+        if (ringX && withinZ || ringZ && withinX)
+            return Blocks.COBBLESTONE;
+        return withinX && withinZ ? Blocks.GRASS_BLOCK : Blocks.SMOOTH_STONE;
+    }
+
     public static BlockPos ensure(MinecraftServer server)
     {
         var store = WorldStore.get(server);
@@ -148,7 +166,7 @@ public final class TerraHarbor
                     var keep = PadRegistry.read(server).stream().filter(p -> !p.computer().equals(old.offset(COMPUTER))).toList();
                     PadRepository.get(server).replace(keep);
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
                     throw new IllegalStateException("Cannot retire the old Terra Harbor pad", error);
                 }
@@ -168,7 +186,7 @@ public final class TerraHarbor
                 level.getChunk(base.offset(x, 0, z));
         if (!site.getBooleanOr("built", false))
         {
-            var build = com.nullandkale.nullspace.gameplay.travel.BuildJournal.begin(level, "terra-harbor", List.of(), plan().keySet().stream().map(base::offset).toList());
+            var build = BuildJournal.begin(level, "terra-harbor", List.of(), plan().keySet().stream().map(base::offset).toList());
             build.step(() ->
             {
                 for (var e : plan().entrySet())
@@ -176,9 +194,9 @@ public final class TerraHarbor
                 var computer = base.offset(COMPUTER);
                 try
                 {
-                    PadComputers.register(level, computer, new PadScanner.Pad(base.getX() + 15, base.getX() + 46, base.getY(), base.getZ() + 4, base.getZ() + 35), "Terra Harbor", false);
+                    PadComputers.register(level, computer, new PadScanner.Pad(base.getX() + PAD_MIN_X, base.getX() + PAD_MAX_X, base.getY(), base.getZ() + PAD_MIN_Z, base.getZ() + PAD_MAX_Z), "Terra Harbor", false);
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
                     throw new IllegalStateException("Cannot register Terra Harbor", error);
                 }
@@ -202,7 +220,7 @@ public final class TerraHarbor
             {
                 var feet = base.offset(x, 1, z);
                 var box = new AABB(feet).setMaxY(feet.getY() + 1.8).deflate(.05);
-                if (level.getBlockState(feet.below()).isSolidRender() && level.noCollision(box) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, box).isEmpty())
+                if (level.getBlockState(feet.below()).isSolidRender() && level.noCollision(box) && HullEntities.inBox(level, Entity.class, box).isEmpty())
                     return Vec3.atBottomCenterOf(feet);
             }
         throw new IllegalStateException("Terra Harbor arrival area is occupied; rescue will retry");

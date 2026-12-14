@@ -2,8 +2,10 @@ package com.nullandkale.nullspace.gameplay.scene;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.computer.ComputerService;
+import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
 import com.nullandkale.nullspace.gameplay.navigation.Piloting;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
@@ -20,18 +22,31 @@ import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.optics.AtmosphereProfile;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.model.space.PlanetSky;
+import com.nullandkale.nullspace.testing.ChunkRequests;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 
 import java.util.*;
+import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+
+import io.netty.buffer.Unpooled;
 
 public final class ExpansionGameTest
 {
@@ -41,7 +56,7 @@ public final class ExpansionGameTest
     private static Fixture fixture(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         level.setBlock(base.offset(1, 3, 6), ModBlocks.GENERATOR.defaultBlockState(), 18);
         level.setBlock(base.offset(2, 3, 6), ModBlocks.BATTERY.defaultBlockState(), 18);
@@ -50,7 +65,7 @@ public final class ExpansionGameTest
         level.setBlock(base.offset(4, 3, 6), ModBlocks.LOCAL_SCANNER.defaultBlockState(), 18);
         // A Local Scanner with an upgrade reaches other places.
         level.setBlock(base.offset(5, 3, 6), ModBlocks.LOCAL_SCANNER.defaultBlockState(), 18);
-        ((MachineBlockEntity) level.getBlockEntity(base.offset(5, 3, 6))).setItem(0, new net.minecraft.world.item.ItemStack(ModBlocks.SYSTEM_UPGRADE));
+        ((MachineBlockEntity) level.getBlockEntity(base.offset(5, 3, 6))).setItem(0, new ItemStack(ModBlocks.SYSTEM_UPGRADE));
         var ship = new CompoundTag();
         ship.putString("id", UUID.randomUUID().toString());
         ship.putString("dimension", level.dimension().identifier().toString());
@@ -59,13 +74,13 @@ public final class ExpansionGameTest
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
         ship.put("crew", new ListTag());
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
+        TestVessels.add(level.getServer(), ship);
         SystemsUpgrade.upgrade(level, ship);
         return new Fixture(base, helm, terminal, ship);
     }
 
     /** Turns both scanners' power levels to 0 from the computer, as a script would. */
-    private static void scannersOff(net.minecraft.server.level.ServerLevel level, Fixture f)
+    private static void scannersOff(ServerLevel level, Fixture f)
     {
         for (var scanner : f.ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:local_scanner")).toList())
             SystemsConsole.automation(level, f.ship, f.terminal, "level " + scanner.getStringOr("id", "").substring(0, 8) + " 0");
@@ -82,7 +97,7 @@ public final class ExpansionGameTest
             if (d.id().equals(LocalSpaces.HOME))
                 continue;
             // P9: surfaces are real terrain, so there is ground somewhere above the bottom of the world.
-            ctx.assertTrue(level.getChunk(3, 3).getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, 0, 0) > level.getMinY() + 8, "Surface has terrain");
+            ctx.assertTrue(level.getChunk(3, 3).getHeight(Heightmap.Types.MOTION_BLOCKING, 0, 0) > level.getMinY() + 8, "Surface has terrain");
             PlanetSurfaces.ensureLanding(server, d.id());
             var pad = PadRegistry.read(server).stream().filter(p -> p.dimension().equals(level.dimension().identifier().toString())).findFirst().orElseThrow();
             PadRegistry.validate(level, pad);
@@ -109,7 +124,7 @@ public final class ExpansionGameTest
         {
             ShipSensors.scan(level, f.ship, true);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -192,7 +207,7 @@ public final class ExpansionGameTest
         ctx.assertTrue(scene.getDoubleOr("atmosphereY", Double.NaN) == body.getDoubleOr("y", 0), "Planet center survives removal from the sky's opaque body catalog");
         ctx.assertTrue(scene.getDoubleOr("surfaceRadius", 0) == profile.radius(), "Flat-world celestial frame retains the standing body's radius");
         for (var axis : new String[]{"X", "Y", "Z"})
-            ctx.assertTrue(scene.getDoubleOr("surfaceCenter" + axis, Double.NaN) == body.getDoubleOr(axis.toLowerCase(java.util.Locale.ROOT), 0), "Flat-world celestial frame retains the standing body's center on " + axis);
+            ctx.assertTrue(scene.getDoubleOr("surfaceCenter" + axis, Double.NaN) == body.getDoubleOr(axis.toLowerCase(Locale.ROOT), 0), "Flat-world celestial frame retains the standing body's center on " + axis);
         var sky = PlanetSky.skyCatalog(catalog, scene.getStringOr("surfaceBody", ""));
         ctx.assertTrue(catalog.equals(original), "Building a sky catalog cannot mutate the shared definition");
         ctx.assertTrue(sky.getListOrEmpty("bodies").size() == original.getListOrEmpty("bodies").size() - 1, "The optical profile does not reintroduce an opaque planet below native terrain");
@@ -203,7 +218,7 @@ public final class ExpansionGameTest
     public void scriptFlightExpiresAndStopsWhenTheComputerIsRemoved(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 90);
+        var base = TestPlaces.ground(ctx, 90);
         var helm = ShipTestFixture.build(level, base);
         var terminal = base.offset(4, 3, 6);
         level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
@@ -214,31 +229,31 @@ public final class ExpansionGameTest
         ship.putLong("controller", helm.asLong());
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
-        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(ship, -2500, com.nullandkale.nullspace.gameplay.scene.SceneService.pose(ship).position().z);
+        TestPlaces.sceneXZ(ship, -2500, SceneService.pose(ship).position().z);
         ship.put("crew", new ListTag());
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
+        TestVessels.add(level.getServer(), ship);
         for (int x = -1; x <= 8; x++)
             for (int z = -1; z <= 8; z++)
             {
                 var pos = base.offset(x, 0, z);
-                level.getChunkSource().addTicketWithRadius(SceneSnapshots.CAMERA_TICKET, new net.minecraft.world.level.ChunkPos(pos.getX() >> 4, pos.getZ() >> 4), 0);
+                level.getChunkSource().addTicketWithRadius(SceneSnapshots.CAMERA_TICKET, new ChunkPos(pos.getX() >> 4, pos.getZ() >> 4), 0);
             }
         String shipId = ship.getStringOr("id", "");
-        java.util.function.Supplier<CompoundTag> current = () -> WorldStore.get(level.getServer()).ships().stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(shipId)).findFirst().orElseThrow();
+        Supplier<CompoundTag> current = () -> WorldStore.get(level.getServer()).ships().stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(shipId)).findFirst().orElseThrow();
         TestWaits.loaded(ctx, () ->
         {
             int started = level.getServer().getTickCount();
             Piloting.automate(level, current.get(), terminal, "native-script-test", FlightDynamics.FORWARD, 4);
             double[] peak = {0}, before = {0};
-            java.util.function.ToDoubleFunction<CompoundTag> speed = t -> Math.sqrt(Math.pow(t.getDoubleOr("simVX", 0), 2) + Math.pow(t.getDoubleOr("simVY", 0), 2) + Math.pow(t.getDoubleOr("simVZ", 0), 2));
+            ToDoubleFunction<CompoundTag> speed = t -> Math.sqrt(Math.pow(t.getDoubleOr("simVX", 0), 2) + Math.pow(t.getDoubleOr("simVY", 0), 2) + Math.pow(t.getDoubleOr("simVZ", 0), 2));
             var server = level.getServer();
-            java.util.function.Supplier<net.minecraft.world.phys.Vec3> at = () -> SceneService.pose(current.get()).position();
+            Supplier<Vec3> at = () -> SceneService.pose(current.get()).position();
             // Script thrust uses real flight dynamics: the ship moves under it.
             TestWaits.until(ctx, () -> at.get().x > -2499.99, () ->
             {
                 peak[0] = speed.applyAsDouble(current.get());
                 // The command runs out on its own (four ticks), and the navigation tick drops it; then a step of the flight must not be faster.
-                TestWaits.until(ctx, () -> !com.nullandkale.nullspace.gameplay.navigation.NavigationService.automated(server, shipId), () ->
+                TestWaits.until(ctx, () -> !NavigationService.automated(server, shipId), () ->
                 {
                     peak[0] = Math.max(peak[0], speed.applyAsDouble(current.get()));
                     var expiredAt = at.get();
@@ -248,14 +263,14 @@ public final class ExpansionGameTest
                         Piloting.automate(level, current.get(), terminal, "native-script-test", FlightDynamics.FORWARD, 20);
                         level.setBlock(terminal, Blocks.AIR.defaultBlockState(), 18);
                         // Removing the computer revokes its command; then a step of the flight must give the ship no thrust.
-                        TestWaits.until(ctx, () -> !com.nullandkale.nullspace.gameplay.navigation.NavigationService.automated(server, shipId), () ->
+                        TestWaits.until(ctx, () -> !NavigationService.automated(server, shipId), () ->
                         {
                             before[0] = speed.applyAsDouble(current.get());
                             var revokedAt = at.get();
                             TestWaits.until(ctx, () -> at.get().distanceToSqr(revokedAt) > 0 || speed.applyAsDouble(current.get()) == 0, () ->
                             {
                                 ctx.assertTrue(speed.applyAsDouble(current.get()) <= before[0] + 1e-9, "Removing a computer must revoke its flight command: the ship keeps no thrust");
-                                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(shipId));
+                                TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(shipId));
                                 ctx.succeed();
                             });
                         });
@@ -268,7 +283,7 @@ public final class ExpansionGameTest
     @GameTest
     public void longScannerMenuFitsItsWireProtocol(GameTestHelper ctx)
     {
-        var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), ctx.getLevel().registryAccess());
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), ctx.getLevel().registryAccess());
         try
         {
             var packet = new TerminalPackets.Open(BlockPos.ZERO, "sensor status", "long_range_scanner", "0");
@@ -287,7 +302,7 @@ public final class ExpansionGameTest
     public void partialHullAvailabilityNeverLoadsTheMissingChunks(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 90);
+        var base = TestPlaces.ground(ctx, 90);
         var terminal = base.offset(2, 2, 2);
         var missing = base.offset(31, 0, 31);
         level.setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
@@ -303,9 +318,9 @@ public final class ExpansionGameTest
         // The player arrives at the terminal first: arriving asks for the chunks around them (vanilla's player ticket), which is not the code judged here.
         player.teleportTo(level, terminal.getX() + .5, terminal.getY(), terminal.getZ() + .5, Set.of(), 0, 0, true);
         // What this code asks to load is judged within the call (ChunkRequests.whoLoads), whatever else loads the corner.
-        String loader = com.nullandkale.nullspace.testing.ChunkRequests.whoLoads(missing, () ->
+        String loader = ChunkRequests.whoLoads(missing, () ->
         {
-            com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
+            TestVessels.add(level.getServer(), ship);
             ctx.assertTrue(!ShipTopology.loaded(level, ship), "A loaded terminal alone is insufficient for world actions");
             try
             {
@@ -321,7 +336,7 @@ public final class ExpansionGameTest
         ctx.assertTrue(ComputerService.session(player).equals(new UUID(0, 0)), "Partial hulls must defer equipment access");
         ctx.assertTrue(loader.isEmpty(), "Availability queries and computer validation must never load the missing hull corner, but this did:\n" + loader);
         level.getServer().getPlayerList().remove(player);
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+        TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
@@ -338,7 +353,7 @@ public final class ExpansionGameTest
         {
             SystemsConsole.automation(level, f.ship, f.terminal, "supply on");
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }

@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.testing;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 
 import org.junit.platform.engine.TestExecutionResult;
@@ -54,9 +56,9 @@ public final class CoverageByTestListener implements TestExecutionListener
             String name = id.getUniqueId().replaceAll("[^A-Za-z0-9._-]", "_");
             Files.write(Path.of(DIR, name.substring(Math.max(0, name.length() - 180)) + ".exec"), data);
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
     }
 

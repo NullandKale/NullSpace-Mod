@@ -3,6 +3,10 @@ package com.nullandkale.nullspace.gameplay.start;
 import com.nullandkale.nullspace.content.BrokenMachines;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.gameplay.systems.ShipAir;
+import com.nullandkale.nullspace.worldgen.blueprint.ChestPairs;
+import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
 import java.util.*;
 
@@ -246,7 +250,7 @@ public final class CrashDamage
                 }
             }
         // A double chest that lost a half to the crash is a single chest again.
-        com.nullandkale.nullspace.worldgen.blueprint.ChestPairs.settle(level, WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max());
+        ChestPairs.settle(level, WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max());
         return new Report(e, g, a, centers.size(), removed.size(), stripped, List.copyOf(wrecks), List.copyOf(centers));
     }
 
@@ -258,7 +262,7 @@ public final class CrashDamage
     public static int loseTools(ServerLevel level, CompoundTag ship)
     {
         int tools = 0;
-        for (var frame : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)))
+        for (var frame : HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)))
             if (frame.getItem().has(DataComponents.TOOL))
             {
                 frame.discard();
@@ -284,7 +288,7 @@ public final class CrashDamage
     {
         try
         {
-            return com.nullandkale.nullspace.gameplay.start.StartDifficulty.shipClass(com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.get(ship.getStringOr("blueprint", "")).decks());
+            return StartDifficulty.shipClass(ShipBlueprints.get(ship.getStringOr("blueprint", "")).decks());
         }
         catch (RuntimeException unknown)
         {
@@ -305,11 +309,11 @@ public final class CrashDamage
     /** The Air Supply whose outlet opens into the cabin's room; the first (nearest) one if none does. {@code airs} is sorted nearest first. */
     static BlockPos cabinSupply(ServerLevel level, CompoundTag ship, List<BlockPos> airs, BlockPos cabinCell)
     {
-        var cabin = com.nullandkale.nullspace.gameplay.systems.ShipAir.roomAt(level, ship, cabinCell);
+        var cabin = ShipAir.roomAt(level, ship, cabinCell);
         if (cabin != null)
             for (var supply : airs)
             {
-                var room = com.nullandkale.nullspace.gameplay.systems.ShipAir.roomAt(level, ship, supply.relative(level.getBlockState(supply).getValue(HorizontalDirectionalBlock.FACING)));
+                var room = ShipAir.roomAt(level, ship, supply.relative(level.getBlockState(supply).getValue(HorizontalDirectionalBlock.FACING)));
                 if (room != null && room.number() == cabin.number())
                     return supply;
             }

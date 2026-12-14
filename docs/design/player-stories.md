@@ -36,7 +36,7 @@ The default start. Two choices set how hard it is: **the ship** and **the planet
 **C3. I rebuild, or reconfigure, with what this planet gives me.**
 *What I know:* the recipes, from the recipe book; that ore is in the ground; that the creatures here drop raw materials when killed.
 *Done when:* on every planet type I can get everything the repair needs (iron, copper, redstone, sand, wood, stone, fuel) from the ship, the wrecks, the ground, the ores and the creatures, without ever being stuck; and on a large ship I can see from the ship's power screen that freeing power is a way to fly.
-*Now:* the kit gives stone everywhere, wrecks give back 40 percent, and the airless crews drop finished goods. Open gaps: Jungle has no sand; with plants needing oxygen, the kit's sapling may never grow inside a small ship, which would leave an airless crash without wood ([soft locks](first-hour.md#soft-locks)); no test yet checks every type ([escaping a crash](planet-resources.md#escaping-a-crash)).
+*Now:* the kit gives stone everywhere, wrecks give back 40 percent, the airless crews drop finished goods, and each airless type grows its own trees and berries. A survey of every type (December 11) finds the ores, stone and sand of a repair within the tether everywhere, Jungle's sand included. Open gap: an airless crash may land where no alien tree stands within the tether (one of the two Toxic spots surveyed), and there the alien trees are the only wood ([escaping a crash](planet-resources.md#escaping-a-crash)).
 
 **C4. My first flight off the planet.**
 *What I know:* the message said to fly from the Ship Controller.
@@ -63,11 +63,11 @@ The default start. Two choices set how hard it is: **the ship** and **the planet
 **B1. Building a ship becomes a goal.**
 *What I know:* ordinary Minecraft.
 *Done when:* I can see a path from familiar gathering and crafting to a small working ship, and what reaching space would let me do.
-*Open:* how the possibility is first met. A long tutorial, a free book or a generated structure should not be assumed to be the answer before walking through the opening.
+*Now (decided December 10):* about one Terra village in three has a port, and its pad holds a crashed tiny ship that belongs to nobody ([the Pad Package and village ports](procedural-generation.md#pad-package)). A player who finds it sees charred machines and a Ship Controller, and from there the crash story's repair applies. Not yet walked by a player from a fresh world.
 
 **B2. I build my first ship and understand why it works.**
 *Done when:* I make progress in understandable steps and not a large unexplained checklist, choose the hull and interior from familiar materials, and when something fails I can find the part and fix it.
-*Now:* [recipes](ship-recipes.md) and the [first-ship walkthrough](../player/first-ship-walkthrough.md) give the materials, a layout and the placement order. The free [Ship Beacon](shipyard.md) can bypass building a first ship, and its role in this start needs a decision.
+*Now:* [recipes](ship-recipes.md) and the [first-ship walkthrough](../player/first-ship-walkthrough.md) give the materials, a layout and the placement order. The [Ship Beacon](shipyard.md) delivers a ship for green gem blocks (16 for a tiny ship, decided December 10), which a vanilla start cannot have yet, so it does not bypass building.
 
 **B3. My first launch makes the building worthwhile.**
 *Done when:* departure and arrival are clear, I can orient myself and I know how to get back. My ship and belongings stay mine throughout, and I join the same loop as the ship start without an unrelated introduction.
@@ -95,7 +95,7 @@ Travel works like this today: click a place on the controller's Trip tab (or set
 *What I know:* the chart shows each place's contents; harder places are richer.
 *Done when:* I come home from a far trip with green gems and a short list of places I mean to return to: a breathable planet on my route, a hard barren world, a nebula. Gems are rare near Sol and common far out, so the trip is why I have them.
 *Screens:* the chart I already use.
-*Balance:* the geode rate (one chunk in `96 / score`). A far trip should bring home about a farm set: one gem each for a Tree Farm and a Cargo Scoop and most of a laser's gem block, one or two geodes.
+*Balance:* the geode rate (one chunk in `192 / score`). A far trip should bring home about a farm set: one gem each for a Tree Farm and a Drone Bay and most of a laser's gem block, one or two geodes.
 
 **D2. I set up my first farm.**
 *What I know:* picking up a green gem showed new recipes in my recipe book (*proposed:* the farm recipes appear when the first gem is picked up, as vanilla recipes appear with an ingredient).
@@ -150,7 +150,7 @@ Travel works like this today: click a place on the controller's Trip tab (or set
 
 ## E. Bases
 
-*Decided December 7, not built* ([habs and what space is for](habs-and-rewards.md), [stations](stations.md)). The ship is the player's home: they respawn on its bridge. A base is worth having only for what a ship cannot give: work while the player is away, air that costs nothing, a fixed place on the route or for meeting, and room.
+*Decided December 7, built December 8* ([habs](habs.md), [habs and what space is for](habs-and-rewards.md), [stations](stations.md)); not yet playtested. The ship is the player's home: they respawn on its bridge. A base is worth having only for what a ship cannot give: work while the player is away, air that costs nothing, a fixed place on the route or for meeting, and room.
 
 **E1. I clear a dungeon and it is mine.** *Done when:* having fought down a hab, I can claim it at its controller, as long as its tree lives and my crew can hold it. Most players take the loot and the sapling and go; a crew that wants a fortress keeps it.
 
@@ -164,7 +164,7 @@ Travel works like this today: click a place on the controller's Trip tab (or set
 
 ## F. Crews and claims
 
-*Decided December 7, not built* ([crews and claims](crews-and-claims.md)). Multiplayer; in single player none of this shows.
+*Decided December 7, built December 8* ([crews and claims](crews-and-claims.md)); not yet playtested. Multiplayer; in single player none of this shows.
 
 **F1. I start or join a crew.** *Done when:* one command and my name turns my crew's colour.
 
@@ -184,21 +184,27 @@ Travel works like this today: click a place on the controller's Trip tab (or set
 
 **F9. Friends share without raiding.** *Done when:* on a friends' server the full-power rule makes a crew simply shared ownership.
 
+## G. Automating the ship
+
+The Computer Terminal runs NullOS: a shell, files, and scripts that use the ship's own controls ([computer review](computer-review.md)). It is for the player who wants to make the ship do things itself.
+
+**G1. I automate my ship.** *What I know:* the terminal block's recipe, and that it opens a console. *Done when:* without reading outside the game I can list the commands, write a short script that does a job I would otherwise do by hand (close every door, report air and fuel, run a trip), and run it again later. *Now:* built and kept by the owner (nano added November 26); not yet watched by a player who did not write it.
+
 ## Why a station would matter
 
 A station belongs in the loop when visiting it lets the player do something they care about, such as supplies, work on the ship, or a place to explore. The question for any station is: **what can I do here that makes this trip worthwhile?** Decide that before making more variants. Layout, equipment, signs and interactions follow from the purpose, and manufacturer style gives it character.
 
-A player's public station allows ordinary door use and crafting but protects storage and machinery from visitors; the stations the world generates have no owner and are open to everyone ([stations](stations.md)). They should not be presented as fuel or food stops until those services exist.
+Sol's station answers it with air and a tree farm for fuel, on neutral ground ([stations](stations.md#the-places-you-will-find)). A player's public station allows ordinary door use and crafting but protects storage and machinery from visitors; the stations the world generates have no owner and are open to everyone ([stations](stations.md)). They should not be presented as fuel or food stops until those services exist.
 
 ## Where the build falls short
 
 - The whole opening has not been playtested with a new player without timer acceleration or knowledge of the controls.
 - Planet types have their own signature ores, richness grows with a planet's score, and nothing grows without air ([planet resources](planet-resources.md)). Surface sites other than habs and their pads are not built ([procedural generation](procedural-generation.md#status)).
 - The farms, asteroid mining and the Pad Package (the D stories) have not been playtested, so their numbers are Claude's guesses.
-- Starting supplies are handed out, not placed in the ship, and each start sends two messages ([the first hour](first-hour.md)).
 - Dev worlds supply equipment and builds, and testing with those shortcuts does not prove the normal starts work ([World 5 Horizon playtest](../development/dev-world5-story.md)).
-- Free ship delivery is implemented, and its place in normal progression is unresolved.
-- Waypoint and the Manufacturer Exchange do not yet have distinct jobs or reasons to visit.
+- The field guide is full and misses the whole late game; it needs a redesign of both its UI and its content ([field guide](field-guide.md)).
+- Nothing in space is hostile enough to shoot at: patrol and hostile ships are deferred, so in single player the Ship Cannon only breaks rocks ([the ship generator](ship-generator.md#not-yet)).
+- Generated stations other than Sol's give loot and a claim but no service; Sol's gives air and a tree farm ([stations](stations.md#the-places-you-will-find)).
 
 ## How a story gets refined
 
@@ -206,4 +212,4 @@ Walk **C1 → C4** first, since it is the default start, on a small ship and a l
 
 Give feedback a job: fuel catches, a machine starts, a launch completes, clamps engage, a door becomes safe to cross. Let the real state change drive the visible response and sound. Record what the player expected, what happened and the smallest change to try, for each moment: entering the game, choosing a first goal, making first progress, using an unfamiliar control, needing help, getting the first payoff, and choosing what to do next.
 
-Related reviews: [recovery, ship and station design](recovery-stations-and-ship-design.md) (the November 5 playtest priorities), [UI refinement](ui-refinement-design.md) and the [UI audit](ui-audit-notes.md).
+Related reviews: [recovery, ship and station design](recovery-stations-and-ship-design.md) (the November 5 playtest priorities), [UI refinement](ui-refinement-design.md) and the [UI audit](../history/ui-audit-notes.md).

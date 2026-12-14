@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screens.inventory.BookViewScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 
 /** Uses the item renderer: resource packs, models, counts and hover names work normally. */
@@ -64,7 +65,7 @@ public final class GuideRecipeRenderer
 
     private static String shown(List<String> choices)
     {
-        return choices.isEmpty() ? null : choices.get((int) ((net.minecraft.util.Util.getMillis() / 1500) % choices.size()));
+        return choices.isEmpty() ? null : choices.get((int) ((Util.getMillis() / 1500) % choices.size()));
     }
 
     private static ItemStack stack(String id, int count)

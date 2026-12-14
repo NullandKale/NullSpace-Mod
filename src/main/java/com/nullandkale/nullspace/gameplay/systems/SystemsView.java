@@ -2,15 +2,29 @@ package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity;
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
+import com.nullandkale.nullspace.gameplay.habs.HabVessels;
+import com.nullandkale.nullspace.gameplay.ownership.Claims;
+import com.nullandkale.nullspace.gameplay.rocks.DroneBayBlockEntity;
+import com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics;
+import com.nullandkale.nullspace.gameplay.station.StationAccess;
+import com.nullandkale.nullspace.gameplay.trees.GoldenTrees;
+import com.nullandkale.nullspace.gameplay.trees.TreeBlockEntity;
+import com.nullandkale.nullspace.gameplay.trees.TreeGrowth;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCoreBlockEntity;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 import com.nullandkale.nullspace.model.power.MachinePower;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination;
+import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
 
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 
 /**
@@ -54,9 +68,9 @@ public final class SystemsView
         if (r.dirty)
             ShipSystems.rebuild(level, ship, r, false);
         ShipSystems.power(level, ship, PowerBus.System.CONTROLS);
-        if (com.nullandkale.nullspace.gameplay.habs.HabVessels.is(ship))
+        if (HabVessels.is(ship))
             rows.add(tree(level, ship, r));
-        else if (com.nullandkale.nullspace.gameplay.station.StationAccess.station(ship) && !com.nullandkale.nullspace.gameplay.ownership.Claims.derelict(ship))
+        else if (StationAccess.station(ship) && !Claims.derelict(ship))
             rows.add(core(level, ship, r));
         var problems = problems(level, ship, r);
         for (int i = 0; i < problems.size() && i < 24; i++)
@@ -84,10 +98,10 @@ public final class SystemsView
         {
             if (rows.size() >= 256 || turrets >= MAX_TURRETS)
                 break;
-            if (!(level.getBlockEntity(p) instanceof com.nullandkale.nullspace.gameplay.defence.TurretBlockEntity turret))
+            if (!(level.getBlockEntity(p) instanceof TurretBlockEntity turret))
                 continue;
             var local = p.subtract(base);
-            boolean security = turret.hostile() && com.nullandkale.nullspace.worldgen.encounters.SiteDefences.guarded(ship);
+            boolean security = turret.hostile() && SiteDefences.guarded(ship);
             String state = security ? "SECURITY" : !turret.enabled() ? "OFF" : !powered ? "NO POWER" : "ON";
             String name = (security ? "Security turret" : "Salvage turret") + " at " + local.getX() + " " + local.getY() + " " + local.getZ();
             rows.add(new Destination("turret_" + Long.toHexString(local.asLong()), name, state, (turret.enabled() ? 1 : 0) + "|" + turret.xp()));
@@ -103,18 +117,18 @@ public final class SystemsView
             return new Destination("tree", "No golden apple tree: plant a golden apple sapling where the hab holds air", "NONE");
         var heart = ship.contains("heart") ? WorldStore.pos(ship, "heart") : null;
         var core = heart != null && r.trees.contains(heart) ? heart : r.trees.getFirst();
-        if (!(level.getBlockEntity(core) instanceof com.nullandkale.nullspace.gameplay.trees.TreeBlockEntity tree))
+        if (!(level.getBlockEntity(core) instanceof TreeBlockEntity tree))
             return new Destination("tree", "The tree is out of reach: come closer to read it", "NONE");
-        var kind = com.nullandkale.nullspace.gameplay.trees.GoldenTrees.kindOf(level.getBlockState(core).getBlock());
-        String name = kind == com.nullandkale.nullspace.gameplay.trees.GoldenTrees.Kind.ENCHANTED ? "Enchanted golden apple tree" : "Golden apple tree";
+        var kind = GoldenTrees.kindOf(level.getBlockState(core).getBlock());
+        String name = kind == GoldenTrees.Kind.ENCHANTED ? "Enchanted golden apple tree" : "Golden apple tree";
         String more = r.trees.size() > 1 ? " (and " + (r.trees.size() - 1) + " more)" : "";
-        int apples = tree.apples(), most = com.nullandkale.nullspace.gameplay.trees.TreeGrowth.MAX_APPLES;
+        int apples = tree.apples(), most = TreeGrowth.MAX_APPLES;
         if (apples >= most)
             return new Destination("tree", name + more + ": " + most + " of " + most + " apples. Full: pick one and the next starts growing", "FULL");
         if (!PlantAir.canGrow(level, core))
             return new Destination("tree", name + more + ": " + apples + " of " + most + " apples. Stopped: no air reaches it", "STOPPED");
-        long day = com.nullandkale.nullspace.gameplay.trees.TreeGrowth.DAY;
-        long left = tree.seen() == com.nullandkale.nullspace.gameplay.trees.TreeGrowth.NEVER ? day : day - Math.clamp(level.getGameTime() - tree.seen(), 0, day - 1);
+        long day = TreeGrowth.DAY;
+        long left = tree.seen() == TreeGrowth.NEVER ? day : day - Math.clamp(level.getGameTime() - tree.seen(), 0, day - 1);
         long minutes = Math.max(1, (left + 1199) / 1200);
         return new Destination("tree", name + more + ": " + apples + " of " + most + " apples, the next in " + minutes + (minutes == 1 ? " minute" : " minutes"), "GROWING");
     }
@@ -125,20 +139,20 @@ public final class SystemsView
      */
     static Destination core(ServerLevel level, CompoundTag ship, ShipRuntime r)
     {
-        var cracks = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.cracks(ship).size();
+        var cracks = WarpCores.cracks(ship).size();
         String cracked = cracks == 0 ? "" : ". " + cracks + (cracks == 1 ? " cracked socket lets" : " cracked sockets let") + " monsters through: put a block in it";
         if (r.cores.isEmpty())
-            return new Destination("core", clip("No warp core: a lit one gives " + com.nullandkale.nullspace.gameplay.warpcore.WarpCores.POWER + " power and claims the station" + cracked, 160), cracks > 0 ? "CRACKED" : "NONE");
+            return new Destination("core", clip("No warp core: a lit one gives " + WarpCores.POWER + " power and claims the station" + cracked, 160), cracks > 0 ? "CRACKED" : "NONE");
         var heart = ship.contains("heart") && r.cores.contains(WorldStore.pos(ship, "heart")) ? WorldStore.pos(ship, "heart") : r.cores.getFirst();
         String more = r.cores.size() > 1 ? " (and " + (r.cores.size() - 1) + " more)" : "";
         if (!level.hasChunkAt(heart))
             return new Destination("core", "The warp core is out of reach: come closer to read it", "NONE");
-        if (!com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(level.getBlockState(heart)))
+        if (!WarpCores.lit(level.getBlockState(heart)))
             return new Destination("core", clip("Warp core" + more + " burnt out: use a nether star on it to relight it" + cracked, 160), cracks > 0 ? "CRACKED" : "BURNT");
-        var leak = level.getBlockEntity(heart) instanceof com.nullandkale.nullspace.gameplay.warpcore.WarpCoreBlockEntity be && !com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(ship) ? com.nullandkale.nullspace.gameplay.warpcore.WarpCores.leak(level, ship, be) : null;
+        var leak = level.getBlockEntity(heart) instanceof WarpCoreBlockEntity be && !WarpCores.neutral(ship) ? WarpCores.leak(level, ship, be) : null;
         if (leak != null)
             return new Destination("core", clip("Warp core" + more + ": CONTAINMENT FAILED, air in its beam lets monsters through. Seal the beam with glass" + cracked, 160), "BREACH");
-        return new Destination("core", clip("Warp core" + more + " lit: " + com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores) + " power, Haste and Regeneration for the crew" + cracked, 160), cracks > 0 ? "CRACKED" : "LIT");
+        return new Destination("core", clip("Warp core" + more + " lit: " + WarpCores.power(level, ship, r.cores) + " power, Haste and Regeneration for the crew" + cracked, 160), cracks > 0 ? "CRACKED" : "LIT");
     }
 
     /** One machine for the page: its device id (8 characters), place, kind, switch, level, and what it draws now. */
@@ -174,22 +188,22 @@ public final class SystemsView
         var generators = r.equipment.stream().filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR)).toList();
         int fuel = FuelSystem.available(level, ship), stored = r.batteryDevices.stream().mapToInt(b -> b.getIntOr("energy", 0)).sum();
         // A lit warp core powers a station with no fuel at all.
-        int cores = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores);
+        int cores = WarpCores.power(level, ship, r.cores);
         if (ShipSystems.state(ship).getBooleanOr("supplyDisabled", false))
             out.add(new Problem("The ship's supply is off: no generator or battery feeds the machines. Restart it at a generator.", generators));
         else if (cores == 0 && fuel == 0 && stored == 0)
             out.add(new Problem("No power: the generators have no fuel and the batteries are empty. Load fuel into a generator.", generators));
         else if (cores == 0 && fuel == 0)
             out.add(new Problem("The generators have no fuel: the ship runs on its batteries until they empty.", generators));
-        if (!com.nullandkale.nullspace.gameplay.warpcore.WarpCores.neutral(ship))
+        if (!WarpCores.neutral(ship))
             for (var at : r.cores)
-                if (level.getBlockEntity(at) instanceof com.nullandkale.nullspace.gameplay.warpcore.WarpCoreBlockEntity be && com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(be.getBlockState()))
+                if (level.getBlockEntity(at) instanceof WarpCoreBlockEntity be && WarpCores.lit(be.getBlockState()))
                 {
-                    var leak = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.leak(level, ship, be);
+                    var leak = WarpCores.leak(level, ship, be);
                     if (leak != null)
                         out.add(new Problem("Warp core containment failed: its beam holds air, and monsters come through it. Seal the beam with glass.", List.of(leak)));
                 }
-        for (var crack : com.nullandkale.nullspace.gameplay.warpcore.WarpCores.cracks(ship))
+        for (var crack : WarpCores.cracks(ship))
             out.add(new Problem("A cracked warp core socket lets monsters through until a block is put in it.", List.of(crack)));
         var rooms = ShipAir.rooms(level, ship);
         for (var room : rooms)
@@ -214,7 +228,7 @@ public final class SystemsView
                 if (!level.getBlockState(exhaust).isAir())
                     out.add(new Problem("An engine's exhaust is blocked at " + exhaust.subtract(r.base).toShortString() + ".", List.of(p, exhaust)));
             }
-            if (state.is(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP) && level.getBlockEntity(p) instanceof com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity bay && !bay.facesSpace())
+            if (state.is(FarmBlocks.DRONE_BAY) && level.getBlockEntity(p) instanceof DroneBayBlockEntity bay && !bay.facesSpace())
                 out.add(new Problem("A Drone Bay's door does not open onto space: its front must face out of the hull.", List.of(p)));
         }
         return out;
@@ -241,7 +255,7 @@ public final class SystemsView
         if (draw == 0)
             return "Power: nothing draws now (fuel " + fuel + batteries + ")";
         // A lit warp core's power burns nothing and never runs out: only the draw beyond it is the fuel's and the batteries'.
-        int cores = com.nullandkale.nullspace.gameplay.warpcore.WarpCores.power(level, ship, r.cores);
+        int cores = WarpCores.power(level, ship, r.cores);
         if (cores >= draw)
             return "Power without end: the warp core gives " + cores + ", machines draw " + draw + " (fuel " + fuel + batteries + ")";
         int burned = draw - cores;
@@ -277,7 +291,7 @@ public final class SystemsView
     }
 
     /** Marks a problem's blocks in the world for the player, as the helm's Locate problem does. */
-    static String locate(net.minecraft.server.level.ServerPlayer player, CompoundTag ship, int index)
+    static String locate(ServerPlayer player, CompoundTag ship, int index)
     {
         var level = player.level();
         var r = ShipSystems.runtime(level, ship);
@@ -287,7 +301,7 @@ public final class SystemsView
         var problem = problems.get(index);
         if (problem.where().isEmpty())
             return problem.text() + " Nothing to mark.";
-        com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics.highlight(player, problem.where());
+        ShipDiagnostics.highlight(player, problem.where());
         return "Marked: " + problem.text();
     }
 

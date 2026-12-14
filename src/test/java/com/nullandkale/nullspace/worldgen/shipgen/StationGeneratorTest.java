@@ -113,7 +113,7 @@ class StationGeneratorTest
             {
                 var ship = StationGenerator.tile(kit, SIDES, windows, Spec.Maker.HALCYON);
                 var name = name(kit, windows);
-                var lit = RoomKitTest.light(ship);
+                var lit = light(ship);
                 for (var at : ship.interior())
                 {
                     var k = ship.kind(at);
@@ -186,5 +186,37 @@ class StationGeneratorTest
     private static int glass(ShipGenerator.Ship ship)
     {
         return (int) ship.voxels().values().stream().filter(v -> v.kind() == Kind.GLASS).count();
+    }
+
+    /** Block light spread through open interior cells from the ship's lamps, as the game spreads it. */
+    static Map<BlockPos, Integer> light(ShipGenerator.Ship ship)
+    {
+        var level = new HashMap<BlockPos, Integer>();
+        var queue = new ArrayDeque<BlockPos>();
+        for (var e : ship.voxels().entrySet())
+            if (e.getValue().kind() == Kind.LIGHT)
+            {
+                level.put(e.getKey(), 15);
+                queue.add(e.getKey());
+            }
+        while (!queue.isEmpty())
+        {
+            var at = queue.poll();
+            int here = level.get(at);
+            if (here <= 1)
+                continue;
+            for (var d : Direction.values())
+            {
+                var n = at.relative(d);
+                var k = ship.kind(n);
+                boolean open = ship.interior().contains(n) && (k == null || !k.solid());
+                if (open && level.getOrDefault(n, 0) < here - 1)
+                {
+                    level.put(n, here - 1);
+                    queue.add(n);
+                }
+            }
+        }
+        return level;
     }
 }

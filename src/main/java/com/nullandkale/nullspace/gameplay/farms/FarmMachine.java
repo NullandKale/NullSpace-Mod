@@ -1,7 +1,17 @@
 package com.nullandkale.nullspace.gameplay.farms;
 
+import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.world.Container;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
 
 /**
  * A block entity the farm system runs ({@link FarmMachines}): the Mining Laser and the Tree Farm. The system owns the machine's record and ticket and steps
@@ -46,5 +56,21 @@ public interface FarmMachine
     /** The player who placed it, for single player's always-loaded machines: their id and name, empty if unknown. */
     String ownerName();
 
-    void owner(java.util.UUID id, String name);
+    void owner(UUID id, String name);
+
+    /** The containers touching {@code at}: chests and the like, not machines (a generator's fuel slots or another farm machine's slot). */
+    static List<Container> containersAround(ServerLevel level, BlockPos at)
+    {
+        var found = new ArrayList<Container>();
+        for (var direction : Direction.values())
+        {
+            var side = at.relative(direction);
+            if (!level.hasChunkAt(side) || level.getBlockEntity(side) instanceof MachineBlockEntity || level.getBlockEntity(side) instanceof FarmMachine)
+                continue;
+            var container = HopperBlockEntity.getContainerAt(level, side);
+            if (container != null)
+                found.add(container);
+        }
+        return found;
+    }
 }

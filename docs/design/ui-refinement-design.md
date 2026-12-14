@@ -1,6 +1,6 @@
 # UI design: rules and screen contracts
 
-This is the design for how ship, station and computer screens behave, and why. The [block UI reference](ship-block-ui-design.md) describes each block's screen as built, and the [UI audit](ui-audit-notes.md) records the problems that led to these rules. The rules below are implemented and also guide playtesting and new screens.
+This is the design for how ship, station and computer screens behave, and why. The [block UI reference](ship-block-ui-design.md) describes each block's screen as built, and the [UI audit](../history/ui-audit-notes.md) records the problems that led to these rules. The rules below are implemented and also guide playtesting and new screens.
 
 The goal is to keep the game's rules and make each choice, result and way to fix a problem clear. Start with the shared rules and the first trip below. The screen contracts apply the same design to every other task without redesigning them one by one.
 

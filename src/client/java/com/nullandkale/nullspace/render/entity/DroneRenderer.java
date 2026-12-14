@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.render.entity;
 import com.nullandkale.nullspace.gameplay.farms.Drone;
 import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
 
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
@@ -16,7 +17,7 @@ public final class DroneRenderer extends MobRenderer<Drone, LivingEntityRenderSt
 
     public static void register()
     {
-        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(FarmBlocks.DRONE, DroneRenderer::new);
+        EntityRendererRegistry.register(FarmBlocks.DRONE, DroneRenderer::new);
     }
 
     public DroneRenderer(EntityRendererProvider.Context context)

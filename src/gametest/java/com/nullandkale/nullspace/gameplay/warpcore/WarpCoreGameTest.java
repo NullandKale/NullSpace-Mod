@@ -5,9 +5,11 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.claims.Power;
 import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
 import com.nullandkale.nullspace.gameplay.claims.StationClaims;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.systems.SystemsView;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.testing.TestWaits;
@@ -67,7 +69,7 @@ public final class WarpCoreGameTest
 
     private static void done(GameTestHelper ctx, ServerLevel level, CompoundTag s, ServerPlayer... players)
     {
-        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Entity.class, WorldStore.bounds(s).box().inflate(4).expandTowards(0, 256, 0)).stream().filter(e -> e instanceof Stowaways.Breach).toList())
+        for (var entity : HullEntities.inBox(level, Entity.class, WorldStore.bounds(s).box().inflate(4).expandTowards(0, 256, 0)).stream().filter(e -> e instanceof Stowaways.Breach).toList())
             entity.discard();
         for (var p : players)
             level.getServer().getPlayerList().remove(p);
@@ -88,7 +90,7 @@ public final class WarpCoreGameTest
             place(level, s, at, true);
             ctx.assertTrue(ShipSystems.cores(level, s).contains(at) && WarpCores.power(level, s, ShipSystems.cores(level, s)) == WarpCores.POWER, "A lit core on the hull is one of the station's cores and gives " + WarpCores.POWER + " power");
             ctx.assertTrue(ShipSystems.powerDisplay(level, s)[5] == before + WarpCores.POWER, "The station's output grows by the core's power");
-            var endurance = com.nullandkale.nullspace.gameplay.systems.SystemsView.rows(level, s, WorldStore.pos(s, "controller")).stream().filter(row -> row.id().equals("endurance")).findFirst().orElseThrow().name();
+            var endurance = SystemsView.rows(level, s, WorldStore.pos(s, "controller")).stream().filter(row -> row.id().equals("endurance")).findFirst().orElseThrow().name();
             ctx.assertTrue(endurance.startsWith("Power without end") || endurance.startsWith("Power: nothing draws"), "The page tells that a lit core's power never runs out: " + endurance);
             place(level, s, at, false);
             ctx.assertTrue(WarpCores.power(level, s, ShipSystems.cores(level, s)) == 0 && ShipSystems.powerDisplay(level, s)[5] == before, "A burnt-out core gives nothing");
@@ -130,7 +132,7 @@ public final class WarpCoreGameTest
                 int spawned = 0;
                 for (int wave = 0; wave < 3; wave++)
                     spawned += WarpCores.breach(level, s, leak, color);
-                var monsters = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Entity.class, WorldStore.bounds(s).box()).stream().filter(e -> e instanceof Stowaways.Breach).toList();
+                var monsters = HullEntities.inBox(level, Entity.class, WorldStore.bounds(s).box()).stream().filter(e -> e instanceof Stowaways.Breach).toList();
                 ctx.assertTrue(spawned > 0 && spawned <= WarpCores.MOST_NEARBY && WarpCores.nearby(level, s, leak) <= WarpCores.MOST_NEARBY, "Breach monsters come through, no more than " + WarpCores.MOST_NEARBY + " in the room: " + spawned);
                 ctx.assertTrue(monsters.stream().allMatch(m -> ((Stowaways.Breach) m).breachColor() == (color & 0xFFFFFF)), "They take the beam's colour");
                 // Spawner rules: the room's count is the cap, so monsters that leave it make room for more (out above the station, where cleanup finds them).

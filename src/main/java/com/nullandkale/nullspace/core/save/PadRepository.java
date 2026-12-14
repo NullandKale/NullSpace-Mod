@@ -1,11 +1,15 @@
 package com.nullandkale.nullspace.core.save;
 
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 
 import java.io.IOException;
 import java.nio.file.*;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
@@ -17,7 +21,7 @@ import com.google.gson.*;
 /** One cached registration document per server. External changes use an explicit reload. */
 public final class PadRepository
 {
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<PadRepository> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("pad-repository", server -> new PadRepository(server)));
+    private static final ServerSystem<PadRepository> KEY = ServerSystems.register(ServerSystem.holding("pad-repository", server -> new PadRepository(server)));
     private final Path path;
     private List<PadRegistry.Pad> pads = List.of();
     private Map<String, PadRegistry.Pad> ids = Map.of();
@@ -153,9 +157,9 @@ public final class PadRepository
             index(recovered);
             if (Files.exists(path))
             {
-                var kept = path.resolveSibling("nullspace-pads.json.damaged-" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
+                var kept = path.resolveSibling("nullspace-pads.json.damaged-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
                 Files.move(path, kept, StandardCopyOption.REPLACE_EXISTING);
-                com.nullandkale.nullspace.NullSpace.LOGGER.error("The pad registry could not be read ({}). It was kept as {} and the previous copy was loaded.", error.toString(), kept.getFileName());
+                NullSpace.LOGGER.error("The pad registry could not be read ({}). It was kept as {} and the previous copy was loaded.", error.toString(), kept.getFileName());
             }
             replace(recovered);
         }

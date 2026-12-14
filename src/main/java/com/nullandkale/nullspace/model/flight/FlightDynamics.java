@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.model.flight;
 
+import java.util.random.RandomGenerator;
+
 import net.minecraft.world.phys.Vec3;
 
 import org.joml.Quaterniond;
@@ -54,7 +56,7 @@ public final class FlightDynamics
     {}
 
     /** Vary the rendered flight frame and altitude; crew keep their upright physical cabin. */
-    public static ArrivalFrame randomArrival(java.util.random.RandomGenerator random)
+    public static ArrivalFrame randomArrival(RandomGenerator random)
     {
         return new ArrivalFrame(random.nextDouble(-180, 180), random.nextDouble(-65, 65), random.nextDouble(-180, 180), random.nextDouble(-240, 240));
     }

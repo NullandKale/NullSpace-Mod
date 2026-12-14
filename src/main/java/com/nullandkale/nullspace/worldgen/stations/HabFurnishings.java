@@ -1,6 +1,6 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner.Wing;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Room;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
@@ -28,7 +28,7 @@ final class HabFurnishings
      * of the door and the ladder stay clear. The suits are entities, so they are written as marked points. Returns the cells used, which torches
      * must leave alone.
      */
-    static Set<BlockPos> entryHall(StationPlan plan, int groundY, Map<BlockPos, BlockState> out, List<Piece.Point> points)
+    static Set<BlockPos> entryHall(StationPlan plan, int groundY, Map<BlockPos, BlockState> out, List<NamedPoint> points)
     {
         var used = new HashSet<BlockPos>();
         var hall = plan.room(plan.arrival());
@@ -51,7 +51,7 @@ final class HabFurnishings
                 else
                 {
                     // A suit on a stand in the gap, its face to the room.
-                    points.add(new Piece.Point(at, "stand", facing.getName() + " plain"));
+                    points.add(new NamedPoint(at, "stand", facing.getName() + " plain"));
                     used.add(at);
                     used.add(at.above());
                 }

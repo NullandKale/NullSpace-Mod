@@ -136,7 +136,6 @@ jobs:
           if [ ! -f LICENSE ]; then
             echo "::warning::No LICENSE file in this commit. The release is public without stated distribution terms."
             echo "### No LICENSE in this commit" >> "$GITHUB_STEP_SUMMARY"
-            echo "See docs/release/release-license-proposal.md." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - uses: actions/upload-artifact@v4

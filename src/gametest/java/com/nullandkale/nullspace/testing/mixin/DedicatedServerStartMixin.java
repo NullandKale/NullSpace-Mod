@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.testing.mixin;
 
+import com.nullandkale.nullspace.testing.TestWaits;
+
 import net.fabricmc.fabric.impl.client.gametest.util.DedicatedServerImplUtil;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,6 +19,6 @@ abstract class DedicatedServerStartMixin
     @ModifyConstant(method = "start", constant = @Constant(longValue = 10L))
     private static long nullspace$serverStartSeconds(long seconds)
     {
-        return com.nullandkale.nullspace.testing.TestWaits.LIMIT_MINUTES * 60L;
+        return TestWaits.LIMIT_MINUTES * 60L;
     }
 }

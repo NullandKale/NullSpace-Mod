@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.docking;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.UUID;
 
@@ -51,7 +52,7 @@ public final class DockingTargetsGameTest
     private static CompoundTag record(String name, String kind, String region, int index, String berth)
     {
         var s = new CompoundTag();
-        s.putString("id", UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+        s.putString("id", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString());
         s.putString("kind", kind);
         s.putString("access", "public");
         s.putString("dimension", TravelService.SPACE.identifier().toString());

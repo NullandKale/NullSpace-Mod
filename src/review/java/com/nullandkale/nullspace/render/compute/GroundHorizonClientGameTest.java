@@ -1,12 +1,16 @@
 package com.nullandkale.nullspace.render.compute;
 
+import com.nullandkale.nullspace.model.space.GroundGrid;
 import com.nullandkale.nullspace.model.space.SpaceDefinition;
+import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.render.scene.SpaceSceneRenderer;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Set;
@@ -14,6 +18,8 @@ import javax.imageio.ImageIO;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.tags.StructureTags;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -61,7 +67,7 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
                 var level = server.overworld();
                 // The nearest village stands on land, where the colours past the terrain have something to match.
                 var at = level.getRespawnData().pos();
-                var village = level.findNearestMapStructure(net.minecraft.tags.StructureTags.VILLAGE, at, 100, false);
+                var village = level.findNearestMapStructure(StructureTags.VILLAGE, at, 100, false);
                 if (village != null)
                     at = village;
                 level.getChunk(at.getX() >> 4, at.getZ() >> 4);
@@ -99,7 +105,7 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.planetSkyReady() && SpaceSceneRenderer.viewport().compute().atmosphereReady() && GroundTextures.ready(mc.level.dimension().identifier().toString()));
             // The colours past the edge are learned from the terrain the client has: wait until the edge heights are known and the ground is drawn with the
             // newest learned colours.
-            ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.compute.GroundPalette.heightsKnown() && GroundTextures.learnedColoursDrawn());
+            ClientWaits.waitFor(c, mc -> GroundPalette.heightsKnown() && GroundTextures.learnedColoursDrawn());
             double band = 0;
             for (double height : new double[]{site[1] + 2, 150, 200, 320})
                 for (float pitch : new float[]{0, 30})
@@ -108,7 +114,7 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
                     world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(server.overworld(), site[0], y, site[2], Set.of(), 0, pitch, true));
                     ClientWaits.arrived(c, world);
                     // Higher views need more levels of ground; the server sends them once the player is up there.
-                    int levels = com.nullandkale.nullspace.model.space.GroundGrid.levelsNeeded(y - site[1]);
+                    int levels = GroundGrid.levelsNeeded(y - site[1]);
                     ClientWaits.waitFor(c, mc -> GroundTextures.loadedLevels(mc.level.dimension().identifier().toString()) >= levels);
                     ClientWaits.settled(c, mc -> SpaceSceneRenderer.viewport());
                     var path = c.takeScreenshot("nullspace-ground-y" + (int) y + "-pitch" + (int) pitch);
@@ -120,14 +126,14 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
                             // band from 65% to 80% down is ground past it.
                             band = brightness(image, image.getHeight() * 65 / 100, image.getHeight() * 80 / 100);
                         }
-                        catch (java.io.IOException failure)
+                        catch (IOException failure)
                         {
-                            throw new java.io.UncheckedIOException(failure);
+                            throw new UncheckedIOException(failure);
                         }
                 }
             // The same high views without clouds, to judge the ground itself.
-            boolean clouds = c.computeOnClient(mc -> com.nullandkale.nullspace.render.SpaceSettings.get().clouds);
-            c.runOnClient(mc -> com.nullandkale.nullspace.render.SpaceSettings.get().clouds = false);
+            boolean clouds = c.computeOnClient(mc -> SpaceSettings.get().clouds);
+            c.runOnClient(mc -> SpaceSettings.get().clouds = false);
             for (double height : new double[]{200, 320})
                 for (float pitch : new float[]{0, 30})
                 {
@@ -136,7 +142,7 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
                     ClientWaits.settled(c, mc -> SpaceSceneRenderer.viewport());
                     c.takeScreenshot("nullspace-ground-noclouds-y" + (int) height + "-pitch" + (int) pitch);
                 }
-            c.runOnClient(mc -> com.nullandkale.nullspace.render.SpaceSettings.get().clouds = clouds);
+            c.runOnClient(mc -> SpaceSettings.get().clouds = clouds);
             double setAt = world.getServer().computeOnServer(server ->
             {
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 12600");
@@ -174,7 +180,7 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
             var colours = GroundTextures.planetColours(dimension);
             if (colours != null)
             {
-                int size = com.nullandkale.nullspace.model.space.GroundGrid.PLANET_SIZE;
+                int size = GroundGrid.PLANET_SIZE;
                 var map = new float[size * size * 4];
                 // Stored top row first; save() flips rows like a GL readback, so hand it bottom first.
                 for (int y = 0; y < size; y++)
@@ -197,18 +203,18 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
                     view.render(scene.copy(), 0, 0, 70);
                 save(mc, view.compute().inspectRadiance(), w, h, "nullspace-ground-orbit-close.png");
                 // Without clouds, to see the biome map itself.
-                boolean clouds = com.nullandkale.nullspace.render.SpaceSettings.get().clouds;
-                com.nullandkale.nullspace.render.SpaceSettings.get().clouds = false;
+                boolean clouds = SpaceSettings.get().clouds;
+                SpaceSettings.get().clouds = false;
                 for (int pass = 0; pass < 3; pass++)
                     view.render(scene.copy(), 0, 0, 70);
                 save(mc, view.compute().inspectRadiance(), w, h, "nullspace-ground-orbit-close-noclouds.png");
-                com.nullandkale.nullspace.render.SpaceSettings.get().clouds = clouds;
+                SpaceSettings.get().clouds = clouds;
 
             }
         });
     }
 
-    static void save(net.minecraft.client.Minecraft mc, float[] radiance, int w, int h, String name)
+    static void save(Minecraft mc, float[] radiance, int w, int h, String name)
     {
         var image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < h; y++)
@@ -228,9 +234,9 @@ public final class GroundHorizonClientGameTest implements FabricClientGameTest
             Files.createDirectories(dir);
             ImageIO.write(image, "png", dir.resolve(name).toFile());
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
     }
 }

@@ -14,12 +14,12 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.model.space.VisualSnapshot;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
-import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
 import net.minecraft.world.level.block.*;
@@ -31,7 +31,7 @@ public final class OwnershipGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var base = TestPlaces.ground(ctx, 70);
         for (int x = -1; x <= 8; x++)
             for (int z = -1; z <= 8; z++)
                 level.setBlock(base.offset(x, 0, z), (x < 0 || x > 7 || z < 0 || z > 7 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), 18);
@@ -56,7 +56,7 @@ public final class OwnershipGameTest
         }
         for (int x = (base.getX() - 1) >> 4; x <= (base.getX() + 8) >> 4; x++)
             for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + 8) >> 4; z++)
-                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
+                TestWaits.hold(ctx, level, x, z);
         boolean[] completed = {false};
         boolean[] first = {true};
         TestWaits.eachTick(ctx, () ->
@@ -84,7 +84,7 @@ public final class OwnershipGameTest
     public void warmRuntimeRebindsAirAndDevicesToReplacementRecords(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var base = TestPlaces.ground(ctx, 70);
         var controller = ShipTestFixture.build(level, base);
         var ship = new CompoundTag();
         ship.putString("id", UUID.randomUUID().toString());
@@ -107,7 +107,7 @@ public final class OwnershipGameTest
     public void shipAndTerrainShareBoundedVisualUpdateTags(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var base = TestPlaces.ground(ctx, 70);
         level.setBlock(base, Blocks.OAK_SIGN.defaultBlockState(), 18);
         var snapshot = SceneSnapshots.capture(level, base, new HullScan.Bounds(base, base.offset(31, 31, 31)));
         var decoded = SceneVolumes.decode(snapshot.geometry());
@@ -121,7 +121,7 @@ public final class OwnershipGameTest
     public void denseVisualSourcesNeverProducePacketsTheirOwnClientRejects(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var base = TestPlaces.ground(ctx, 70);
         var collector = new VisualSnapshot.Collector();
         for (int i = 0; i < 64; i++)
         {

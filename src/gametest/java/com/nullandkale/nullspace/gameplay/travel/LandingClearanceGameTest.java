@@ -1,8 +1,13 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
+import com.nullandkale.nullspace.core.operations.NotReady;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.testing.TestWaits;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -14,7 +19,7 @@ public final class LandingClearanceGameTest
 {
     private static void launch(GameTestHelper ctx, EntityTravelGameTest.Bed bed, Runnable then)
     {
-        try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+        try (var needs = Operations.collect())
         {
             var departure = TravelService.transfer(bed.player(), bed.helm(), "", ShipService.inspect(bed.level(), bed.helm()));
             if (departure.outcome() == TravelService.Outcome.WAITING)
@@ -43,7 +48,7 @@ public final class LandingClearanceGameTest
                 bed.level().setBlock(lava, Blocks.LAVA.defaultBlockState(), 18);
                 var helm = WorldStore.pos(bed.ship(), "controller");
                 var hook = TravelService.failureInjector;
-                var injected = new java.util.concurrent.atomic.AtomicBoolean();
+                var injected = new AtomicBoolean();
                 try
                 {
                     TravelService.failureInjector = stage ->
@@ -101,7 +106,7 @@ public final class LandingClearanceGameTest
                 {
                     ShipService.inspect(bed.level(), WorldStore.pos(bed.ship(), "controller"));
                 }
-                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                catch (NotReady loading)
                 {
                     throw loading;
                 }
@@ -119,6 +124,6 @@ public final class LandingClearanceGameTest
 
     private static String padName(EntityTravelGameTest.Bed bed)
     {
-        return com.nullandkale.nullspace.gameplay.pads.PadRegistry.read(bed.level().getServer()).stream().filter(p -> p.id().equals(bed.padId())).findFirst().orElseThrow().name();
+        return PadRegistry.read(bed.level().getServer()).stream().filter(p -> p.id().equals(bed.padId())).findFirst().orElseThrow().name();
     }
 }

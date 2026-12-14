@@ -1,19 +1,27 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
+import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.model.air.SpatialAir;
+import com.nullandkale.nullspace.model.power.MachinePower;
+import com.nullandkale.nullspace.model.power.PowerBus;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
  * The air view (docs/design/ship-systems-and-viewports.md, seeing the air): a player who switches it on is sent the air of the vessel they stand in,
@@ -26,7 +34,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class AirView
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("air-view");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("air-view");
 
     /** How often the field is sent, in server ticks: twice a second. */
     public static final int PERIOD = 10;
@@ -144,7 +152,7 @@ public final class AirView
                 VIEWERS.remove(context.player().getUUID());
         }));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> VIEWERS.remove(handler.getPlayer().getUUID()));
-        SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.SESSIONS, server ->
+        SYSTEM.ticking(ServerContext.Phase.SESSIONS, server ->
         {
             if (SYSTEM.due(server, PERIOD) && !VIEWERS.isEmpty())
                 sendAll(server);
@@ -221,7 +229,7 @@ public final class AirView
             leakArray[i] = leaks.get(i);
             sideArray[i] = sides.get(i);
         }
-        var window = new net.minecraft.world.level.levelgen.structure.BoundingBox(base.getX() + x0, base.getY() + y0, base.getZ() + z0, base.getX() + x1, base.getY() + y1, base.getZ() + z1);
+        var window = new BoundingBox(base.getX() + x0, base.getY() + y0, base.getZ() + z0, base.getX() + x1, base.getY() + y1, base.getZ() + z1);
         var shown = machines(level, vessel, r, window, eye);
         var machineArray = new long[shown.size()];
         var powerArray = new byte[shown.size()];
@@ -234,16 +242,16 @@ public final class AirView
     }
 
     /** The machines in the window that draw power (doors aside), the nearest first, each with its power for the view. */
-    static List<Map.Entry<BlockPos, Byte>> machines(net.minecraft.server.level.ServerLevel level, net.minecraft.nbt.CompoundTag vessel, ShipRuntime r, net.minecraft.world.level.levelgen.structure.BoundingBox window, BlockPos eye)
+    static List<Map.Entry<BlockPos, Byte>> machines(ServerLevel level, CompoundTag vessel, ShipRuntime r, BoundingBox window, BlockPos eye)
     {
-        ShipSystems.power(level, vessel, com.nullandkale.nullspace.model.power.PowerBus.System.CONTROLS);
+        ShipSystems.power(level, vessel, PowerBus.System.CONTROLS);
         var out = new ArrayList<Map.Entry<BlockPos, Byte>>();
         for (var p : r.equipment)
         {
             if (!window.isInside(p))
                 continue;
             var kind = PowerSystem.kind(level.getBlockState(p));
-            if (kind == null || kind == com.nullandkale.nullspace.model.power.MachinePower.Kind.DOORS)
+            if (kind == null || kind == MachinePower.Kind.DOORS)
                 continue;
             byte power = !ShipSystems.active(r, p) || PowerSystem.level(r, p, kind) == 0 ? OFF : ShipSystems.shortOf(r, kind.system()) ? SHORT : POWERED;
             out.add(Map.entry(p.immutable(), power));
@@ -256,7 +264,7 @@ public final class AirView
      * The side of a leaking cell the air passes through. A flow's direction is the way the air moves, out of the room or into it, so the face is the side whose
      * neighbour is not the room's own. Null for a flow with no direction (an Air Supply's).
      */
-    static Direction leakSide(ShipRuntime r, com.nullandkale.nullspace.model.air.Atmosphere.Grid grid, SpatialAir.Flow flow)
+    static Direction leakSide(ShipRuntime r, Atmosphere.Grid grid, SpatialAir.Flow flow)
     {
         Direction side = null;
         for (var d : Direction.values())

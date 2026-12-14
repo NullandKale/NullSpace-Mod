@@ -15,7 +15,7 @@ A player should always have a way forward, should understand what their controls
 | One excellent starter ship and one useful service station before expanding the generator | Ships are generated; the station is partly done (see below) |
 | Choose a place and press **Engage**: launch, undock, travel, dock and land are phases of one trip | Built ([`CourseService`](../../src/main/java/com/nullandkale/nullspace/gameplay/navigation/CourseService.java)). The individual buttons remain under **Manual steps** ([ship navigation](ship-navigation.md)) |
 | The Scanner owns the full destination browser and the controller shows the chosen destination | Built as agreed: both share one destination selection |
-| A starter-dock flow for building a station (ghost preview, one first useful section) | Not built; station building uses room kits ([stations](stations.md#build-your-own-station)) |
+| A starter-dock flow for building a station (ghost preview, one first useful section) | Not built; a player builds a station by hand around a warp core ([stations](stations.md#build-your-own-station)) |
 
 ## What was wrong
 
@@ -40,6 +40,8 @@ Three actions are different and have different names:
 Rescue is reachable from the pause menu (the **Rescue** screen) and with `/nullspace rescue`, `/nullspace rescue cancel`, so it works after the controller is destroyed, after the player falls outside the hull, and when every destination is unavailable. Nothing the player has unlocked hides it.
 
 The request says: *"Rescue takes you to Terra Harbor. You keep what you are carrying. Your ship and its cargo stay here."* A three-second countdown (60 ticks) shows on screen and can be cancelled. It persists across a reconnect, and it creates no second inventory (the rescue is a saved *intent* about where the player will be, never a copy of their things). A dead player cannot call it. If a boarding or physical transfer is in progress the rescue waits and never splits it.
+
+Terra Harbor's pad is a real pad: a 32 by 32 grass floor in a cobblestone ring, with its Pad Computer on the ring beside the hall ([`TerraHarbor`](../../src/main/java/com/nullandkale/nullspace/worldgen/sites/TerraHarbor.java)). Up to 0.10.2 it was smooth stone with no ring, so no ship could use it (December 12 playtest); a harbor built before is rebuilt in place.
 
 On arrival the player is removed from every ship's crew list and any stale arrival anchor, set down in Terra Harbor's arrival hall with a full air supply and flight cleared, and given ten seconds (200 ticks) of protection against an immediate fall or suffocation loop. Rescue does not restore items lost in an earlier death or grant fuel, charge or upgrades. The ship stays listed in **My ships** with a recovery action. If the arrival area is occupied it retries, because an empty fuel locker or a blocked room must never make rescue unavailable.
 
@@ -72,7 +74,7 @@ The reasoning for a physical title was that a ship is valuable and players trade
 
 ## Controls around intentions
 
-The principles for the controller are in [ship systems](ship-systems-redesign.md#principles-for-the-controls) and the destination model in [ship navigation](ship-navigation.md). The parts of the original proposal that shaped the current design:
+The principles for the controller are in [ship systems](ship-systems-and-viewports.md#principles-for-the-controls) and the destination model in [ship navigation](ship-navigation.md). The parts of the original proposal that shaped the current design:
 
 - **The Scanner is the full map.** It browses destinations by geography (stars, systems, a body's orbit and surface, stations, ships), and one station is one entry showing berths and services. It sets the ship's destination directly and starts nothing. The controller shows the same saved destination, so there is no marking step or second Scanner view inside the controller. Public and private visibility are preserved, and "all destinations" never reveals another player's private storage or undiscovered encounters.
 - **Built-in travel within a system needs no Scanner** (planets, the home pad and saved places). A powered Scanner supplies the wider catalog and interstellar destinations, and upgrades improve range and detection but never gate ordinary local travel. A place the player has already charted stays visible when the Scanner is off, marked as cached. Knowing a place and being able to reach it are different states, and the screen explains both.
@@ -86,7 +88,7 @@ A station's core screen should explain this place and let builders extend it, an
 
 ### Building a station that produces a useful first place
 
-The design intent is that the first section includes a dock, a walking room, the core, basic air and power provision and a small work and storage area, with its cost (including initial fuel and air) stated openly, and not an exposed platform followed by a second unexplained step. The player would see a ghost of the whole section and its materials before committing, a failed build would not eat the resources or leave duplicate structures, and the ship would dock automatically when the section passes its checks. Grid coordinates and 32-block render sections are implementation details that the player should not need. Hand building remains supported, and a diagram never overrides a wall someone really removed. The current build needs room kits and a tile choice, as described in [stations](stations.md#build-your-own-station), and the ghost preview and starter-dock flow remain future work.
+The design intent is that the first section includes a dock, a walking room, the core, basic air and power provision and a small work and storage area, with its cost (including initial fuel and air) stated openly, and not an exposed platform followed by a second unexplained step. The player would see a ghost of the whole section and its materials before committing, a failed build would not eat the resources or leave duplicate structures, and the ship would dock automatically when the section passes its checks. Grid coordinates and 32-block render sections are implementation details that the player should not need. Hand building remains supported, and a diagram never overrides a wall someone really removed. Today a player builds by hand, as described in [stations](stations.md#build-your-own-station), and the ghost preview and starter-dock flow remain future work.
 
 ## Authored builds
 

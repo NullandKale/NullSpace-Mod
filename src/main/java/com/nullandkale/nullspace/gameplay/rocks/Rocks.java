@@ -5,12 +5,14 @@ import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
+import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.space.BrokenRocks;
 import com.nullandkale.nullspace.model.space.SpaceBvh;
 import com.nullandkale.nullspace.model.space.SpaceDefinition;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 
 import java.util.*;
+import java.util.function.IntPredicate;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -90,7 +92,7 @@ public final class Rocks
     /** The kind of rock in a region: a nebula's, a rogue planet's, or metals everywhere else. */
     public static RockYield.Kind kind(MinecraftServer server, String address)
     {
-        return RockYield.kind(StarSystems.feature(server, address).map(com.nullandkale.nullspace.model.galaxy.GalaxyPlan.Feature::type).orElse(null));
+        return RockYield.kind(StarSystems.feature(server, address).map(GalaxyPlan.Feature::type).orElse(null));
     }
 
     /** The nearest standing rock a ray from {@code origin} meets within {@code range}, if any. */
@@ -166,7 +168,7 @@ public final class Rocks
     }
 
     /** The standing rock whose surface is nearest {@code at}, if one is within {@code reach} and not {@code skipped}: its index in the region's instances. */
-    public static OptionalInt nearest(MinecraftServer server, String address, Vec3 at, double reach, java.util.function.IntPredicate skipped)
+    public static OptionalInt nearest(MinecraftServer server, String address, Vec3 at, double reach, IntPredicate skipped)
     {
         var region = region(server, address);
         int best = -1;

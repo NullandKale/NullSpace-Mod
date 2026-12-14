@@ -9,6 +9,7 @@ import com.nullandkale.nullspace.render.SpaceSettings;
 import java.util.*;
 
 import net.minecraft.client.renderer.*;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.*;
 import net.minecraft.world.phys.Vec3;
 
@@ -48,9 +49,9 @@ final class SurfacePass
             var subject = (CompoundTag) tag;
             if (!subject.getStringOr("id", "").equals(scene.getStringOr("observer", "")))
                 continue;
-            var bow = net.minecraft.core.Direction.byName(subject.getStringOr("bow", "north"));
+            var bow = Direction.byName(subject.getStringOr("bow", "north"));
             if (bow == null)
-                bow = net.minecraft.core.Direction.NORTH;
+                bow = Direction.NORTH;
             o.starForward = FlightDynamics.rotate(FlightDynamics.orientation(subject.getDoubleOr("yaw", 0), subject.getDoubleOr("pitch", 0), subject.getDoubleOr("roll", 0)), new Vec3(bow.getStepX(), bow.getStepY(), bow.getStepZ()));
             if (subject.getBooleanOr("ftl", false))
             {

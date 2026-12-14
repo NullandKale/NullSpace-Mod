@@ -1,18 +1,22 @@
 package com.nullandkale.nullspace.gameplay.start;
 
+import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.BrokenMachines;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.model.power.PowerBus;
+import com.nullandkale.nullspace.testing.TestCounts;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,9 +27,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -53,22 +58,12 @@ public final class FirstHourSurveyGameTest
         var file = Path.of("build", "first-hour-survey-" + name + ".txt").toAbsolutePath();
         Files.createDirectories(file.getParent());
         Files.writeString(file, out.toString());
-        com.nullandkale.nullspace.NullSpace.LOGGER.info("FIRST HOUR SURVEY {} -> {}\n{}", name, file, out);
+        NullSpace.LOGGER.info("FIRST HOUR SURVEY {} -> {}\n{}", name, file, out);
     }
 
     private static long count(Map<BlockPos, BlockState> plan, Block block)
     {
         return plan.values().stream().filter(s -> s.is(block)).count();
-    }
-
-    private static long count(ServerLevel level, CompoundTag ship, Block block)
-    {
-        long n = 0;
-        var bounds = WorldStore.bounds(ship);
-        for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
-            if (level.getBlockState(at).is(block))
-                n++;
-        return n;
     }
 
     /**
@@ -101,7 +96,7 @@ public final class FirstHourSurveyGameTest
             long crashGens = gens - CrashDamage.broken((int) gens, shipClass), crashAirs = airs - CrashDamage.broken((int) airs, shipClass);
             long orbitDraw = served(computers, doors, cameras, airs, gens), crashDraw = served(computers, doors, cameras, crashAirs, crashGens);
             long orbitCoal = gens * FuelSystem.STARTING_COAL, crashCoal = crashGens * FuelSystem.STARTING_COAL;
-            out.append(String.format(java.util.Locale.ROOT, "%s | %d | %d | %d | %d | %d | %d | %d | %d | %.2f | %d | %d | %d | %d | %.2f%n", preset.id(), preset.decks(), gens, airs, engines, cameras, batteries, orbitDraw, orbitCoal, orbitCoal / FuelSystem.fuelPerHour((int) orbitDraw), crashGens, crashAirs, crashDraw, crashCoal, crashCoal / FuelSystem.fuelPerHour((int) crashDraw)));
+            out.append(String.format(Locale.ROOT, "%s | %d | %d | %d | %d | %d | %d | %d | %d | %.2f | %d | %d | %d | %d | %.2f%n", preset.id(), preset.decks(), gens, airs, engines, cameras, batteries, orbitDraw, orbitCoal, orbitCoal / FuelSystem.fuelPerHour((int) orbitDraw), crashGens, crashAirs, crashDraw, crashCoal, crashCoal / FuelSystem.fuelPerHour((int) crashDraw)));
         }
 
         var server = ctx.getLevel().getServer();
@@ -111,7 +106,7 @@ public final class FirstHourSurveyGameTest
         var level = server.getLevel(PlanetSurfaces.dimension(server, PLANET));
         try
         {
-            long gens = count(level, ship, ModBlocks.GENERATOR), airs = count(level, ship, ModBlocks.AIR_SUPPLY), broken = count(level, ship, BrokenMachines.GENERATOR) + count(level, ship, BrokenMachines.AIR_SUPPLY) + count(level, ship, BrokenMachines.ENGINE);
+            long gens = TestCounts.blocks(level, ship, ModBlocks.GENERATOR), airs = TestCounts.blocks(level, ship, ModBlocks.AIR_SUPPLY), broken = TestCounts.blocks(level, ship, BrokenMachines.GENERATOR) + TestCounts.blocks(level, ship, BrokenMachines.AIR_SUPPLY) + TestCounts.blocks(level, ship, BrokenMachines.ENGINE);
             // Let the batteries fill first, so the measured minute is the steady idle burn: step until a step adds no charge.
             int[] charge = {-1};
             while (true)
@@ -134,10 +129,10 @@ public final class FirstHourSurveyGameTest
             int spent = before - FuelSystem.available(level, ship);
             double perHour = spent * (72000.0 / ticks) / FuelSystem.UNITS_PER_FUEL;
             out.append("\nReal crash, rivet_spark on ").append(PLANET).append(": working generators ").append(gens).append(", working Air Supplies ").append(airs).append(", broken machines ").append(broken).append('\n');
-            out.append("After the batteries filled: fuel ").append(FuelSystem.display(before)).append(", spent over ").append(ticks).append(" ticks ").append(FuelSystem.display(spent)).append(String.format(java.util.Locale.ROOT, " = %.2f coal an hour, %.2f hours of the fuel left%n", perHour, before / (double) FuelSystem.UNITS_PER_FUEL / perHour));
+            out.append("After the batteries filled: fuel ").append(FuelSystem.display(before)).append(", spent over ").append(ticks).append(" ticks ").append(FuelSystem.display(spent)).append(String.format(Locale.ROOT, " = %.2f coal an hour, %.2f hours of the fuel left%n", perHour, before / (double) FuelSystem.UNITS_PER_FUEL / perHour));
             out.append("Power granted by subsystem (a grant is burned only where there is demand; engines at rest have none):");
             for (var system : PowerBus.System.values())
-                out.append(String.format(java.util.Locale.ROOT, " %s %.2f", system, granted[system.ordinal()] / (double) ticks));
+                out.append(String.format(Locale.ROOT, " %s %.2f", system, granted[system.ordinal()] / (double) ticks));
             out.append('\n');
 
             // The tallest clear space anywhere inside the hull, and whether the kit's oak sapling can grow in front of the helm.
@@ -185,7 +180,7 @@ public final class FirstHourSurveyGameTest
         }
         finally
         {
-            for (var left : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(ship).box().inflate(2)).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
+            for (var left : HullEntities.inBox(level, Entity.class, WorldStore.bounds(ship).box().inflate(2)).stream().filter(e -> !(e instanceof Player)).toList())
                 left.discard();
             StationGameTest.cleanup(level, ship);
             var store = WorldStore.get(server);
@@ -265,6 +260,81 @@ public final class FirstHourSurveyGameTest
             }
         }
         write("planet-fuel", out);
+        ctx.succeed();
+    }
+
+    /**
+     * What a small crash's repair needs (docs/design/planet-resources.md, escaping a crash: about 17 iron, 18 copper, 5 redstone, 3 sand, 17 planks and 40
+     * cobblestone) against what lies within the tether of two spots on each planet type, in blocks: ore at any depth under the spot (a player digs down),
+     * sand, logs and stone near the surface. An ore block gives one raw iron, two to five raw copper, four or five redstone; a log four planks. On a
+     * breathable world the kit's sapling and dirt grow wood, so only an airless one must have trees; sand on an airless world comes from its mobs as well,
+     * so only the breathable types and the desert must have it in the ground. Fails, after writing the table, if any type is short.
+     */
+    @GameTest(maxTicks = 12000)
+    public void repairMaterialsNearEachPlanetTypesLanding(GameTestHelper ctx) throws IOException
+    {
+        if (!wanted())
+        {
+            ctx.succeed();
+            return;
+        }
+        var server = ctx.getLevel().getServer();
+        int radius = 72;
+        int[][] spots = {{0, 0}, {1500, -900}};
+        var out = new StringBuilder();
+        var shortOn = new StringBuilder();
+        out.append("Within ").append(radius).append(" blocks (the tether) of two spots per type; ores at any depth, the rest within 16 blocks of the column's ground\n");
+        out.append("type | spot | iron ore | copper ore | redstone ore | coal ore | sand | logs | stone\n");
+        for (var type : new String[]{"desert", "ice", "lava", "ocean", "jungle", "barren", "toxic"})
+        {
+            var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse("nullspace:surface_" + type + "_a")));
+            if (level == null)
+            {
+                out.append(type).append(" | no level\n");
+                continue;
+            }
+            for (var spot : spots)
+            {
+                long iron = 0, copper = 0, redstone = 0, coal = 0, sand = 0, logs = 0, stone = 0;
+                for (int cx = (spot[0] - radius) >> 4; cx <= (spot[0] + radius) >> 4; cx++)
+                    for (int cz = (spot[1] - radius) >> 4; cz <= (spot[1] + radius) >> 4; cz++)
+                        level.getChunk(cx, cz);
+                for (int x = spot[0] - radius; x <= spot[0] + radius; x++)
+                    for (int z = spot[1] - radius; z <= spot[1] + radius; z++)
+                    {
+                        int dx = x - spot[0], dz = z - spot[1];
+                        if (dx * dx + dz * dz > radius * radius)
+                            continue;
+                        int ground = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
+                        int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+                        for (int y = level.getMinY(); y <= top; y++)
+                        {
+                            var state = level.getBlockState(new BlockPos(x, y, z));
+                            boolean near = y >= ground - 16;
+                            if (state.is(BlockTags.IRON_ORES))
+                                iron++;
+                            else if (state.is(BlockTags.COPPER_ORES))
+                                copper++;
+                            else if (state.is(Blocks.REDSTONE_ORE) || state.is(Blocks.DEEPSLATE_REDSTONE_ORE))
+                                redstone++;
+                            else if (state.is(Blocks.COAL_ORE) || state.is(Blocks.DEEPSLATE_COAL_ORE))
+                                coal++;
+                            else if (near && state.is(BlockTags.SAND))
+                                sand++;
+                            else if (near && state.is(BlockTags.LOGS))
+                                logs++;
+                            else if (near && state.is(BlockTags.BASE_STONE_OVERWORLD))
+                                stone++;
+                        }
+                    }
+                out.append(type).append(" | ").append(spot[0]).append(',').append(spot[1]).append(" | ").append(iron).append(" | ").append(copper).append(" | ").append(redstone).append(" | ").append(coal).append(" | ").append(sand).append(" | ").append(logs).append(" | ").append(stone).append('\n');
+                boolean breathable = type.equals("ocean") || type.equals("jungle"), groundSand = breathable || type.equals("desert");
+                if (iron < 17 || copper < 6 || redstone < 2 || coal < 8 || !breathable && logs < 5 || stone < 40 || groundSand && sand < 3)
+                    shortOn.append(type).append(" at ").append(spot[0]).append(',').append(spot[1]).append("; ");
+            }
+        }
+        write("repair-materials", out);
+        ctx.assertTrue(shortOn.isEmpty(), "Every planet type has a small crash's repair within the tether: short on " + shortOn);
         ctx.succeed();
     }
 }

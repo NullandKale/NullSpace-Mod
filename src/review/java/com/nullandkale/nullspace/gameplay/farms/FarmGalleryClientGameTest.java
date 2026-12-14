@@ -1,9 +1,13 @@
 package com.nullandkale.nullspace.gameplay.farms;
 
+import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.dev.gallery.FarmGallery;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.ui.screen.FarmScreen;
 
 import java.util.Set;
+import java.util.function.Supplier;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -14,14 +18,14 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * Pictures of the farms for the owner's review (docs/development/0.10.0-build-plan.md#commit-2-drones-and-the-tree-farm): a Tree Farm's ring with a giant
+ * Pictures of the farms for the owner's review (docs/history/0.10.0-build-plan.md#commit-2-drones-and-the-tree-farm): a Tree Farm's ring with a giant
  * jungle tree, a birch and a spruce, its drones out felling them, a drone close up, the farm's screen; a Mining Laser's beam down its shaft and its screen.
  * Single player, so both machines are kept loaded as the host's.
  */
 public final class FarmGalleryClientGameTest implements FabricClientGameTest
 {
     /** The ring's floor is this square; the farm stands on its west side. */
-    private static final int SIZE = com.nullandkale.nullspace.gameplay.shipyard.FarmGallery.SIZE;
+    private static final int SIZE = FarmGallery.SIZE;
 
     @Override
     public void runTest(ClientGameTestContext c)
@@ -42,11 +46,11 @@ public final class FarmGalleryClientGameTest implements FabricClientGameTest
                 var ground = level.getHeightmapPos(Heightmap.Types.WORLD_SURFACE, p.blockPosition().offset(12, 0, -6)).below();
                 corner[0] = ground;
                 // The same farm and laser as the shipyard's farm gallery, south of the ring here so the pictures frame them.
-                com.nullandkale.nullspace.gameplay.shipyard.FarmGallery.treeFarm(level, ground, p);
-                laser[0] = com.nullandkale.nullspace.gameplay.shipyard.FarmGallery.laser(level, ground.offset(SIZE / 2 + 1, 0, SIZE + 10), p);
+                FarmGallery.treeFarm(level, ground, p);
+                laser[0] = FarmGallery.laser(level, ground.offset(SIZE / 2 + 1, 0, SIZE + 10), p);
             });
             // Read on the server's thread: the level the player is in.
-            var level = (java.util.function.Supplier<ServerLevel>) () -> (ServerLevel) world.getConnection().getServerPlayer().level();
+            var level = (Supplier<ServerLevel>) () -> (ServerLevel) world.getConnection().getServerPlayer().level();
             var farmAt = new BlockPos(corner[0].getX(), corner[0].getY() + 1, corner[0].getZ() + 1 + SIZE / 2);
             // The drones out and up in the trees: the farm at work from the south-west, above the ring.
             boolean[] up = {false};
@@ -56,7 +60,7 @@ public final class FarmGalleryClientGameTest implements FabricClientGameTest
                 var entity = farm(level.get(), farmAt);
                 String state = entity.status() + ", " + entity.out() + " out, felled " + entity.felled() + ", running " + FarmMachines.running(level.get(), farmAt).isPresent();
                 if (!state.equals(seen[0]))
-                    com.nullandkale.nullspace.NullSpace.LOGGER.info("Farm gallery: the farm is {}", seen[0] = state);
+                    NullSpace.LOGGER.info("Farm gallery: the farm is {}", seen[0] = state);
                 if (FarmMachines.running(level.get(), farmAt).isEmpty() && entity.status().stops())
                     throw new AssertionError("The gallery's farm stopped: " + state + "; its ring: " + entity.ringReport());
                 return entity.drones().stream().filter(d -> d.getY() > farmAt.getY() + 4).count() >= 2;
@@ -77,7 +81,7 @@ public final class FarmGalleryClientGameTest implements FabricClientGameTest
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-tree-farm-drone-close-up");
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().openMenu(farm(level.get(), farmAt)));
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.FarmScreen);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof FarmScreen);
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-tree-farm-screen");
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().closeContainer());
@@ -86,7 +90,7 @@ public final class FarmGalleryClientGameTest implements FabricClientGameTest
             ClientWaits.until(c, () -> fired[0], "a fresh shot of the laser", () -> fired[0] = world.getServer().computeOnServer(server -> laser(level.get(), laser[0]).shots() >= 3 && level.get().getGameTime() - laser(level.get(), laser[0]).firedAt() < 4));
             shoot(c, world, laser[0].getX() + 2.5, laser[0].getY() + 4, laser[0].getZ() + 3.5, 145, 62, "nullspace-mining-laser-beam");
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().openMenu(laser(level.get(), laser[0])));
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.FarmScreen);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof FarmScreen);
             ClientWaits.rendered(c);
             c.takeScreenshot("nullspace-mining-laser-screen");
             world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().closeContainer());

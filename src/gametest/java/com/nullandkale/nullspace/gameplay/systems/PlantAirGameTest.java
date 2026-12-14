@@ -1,18 +1,20 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
-import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.BoneMealItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -39,7 +41,7 @@ public final class PlantAirGameTest
         {
             meal(level, at);
             var state = level.getBlockState(at);
-            if (state.is(net.minecraft.tags.BlockTags.LOGS) || state.is(Blocks.OAK_SAPLING) && state.getValue(SaplingBlock.STAGE) > 0)
+            if (state.is(BlockTags.LOGS) || state.is(Blocks.OAK_SAPLING) && state.getValue(SaplingBlock.STAGE) > 0)
                 return true;
         }
         return false;
@@ -63,7 +65,7 @@ public final class PlantAirGameTest
         var server = ctx.getLevel().getServer();
         ServerLevel ares = server.getLevel(PlanetSurfaces.dimension(server, "sol_ares"));
         ctx.assertTrue(ares != null && !PlanetSurfaces.breathable(ares), "Ares exists and has no air");
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 160);
+        var base = TestPlaces.ground(ctx, 160);
         for (int x = -2; x <= 2; x++)
             for (int z = -2; z <= 2; z++)
                 TestWaits.hold(ctx, ares, (base.getX() >> 4) + x, (base.getZ() >> 4) + z);
@@ -91,7 +93,7 @@ public final class PlantAirGameTest
         // Inside a sealed hull whose Air Supply has filled the room: wheat and a sapling grow. The air system steps every fifth server tick, so
         // the room is watched across real ticks.
         var helm = ShipTestFixture.build(ares, base);
-        TestPads.register(ares, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Plant air test");
+        TestPads.fixture(ares, base, "Plant air test");
         var ship = ShipTopology.resolve(ares, helm);
         SystemsUpgrade.upgrade(ares, ship);
         var room = base.offset(3, 4, 4);
@@ -112,7 +114,7 @@ public final class PlantAirGameTest
             ShipDoors.setOpen(ares, base.offset(3, 3, 0), true);
             ares.setBlock(base.offset(2, 3, 0), Blocks.AIR.defaultBlockState(), 18);
             ares.setBlock(base.offset(2, 4, 0), Blocks.AIR.defaultBlockState(), 18);
-            ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:air_supply")).forEach(d -> d.putBoolean("enabled", false));
+            ship.getCompoundOrEmpty("systems").getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:air_supply")).forEach(d -> d.putBoolean("enabled", false));
             ShipSystems.loaded(ares, ship);
             // The breach changes the seals, and the room is worked out again on the ship systems' worker between ticks (AirSystem.refresh): step the systems
             // once a tick until the room has vented; stepping within one tick never sees the worker's rooms.

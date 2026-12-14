@@ -2,7 +2,13 @@ package com.nullandkale.nullspace.gameplay.docking;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.NotReady;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts.Port;
 import com.nullandkale.nullspace.gameplay.navigation.JourneyService;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
@@ -10,16 +16,20 @@ import com.nullandkale.nullspace.gameplay.navigation.Piloting;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationSpace;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.model.docking.DockingMotion;
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
+import com.nullandkale.nullspace.model.flight.Glide;
+import com.nullandkale.nullspace.model.flight.ShipHeading;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.space.ScenePose;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
@@ -34,6 +44,8 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.*;
 
+import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 
 /**
@@ -44,10 +56,10 @@ public final class DockingManeuver
 {
 
     /** An approach route being glided along: its points, from where the ship started to the stand-off, and how it covers them. */
-    record Planned(List<Vec3> points, com.nullandkale.nullspace.model.flight.Glide glide)
+    record Planned(List<Vec3> points, Glide glide)
     {}
 
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Planned>> ROUTES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("docking-routes", server -> new java.util.HashMap<>()));
+    static final ServerSystem<Map<String, Planned>> ROUTES = ServerSystems.register(ServerSystem.holding("docking-routes", server -> new HashMap<>()));
     /** Top speeds and how long each eases up and down, in ticks: the approach, the turn at the stand-off and the final approach. */
     // The turns were halved after the playtest of December 6 ("ship reorientation speed is too high"), with the jump's and the approach's.
     private static final double APPROACH_SPEED = .8, APPROACH_RAMP = 40, ALIGN_SPEED = Math.toRadians(1), ALIGN_RAMP = 20, CONNECT_SPEED = .35, CONNECT_RAMP = 40;
@@ -111,14 +123,31 @@ public final class DockingManeuver
         marker.putString("source", DockingService.id(source));
         links.put(port.id(), marker);
         target.put("dockLinks", links);
-        if (DockingService.mobile(target))
-        {
-            var mirror = new CompoundTag();
-            mirror.putString("source", DockingService.id(source));
-            mirror.putString("state", "REQUESTED");
-            target.put("dock", mirror);
-            NavigationService.closeShip(server, DockingService.id(target));
-        }
+        // A ship asked to dock keeps flying until its crew accepts ({@link #hold}): in the December 12 playtest a request alone locked it in place.
+        if (DockingService.mobile(target) && !d.getStringOr("state", "").equals("WAITING_CONSENT"))
+            hold(server, source, target);
+    }
+
+    /** The ship docked at holds still for the docking: it takes the docking's record (whose source is the visiting ship) and its helms close. */
+    static void hold(MinecraftServer server, CompoundTag source, CompoundTag target)
+    {
+        var mirror = new CompoundTag();
+        mirror.putString("source", DockingService.id(source));
+        mirror.putString("state", "REQUESTED");
+        target.put("dock", mirror);
+        NavigationService.closeShip(server, DockingService.id(target));
+    }
+
+    /** Why a request waiting for the other crew's consent has ended, or null while it still waits. */
+    static String unanswerable(MinecraftServer server, CompoundTag own, CompoundTag target)
+    {
+        if (!LocalSpaces.together(own, target) || TransferLocks.inTransit(server, target))
+            return "request cancelled: the other ship left";
+        if (target.contains("dock"))
+            return "request cancelled: the other ship is docking elsewhere";
+        if (new Vec3(target.getDoubleOr("simVX", 0), target.getDoubleOr("simVY", 0), target.getDoubleOr("simVZ", 0)).length() > .01)
+            return "request cancelled: the other ship moved off";
+        return null;
     }
 
     public static Readiness request(ServerPlayer p, CompoundTag own, String targetId, BlockPos targetPort)
@@ -153,7 +182,7 @@ public final class DockingManeuver
             DockJoin.placement(p.level(), own, sourcePort, target, destination, arm, DockJoin.hull(p.level(), own));
             gap = arm;
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -176,6 +205,14 @@ public final class DockingManeuver
         d.putLong("expires", server.overworld().getGameTime() + 12000);
         reserveTarget(server, own, target, destination, d);
         own.put("dock", d);
+        // The other crew answer at their helm; nothing else on their ship changes, so tell them.
+        if (d.getStringOr("state", "").equals("WAITING_CONSENT"))
+            for (var member : target.getListOrEmpty("crew"))
+            {
+                var crew = server.getPlayerList().getPlayer(UUID.fromString(((CompoundTag) member).getStringOr("id", "")));
+                if (crew != null)
+                    crew.sendSystemMessage(Component.literal(own.getStringOr("name", own.getStringOr("home", "A ship")) + " asks to dock with your ship. Choose Allow docking or Decline at your helm."));
+            }
         reportFlight(server, own, d.getStringOr("state", ""), false);
         begin(server, own);
         NavigationService.closeShip(server, DockingService.id(own));
@@ -184,6 +221,11 @@ public final class DockingManeuver
         return new Readiness(true, "Docking requested");
     }
 
+    /**
+     * What a docking ship keeps clear of: every vessel together with it as a sphere round its area, and the bodies of the scene. Its steps near the berth
+     * ({@code targetToo} false) leave out the station it docks at and the other ships docking there or docked there: berths are close together, and a sphere
+     * round a ship at the next berth took in this ship's own (playtest, December 12). Their blocks are still kept clear, block by block ({@link #nearHull}).
+     */
     static List<DockingMotion.Obstacle> obstacles(MinecraftServer server, CompoundTag own, boolean targetToo)
     {
         var out = new ArrayList<DockingMotion.Obstacle>();
@@ -191,7 +233,9 @@ public final class DockingManeuver
         for (var tag : WorldStore.get(server).ships())
         {
             var s = (CompoundTag) tag;
-            if (s == own || !s.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()) || !LocalSpaces.together(own, s) || !targetToo && DockingService.id(s).equals(target))
+            if (s == own || !s.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()) || !LocalSpaces.together(own, s))
+                continue;
+            if (!targetToo && !target.isEmpty() && (DockingService.id(s).equals(target) || s.getCompoundOrEmpty("dock").getStringOr("target", "").equals(target)))
                 continue;
             out.add(new DockingMotion.Obstacle(SceneService.pose(s).toUniverse(center(s)), StationSpace.radius(s)));
         }
@@ -274,16 +318,16 @@ public final class DockingManeuver
     }
 
     /** The orientation that points a ship's bow ({@code bowLocal} in its own frame) along {@code way}, turning it as little as it can. */
-    private static org.joml.Quaterniond facing(org.joml.Quaterniondc q, Vec3 bowLocal, Vec3 way)
+    private static Quaterniond facing(Quaterniondc q, Vec3 bowLocal, Vec3 way)
     {
-        var bow = FlightDynamics.rotate(new org.joml.Quaterniond(q), bowLocal);
+        var bow = FlightDynamics.rotate(new Quaterniond(q), bowLocal);
         if (way.lengthSqr() < 1e-8)
-            return new org.joml.Quaterniond(q);
+            return new Quaterniond(q);
         var dir = way.normalize();
-        return new org.joml.Quaterniond().rotationTo(new Vector3d(bow.x, bow.y, bow.z), new Vector3d(dir.x, dir.y, dir.z)).mul(q);
+        return new Quaterniond().rotationTo(new Vector3d(bow.x, bow.y, bow.z), new Vector3d(dir.x, dir.y, dir.z)).mul(q);
     }
 
-    private static void putTurn(CompoundTag d, String key, org.joml.Quaterniondc q)
+    private static void putTurn(CompoundTag d, String key, Quaterniondc q)
     {
         var t = new CompoundTag();
         t.putDouble("x", q.x());
@@ -293,10 +337,10 @@ public final class DockingManeuver
         d.put(key, t);
     }
 
-    private static org.joml.Quaterniond turn(CompoundTag d, String key)
+    private static Quaterniond turn(CompoundTag d, String key)
     {
         var t = d.getCompoundOrEmpty(key);
-        return new org.joml.Quaterniond(t.getDoubleOr("x", 0), t.getDoubleOr("y", 0), t.getDoubleOr("z", 0), t.getDoubleOr("w", 1));
+        return new Quaterniond(t.getDoubleOr("x", 0), t.getDoubleOr("y", 0), t.getDoubleOr("z", 0), t.getDoubleOr("w", 1));
     }
 
     static void pose(CompoundTag s, ScenePose p)
@@ -382,7 +426,7 @@ public final class DockingManeuver
         var escape = new Vec3(d.getDoubleOr("escapeX", 0), d.getDoubleOr("escapeY", 0), d.getDoubleOr("escapeZ", 0));
         var next = DockingMotion.step(old, new ScenePose(escape, old.orientation()), .35, 0);
         // Use the path saved at capture, rather than recomputing it from a changed or demolished
-        // station port. Legacy construction overlaps can shrink, but new obstructions still stop us.
+        // station port. New obstructions still stop us.
         DockingTunnel.retract(server, d);
         if (nearHull(level, own, next, old) || !DockingMotion.clear(old.toUniverse(center(own)), next.toUniverse(center(own)), obstacles(server, own, false), 29))
         {
@@ -453,7 +497,8 @@ public final class DockingManeuver
         if (target != null)
         {
             target.getCompoundOrEmpty("dockLinks").remove(d.getStringOr("targetNode", ""));
-            if (DockingService.mobile(target))
+            // Only this docking's hold: the other ship's own docking (or another ship's hold) is not this one's to end.
+            if (DockingService.mobile(target) && target.getCompoundOrEmpty("dock").getStringOr("source", "").equals(DockingService.id(own)))
                 target.remove("dock");
         }
         own.remove("dock");
@@ -475,10 +520,10 @@ public final class DockingManeuver
      * set up: boarding and claiming open then. It fails with the reason the maneuver stopped (the flight status the pilot was told) if the dock is released
      * first. Its subject is the ship's id.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> DOCKING = new com.nullandkale.nullspace.core.operations.OperationKind<>("docking", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
+    public static final OperationKind<String> DOCKING = new OperationKind<>("docking", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        protected Step step(MinecraftServer server, Operation operation, String id)
         {
             if (released(server, operation, id))
                 return Step.FINISHED;
@@ -499,10 +544,10 @@ public final class DockingManeuver
             }
             // What the setup started that takes time, the operation waits for: the join's move, and the save that keeps the arm it built.
             var d = own.getCompoundOrEmpty("dock");
-            com.nullandkale.nullspace.gameplay.travel.TravelService.transferOf(server, id).ifPresent(operation::await);
+            TravelService.transferOf(server, id).ifPresent(operation::await);
             var target = DockingService.find(server, d.getStringOr("target", ""));
             for (var vessel : target == null ? List.of(own) : List.of(own, target))
-                com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, DockingService.id(vessel)).ifPresent(operation::await);
+                BuildJournal.savingOf(server, DockingService.id(vessel)).ifPresent(operation::await);
             if (!operation.awaited().isEmpty())
                 return Step.WAITING;
             if (setUp(d))
@@ -523,10 +568,10 @@ public final class DockingManeuver
     };
 
     /** A ship leaving its berth: from Undock until the dock is gone. It fails if the ship is clamped again (a damaged berth, a separation that failed). */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> UNDOCKING = new com.nullandkale.nullspace.core.operations.OperationKind<>("undocking", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
+    public static final OperationKind<String> UNDOCKING = new OperationKind<>("undocking", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        protected Step step(MinecraftServer server, Operation operation, String id)
         {
             if (departed(server, operation, id))
                 return Step.FINISHED;
@@ -541,7 +586,7 @@ public final class DockingManeuver
     };
 
     /** Whether a docking maneuver was released before it was done (the ship gone, the dock dropped or leaving), failing its operation if it was. */
-    private static boolean released(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+    private static boolean released(MinecraftServer server, Operation operation, String id)
     {
         var own = DockingService.find(server, id);
         if (own == null)
@@ -568,7 +613,7 @@ public final class DockingManeuver
     }
 
     /** Whether an undocking is over, finishing its operation if it is. */
-    private static boolean departed(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+    private static boolean departed(MinecraftServer server, Operation operation, String id)
     {
         var own = DockingService.find(server, id);
         if (own == null || !own.contains("dock"))
@@ -588,33 +633,33 @@ public final class DockingManeuver
      * The operation moving a ship's dock, started now or the one already running: docking while it flies in and while its clamped berth is set up, undocking
      * while it leaves; none for a ship whose berth is set up, is the target of another's dock, or has no dock.
      */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> begin(MinecraftServer server, CompoundTag own)
+    public static Optional<Operation> begin(MinecraftServer server, CompoundTag own)
     {
         var d = own.getCompoundOrEmpty("dock");
         String id = DockingService.id(own);
         if (!own.contains("dock") || !d.getStringOr("source", "").equals(id))
-            return java.util.Optional.empty();
+            return Optional.empty();
         String state = d.getStringOr("state", "");
         if (state.equals("CLAMPED"))
         {
             // A berth being set up is still docking: its operation runs the setup, after a restart too.
-            var running = com.nullandkale.nullspace.core.operations.Operations.current(server, DOCKING, id);
+            var running = Operations.current(server, DOCKING, id);
             if (running.isPresent() || setUp(d))
                 return running;
-            return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, DOCKING, id, id));
+            return Optional.of(Operations.start(server, DOCKING, id, id));
         }
         var kind = LEAVING.contains(state) ? UNDOCKING : DOCKING;
-        return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, kind, id, id));
+        return Optional.of(Operations.start(server, kind, id, id));
     }
 
     /** The docking operation of a ship whose berth is still being set up or that is still flying in, if there is one: the dock is not usable until it is done. */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> dockingOf(MinecraftServer server, String ship)
+    public static Optional<Operation> dockingOf(MinecraftServer server, String ship)
     {
-        return com.nullandkale.nullspace.core.operations.Operations.current(server, DOCKING, ship);
+        return Operations.current(server, DOCKING, ship);
     }
 
     /** The tick each dock was last stepped by a caller ({@link #stepNow}), per server. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> STEPPED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("docking-stepped", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<String, Integer>> STEPPED = ServerSystems.register(ServerSystem.holding("docking-stepped", server -> new HashMap<>()));
 
     /**
      * Steps a dock's motion now, for a caller that drives a maneuver stage by stage (a test checking each stage of an approach): its operation and the
@@ -674,7 +719,7 @@ public final class DockingManeuver
                 if (d.getBooleanOr("releaseSound", false))
                 {
                     d.remove("releaseSound");
-                    com.nullandkale.nullspace.gameplay.sound.ShipSounds.play(level, Vec3.atCenterOf(WorldStore.pos(own, "base").offset(WorldStore.pos(d, "sourcePort"))), "dock.release");
+                    ShipSounds.play(level, Vec3.atCenterOf(WorldStore.pos(own, "base").offset(WorldStore.pos(d, "sourcePort"))), "dock.release");
                 }
                 d.putString("state", d.getStringOr("then", "UNDOCKING"));
                 d.remove("then");
@@ -682,6 +727,15 @@ public final class DockingManeuver
                 reportFlight(server, own, d.getStringOr("state", ""), false);
             }
             return;
+        }
+        if (phase.equals("WAITING_CONSENT"))
+        {
+            String ended = unanswerable(server, own, target);
+            if (ended != null)
+            {
+                release(server, own, ended);
+                return;
+            }
         }
         try
         {
@@ -703,7 +757,7 @@ public final class DockingManeuver
                 if (d.getBooleanOr("clampSound", false) && (!d.getBooleanOr("join", false) || d.getBooleanOr("joined", false)) && !TransferLocks.inTransit(server, own))
                 {
                     d.remove("clampSound");
-                    com.nullandkale.nullspace.gameplay.sound.ShipSounds.play(level, Vec3.atCenterOf(source.outer()), "dock.clamp");
+                    ShipSounds.play(level, Vec3.atCenterOf(source.outer()), "dock.clamp");
                 }
                 if (d.getBooleanOr("construction", false))
                 {
@@ -766,27 +820,27 @@ public final class DockingManeuver
                     points.add(center);
                     points.addAll(DockingMotion.route(center, standOff.toUniverse(new Vec3(16, 16, 16)), obstacles(server, own, true)));
                     var path = DockingMotion.smoothed(points, obstacles(server, own, true), 29);
-                    plan = new Planned(path, new com.nullandkale.nullspace.model.flight.Glide(com.nullandkale.nullspace.model.flight.Glide.length(path), APPROACH_SPEED, APPROACH_RAMP));
+                    plan = new Planned(path, new Glide(Glide.length(path), APPROACH_SPEED, APPROACH_RAMP));
                     routes.put(DockingService.id(own), plan);
                     d.putInt("glideTick", 0);
                     for (var key : List.of("headed", "headFrom", "headTo", "headAngle"))
                         d.remove(key);
                 }
-                var bowLocal = DockingMotion.normal(com.nullandkale.nullspace.model.flight.ShipHeading.forward(level, own));
+                var bowLocal = DockingMotion.normal(ShipHeading.forward(level, own));
                 double total = plan.glide().length();
                 int tick = d.getIntOr("glideTick", 0) + 1;
                 if (!d.getBooleanOr("headed", false) && total > 1)
                 {
                     if (!d.contains("headFrom"))
                     {
-                        var way = com.nullandkale.nullspace.model.flight.Glide.along(plan.points(), Math.min(total, 12)).subtract(center);
+                        var way = Glide.along(plan.points(), Math.min(total, 12)).subtract(center);
                         var to = facing(old.orientation(), bowLocal, way);
                         putTurn(d, "headFrom", old.orientation());
                         putTurn(d, "headTo", to);
                         d.putDouble("headAngle", 2 * Math.acos(Math.min(1, Math.abs(old.orientation().dot(to)))));
                         tick = 1;
                     }
-                    var turn = new com.nullandkale.nullspace.model.flight.Glide(d.getDoubleOr("headAngle", 0), HEAD_SPEED, ALIGN_RAMP);
+                    var turn = new Glide(d.getDoubleOr("headAngle", 0), HEAD_SPEED, ALIGN_RAMP);
                     var q = turn(d, "headFrom").slerp(turn(d, "headTo"), turn.fraction(tick));
                     next = new ScenePose(center.subtract(FlightDynamics.rotate(q, new Vec3(16, 16, 16))), q);
                     d.putInt("glideTick", tick);
@@ -801,8 +855,8 @@ public final class DockingManeuver
                 else
                 {
                     double covered = plan.glide().covered(tick);
-                    var point = com.nullandkale.nullspace.model.flight.Glide.along(plan.points(), covered);
-                    var ahead = com.nullandkale.nullspace.model.flight.Glide.along(plan.points(), Math.min(total, covered + 12));
+                    var point = Glide.along(plan.points(), covered);
+                    var ahead = Glide.along(plan.points(), Math.min(total, covered + 12));
                     var q = old.orientation();
                     if (ahead.distanceToSqr(point) > 1e-4)
                         q = DockingMotion.step(old, new ScenePose(old.position(), facing(q, bowLocal, ahead.subtract(point))), 0, HEAD_SPEED).orientation();
@@ -830,7 +884,7 @@ public final class DockingManeuver
                     d.putInt("glideTick", 0);
                 }
                 int tick = d.getIntOr("glideTick", 0) + 1;
-                var turn = new com.nullandkale.nullspace.model.flight.Glide(d.getDoubleOr("alignAngle", 0), ALIGN_SPEED, ALIGN_RAMP);
+                var turn = new Glide(d.getDoubleOr("alignAngle", 0), ALIGN_SPEED, ALIGN_RAMP);
                 var q = turn(d, "alignFrom").slerp(goal.orientation(), turn.fraction(tick));
                 next = new ScenePose(center.subtract(FlightDynamics.rotate(q, new Vec3(16, 16, 16))), q);
                 d.putInt("glideTick", tick);
@@ -857,7 +911,7 @@ public final class DockingManeuver
                     d.putInt("glideTick", 0);
                 }
                 int tick = d.getIntOr("glideTick", 0) + 1;
-                var glide = new com.nullandkale.nullspace.model.flight.Glide(d.getDoubleOr("connectFrom", 0), CONNECT_SPEED, CONNECT_RAMP);
+                var glide = new Glide(d.getDoubleOr("connectFrom", 0), CONNECT_SPEED, CONNECT_RAMP);
                 var from = new Vec3(d.getDoubleOr("connectFromX", 0), d.getDoubleOr("connectFromY", 0), d.getDoubleOr("connectFromZ", 0));
                 var q = DockingMotion.step(old, goal, 0, Math.toRadians(1)).orientation();
                 next = glide.done(tick) ? goal : new ScenePose(from.add(goal.position().subtract(from).scale(glide.fraction(tick))), q);

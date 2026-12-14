@@ -5,10 +5,13 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
-import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -16,6 +19,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
@@ -24,9 +28,9 @@ import net.minecraft.world.level.storage.LevelResource;
 /** Real Runtime.halt, then startup recovery in another JVM. Never opens a user's world. */
 public final class ShipYardCrashGameTest
 {
-    private static net.minecraft.nbt.ListTag identities(CompoundTag ship)
+    private static ListTag identities(CompoundTag ship)
     {
-        var result = new net.minecraft.nbt.ListTag();
+        var result = new ListTag();
         for (var tag : ship.getCompoundOrEmpty("systems").getListOrEmpty("devices"))
         {
             var device = (CompoundTag) tag;
@@ -40,7 +44,7 @@ public final class ShipYardCrashGameTest
     }
 
     @GameTest(manualOnly = true, maxTicks = 300)
-    public void restart(GameTestHelper ctx) throws java.io.IOException
+    public void restart(GameTestHelper ctx) throws IOException
     {
         String mode = System.getProperty("nullspace.shipyard.crash.mode", "");
         if (mode.isEmpty())
@@ -50,7 +54,7 @@ public final class ShipYardCrashGameTest
         var base = new BlockPos(8192, 96, 8192);
         for (int x = (base.getX() - 1) >> 4; x <= (base.getX() + 32) >> 4; x++)
             for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + 32) >> 4; z++)
-                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
+                TestWaits.hold(ctx, level, x, z);
         var beacon = base.offset(-1, 1, 1);
         var marker = base.offset(-2, 0, 0);
         var file = server.getWorldPath(LevelResource.ROOT).resolve("shipyard-crash-manifest.nbt");
@@ -71,14 +75,13 @@ public final class ShipYardCrashGameTest
             server.saveEverything(true, true, true);
             // The delivery area's creatures and items load on other threads, between ticks: wait for them before calling the ship.
             var area = new HullScan.Bounds(origin, origin.offset(preset.width() - 1, preset.height() - 1, preset.depth() - 1));
-            com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () -> com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, level, area, () ->
+            TestWaits.loaded(ctx, () -> TestWaits.loaded(ctx, level, area, () ->
             {
                 Runnable halt = () ->
                 {
                     var manifest = new CompoundTag();
-                    var orders = WorldStore.get(server).list("shipyardOrders");
                     var ship = WorldStore.get(server).at(level, origin.offset(preset.helm()));
-                    manifest.putString("order", !orders.isEmpty() ? ((CompoundTag) orders.getFirst()).getStringOr("id", "") : ship == null ? "not-registered" : ship.getStringOr("shipyardOrder", ""));
+                    manifest.putString("order", ship == null ? "not-registered" : ship.getStringOr("shipyardOrder", ""));
                     if (ship != null)
                     {
                         manifest.putString("ship", ship.getStringOr("id", ""));
@@ -90,9 +93,9 @@ public final class ShipYardCrashGameTest
                         {
                             Files.write(WorldStore.get(server).storeFile(), new byte[]{1, 2, 3});
                         }
-                        catch (java.io.IOException error)
+                        catch (IOException error)
                         {
-                            throw new java.io.UncheckedIOException(error);
+                            throw new UncheckedIOException(error);
                         }
                     Runtime.getRuntime().halt(86);
                 };
@@ -121,22 +124,21 @@ public final class ShipYardCrashGameTest
                 var delivered = ShipYardService.deliver(buyer, beacon, preset.id());
                 // The delivery runs in the call, and its journal commits at the next save: once that commit is done and the process is still running, it
                 // did not crash at the stage.
-                com.nullandkale.nullspace.testing.TestWaits.after(ctx, () ->
+                TestWaits.after(ctx, () ->
                 {
                     throw new AssertionError("Expected process termination at " + stage);
-                }, () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, delivered.getStringOr("id", "")));
+                }, () -> BuildJournal.savingOf(server, delivered.getStringOr("id", "")));
             }));
         }
         else if (mode.equals("verify"))
         {
             var manifest = WorldStore.read(file);
             // Recovery by hand needs the delivery area's blocks and entities: wait for them to load (the chunks held above), then run it.
-            com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
+            TestWaits.loaded(ctx, () ->
             {
                 TransferRecovery.recover(server);
                 TransferRecovery.recover(server);
                 boolean committed = Set.of("COMMITTED", "CORRUPT_COMMITTED").contains(stage);
-                ctx.assertTrue(WorldStore.get(server).list("shipyardOrders").isEmpty(), "A new BUILD never leaves a competing legacy delivery intent");
                 var ships = WorldStore.get(server).ships().stream().map(tag -> (CompoundTag) tag).filter(ship -> ship.getStringOr("shipyardOrder", "").equals(manifest.getStringOr("order", ""))).toList();
                 if (!committed)
                 {
@@ -144,8 +146,6 @@ public final class ShipYardCrashGameTest
                     for (var entry : ShipBlueprints.blocks(preset).entrySet())
                         ctx.assertTrue(level.getBlockState(origin.offset(entry.getKey())).isAir(), "Rollback clears every partial delivery block");
                     ctx.assertTrue(level.getBlockState(marker).is(Blocks.DIAMOND_BLOCK), "Rollback preserves blocks outside its footprint");
-                    ShipYardService.recover(server);
-                    ctx.assertTrue(WorldStore.get(server).at(level, origin.offset(preset.helm())) == null, "Legacy recovery does not recreate a rolled-back BUILD");
                     finish(ctx);
                     return;
                 }
@@ -162,10 +162,6 @@ public final class ShipYardCrashGameTest
                 ctx.assertTrue(((BarrelBlockEntity) level.getBlockEntity(origin.offset(cargo))).getItem(0).getCount() == 7, "Committed containers retain their saved inventory during replay");
                 ctx.assertTrue(level.getBlockState(marker).is(Blocks.DIAMOND_BLOCK), "Blocks outside the delivery are preserved");
                 HullScan.inspect(level, origin.offset(preset.helm()), bounds, true);
-                var id = ship.getStringOr("id", "");
-                ShipYardService.recover(server);
-                ShipYardService.recover(server);
-                ctx.assertTrue(WorldStore.get(server).at(level, origin.offset(preset.helm())).getStringOr("id", "").equals(id), "Repeated recovery is idempotent");
                 finish(ctx);
             });
         }
@@ -179,9 +175,9 @@ public final class ShipYardCrashGameTest
         {
             Files.writeString(Path.of(System.getProperty("nullspace.shipyard.crash.result")), "passed");
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         ctx.succeed();
     }

@@ -1,7 +1,7 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.shipgen.ShipBlocks;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 
@@ -58,9 +58,9 @@ public final class ShipStructure
             }
         // Air entries only cleared earlier blocks while the plan was built; a ship's blocks are the solid ones.
         out.values().removeIf(BlockState::isAir);
-        var points = new ArrayList<Piece.Point>();
+        var points = new ArrayList<NamedPoint>();
         for (var p : made.points())
-            points.add(new Piece.Point(p.pos().offset(0, 0, dz), p.name(), p.argument()));
+            points.add(new NamedPoint(p.pos().offset(0, 0, dz), p.name(), p.argument()));
         var docks = made.docks().stream().map(d -> d.offset(0, 0, dz)).toList();
         var blueprint = new StationBlueprint.Plan(out, made.core().offset(0, 0, dz), docks, points);
         var doors = plan.doors().stream().map(d -> d.shift(0, dz)).toList();
@@ -73,8 +73,8 @@ public final class ShipStructure
             // The cell inside the door is kept clear by every room design.
             var walk = door.a().equals(room.id()) ? door.at().relative(door.through().getOpposite()) : door.at().relative(door.through());
             // The room's supplies are its loot chest, the one a found vessel stocks.
-            BlockPos supplies = points.stream().filter(p -> p.name().equals("roomloot") && p.argument().startsWith(room.id() + " ")).map(Piece.Point::pos).findFirst().orElse(null);
-            String name = room.use().name().charAt(0) + room.use().name().substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+            BlockPos supplies = points.stream().filter(p -> p.name().equals("roomloot") && p.argument().startsWith(room.id() + " ")).map(NamedPoint::pos).findFirst().orElse(null);
+            String name = room.use().name().charAt(0) + room.use().name().substring(1).toLowerCase(Locale.ROOT).replace('_', ' ');
             rooms.add(new Landmark(name, room.use(), walk, supplies));
         }
         return new Built(spec, plan, blueprint, plan.width(), plan.height(), plan.depth() + dz, List.copyOf(rooms), doors);

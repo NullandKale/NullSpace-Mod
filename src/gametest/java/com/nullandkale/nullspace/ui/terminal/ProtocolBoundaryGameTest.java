@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -13,12 +14,14 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.level.block.Blocks;
 
+import io.netty.buffer.Unpooled;
+
 /** Real codecs and server authorization; rejected requests must leave valid sessions usable. */
 public final class ProtocolBoundaryGameTest
 {
     private static RegistryFriendlyByteBuf buffer(GameTestHelper ctx)
     {
-        return new RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), ctx.getLevel().registryAccess());
+        return new RegistryFriendlyByteBuf(Unpooled.buffer(), ctx.getLevel().registryAccess());
     }
 
     private static <T> void roundTrip(GameTestHelper ctx, StreamCodec<RegistryFriendlyByteBuf, T> codec, T value)
@@ -55,7 +58,7 @@ public final class ProtocolBoundaryGameTest
         var id = UUID.randomUUID();
         for (var action : ComputerTerminal.Action.values())
             roundTrip(ctx, TerminalPackets.Request.CODEC, new TerminalPackets.Request(id, action, "x".repeat(32), "d".repeat(36), Integer.MAX_VALUE));
-        var destinations = java.util.stream.IntStream.range(0, 128).mapToObj(i -> new TerminalPackets.Destination(UUID.randomUUID().toString(), "N".repeat(160), "S".repeat(16))).toList();
+        var destinations = IntStream.range(0, 128).mapToObj(i -> new TerminalPackets.Destination(UUID.randomUUID().toString(), "N".repeat(160), "S".repeat(16))).toList();
         roundTrip(ctx, TerminalPackets.Open.CODEC, new TerminalPackets.Open(new BlockPos(-30000000, -64, 30000000), "m".repeat(2048), "long_range_scanner", "v".repeat(32), id, destinations));
         roundTrip(ctx, TerminalPackets.Open.CODEC, new TerminalPackets.Open(BlockPos.ZERO, "Station services", "systems", "0", id, List.of(new TerminalPackets.Destination(UUID.randomUUID().toString(), "Halcyon Courier - abandoned freighter", "Available"))));
         roundTrip(ctx, TerminalPackets.Update.CODEC, new TerminalPackets.Update(id, "u".repeat(3000), 123));

@@ -1,6 +1,10 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
+import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.gameplay.trees.GoldenTrees;
 import com.nullandkale.nullspace.worldgen.stations.RoomKit.Side;
+
+import java.util.ArrayList;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.*;
@@ -333,7 +337,7 @@ final class RoomsLiving
                 k.floor(u, v, floor);
             }
         // The golden apple tree: its core and logs, and a crown of leaves that never decay. It grows its first apple on its own day.
-        for (var piece : com.nullandkale.nullspace.gameplay.trees.GoldenTrees.pieces(com.nullandkale.nullspace.gameplay.trees.GoldenTrees.Kind.PLAIN))
+        for (var piece : GoldenTrees.pieces(GoldenTrees.Kind.PLAIN))
             k.put(cu + piece.at().dx(), cv + piece.at().dz(), piece.at().dy(), piece.state());
         for (int du : new int[]{-ring, ring})
             for (int dv : new int[]{-ring, ring})
@@ -430,6 +434,86 @@ final class RoomsLiving
             k.put(k.w - 1, 2, 0, k.seatAgainst(), k.left);
         k.frame(Side.BACK, c, 1, "minecraft:shears");
         k.painting(Side.LEFT, 4, 1, 1, 1);
+    }
+
+    /**
+     * Sol's station's tree farm (docs/design/stations.md): oaks in mirrored rows down both sides of the path, each in a bed sunk one block into the floor
+     * so that a sapling has the six clear rows a four-high oak needs under the ceiling, lit by froglights at its corners. Along the back wall a Generator
+     * between furnaces burns what is cut, and the Air Supply in the corner keeps the room's air, which saplings need to grow. Each bed is marked, so its
+     * bottom log can be planted again and only its tree can be cut on neutral ground.
+     */
+    static void treeFarm(RoomKit k)
+    {
+        k.air();
+        int c = k.doorU;
+        for (int u = 0; u < k.w; u++)
+            for (int v = 0; v < k.d; v++)
+                k.floor(u, v, u == c ? Blocks.DIRT_PATH : Blocks.GRASS_BLOCK);
+        // The path from the door to the back wall stays head high clear, so no crown's lower leaves close it. It ends before the wall, where the
+        // Generator stands at its end.
+        for (int v = 0; v < k.d - 1; v++)
+            for (int row = 0; row <= 1; row++)
+                k.keep(c, v, row);
+        // The machines along the back wall first, so that no tree's leaves take their cells: the Generator nearest the middle, furnaces in pairs beside it.
+        int back = k.d - 1, middle = (k.w - 1) / 2;
+        int generator = -1;
+        for (int step = 0; step < k.w && generator < 0; step++)
+            for (int u : new int[]{middle - step, middle + step})
+                if (generator < 0 && u >= 1 && u <= k.w - 2 && k.put(u, back, 0, RoomKit.face(ModBlocks.GENERATOR, k.back)))
+                    generator = u;
+        if (generator >= 0)
+        {
+            k.mark(generator, back, 0, StationRooms.PROVISION, "8");
+            // The cell in front of the Generator stays clear to stand at it; the furnaces beside it are reached from there.
+            k.keep(generator, back - 1, 0);
+            for (int i = 1; i <= 2; i++)
+                if (k.free(generator - i, back, 0) && k.free(generator + i, back, 0))
+                {
+                    k.put(generator - i, back, 0, RoomKit.face(Blocks.FURNACE, k.back));
+                    k.put(generator + i, back, 0, RoomKit.face(Blocks.FURNACE, k.back));
+                }
+        }
+        // Columns from each side wall inward, four apart and mirrored, none on the path from the door.
+        var columns = new ArrayList<Integer>();
+        for (int u = 1; u < (k.w - 1) / 2.0; u += 4)
+            for (int column : new int[]{u, k.mirror(u)})
+                if (Math.abs(column - c) >= 2 && !columns.contains(column))
+                    columns.add(column);
+        for (int v = 3; v + 1 <= back - 1; v += 5)
+            for (int u : columns)
+                oakBed(k, u, v);
+    }
+
+    /** A grown oak in a sunk bed at a cell, if its sapling would have room to grow there again: nothing else in the three by three column above it. */
+    private static void oakBed(RoomKit k, int u, int v)
+    {
+        for (int du = -1; du <= 1; du++)
+            for (int dv = -1; dv <= 1; dv++)
+                for (int row = 0; row < k.h; row++)
+                    if (!k.free(u + du, v + dv, row))
+                        return;
+        k.out.put(k.at(u, v, -2), Blocks.DIRT.defaultBlockState());
+        k.floor(u, v, Blocks.OAK_LOG);
+        for (int du = -1; du <= 1; du += 2)
+            for (int dv = -1; dv <= 1; dv += 2)
+                k.floor(u + du, v + dv, Blocks.PEARLESCENT_FROGLIGHT);
+        for (int row = 0; row <= 2; row++)
+            k.put(u, v, row, Blocks.OAK_LOG.defaultBlockState());
+        // A vanilla oak's crown: two wide layers about the top of the trunk, then two narrow ones, the corners left open.
+        for (int row = 0; row <= 3; row++)
+        {
+            int r = row <= 1 ? 2 : 1;
+            for (int du = -r; du <= r; du++)
+                for (int dv = -r; dv <= r; dv++)
+                    if ((du != 0 || dv != 0 || row == 3) && !(Math.abs(du) == r && Math.abs(dv) == r && (r == 2 || row == 3)))
+                        k.put(u + du, v + dv, row, Fx.leaves(Blocks.OAK_LEAVES));
+        }
+        // The whole column over the bed stays clear, so the sapling planted after a cut grows.
+        for (int du = -1; du <= 1; du++)
+            for (int dv = -1; dv <= 1; dv++)
+                for (int row = 0; row < k.h; row++)
+                    k.keep(u + du, v + dv, row);
+        k.mark(u, v, -1, StationRooms.TREE_BED, "oak");
     }
 
     /** Beds in bays with a bedside table, one brewing stand in the medicine cabinet, a white floor and a red cross. */

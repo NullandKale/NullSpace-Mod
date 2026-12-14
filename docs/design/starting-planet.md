@@ -6,7 +6,7 @@ Decided with the owner on November 15: a random planet is **any landable planet 
 
 ## Organizing the design
 
-The four parts of the [station work](tiny-ships-and-stations.md#organizing-the-design):
+The four parts of the [station work](station-generation.md#organizing-the-design):
 
 | Part | Owns |
 | --- | --- |

@@ -23,8 +23,8 @@ Import-Module (Join-Path $RepoRoot 'scripts/lib/LocalVerification.psm1') -Force 
 Import-Module (Join-Path $RepoRoot 'scripts/lib/GraphicalWindows.psm1') -Force -DisableNameChecking
 $graphicsArea = if ($Graphics) { Get-GraphicalTestWorkArea } else { $null }
 $root = $RepoRoot
-$prunedWorlds = @(& "$root/scripts/test/Remove-OldParallelWorlds.ps1" -Workspace $root -Keep $KeepSuccessfulWorldRuns -KeepFailed $KeepFailedWorldRuns)
-$prunedWorlds += @(& "$root/scripts/test/Remove-OldLocalTestWorlds.ps1" -Workspace $root)
+$prunedWorlds = @(& "$root/scripts/test/Remove-TestWorlds.ps1" -Kind Parallel -Workspace $root -Keep $KeepSuccessfulWorldRuns -KeepFailed $KeepFailedWorldRuns)
+$prunedWorlds += @(& "$root/scripts/test/Remove-TestWorlds.ps1" -Kind Local -Workspace $root)
 $availableBytes = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).AvailableFreeSpace
 Assert-VerificationDiskSpace $availableBytes ([long]$MinimumFreeGiB * 1GB)
 $runRoot = Join-Path $root ('build/parallel-verification/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6))
@@ -355,7 +355,7 @@ try {
     }
     $manifest.finishedUtc = [DateTime]::UtcNow.ToString('o'); Save-Manifest
     try {
-        $manifest.worldCleanup = @(& "$root/scripts/test/Remove-OldParallelWorlds.ps1" -Workspace $root -Keep $KeepSuccessfulWorldRuns -KeepFailed $KeepFailedWorldRuns)
+        $manifest.worldCleanup = @(& "$root/scripts/test/Remove-TestWorlds.ps1" -Kind Parallel -Workspace $root -Keep $KeepSuccessfulWorldRuns -KeepFailed $KeepFailedWorldRuns)
         Save-Manifest
         $reclaimed = [long]($manifest.worldCleanup | Measure-Object bytes -Sum).Sum
         Write-Host ('Test world cleanup: {0:N1} MiB reclaimed; logs and screenshots retained' -f ($reclaimed/1MB))

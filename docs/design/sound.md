@@ -90,7 +90,7 @@ A Synth can also play one of the game's cues exactly as the game plays it: every
 
 ## The sound gallery
 
-`/nullspace shipyard sounds` builds a lit, closed hall to listen to every sound the game makes ([`SoundGallery`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/SoundGallery.java)). Each stand is a Synth playing its cue as the game does, with a button on top for a sound that plays once or a lever for a loop, and a sign with its group, cue, the moment it stands for and its control.
+`/nullspace shipyard sounds` builds a lit, closed hall to listen to every sound the game makes ([`SoundGallery`](../../src/main/java/com/nullandkale/nullspace/dev/gallery/SoundGallery.java)). Each stand is a Synth playing its cue as the game does, with a button on top for a sound that plays once or a lever for a loop, and a sign with its group, cue, the moment it stands for and its control.
 
 - **North wall:** every cue, in groups: travel, air, alarms, engines, docking, combat and ambience. Where the game changes a cue as it plays, the values that matter stand side by side: a small, a strong and a rushing breach; a room filling and one nearly full; the suit chime, and the low-air alarm at 19% and at 2% air; the engines at light thrust, half thrust and full thrust at speed. Those values come from the same functions the game uses ([`AirSounds`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/AirSounds.java), [`EngineSounds`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/EngineSounds.java)), so the gallery follows any change to them. Then the Minecraft sounds the game borrows for its own things: ship doors (iron and wood trapdoors, opening and closing, from [`ShipDoors`](../../src/main/java/com/nullandkale/nullspace/gameplay/ship/structure/ShipDoors.java)), putting on a space suit and an armored suit, a burning wreck, picking a golden tree's fruit and filling a bucket of green fluid.
 - **South wall:** the full engine, a hit on the hull and a ship door shutting, each clear, through a closed door, through two closed doors and through a wall, muffled as the hearing rules muffle them (the door, one of Minecraft's sounds, only quieter). Then an explosion clear and as the muffled recording heard through a hull or a door.
@@ -113,8 +113,8 @@ The other tests:
 - [`AirSoundsGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/systems/AirSoundsGameTest.java) breaches a cabin on Luna: the hiss and no alarm, the suit chime for a suited crew member, then the low-air alarm only once their suit is off and their air runs out.
 - [`DefenceGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/defence/DefenceGameTest.java) checks that a player hears a turret's shot.
 - [`SynthClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/content/synth/SynthClientGameTest.java) uses the screen and checks the client's sound engine really reads the voice.
-- [`SoundGalleryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/shipyard/SoundGalleryGameTest.java) checks every cue has a stand with the right control, and that a lever and buttons play their cues, muffled where they should be.
-- [`SoundGalleryClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/gameplay/shipyard/SoundGalleryClientGameTest.java) takes pictures of the hall for review and hears a lever and a button on the client.
+- [`SoundGalleryGameTest`](../../src/gametest/java/com/nullandkale/nullspace/dev/gallery/SoundGalleryGameTest.java) checks every cue has a stand with the right control, and that a lever and buttons play their cues, muffled where they should be.
+- [`SoundGalleryClientGameTest`](../../src/gametest/java/com/nullandkale/nullspace/dev/gallery/SoundGalleryClientGameTest.java) takes pictures of the hall for review and hears a lever and a button on the client.
 
 ## Power and recipe
 

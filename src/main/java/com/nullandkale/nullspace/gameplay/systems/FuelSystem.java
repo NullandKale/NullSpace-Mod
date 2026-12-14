@@ -8,6 +8,8 @@ import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /** One shared store across connected generators. Burn units are conserved between all consumers. */
 public final class FuelSystem
@@ -66,7 +68,7 @@ public final class FuelSystem
     /** Fuel as players see it: coal-equivalents with two decimals, e.g. "1.25". */
     public static String display(long units)
     {
-        return String.format(java.util.Locale.ROOT, "%.2f", units / (double) UNITS_PER_FUEL);
+        return String.format(Locale.ROOT, "%.2f", units / (double) UNITS_PER_FUEL);
     }
 
     /** P7 balance: a jump within a star system costs 0.50 fuel before engine upgrades. */
@@ -116,7 +118,7 @@ public final class FuelSystem
     public static String duration(long seconds)
     {
         long minutes = Math.max(0, seconds) / 60;
-        return minutes >= 60 ? minutes / 60 + " h " + String.format(java.util.Locale.ROOT, "%02d", minutes % 60) + " min" : minutes + " min";
+        return minutes >= 60 ? minutes / 60 + " h " + String.format(Locale.ROOT, "%02d", minutes % 60) + " min" : minutes + " min";
     }
 
     /** Fuel (coal) per hour for a steady draw from tier-0 generators. */
@@ -131,13 +133,13 @@ public final class FuelSystem
         return Math.max(1, (base * 4 + 3 + best) / (4 + best));
     }
 
-    /** Coal each generator of a starting ship holds (orbit or crash start). Bought ships come with more ({@code ShipYardService}). */
+    /** Coal each generator of a new ship holds: a starting ship (orbit or crash start) and a ship bought at a Ship Beacon ({@code ShipYardService}). */
     public static final int STARTING_COAL = 8;
 
     public static void provision(ServerLevel level, BlockPos at, int coal)
     {
         if (level.getBlockEntity(at) instanceof MachineBlockEntity machine && machine.generator() && machine.isEmpty() && machine.burn() == 0)
-            machine.setItem(3, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, coal));
+            machine.setItem(3, new ItemStack(Items.COAL, coal));
     }
 
     private FuelSystem()

@@ -1,6 +1,9 @@
 package com.nullandkale.nullspace.gameplay.scene;
 
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.model.space.VisualSnapshot;
 import com.nullandkale.nullspace.model.space.VoxelVolume;
 
@@ -17,8 +20,10 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 
 /** Independent section subscriptions. Loading tickets never request block/entity ticking. */
@@ -71,7 +76,7 @@ public final class TerrainService
         final Map<UUID, Viewer> viewers = new HashMap<>();
     }
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("terrain", server -> new State()));
+    private static final ServerSystem<State> KEY = ServerSystems.register(ServerSystem.holding("terrain", server -> new State()));
 
     private static State state(MinecraftServer s)
     {
@@ -136,7 +141,7 @@ public final class TerrainService
     {
         var result = new ListTag();
         var box = new AABB(eye).inflate(48);
-        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, box).stream().filter(e -> !(e instanceof ServerPlayer) && e.isAlive()).toList())
+        for (var entity : HullEntities.inBox(level, Entity.class, box).stream().filter(e -> !(e instanceof ServerPlayer) && e.isAlive()).toList())
         {
             if (result.size() >= 64)
                 break;
@@ -165,7 +170,7 @@ public final class TerrainService
                 {
                     p.set(e.base.getX() + x, e.base.getY() + y, e.base.getZ() + z);
                     boolean loaded = e.level.hasChunkAt(p);
-                    var s = loaded ? e.level.getBlockState(p) : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+                    var s = loaded ? e.level.getBlockState(p) : Blocks.AIR.defaultBlockState();
                     halo[(x + 1) + (z + 1) * 18 + (y + 1) * 324] = Block.getId(s);
                     if (x < 0 || x >= 16 || y < 0 || y >= 16 || z < 0 || z >= 16)
                         continue;

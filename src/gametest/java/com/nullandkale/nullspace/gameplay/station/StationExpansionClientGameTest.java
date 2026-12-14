@@ -1,24 +1,35 @@
 package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.StationClaims;
+import com.nullandkale.nullspace.gameplay.docking.DockingFixtures;
+import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.render.scene.SpaceSceneRenderer;
+import com.nullandkale.nullspace.testing.ClientPhases;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
+import com.nullandkale.nullspace.ui.screen.TravelScreen;
+import com.nullandkale.nullspace.ui.terminal.TerminalBuffer;
 import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -43,7 +54,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 p.setGameMode(GameType.CREATIVE);
                 station[0] = StationBuilds.queue(server, UUID.randomUUID().toString(), "Full-size Harbor", "sol_terra", new Vec3(-3000, 0, -2800), p.getUUID().toString(), StationBlueprint.deployment(), true);
                 station[0].putBoolean("buildPaid", true);
-                com.nullandkale.nullspace.gameplay.claims.StationClaims.hold(server, station[0], p, WorldStore.pos(station[0], "base").offset(StationBlueprint.DEPLOYED_CORE));
+                StationClaims.hold(server, station[0], p, WorldStore.pos(station[0], "base").offset(StationBlueprint.DEPLOYED_CORE));
                 p.getInventory().add(new ItemStack(ModBlocks.STATION_MODULE, 64));
             });
             built(world, station);
@@ -69,7 +80,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
             });
             ClientWaits.operation(world.getServer(), server -> StationPlans.planning(server, station[0]));
             // The page lists the arrival hall to build first, for its kits.
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && java.util.stream.IntStream.range(0, com.nullandkale.nullspace.ui.terminal.TerminalBuffer.ROWS).anyMatch(row -> t.buffer().row(row).contains("[ Build ]")));
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && IntStream.range(0, TerminalBuffer.ROWS).anyMatch(row -> t.buffer().row(row).contains("[ Build ]")));
             c.takeScreenshot("nullspace-station-design-planned");
             c.runOnClient(mc -> ShipControlTestUi.clickLabel((TerminalScreen) mc.gui.screen(), "[ Build ]"));
             ClientWaits.waitFor(world.getServer(), server -> station[0].contains("stationBuild"));
@@ -107,7 +118,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
             });
             var shipBase = world.getServer().computeOnServer(server -> WorldStore.pos(ship[0], "base"));
             // Each phase starts from the state it needs, made by a fixture when the phase before it did not leave it there, so one run shows every broken step.
-            var phases = new com.nullandkale.nullspace.testing.ClientPhases(c, getClass());
+            var phases = new ClientPhases(c, getClass());
             // The harbor's outermost berths, which the view from above must show.
             var corners = world.getServer().computeOnServer(server ->
             {
@@ -132,7 +143,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 c.getInput().lookAt(base.offset(64, 4, 64));
                 ClientWaits.waitFor(c, mc -> mc.level != null && corners.stream().allMatch(at ->
                 {
-                    long section = net.minecraft.core.SectionPos.asLong(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
+                    long section = SectionPos.asLong(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
                     return mc.levelRenderer.visibleSections().stream().anyMatch(rendered -> rendered.getSectionNode() == section && rendered.getSectionMesh().hasRenderableLayers());
                 }));
                 ClientWaits.rendered(c);
@@ -157,7 +168,7 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                 ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.distanceToSqr(beside.getX(), beside.getY(), beside.getZ()) < 1 && mc.level.hasChunkAt(shipBase));
                 c.getInput().lookAt(shipBase.offset(-136, 4, 64));
                 // The far station is drawn from the scene the server sends: wait for the space view to have its mesh, then for the frame.
-                ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.scene.SpaceSceneRenderer.viewport() != null && com.nullandkale.nullspace.render.scene.SpaceSceneRenderer.viewport().meshed(stationId));
+                ClientWaits.waitFor(c, mc -> SpaceSceneRenderer.viewport() != null && SpaceSceneRenderer.viewport().meshed(stationId));
                 ClientWaits.rendered(c);
                 c.takeScreenshot("nullspace-full-station-remote");
                 world.getServer().runOnServer(server ->
@@ -202,15 +213,15 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
                     if (!WorldStore.bounds(host).contains(p.blockPosition()))
                     {
                         var at = DockingPorts.readPort(p.level(), host, doors[1], false).anchors().getFirst();
-                        com.nullandkale.nullspace.gameplay.docking.DockingFixtures.aboard(p, WorldStore.get(server).repository().find(shipId), host, Vec3.atBottomCenterOf(at));
+                        DockingFixtures.aboard(p, WorldStore.get(server).repository().find(shipId), host, Vec3.atBottomCenterOf(at));
                     }
                 });
                 StationClientGameTest.walkThrough(c, world, stationId, doors[1], shipId, doors[0]);
                 world.getServer().runOnServer(server -> ShipService.open(world.getConnection().getServerPlayer(), WorldStore.pos(WorldStore.get(server).repository().find(shipId), "controller"), ""));
                 ClientWaits.terminal(c);
                 ShipControlTestUi.action(c, ShipControl.Action.UNDOCK);
-                ClientWaits.waitFor(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.UNDOCKING, shipId).isPresent() || !WorldStore.get(server).repository().find(shipId).contains("dock"));
-                ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.core.operations.Operations.current(server, com.nullandkale.nullspace.gameplay.docking.DockingManeuver.UNDOCKING, shipId));
+                ClientWaits.waitFor(world.getServer(), server -> Operations.current(server, DockingManeuver.UNDOCKING, shipId).isPresent() || !WorldStore.get(server).repository().find(shipId).contains("dock"));
+                ClientWaits.operation(world.getServer(), server -> Operations.current(server, DockingManeuver.UNDOCKING, shipId));
                 world.getServer().runOnServer(server ->
                 {
                     if (WorldStore.get(server).repository().find(shipId).contains("dock"))
@@ -231,17 +242,17 @@ public final class StationExpansionClientGameTest implements FabricClientGameTes
     {
         String id = world.getServer().computeOnServer(server -> station[0].getStringOr("id", ""));
         ClientWaits.operation(world.getServer(), server -> StationBuilds.begin(server, station[0]));
-        ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
+        ClientWaits.operation(world.getServer(), server -> BuildJournal.savingOf(server, id));
         ClientWaits.waitFor(world.getServer(), server -> StationAccess.ready(station[0]) && !TransferLocks.inTransit(server, station[0]));
     }
 
     /** The ship docked at the station's far berth, as the docking left it or made now from two blocks out by the docking fixture; updates the doors. */
     private static void farBerth(ClientGameTestContext c, TestSingleplayerContext world, String shipId, String stationId, BlockPos farPort, BlockPos[] doors)
     {
-        var fixture = world.getServer().computeOnServer(server -> com.nullandkale.nullspace.gameplay.docking.DockingFixtures.atBerth(server, world.getConnection().getServerPlayer(), shipId, stationId, farPort).orElse(null));
+        var fixture = world.getServer().computeOnServer(server -> DockingFixtures.atBerth(server, world.getConnection().getServerPlayer(), shipId, stationId, farPort).orElse(null));
         if (fixture != null)
-            ClientWaits.operation(world.getServer(), server -> java.util.Optional.of(fixture));
-        ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TravelScreen));
+            ClientWaits.operation(world.getServer(), server -> Optional.of(fixture));
+        ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof TravelScreen));
         world.getServer().runOnServer(server ->
         {
             var v = WorldStore.get(server).repository().find(shipId);

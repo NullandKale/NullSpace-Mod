@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.NullSpaceClient;
+import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.dev.ShipLab;
 import com.nullandkale.nullspace.dev.SphereLab;
@@ -20,9 +22,23 @@ import com.nullandkale.nullspace.ui.screen.ShipPilotScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 import com.nullandkale.nullspace.ui.screen.TravelScreen;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -35,22 +51,22 @@ public final class NavigationClientGameTest implements FabricClientGameTest
             return;
         try (var world = ClientWaits.world(c))
         {
-            final net.minecraft.core.BlockPos[] launchHelm = new net.minecraft.core.BlockPos[1];
+            final BlockPos[] launchHelm = new BlockPos[1];
             ClientWaits.chunksRendered(world.getConnection());
             world.getServer().runOnServer(server ->
             {
                 try
                 {
                     var base = ShipLab.ensure(server);
-                    server.overworld().setBlock(base.offset(3, 2, 0), com.nullandkale.nullspace.content.ModBlocks.DOCKING_BASE.defaultBlockState().setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, net.minecraft.core.Direction.NORTH), 18);
+                    server.overworld().setBlock(base.offset(3, 2, 0), ModBlocks.DOCKING_BASE.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);
                     launchHelm[0] = base.offset(6, 3, 3);
                     var p = world.getConnection().getServerPlayer();
-                    p.teleportTo(server.overworld(), base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, java.util.Set.of(), 0, 0, true);
+                    p.teleportTo(server.overworld(), base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
                     ShipService.open(p, base.offset(6, 3, 3), "Navigation test");
                 }
-                catch (java.io.IOException e)
+                catch (IOException e)
                 {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
             });
             ClientWaits.teleported(world);
@@ -64,7 +80,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                     ShipService.preflight(p.level(), launchHelm[0]);
                     return true;
                 }
-                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                catch (NotReady loading)
                 {
                     return false;
                 }
@@ -115,11 +131,11 @@ public final class NavigationClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
-                if (p.position().distanceToSqr(new net.minecraft.world.phys.Vec3(original[2], original[3], original[4])) > .01)
+                if (p.position().distanceToSqr(new Vec3(original[2], original[3], original[4])) > .01)
                     throw new AssertionError("Piloting must retain the physical crew frame");
             });
-            var pixels = new java.util.concurrent.atomic.AtomicInteger(-1);
-            c.runOnClient(mc -> net.minecraft.client.Screenshot.takeScreenshot(((ShipPilotScreen) mc.gui.screen()).viewport().target, image ->
+            var pixels = new AtomicInteger(-1);
+            c.runOnClient(mc -> Screenshot.takeScreenshot(((ShipPilotScreen) mc.gui.screen()).viewport().target, image ->
             {
                 try
                 {
@@ -168,7 +184,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
             for (String destination : new String[]{"sol_luna", elsewhere[0], "sol_ares", "sol_terra"})
             {
                 // The trip resumed after the signal is a course that flies on to its region: the next destination can only be chosen once it has ended.
-                ClientWaits.operation(world.getServer(), server -> com.nullandkale.nullspace.gameplay.navigation.CourseService.COURSE.begin(server, SceneService.observer(world.getConnection().getServerPlayer())));
+                ClientWaits.operation(world.getServer(), server -> CourseService.COURSE.begin(server, SceneService.observer(world.getConnection().getServerPlayer())));
                 world.getServer().runOnServer(server ->
                 {
                     var p = world.getConnection().getServerPlayer();
@@ -205,13 +221,13 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 c.runOnClient(mc ->
                 {
                     var eye = mc.player.getEyePosition();
-                    net.minecraft.core.BlockPos window = null;
-                    for (var p : net.minecraft.core.BlockPos.betweenClosed(mc.player.blockPosition().offset(-8, -3, -8), mc.player.blockPosition().offset(8, 4, 8)))
-                        if (net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(p).getBlock()).getPath().contains("glass") && (window == null || p.distToCenterSqr(eye) < window.distToCenterSqr(eye)))
+                    BlockPos window = null;
+                    for (var p : BlockPos.betweenClosed(mc.player.blockPosition().offset(-8, -3, -8), mc.player.blockPosition().offset(8, 4, 8)))
+                        if (BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(p).getBlock()).getPath().contains("glass") && (window == null || p.distToCenterSqr(eye) < window.distToCenterSqr(eye)))
                             window = p.immutable();
                     if (window != null)
                     {
-                        var look = net.minecraft.world.phys.Vec3.atCenterOf(window).subtract(eye);
+                        var look = Vec3.atCenterOf(window).subtract(eye);
                         mc.player.setYRot((float) Math.toDegrees(Math.atan2(-look.x, look.z)));
                         mc.player.setXRot((float) -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z))));
                     }
@@ -287,7 +303,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                         {
                             TravelService.request(p, WorldStore.pos(SceneService.observer(p), "controller"), "id:" + PadRegistry.read(server).stream().filter(pad -> pad.dimension().equals("minecraft:overworld")).findFirst().orElseThrow().id(), ShipService.preflight(p.level(), WorldStore.pos(SceneService.observer(p), "controller")));
                         }
-                        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                        catch (NotReady loading)
                         {
                             throw loading;
                         }
@@ -323,7 +339,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                         var ship = SceneService.observer(player);
                         if (ship == null || !PlanetSurfaces.address(player.level()).equals(destination))
                             throw new AssertionError("Generated planet landing lost the registered ship or surface address");
-                        var sky = new net.minecraft.nbt.CompoundTag();
+                        var sky = new CompoundTag();
                         if (!PlanetSky.decorate(sky, player.level(), player.blockPosition()) || !sky.getStringOr("surfaceBody", "").equals("nullspace:" + destination))
                             throw new AssertionError("Generated surface must reference its actual planet");
                         ShipService.open(player, WorldStore.pos(ship, "controller"), "Launch from the generated planet");
@@ -347,7 +363,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
                 SphereLab.buildShip(p.level(), origin.below());
                 var helm = SphereLab.controller(origin.below());
                 s.putLong("controller", helm.asLong());
-                p.teleportTo(p.level(), helm.getX() + .5, helm.getY(), helm.getZ() - 2, java.util.Set.of(), 0, 0, true);
+                p.teleportTo(p.level(), helm.getX() + .5, helm.getY(), helm.getZ() - 2, Set.of(), 0, 0, true);
                 NavigationService.open(p, helm, false);
             });
             ClientWaits.teleported(world);
@@ -357,7 +373,7 @@ public final class NavigationClientGameTest implements FabricClientGameTest
             c.runOnClient(mc ->
             {
                 var view = (ShipPilotScreen) mc.gui.screen();
-                view.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(0, 0, new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), 70, 20);
+                view.mouseDragged(new MouseButtonEvent(0, 0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), 70, 20);
                 view.mouseScrolled(0, 0, 0, 2);
             });
             ClientWaits.rendered(c);

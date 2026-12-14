@@ -4,9 +4,10 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.content.machine.MachineMenu;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.Power;
+import com.nullandkale.nullspace.gameplay.docking.DockingFixtures;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
-import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
@@ -14,12 +15,17 @@ import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
 import java.util.*;
+import java.util.function.IntSupplier;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
@@ -28,6 +34,8 @@ import net.minecraft.nbt.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 public final class ShipHardwareGameTest
 {
@@ -47,8 +55,8 @@ public final class ShipHardwareGameTest
         var local = outlet.subtract(WorldStore.pos(ship, "base"));
         air[Atmosphere.index(local.getX(), local.getY(), local.getZ())] = 2500;
         ship.getCompoundOrEmpty("systems").putIntArray("air", air);
-        com.nullandkale.nullspace.testing.TestVessels.remove(server, original);
-        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
+        TestVessels.remove(server, original);
+        TestVessels.add(server, ship);
         var player = ctx.makeMockServerPlayerInLevel();
         try
         {
@@ -79,10 +87,10 @@ public final class ShipHardwareGameTest
             var owner = UUID.randomUUID();
             ship.putString("owner", owner.toString());
             var heart = WorldStore.pos(ship, "base").offset(0, ship.getIntOr("height", 32) - 2, 0);
-            level.setBlock(heart, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState(), 18);
+            level.setBlock(heart, WarpCores.WARP_CORE.defaultBlockState(), 18);
             ship.putLong("heart", heart.asLong());
-            com.nullandkale.nullspace.gameplay.claims.Power.set(level.getServer(), owner, 10);
-            com.nullandkale.nullspace.gameplay.claims.Power.set(level.getServer(), player.getUUID(), 0);
+            Power.set(level.getServer(), owner, 10);
+            Power.set(level.getServer(), player.getUUID(), 0);
             var visitor = new MachineMenu(4, player.getInventory(), (MachineBlockEntity) level.getBlockEntity(engine));
             visitor.edit(player, 15, "1");
             ctx.assertTrue(EquipmentPanel.requestedAllocation(level, engine) == before - 1, "Visitors cannot change station power allocations");
@@ -91,17 +99,17 @@ public final class ShipHardwareGameTest
         finally
         {
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+            TestVessels.remove(server, ship);
         }
     }
 
     @GameTest
-    public void modulesImproveRealOutputAndThrustWithoutFreeChargeOrInspectionFuelUse(GameTestHelper ctx) throws java.io.IOException
+    public void modulesImproveRealOutputAndThrustWithoutFreeChargeOrInspectionFuelUse(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Module performance");
+        TestPads.fixture(level, base, "Module performance");
         var scanner = base.offset(2, 3, 1);
         var battery = base.offset(4, 3, 1);
         level.setBlock(scanner, ModBlocks.LOCAL_SCANNER.defaultBlockState(), 18);
@@ -131,17 +139,17 @@ public final class ShipHardwareGameTest
         ctx.assertTrue(actualOutput > initialOutput && ShipSystems.deviceEnergy(ship, battery) > charge, "Real output and battery charging increase");
         ctx.assertTrue(fuel - FuelSystem.available(level, ship) < actualOutput, "Generator modules reduce fuel per electricity produced");
         ctx.assertTrue(FuelSystem.travelCost(level, ship, 1000) < 1000, "Engine modules reduce the actual travel fuel quote");
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+        TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
     @GameTest
-    public void batteryModulesChangeCapacityWithoutCreatingChargeOrDiscardingIt(GameTestHelper ctx) throws java.io.IOException
+    public void batteryModulesChangeCapacityWithoutCreatingChargeOrDiscardingIt(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Battery modules");
+        TestPads.fixture(level, base, "Battery modules");
         var at = base.offset(2, 3, 6);
         level.setBlock(at, ModBlocks.BATTERY.defaultBlockState(), 18);
         var battery = (MachineBlockEntity) level.getBlockEntity(at);
@@ -159,17 +167,17 @@ public final class ShipHardwareGameTest
         battery.setItem(0, new ItemStack(ModBlocks.SYSTEM_UPGRADE));
         battery.setItem(2, new ItemStack(ModBlocks.EXOTIC_UPGRADE));
         ctx.assertTrue(FuelSystem.capacity(level, at) == 4800 && ShipSystems.deviceEnergy(ship, at) == 2399, "Three modules with an exotic one reach Tier III without refilling the battery");
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+        TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
     @GameTest
-    public void rectangularMonitorsShareStableCameraIdentityAndHaveThinCollisionShapes(GameTestHelper ctx) throws java.io.IOException
+    public void rectangularMonitorsShareStableCameraIdentityAndHaveThinCollisionShapes(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Monitor wall");
+        TestPads.fixture(level, base, "Monitor wall");
         var camera = base.offset(5, 3, 5);
         level.setBlock(camera, ModBlocks.CAMERA.defaultBlockState(), 18);
         var mounted = ModBlocks.MONITOR.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH);
@@ -185,7 +193,7 @@ public final class ShipHardwareGameTest
         String expected = "id:" + ShipSystems.deviceId(ship, camera);
         ctx.assertTrue(tiles.stream().allMatch(p -> ((MachineBlockEntity) level.getBlockEntity(p)).camera.equals(expected)), "Feed selection applies to every tile using the camera's persistent device identity");
         ctx.assertTrue(!level.getBlockState(first).isCollisionShapeFullBlock(level, first), "New wall monitor is physically thin");
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+        TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
@@ -229,7 +237,7 @@ public final class ShipHardwareGameTest
         var generator = (MachineBlockEntity) level.getBlockEntity(at);
         generator.setItem(9, new ItemStack(Items.BUCKET));
         // The hoppers move one stack at a time on their cooldown: wait until the generator holds both coal and the bottom hopper the bucket.
-        java.util.function.IntSupplier coalIn = () ->
+        IntSupplier coalIn = () ->
         {
             int n = 0;
             for (int i = 3; i < 9; i++)
@@ -265,7 +273,7 @@ public final class ShipHardwareGameTest
         original.setItem(0, new ItemStack(ModBlocks.SYSTEM_UPGRADE));
         original.draw(137);
         original.label = "Power plant";
-        var template = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+        var template = new StructureTemplate();
         template.fillFromWorld(level, at, new Vec3i(1, 1, 1), false, List.of());
         var target = at.offset(4, 0, 0);
         TransferRecovery.place(level, template, target);
@@ -275,7 +283,7 @@ public final class ShipHardwareGameTest
     }
 
     @GameTest
-    public void compactWoodenAndIronPortsUseOneBaseAndKeepMatedCabinsSealed(GameTestHelper ctx) throws java.io.IOException
+    public void compactWoodenAndIronPortsUseOneBaseAndKeepMatedCabinsSealed(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
         var base = ctx.absolutePos(new BlockPos(80, 6, 80));
@@ -290,12 +298,12 @@ public final class ShipHardwareGameTest
         for (var block : List.of(Blocks.OAK_DOOR, Blocks.IRON_DOOR))
         {
             level.setBlock(door, block.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH), 18);
-            level.setBlock(door.above(), block.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH).setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 18);
+            level.setBlock(door.above(), block.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH).setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 18);
             var found = DockingPorts.readPort(level, ship, port, true);
             ctx.assertTrue(found.outer().equals(found.inner()) && !found.anchors().isEmpty(), "A standard door and one base need no separate chamber hardware");
             var d = new CompoundTag();
             d.putString("source", ship.getStringOr("id", ""));
-            com.nullandkale.nullspace.gameplay.docking.DockingFixtures.stage(d, "CLAMPED");
+            DockingFixtures.stage(d, "CLAMPED");
             ship.put("dock", d);
             ShipDoors.setOpen(level, door, true);
             ctx.assertTrue(DockingPorts.sealedMate(level, door) && HullScan.seals(level, door), "Captured open doorway remains a pressure seal");
@@ -303,7 +311,7 @@ public final class ShipHardwareGameTest
             ctx.assertTrue(!HullScan.seals(level, door), "An open undocked doorway exposes real vacuum");
             ShipDoors.setOpen(level, door, false);
         }
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+        TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 }

@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.pads;
 
 import com.nullandkale.nullspace.content.BrokenMachines;
+import com.nullandkale.nullspace.content.machine.PadComputerBlock;
 import com.nullandkale.nullspace.core.operations.Operation;
 import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.PadRepository;
@@ -13,23 +14,28 @@ import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPads;
 import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 /**
- * The Pad Package (docs/design/procedural-generation.md#pad-package, docs/development/0.10.0-build-plan.md#commit-4-pads-the-pad-package-and-the-release)
+ * The Pad Package (docs/design/procedural-generation.md#pad-package, docs/history/0.10.0-build-plan.md#commit-4-pads-the-pad-package-and-the-release)
  * in the test server's world, which generates no structures and so builds no habs: used in orbit, a package gives the nearest hab site only its pad, where
  * the hab's would stand, sets the ship's course to it and is taken; refused off a ship, aboard a station or where there is nothing to land on, it is kept; a
  * ship that leaves orbit gets it back. Landing on the pad wrecks it as a crash wrecks its pad and unregisters it, and the pad mended is the player's. A hab
@@ -137,32 +143,27 @@ public final class PadPackageGameTest
             ctx.assertTrue(gone > 0, "Part of the ring is blown away");
             ctx.assertTrue(surface.getBlockState(new BlockPos(b.minX() + 16, b.y(), b.minZ() + 16)).is(Blocks.DIRT), "The floor under the ship is unharmed");
 
-            // Mended and given a new computer, it is the player's pad: registered again as any pad is, and a landing leaves it alone.
-            for (int x = b.minX() - 1; x <= b.maxX() + 1; x++)
-                for (int z = b.minZ() - 1; z <= b.maxZ() + 1; z++)
-                {
-                    boolean ring = x < b.minX() || x > b.maxX() || z < b.minZ() || z > b.maxZ();
-                    var at = new BlockPos(x, b.y(), z);
-                    if (ring && !surface.getBlockState(at).is(Blocks.COBBLESTONE))
-                        surface.setBlock(at, Blocks.COBBLESTONE.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
-                }
-            surface.setBlock(pad.computer(), PadComputers.BLOCK.defaultBlockState().setValue(com.nullandkale.nullspace.content.machine.PadComputerBlock.FACING, net.minecraft.core.Direction.WEST), net.minecraft.world.level.block.Block.UPDATE_ALL);
-            var scan = PadComputers.inspect(surface, pad.computer());
+            // The site keeps a repair kit on its ring beside the computer, which the blasts spare: a crew mends the pad from it alone, and the mended pad is the
+            // player's, registered again as any pad is, and a landing leaves it alone.
+            ctx.assertTrue(record.contains("padKit") && WorldStore.pos(record, "padKit").equals(pad.computer().north()), "A pad with no hab keeps its repair kit on the ring beside its computer");
+            var kitAt = WorldStore.pos(record, "padKit");
+            ctx.assertTrue(surface.getBlockState(kitAt).is(Blocks.CHEST), "The landing spares the kit");
+            var scan = TestPads.mendFromKit(ctx, surface, b, pad.computer(), kitAt);
             ctx.assertTrue(scan.valid() && scan.pad().equals(b), "The mended ring is a pad again: " + scan.message());
             String registered;
             try
             {
                 registered = PadComputers.register(surface, pad.computer(), scan.pad(), "Mended " + pad.name());
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
             ctx.assertTrue(registered.startsWith("Registered"), "It registers: " + registered);
             var mended = PadRegistry.read(server).stream().filter(p -> p.dimension().equals(pad.dimension()) && p.computer().equals(pad.computer())).findFirst().orElseThrow();
             ctx.assertTrue(!mended.id().equals(pad.id()) && HabPads.hab(server, mended.id()).isEmpty(), "The mended pad is the player's, not the site's");
             HabPads.landed(server, mended.id());
-            ctx.assertTrue(surface.getBlockState(pad.computer()).is(PadComputers.BLOCK) && PadRepository.get(server).id(mended.id()) != null, "A landing on the mended pad leaves it as it is");
+            ctx.assertTrue(surface.getBlockState(pad.computer()).is(PadComputers.BLOCK) && PadRepository.get(server).id(mended.id()) != null && TestPads.ringWhole(surface, b), "A landing on the mended pad leaves it as it is");
             ctx.succeed();
         });
     }

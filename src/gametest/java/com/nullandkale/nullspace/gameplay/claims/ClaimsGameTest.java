@@ -8,8 +8,11 @@ import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.systems.Turrets;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestPlayers;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -36,19 +39,7 @@ public final class ClaimsGameTest
 {
     private static ServerPlayer player(GameTestHelper ctx, String role)
     {
-        var server = ctx.getLevel().getServer();
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile(role), false);
-        var p = new ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
-        server.getPlayerList().placeNewPlayer(connection, p, cookie);
-        TestWaits.onFinish(ctx, () ->
-        {
-            if (server.getPlayerList().getPlayer(p.getUUID()) == p || p.level().players().contains(p))
-                server.getPlayerList().remove(p);
-            channel.finishAndReleaseAll();
-        });
-        p.setGameMode(GameType.SURVIVAL);
+        var p = TestPlayers.join(ctx, ctx.getLevel(), role, GameType.SURVIVAL);
         Power.remember(p);
         return p;
     }
@@ -90,10 +81,10 @@ public final class ClaimsGameTest
     }
 
     /** Open cells of the ship standing on its floor, well away from its controller and from each other. */
-    private static java.util.List<BlockPos> floorCells(ServerLevel level, CompoundTag ship, int count)
+    private static List<BlockPos> floorCells(ServerLevel level, CompoundTag ship, int count)
     {
         var controller = WorldStore.pos(ship, "controller");
-        var cells = new java.util.ArrayList<BlockPos>();
+        var cells = new ArrayList<BlockPos>();
         var bounds = WorldStore.bounds(ship);
         for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
         {
@@ -139,7 +130,7 @@ public final class ClaimsGameTest
         ctx.assertTrue(CrewCommand.kick(b, a.getScoreboardName()).startsWith("Removed"), "The leader removes a member");
         ctx.assertTrue(Crews.of(server, a.getUUID()) == null, "who is then in no crew");
         var own = Crews.ensure(server, c);
-        ctx.assertTrue(own != null && own.getName().startsWith(c.getScoreboardName()) && Crews.members(server, own).equals(java.util.List.of(c.getUUID())), "A player who needs a crew gets a crew of one named after them");
+        ctx.assertTrue(own != null && own.getName().startsWith(c.getScoreboardName()) && Crews.members(server, own).equals(List.of(c.getUUID())), "A player who needs a crew gets a crew of one named after them");
         CrewCommand.leave(b);
         ctx.assertTrue(Crews.named(server, name) == null, "A crew left empty is gone");
         ctx.succeed();

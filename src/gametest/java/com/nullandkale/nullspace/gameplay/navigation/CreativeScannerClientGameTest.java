@@ -11,13 +11,25 @@ import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
+import com.nullandkale.nullspace.worldgen.condition.DerelictHistory;
 
 import java.util.Set;
+import java.util.stream.Stream;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import com.mojang.blaze3d.platform.InputConstants;
 
 /**
  * The Scanner's upgrades screen with a Creative System Upgrade installed: a screenshot of the builder, then the real buttons.
@@ -29,10 +41,10 @@ public final class CreativeScannerClientGameTest implements FabricClientGameTest
     /** Presses the visible button with exactly this label, as a click at its middle. */
     private static void press(MachineScreen screen, String label)
     {
-        var button = screen.children().stream().filter(net.minecraft.client.gui.components.AbstractButton.class::isInstance).map(net.minecraft.client.gui.components.AbstractButton.class::cast).filter(b -> b.visible && b.getMessage().getString().equals(label)).findFirst().orElseThrow(() -> new AssertionError("No button labelled " + label));
+        var button = screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast).filter(b -> b.visible && b.getMessage().getString().equals(label)).findFirst().orElseThrow(() -> new AssertionError("No button labelled " + label));
         if (!button.active)
             throw new AssertionError("The button " + label + " is not active");
-        screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0, new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+        screen.mouseClicked(new MouseButtonEvent(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
     }
 
     public void runTest(ClientGameTestContext c)
@@ -50,15 +62,15 @@ public final class CreativeScannerClientGameTest implements FabricClientGameTest
                 shipId[0] = ship.getStringOr("id", "");
                 scanner[0] = ShipSystems.connected(level, ship).stream().filter(pos -> level.getBlockState(pos).is(ModBlocks.LOCAL_SCANNER)).findFirst().orElseThrow();
                 ((MachineBlockEntity) level.getBlockEntity(scanner[0])).setItem(0, new ItemStack(ModBlocks.CREATIVE_UPGRADE));
-                var stand = java.util.stream.Stream.of(net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.WEST).flatMap(d -> java.util.stream.Stream.of(scanner[0].relative(d), scanner[0].relative(d).below())).filter(at -> level.getBlockState(at).isAir() && level.getBlockState(at.above()).isAir() && level.getBlockState(at.below()).isSolidRender()).findFirst().orElseThrow();
+                var stand = Stream.of(Direction.SOUTH, Direction.NORTH, Direction.EAST, Direction.WEST).flatMap(d -> Stream.of(scanner[0].relative(d), scanner[0].relative(d).below())).filter(at -> level.getBlockState(at).isAir() && level.getBlockState(at.above()).isAir() && level.getBlockState(at.below()).isSolidRender()).findFirst().orElseThrow();
                 world.getConnection().getServerPlayer().teleportTo(level, stand.getX() + .5, stand.getY(), stand.getZ() + .5, Set.of(), 0, 0, true);
             });
             ClientWaits.teleported(world);
             ClientWaits.chunksRendered(world.getConnection());
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(scanner[0])) < 3);
+            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(scanner[0])) < 3);
             c.getInput().lookAt(scanner[0]);
-            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(scanner[0]));
-            c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
+            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(scanner[0]));
+            c.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.terminal(c);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"));
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 32, 23));
@@ -73,15 +85,15 @@ public final class CreativeScannerClientGameTest implements FabricClientGameTest
                 press(screen, "Danger 2");
                 press(screen, "Story: by seed");
                 press(screen, "Evacuated");
-                var seed = screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance).map(net.minecraft.client.gui.components.EditBox.class::cast).filter(b -> b.getMessage().getString().equals("Seed")).findFirst().orElseThrow(() -> new AssertionError("The builder has a seed field"));
+                var seed = screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).filter(b -> b.getMessage().getString().equals("Seed")).findFirst().orElseThrow(() -> new AssertionError("The builder has a seed field"));
                 seed.setValue("777");
                 press(screen, "Start FTL");
             });
             ClientWaits.waitFor(world.getServer(), server ->
             {
                 var ship = WorldStore.get(server).repository().find(shipId[0]);
-                var journey = ship == null ? new net.minecraft.nbt.CompoundTag() : ship.getCompoundOrEmpty("journey");
-                return journey.getBooleanOr("autoVisit", false) && journey.getIntOr("kind", -1) == 2 && journey.getIntOr("danger", -1) == 3 && journey.getLongOr("seed", 0) == 777 && journey.getCompoundOrEmpty("custom").getIntOr("history", -1) == com.nullandkale.nullspace.worldgen.condition.DerelictHistory.BREACH.ordinal();
+                var journey = ship == null ? new CompoundTag() : ship.getCompoundOrEmpty("journey");
+                return journey.getBooleanOr("autoVisit", false) && journey.getIntOr("kind", -1) == 2 && journey.getIntOr("danger", -1) == 3 && journey.getLongOr("seed", 0) == 777 && journey.getCompoundOrEmpty("custom").getIntOr("history", -1) == DerelictHistory.BREACH.ordinal();
             });
             // The ship goes to the signal by itself once the wreck is built; the site keeps every setting the buttons sent.
             ClientWaits.waitFor(world.getServer(), server ->
@@ -90,7 +102,7 @@ public final class CreativeScannerClientGameTest implements FabricClientGameTest
                 if (ship == null || !ship.getCompoundOrEmpty("journey").getBooleanOr("visited", false))
                     return false;
                 var site = WorldStore.get(server).section("encounters").getCompoundOrEmpty(ship.getCompoundOrEmpty("journey").getStringOr("encounter", ""));
-                return site.getIntOr("danger", -1) == 3 && site.getIntOr("kind", -1) == 2 && site.getLongOr("seed", 0) == 777 && site.getIntOr("history", -1) == com.nullandkale.nullspace.worldgen.condition.DerelictHistory.BREACH.ordinal() && !site.getStringOr("vessel", "").isEmpty();
+                return site.getIntOr("danger", -1) == 3 && site.getIntOr("kind", -1) == 2 && site.getLongOr("seed", 0) == 777 && site.getIntOr("history", -1) == DerelictHistory.BREACH.ordinal() && !site.getStringOr("vessel", "").isEmpty();
             });
         }
         ClientTestEvidence.passed(getClass());

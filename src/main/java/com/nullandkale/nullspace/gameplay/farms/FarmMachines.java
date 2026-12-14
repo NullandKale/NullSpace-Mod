@@ -10,6 +10,8 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
+import com.nullandkale.nullspace.gameplay.pads.PadScanner;
+import com.nullandkale.nullspace.gameplay.rocks.DroneBayBlockEntity;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 
 import java.util.*;
@@ -19,10 +21,12 @@ import net.fabricmc.fabric.api.gamerule.v1.GameRuleBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.server.players.NameAndId;
@@ -124,7 +128,7 @@ public final class FarmMachines
             {
                 var server = level.getServer();
                 var pos = entity.getBlockPos().immutable();
-                server.schedule(new net.minecraft.server.TickTask(server.getTickCount(), () -> known(level, pos, machine)));
+                server.schedule(new TickTask(server.getTickCount(), () -> known(level, pos, machine)));
             }
         });
     }
@@ -150,7 +154,7 @@ public final class FarmMachines
     static void known(ServerLevel level, BlockPos pos, FarmMachine machine)
     {
         // Only a chunk that is loaded and full: this never loads or waits for one (a chunk that unloaded again loads the machine again later).
-        var chunk = level.getChunkSource().getChunkNow(net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()), net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()));
+        var chunk = level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
         if (chunk == null || !(chunk.getBlockEntity(pos) instanceof FarmMachine present) || present != machine)
             return;
         var records = records(level.getServer());
@@ -488,14 +492,14 @@ public final class FarmMachines
         {
             case "mining_laser" -> "Mining Laser";
             case TreeFarmBlockEntity.KIND -> "Tree Farm";
-            case com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.KIND -> "Drone Bay";
+            case DroneBayBlockEntity.KIND -> "Drone Bay";
             default -> record.getStringOr("kind", "machine");
         };
         return kind + " at " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " on " + place;
     }
 
     /** Whether a pad's ring is a Tree Farm's: the pad computer refuses to register it, as a farm refuses a registered pad's ring. */
-    public static boolean farmRing(ServerLevel level, com.nullandkale.nullspace.gameplay.pads.PadScanner.Pad pad)
+    public static boolean farmRing(ServerLevel level, PadScanner.Pad pad)
     {
         String dimension = level.dimension().identifier().toString();
         var records = records(level.getServer());

@@ -19,10 +19,8 @@ class SpacePopulationPlanTest
             var plan = SpacePopulationPlan.sites(123, region);
             assertEquals(plan, SpacePopulationPlan.sites(123, region));
             assertNotEquals(plan, SpacePopulationPlan.sites(124, region));
-            assertTrue(plan.size() >= 3 && plan.size() <= 5);
-            assertEquals("waypoint", plan.get(0).role());
-            assertEquals("exchange", plan.get(1).role());
-            assertTrue(plan.subList(2, plan.size()).stream().allMatch(s -> s.role().startsWith("salvage-")));
+            assertTrue(plan.size() >= 1 && plan.size() <= 3);
+            assertTrue(plan.stream().allMatch(s -> s.role().startsWith("salvage-")));
             for (var site : plan)
             {
                 assertTrue(ids.add(site.id()));
@@ -30,7 +28,6 @@ class SpacePopulationPlanTest
                 assertEquals(site.candidate(0), site.candidate(0));
                 assertTrue(site.candidate(0).length() >= 640);
             }
-            assertTrue(plan.getFirst().candidate(0).distanceTo(plan.getLast().candidate(0)) >= 460);
         }
     }
 
@@ -42,8 +39,8 @@ class SpacePopulationPlanTest
         for (long seed = 0; seed < 100; seed++)
         {
             var sites = SpacePopulationPlan.sites(seed, LocalSpaces.get(LocalSpaces.HOME));
-            counts.add(sites.size() - 2);
-            for (var site : sites.subList(2, sites.size()))
+            counts.add(sites.size());
+            for (var site : sites)
             {
                 int kind = SpacePopulationPlan.salvageKind(site.seed());
                 designs.add(EncounterSites.design(kind, site.seed()));

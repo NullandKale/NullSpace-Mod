@@ -1,5 +1,8 @@
 package com.nullandkale.nullspace.core.mixin;
 
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
+
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.level.Level;
@@ -19,7 +22,7 @@ public abstract class ClaimTntMixin
     @Inject(method = "<init>(Lnet/minecraft/world/level/Level;DDDLnet/minecraft/world/entity/LivingEntity;)V", at = @At("RETURN"))
     private void nullspace$chargeIgniter(Level level, double x, double y, double z, LivingEntity owner, CallbackInfo ci)
     {
-        if (owner == null && level instanceof net.minecraft.server.level.ServerLevel server)
-            com.nullandkale.nullspace.gameplay.claims.ShipClaims.primed((PrimedTnt) (Object) this, server);
+        if (owner == null && level instanceof ServerLevel server)
+            ShipClaims.primed((PrimedTnt) (Object) this, server);
     }
 }

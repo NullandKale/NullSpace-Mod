@@ -1,18 +1,24 @@
 package com.nullandkale.nullspace.model.optics;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Supplier;
+
 /** OpenGL-only post-SPIR-V adapter. Vanilla descriptors and source assets stay intact. */
 public final class NativeVolumeShader
 {
-    private static java.util.function.Supplier<String> optics = NativeVolumeShader::readOptics;
+    private static Supplier<String> optics = NativeVolumeShader::readOptics;
 
     public static void resetSource()
     {
         optics = NativeVolumeShader::readOptics;
     }
 
-    public static void source(java.util.function.Supplier<String> source)
+    public static void source(Supplier<String> source)
     {
-        optics = java.util.Objects.requireNonNull(source);
+        optics = Objects.requireNonNull(source);
     }
 
     private static String readOptics()
@@ -21,9 +27,9 @@ public final class NativeVolumeShader
         {
             if (in == null)
                 throw new IllegalStateException("Missing shared optical reconstruction");
-            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        catch (java.io.IOException e)
+        catch (IOException e)
         {
             throw new IllegalStateException(e);
         }
@@ -35,7 +41,7 @@ public final class NativeVolumeShader
             return source;
         if (!source.matches("(?s).*\\bvoid\\s+main\\s*\\(\\s*\\).*"))
             return source;
-        boolean premultiplied = pipeline.toLowerCase(java.util.Locale.ROOT).contains("accumul") || source.contains("sampleColorForAccumulation");
+        boolean premultiplied = pipeline.toLowerCase(Locale.ROOT).contains("accumul") || source.contains("sampleColorForAccumulation");
         String original = source.replaceFirst("\\bvoid\\s+main\\s*\\(\\s*\\)", "void nullspace_original_main()");
         return original + "\n" + optics.get() + "\n" + """
             uniform sampler2D NullSpaceVolume;

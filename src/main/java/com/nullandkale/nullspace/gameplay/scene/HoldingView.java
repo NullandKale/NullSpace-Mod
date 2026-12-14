@@ -1,7 +1,8 @@
 package com.nullandkale.nullspace.gameplay.scene;
 
-import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
 import java.util.*;
@@ -19,6 +20,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.TeleportTransition;
@@ -49,13 +51,13 @@ public final class HoldingView
     private record Saved(GameType mode, ResourceKey<Level> dimension, Vec3 at, float yaw, float pitch)
     {}
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Saved>> SAVED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("holding-views", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Saved>> SAVED = ServerSystems.register(ServerSystem.holding("holding-views", server -> new HashMap<>()));
 
     public static void initialize()
     {
         PayloadTypeRegistry.clientboundPlay().register(Raw.TYPE, Raw.CODEC);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> SAVED.state(server).remove(handler.player.getUUID()));
-        CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("debug").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).then(Commands.literal("holding").executes(c ->
+        CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> dispatcher.register(Commands.literal("nullspace").then(Commands.literal("debug").requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).then(Commands.literal("holding").executes(c ->
         {
             var player = c.getSource().getPlayerOrException();
             c.getSource().sendSuccess(() -> Component.literal(toggle(player)), false);

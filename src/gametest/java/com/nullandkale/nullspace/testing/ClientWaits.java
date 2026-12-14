@@ -1,5 +1,19 @@
 package com.nullandkale.nullspace.testing;
 
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.dev.TestBanner;
+import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
+import com.nullandkale.nullspace.render.scene.SceneViewport;
+import com.nullandkale.nullspace.testing.mixin.TeleportAwaitAccessor;
+import com.nullandkale.nullspace.ui.screen.ShipPilotScreen;
+import com.nullandkale.nullspace.ui.screen.TerminalScreen;
+import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
+import com.nullandkale.nullspace.ui.terminal.TerminalBuffer;
+
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -9,8 +23,17 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldBuilder;
+import net.fabricmc.fabric.impl.client.gametest.context.TestServerContextImpl;
+import net.fabricmc.fabric.impl.client.gametest.context.TestSingleplayerContextImpl;
+import net.fabricmc.fabric.impl.client.gametest.world.TestWorldSaveImpl;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.LevelResource;
 
 /**
  * The waits of a graphical test. Each waits for the thing itself and has no limit of its own: a client test's ticks pass as fast as frames are drawn, and on
@@ -31,7 +54,7 @@ public final class ClientWaits
     public static void waitFor(ClientGameTestContext context, Predicate<Minecraft> predicate)
     {
         // The banner over the window says where the test is, so a stuck wait can be found by line.
-        StackWalker.getInstance().walk(frames -> frames.filter(f -> !f.getClassName().equals(ClientWaits.class.getName())).findFirst()).ifPresent(f -> com.nullandkale.nullspace.dev.TestBanner.step("waiting at " + f.getFileName() + ":" + f.getLineNumber()));
+        StackWalker.getInstance().walk(frames -> frames.filter(f -> !f.getClassName().equals(ClientWaits.class.getName())).findFirst()).ifPresent(f -> TestBanner.step("waiting at " + f.getFileName() + ":" + f.getLineNumber()));
         long deadline = deadline();
         while (!context.computeOnClient(predicate::test))
         {
@@ -52,10 +75,10 @@ public final class ClientWaits
                 var out = new StringBuilder();
                 var screen = mc.gui.screen();
                 out.append("screen ").append(screen == null ? "none" : screen.getClass().getSimpleName());
-                if (screen instanceof com.nullandkale.nullspace.ui.screen.TerminalScreen terminal)
+                if (screen instanceof TerminalScreen terminal)
                 {
                     out.append(", status \"").append(terminal.status()).append("\", rows");
-                    for (int row = 0; row < com.nullandkale.nullspace.ui.terminal.TerminalBuffer.ROWS; row++)
+                    for (int row = 0; row < TerminalBuffer.ROWS; row++)
                     {
                         String text = terminal.buffer().row(row).strip();
                         if (!text.isEmpty())
@@ -96,7 +119,7 @@ public final class ClientWaits
     {
         context.runOnClient(Minecraft::disconnectWithSavingScreen);
         waitFor(context, mc -> !ClientClosing.inProgress() && mc.level == null && mc.getSingleplayerServer() == null);
-        context.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);
+        context.setScreen(TitleScreen::new);
     }
 
     /**
@@ -104,9 +127,9 @@ public final class ClientWaits
      * gone, and the client's report that it has loaded sent. A level alone is there while the client is still joining, and until the report the server
      * ignores the player's item use and interactions (or takes them only after its own sixty-tick timeout), so a use straight after the join was lost.
      */
-    public static void joined(ClientGameTestContext context, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension)
+    public static void joined(ClientGameTestContext context, ResourceKey<Level> dimension)
     {
-        waitFor(context, mc -> mc.level != null && mc.player != null && mc.player.level() == mc.level && (dimension == null || mc.level.dimension().equals(dimension)) && !(mc.gui.screen() instanceof net.minecraft.client.gui.screens.LevelLoadingScreen) && mc.getConnection() != null && mc.getConnection().hasClientLoaded());
+        waitFor(context, mc -> mc.level != null && mc.player != null && mc.player.level() == mc.level && (dimension == null || mc.level.dimension().equals(dimension)) && !(mc.gui.screen() instanceof LevelLoadingScreen) && mc.getConnection() != null && mc.getConnection().hasClientLoaded());
     }
 
     /**
@@ -120,7 +143,7 @@ public final class ClientWaits
      * where the camera was: after a move, a cut or a change of settings, before a screenshot or a measurement. A history that starts over meanwhile starts
      * the count again.
      */
-    public static void settled(ClientGameTestContext context, java.util.function.Function<Minecraft, com.nullandkale.nullspace.render.scene.SceneViewport> view)
+    public static void settled(ClientGameTestContext context, Function<Minecraft, SceneViewport> view)
     {
         long[] start = {-1, 0};
         waitFor(context, mc ->
@@ -139,7 +162,7 @@ public final class ClientWaits
     }
 
     /** Waits until the view {@code view} names has drawn a frame after this call: the next picture after a change. */
-    public static void nextFrame(ClientGameTestContext context, java.util.function.Function<Minecraft, com.nullandkale.nullspace.render.scene.SceneViewport> view)
+    public static void nextFrame(ClientGameTestContext context, Function<Minecraft, SceneViewport> view)
     {
         long before = context.computeOnClient(mc -> view.apply(mc) == null ? -1 : view.apply(mc).renderedFrames());
         waitFor(context, mc -> view.apply(mc) != null && view.apply(mc).renderedFrames() > before);
@@ -190,7 +213,7 @@ public final class ClientWaits
     public static void teleported(TestSingleplayerContext world)
     {
         var connection = world.getConnection();
-        waitFor(world.getServer(), server -> ((com.nullandkale.nullspace.testing.mixin.TeleportAwaitAccessor) connection.getServerPlayer().connection).nullspace$awaitingPosition() == null);
+        waitFor(world.getServer(), server -> ((TeleportAwaitAccessor) connection.getServerPlayer().connection).nullspace$awaitingPosition() == null);
     }
 
     /**
@@ -201,7 +224,7 @@ public final class ClientWaits
     {
         var connection = world.getConnection();
         float[] facing = world.getServer().computeOnServer(server -> new float[]{connection.getServerPlayer().getYRot(), connection.getServerPlayer().getXRot()});
-        waitFor(context, mc -> mc.player != null && Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - facing[0])) < .5f && Math.abs(mc.player.getXRot() - facing[1]) < .5f);
+        waitFor(context, mc -> mc.player != null && Math.abs(Mth.wrapDegrees(mc.player.getYRot() - facing[0])) < .5f && Math.abs(mc.player.getXRot() - facing[1]) < .5f);
     }
 
     /**
@@ -209,7 +232,7 @@ public final class ClientWaits
      * the server thread; when it names none (the work already finished, or never had to run), this returns at once. A timeout names the operation's state and
      * note.
      */
-    public static void operation(TestServerContext server, java.util.function.Function<MinecraftServer, java.util.Optional<com.nullandkale.nullspace.core.operations.Operation>> find)
+    public static void operation(TestServerContext server, Function<MinecraftServer, Optional<Operation>> find)
     {
         var operation = server.computeOnServer(s -> find.apply(s).orElse(null));
         if (operation == null)
@@ -222,7 +245,7 @@ public final class ClientWaits
         {
             throw new AssertionError("Timed out waiting for " + server.computeOnServer(s -> operation.toString()), timeout);
         }
-        if (operation.state() != com.nullandkale.nullspace.core.operations.Operation.State.DONE)
+        if (operation.state() != Operation.State.DONE)
             throw new AssertionError("Operation " + operation + " did not finish");
     }
 
@@ -259,7 +282,7 @@ public final class ClientWaits
     public static void returnedToControls(ClientGameTestContext context)
     {
         controller(context);
-        waitFor(context, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TerminalScreen t && t.status().startsWith("Returned to ship controls"));
+        waitFor(context, mc -> mc.gui.screen() instanceof TerminalScreen t && t.status().startsWith("Returned to ship controls"));
     }
 
     /** Closes the pilot or camera view on screen and waits for the controller the server reopens ({@link #returnedToControls}). */
@@ -267,7 +290,7 @@ public final class ClientWaits
     {
         context.runOnClient(mc ->
         {
-            if (!(mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.ShipPilotScreen view))
+            if (!(mc.gui.screen() instanceof ShipPilotScreen view))
                 throw new AssertionError("No pilot or camera view is open to close: " + mc.gui.screen());
             view.onClose();
         });
@@ -278,10 +301,10 @@ public final class ClientWaits
     {
         var server = context.computeOnClient(Minecraft::getSingleplayerServer);
         var player = context.computeOnClient(mc -> mc.player == null ? null : mc.player.getUUID());
-        TestServerContext serverContext = server != null ? new net.fabricmc.fabric.impl.client.gametest.context.TestServerContextImpl(server) : dedicated;
+        TestServerContext serverContext = server != null ? new TestServerContextImpl(server) : dedicated;
         if (serverContext == null || player == null)
         {
-            waitFor(context, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TerminalScreen t && (!controller || t.shipController()));
+            waitFor(context, mc -> mc.gui.screen() instanceof TerminalScreen t && (!controller || t.shipController()));
             return;
         }
         long deadline = deadline();
@@ -289,10 +312,10 @@ public final class ClientWaits
         {
             // Read from the test thread, one side at a time: neither thread waits for the other (a client thread blocked on the integrated server, which
             // ticks in step with it, would stop both).
-            var shown = context.computeOnClient(mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.TerminalScreen t && (!controller || t.shipController()) ? t.sessionId() : null);
+            var shown = context.computeOnClient(mc -> mc.gui.screen() instanceof TerminalScreen t && (!controller || t.shipController()) ? t.sessionId() : null);
             if (shown != null)
             {
-                var live = serverContext.computeOnServer(s -> java.util.Arrays.asList(com.nullandkale.nullspace.gameplay.navigation.ShipControl.sessionOf(s, player), com.nullandkale.nullspace.ui.terminal.ComputerTerminal.sessionOf(s, player)));
+                var live = serverContext.computeOnServer(s -> Arrays.asList(ShipControl.sessionOf(s, player), ComputerTerminal.sessionOf(s, player)));
                 if (live.contains(shown))
                     return;
             }
@@ -307,7 +330,7 @@ public final class ClientWaits
      * what the server works out at its own pace, with no count of looks or ticks of its own. It fails after {@link TestWaits#LIMIT_MINUTES} of real time,
      * saying what it waited for and what the client showed.
      */
-    public static void until(ClientGameTestContext context, java.util.function.BooleanSupplier done, String what, Runnable look)
+    public static void until(ClientGameTestContext context, BooleanSupplier done, String what, Runnable look)
     {
         long deadline = deadline();
         while (true)
@@ -408,10 +431,10 @@ public final class ClientWaits
                 throw timeout;
             // Fabric's own test for a loaded world: a level, and vanilla's terrain screen gone.
             boolean[] loaded = {false};
-            until(context, () -> loaded[0], "the new world loading", () -> loaded[0] = context.computeOnClient(mc -> mc.level != null && !(mc.gui.screen() instanceof net.minecraft.client.gui.screens.LevelLoadingScreen)));
+            until(context, () -> loaded[0], "the new world loading", () -> loaded[0] = context.computeOnClient(mc -> mc.level != null && !(mc.gui.screen() instanceof LevelLoadingScreen)));
             var server = context.computeOnClient(Minecraft::getSingleplayerServer);
-            var save = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
-            return new net.fabricmc.fabric.impl.client.gametest.context.TestSingleplayerContextImpl(context, new net.fabricmc.fabric.impl.client.gametest.world.TestWorldSaveImpl(context, save), server);
+            var save = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+            return new TestSingleplayerContextImpl(context, new TestWorldSaveImpl(context, save), server);
         }
     }
 

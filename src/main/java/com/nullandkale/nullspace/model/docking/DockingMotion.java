@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.model.docking;
 
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
+import com.nullandkale.nullspace.model.flight.Glide;
 import com.nullandkale.nullspace.model.space.ScenePose;
 
 import java.util.*;
@@ -125,7 +126,7 @@ public final class DockingMotion
     public static List<Vec3> smoothed(List<Vec3> points, List<Obstacle> obstacles, double radius)
     {
         var straight = straightened(points, obstacles, radius);
-        var round = com.nullandkale.nullspace.model.flight.Glide.rounded(straight, 3);
+        var round = Glide.rounded(straight, 3);
         for (int i = 1; i < round.size(); i++)
             if (!clear(round.get(i - 1), round.get(i), obstacles, radius))
                 return straight;

@@ -1,15 +1,24 @@
 package com.nullandkale.nullspace.dev;
 
+import com.nullandkale.nullspace.dev.gallery.ShipGallery;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Set;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.Container;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.phys.BlockHitResult;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -29,17 +38,17 @@ public final class SphereClientGameTest implements FabricClientGameTest
                 {
                     return SphereLab.ensure(server, ShipGallery.ensure(server));
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
             });
             var base = annex.base();
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
-                p.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
-                p.teleportTo(server.overworld(), base.getX() - 28, base.getY() + 36, base.getZ() - 35, java.util.Set.of(), -41.4f, 16.2f, true);
+                p.setGameMode(GameType.SPECTATOR);
+                p.teleportTo(server.overworld(), base.getX() - 28, base.getY() + 36, base.getZ() - 35, Set.of(), -41.4f, 16.2f, true);
             });
             ClientWaits.teleported(world);
             context.runOnClient(c ->
@@ -67,7 +76,7 @@ public final class SphereClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
-                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.setGameMode(GameType.SURVIVAL);
                 server.getCommands().performPrefixedCommand(p.createCommandSourceStack(), "nullspace lab sphere");
                 var level = server.overworld();
                 var door = base.offset(15, 2, 1);
@@ -119,7 +128,7 @@ public final class SphereClientGameTest implements FabricClientGameTest
                 context.runOnClient(c -> c.gui.hud.toggle());
             }
             context.getInput().lookAt(annex.controller());
-            ClientWaits.waitFor(context, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(annex.controller()));
+            ClientWaits.waitFor(context, c -> c.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(annex.controller()));
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.terminal(context);
             ShipControlTestUi.action(context, ShipControl.Action.INSPECT);
@@ -128,18 +137,18 @@ public final class SphereClientGameTest implements FabricClientGameTest
             world.getServer().runOnServer(server ->
             {
                 var level = server.overworld();
-                var cargo = (net.minecraft.world.Container) level.getBlockEntity(base.offset(6, 6, 15));
+                var cargo = (Container) level.getBlockEntity(base.offset(6, 6, 15));
                 cargo.clearContent();
-                level.setBlock(annex.controller(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                level.setBlock(annex.controller(), Blocks.AIR.defaultBlockState(), 18);
                 try
                 {
                     var revisited = SphereLab.ensure(server, ShipGallery.ensure(server));
                     if (!revisited.equals(annex) || !level.getBlockState(annex.controller()).isAir() || !cargo.isEmpty())
                         throw new AssertionError("Repeat visits must preserve the sphere, empty supplies, and departed" + " controller");
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
             });
         }

@@ -12,6 +12,7 @@ import net.minecraft.nbt.*;
 import net.minecraft.world.phys.Vec3;
 
 import org.joml.Quaterniond;
+import org.joml.Vector3d;
 
 /** Owns persisted state. NBT is retained as a compatible codec, not a replaceable public field. */
 public final class ShipRepository
@@ -244,7 +245,7 @@ public final class ShipRepository
     /** Saves a vessel's place and turn in the simulation, as {@link #pose} reads them. */
     public static void setPose(CompoundTag ship, ScenePose pose)
     {
-        var angles = pose.orientation().getEulerAnglesYXZ(new org.joml.Vector3d());
+        var angles = pose.orientation().getEulerAnglesYXZ(new Vector3d());
         setPosition(ship, pose.position());
         ship.putDouble("simYaw", Math.toDegrees(angles.y));
         ship.putDouble("simPitch", Math.toDegrees(angles.x));

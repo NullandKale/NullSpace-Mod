@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 
@@ -72,7 +73,7 @@ public final class AirFlowParticles
                 {
                     particle.setLifetime(gentle ? 10 : 12);
                     particle.scale(scale);
-                    if (particle instanceof net.minecraft.client.particle.SingleQuadParticle quad)
+                    if (particle instanceof SingleQuadParticle quad)
                         quad.setColor(shade, shade, shade);
                     particles.add(particle);
                 }

@@ -1,9 +1,12 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
+import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.trees.GoldenTrees;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.model.air.SpatialAir;
 import com.nullandkale.nullspace.model.power.PowerBus;
@@ -64,7 +67,7 @@ final class AirSystem
         long flood = System.nanoTime();
         r.atmosphere = Atmosphere.rebuild(seals, r.air, initialize, grid);
         if (System.nanoTime() - flood > 50_000_000L)
-            com.nullandkale.nullspace.NullSpace.LOGGER.info("SYSTEMS air flood over {} cells took {} ms", grid.cells(), (System.nanoTime() - flood) / 1_000_000);
+            NullSpace.LOGGER.info("SYSTEMS air flood over {} cells took {} ms", grid.cells(), (System.nanoTime() - flood) / 1_000_000);
         r.rooms = r.atmosphere.rooms();
         if (r.atmosphere.vented() > 0)
             s.putLong("constructionVented", s.getLongOr("constructionVented", 0) + r.atmosphere.vented());
@@ -115,7 +118,7 @@ final class AirSystem
             }
             catch (RuntimeException failure)
             {
-                com.nullandkale.nullspace.NullSpace.LOGGER.error("The air of {} could not be worked out again", ship.getStringOr("home", ""), failure);
+                NullSpace.LOGGER.error("The air of {} could not be worked out again", ship.getStringOr("home", ""), failure);
                 r.airDirty = true;
             }
         }
@@ -175,7 +178,7 @@ final class AirSystem
                 {
                     int share = ShipAir.supplyShare(level, ship, r, p, power);
                     int output = SpatialAir.output(share);
-                    if (level.getBlockEntity(p) instanceof com.nullandkale.nullspace.content.machine.MachineBlockEntity machine && machine.canisterFilling())
+                    if (level.getBlockEntity(p) instanceof MachineBlockEntity machine && machine.canisterFilling())
                     {
                         machine.fillCanister(5, output);
                         output = 0;
@@ -192,9 +195,9 @@ final class AirSystem
             // A golden apple tree breathes out like an Air Supply at normal power, and needs no power: a hab with a tree has air of its own.
             for (var tree : r.trees)
             {
-                var out = com.nullandkale.nullspace.gameplay.trees.GoldenTrees.outlet(level, tree);
+                var out = GoldenTrees.outlet(level, tree);
                 if (out != null && WorldStore.bounds(ship).contains(out))
-                    supplies.merge(local(ship, out), com.nullandkale.nullspace.model.air.SpatialAir.FULL_OUTPUT, Integer::sum);
+                    supplies.merge(local(ship, out), SpatialAir.FULL_OUTPUT, Integer::sum);
             }
             var occupants = new HashMap<Integer, Integer>();
             for (var p : level.players())

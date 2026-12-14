@@ -8,6 +8,7 @@ import java.util.*;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -106,7 +107,7 @@ public final class StationPiecesGameTest
                 if (next.getX() < lo.getX() || next.getY() < lo.getY() || next.getZ() < lo.getZ() || next.getX() > hi.getX() || next.getY() > hi.getY() || next.getZ() > hi.getZ() || seen.contains(next))
                     continue;
                 var state = blocks.get(next);
-                boolean open = state == null || state.isAir() || state.getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, next).isEmpty() && !(state.getBlock() instanceof DoorBlock);
+                boolean open = state == null || state.isAir() || state.getCollisionShape(EmptyBlockGetter.INSTANCE, next).isEmpty() && !(state.getBlock() instanceof DoorBlock);
                 if (open)
                 {
                     seen.add(next);

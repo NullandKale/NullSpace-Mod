@@ -1,11 +1,13 @@
 package com.nullandkale.nullspace.core.operations;
 
 import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.core.Jitter;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.core.systems.ServerSystems;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import net.minecraft.server.MinecraftServer;
@@ -175,7 +177,7 @@ public final class Operations
     /** Runs {@code then} once every one of the operations has finished, done or failed; at once if they all have. */
     public static void whenAllFinished(List<Operation> operations, Runnable then)
     {
-        var left = new java.util.concurrent.atomic.AtomicInteger(operations.size());
+        var left = new AtomicInteger(operations.size());
         if (operations.isEmpty())
         {
             then.run();
@@ -229,7 +231,7 @@ public final class Operations
             if (turns <= 0 || operation.held())
                 continue;
             // Jitter mode (a focused test run that shakes out hidden timing): now and then an operation is held back a tick, as a busy server would.
-            if (com.nullandkale.nullspace.core.Jitter.skip())
+            if (Jitter.skip())
                 continue;
             OperationKind.Step result;
             // What the step needs that is not finished (an area loading, a save), it waits for: see needs().

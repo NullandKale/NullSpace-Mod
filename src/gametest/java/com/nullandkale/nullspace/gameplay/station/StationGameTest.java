@@ -1,46 +1,79 @@
 package com.nullandkale.nullspace.gameplay.station;
 
+import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.content.machine.MachineMenu;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
+import com.nullandkale.nullspace.gameplay.claims.StationClaims;
 import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
 import com.nullandkale.nullspace.gameplay.docking.Boarding;
 import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
+import com.nullandkale.nullspace.gameplay.docking.DockingTunnel;
 import com.nullandkale.nullspace.gameplay.docking.StationConstruction;
 import com.nullandkale.nullspace.gameplay.navigation.ControllerChecks;
+import com.nullandkale.nullspace.gameplay.navigation.ControllerPackets;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.ownership.Claims;
 import com.nullandkale.nullspace.gameplay.ownership.ShipTitles;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
+import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelPackets;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.model.power.PowerBus;
+import com.nullandkale.nullspace.testing.QueuedServerTests;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestPlayers;
+import com.nullandkale.nullspace.testing.TestPower;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
+import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
+import com.nullandkale.nullspace.worldgen.shipgen.StationGenerator;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
 import com.nullandkale.nullspace.worldgen.stations.StationLayout;
+import com.nullandkale.nullspace.worldgen.stations.StationPlan;
 
 import java.util.*;
+import java.util.function.DoubleSupplier;
+import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
 
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class StationGameTest
@@ -54,59 +87,53 @@ public final class StationGameTest
         var player = survivalPlayer(ctx);
         var at = boardingPoint(level, ship);
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
-        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.STATION_CORE, 2));
-        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(ModBlocks.STATION_CORE));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.STATION_CORE, 2));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(ModBlocks.STATION_CORE));
         // A station is deployed with a lit warp core: one for each station this test starts.
-        player.getInventory().add(new ItemStack(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE, 2));
+        player.getInventory().add(new ItemStack(WarpCores.WARP_CORE, 2));
         var floor = player.blockPosition().below();
-        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false);
-        var existing = WorldStore.get(server).ships().stream().map(t -> ((CompoundTag) t).getStringOr("id", "")).collect(java.util.stream.Collectors.toSet());
+        var hit = new BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false);
+        var existing = WorldStore.get(server).ships().stream().map(t -> ((CompoundTag) t).getStringOr("id", "")).collect(Collectors.toSet());
         try
         {
             ctx.assertTrue(StationDeployment.stationStartTarget(level, floor), "Ordinary hull/floor blocks can start a station");
             ctx.assertTrue(!StationDeployment.stationStartTarget(level, WorldStore.pos(ship, "controller")), "Interactive controllers are excluded");
-            var callback = net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.invoker();
-            callback.interact(player, level, net.minecraft.world.InteractionHand.OFF_HAND, hit);
+            var callback = UseBlockCallback.EVENT.invoker();
+            callback.interact(player, level, InteractionHand.OFF_HAND, hit);
             // Count only this player's stations: other tests add ships to the shared store meanwhile.
             String owner = player.getUUID().toString();
-            java.util.function.LongSupplier started = () -> WorldStore.get(server).ships().stream().map(t -> (CompoundTag) t).filter(t -> !existing.contains(t.getStringOr("id", "")) && t.getStringOr("owner", "").equals(owner)).count();
+            LongSupplier started = () -> WorldStore.get(server).ships().stream().map(t -> (CompoundTag) t).filter(t -> !existing.contains(t.getStringOr("id", "")) && t.getStringOr("owner", "").equals(owner)).count();
             ctx.assertTrue(started.getAsLong() == 0, "Ordinary right click does not start a station");
             player.setShiftKeyDown(true);
-            callback.interact(player, level, net.minecraft.world.InteractionHand.OFF_HAND, hit);
+            callback.interact(player, level, InteractionHand.OFF_HAND, hit);
             ctx.assertTrue(started.getAsLong() == 1, "Shift-right-click on a non-interactive block starts construction");
             ctx.assertTrue(player.getOffhandItem().isEmpty() && player.getMainHandItem().getCount() == 2, "Consume the core in the hand actually used, not another stack");
-            player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.BLOCK_INTERACTION_RANGE).setBaseValue(.1);
+            player.getAttribute(Attributes.BLOCK_INTERACTION_RANGE).setBaseValue(.1);
             player.setXRot(0);
-            ctx.assertTrue(player.pick(player.blockInteractionRange(), 0, false).getType() == net.minecraft.world.phys.HitResult.Type.MISS, "Air interaction fixture targets empty space within reach");
-            net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.invoker().interact(player, level, net.minecraft.world.InteractionHand.MAIN_HAND);
+            ctx.assertTrue(player.pick(player.blockInteractionRange(), 0, false).getType() == HitResult.Type.MISS, "Air interaction fixture targets empty space within reach");
+            UseItemCallback.EVENT.invoker().interact(player, level, InteractionHand.MAIN_HAND);
             ctx.assertTrue(started.getAsLong() == 2 && player.getMainHandItem().getCount() == 1, "Shift-right-click in empty space starts construction and consumes one core");
             ctx.succeed();
         }
         finally
         {
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> !existing.contains(((CompoundTag) t).getStringOr("id", "")) && ((CompoundTag) t).getStringOr("owner", "").equals(player.getUUID().toString()) || t == ship);
+            TestVessels.removeIf(server, t -> !existing.contains(((CompoundTag) t).getStringOr("id", "")) && ((CompoundTag) t).getStringOr("owner", "").equals(player.getUUID().toString()) || t == ship);
         }
     }
 
-    public static net.minecraft.server.level.ServerPlayer survivalPlayer(GameTestHelper ctx)
+    public static ServerPlayer survivalPlayer(GameTestHelper ctx)
     {
         // Each its own name (TestPlayers): crews go by player name, so two players of one name would share a crew.
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("builder"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(ctx.getLevel().getServer(), ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
-        ctx.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-        return player;
+        return TestPlayers.join(ctx, ctx.getLevel(), "builder", GameType.SURVIVAL);
     }
 
     public static void cleanup(ServerLevel level, CompoundTag s)
     {
         // A docked ship's boarding collar stands outside both vessels' bounds: take it down first, or it outlives them.
         if (s.contains("dock"))
-            com.nullandkale.nullspace.gameplay.docking.DockingTunnel.retract(level.getServer(), s.getCompoundOrEmpty("dock"));
-        com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(s.getStringOr("id", "")));
+            DockingTunnel.retract(level.getServer(), s.getCompoundOrEmpty("dock"));
+        TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(s.getStringOr("id", "")));
         for (var pos : BlockPos.betweenClosed(WorldStore.bounds(s).min(), WorldStore.bounds(s).max()))
             if (!level.getBlockState(pos).isAir())
             {
@@ -116,7 +143,7 @@ public final class StationGameTest
         // What hung or stood in the vessel stays behind when its blocks go: an item frame left in an orbit slot blocks every later
         // ship that wants it ("The destination is occupied"), in whichever test runs next in the same server. A generated ship is wider than the
         // box its record gives it, so the sweep reaches well past it (fixtures are at least 128 blocks apart).
-        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(s).box().inflate(40)).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
+        for (var entity : HullEntities.inBox(level, Entity.class, WorldStore.bounds(s).box().inflate(40)).stream().filter(e -> !(e instanceof Player)).toList())
             entity.discard();
     }
 
@@ -137,7 +164,7 @@ public final class StationGameTest
     public static CompoundTag fixture(ServerLevel level, boolean ship)
     {
         var server = level.getServer();
-        var base = level.dimension().equals(TravelService.SPACE) ? com.nullandkale.nullspace.testing.TestPlaces.space(server, 64, 64) : com.nullandkale.nullspace.testing.TestPlaces.ground(server, 96);
+        var base = level.dimension().equals(TravelService.SPACE) ? TestPlaces.space(server, 64, 64) : TestPlaces.ground(server, 96);
         return fixtureAt(level, base, ship);
     }
 
@@ -152,9 +179,9 @@ public final class StationGameTest
     {
         // The lane must stay inside the local space's reach (8192 blocks from its centre): docking routes may not leave it, and lanes further out found no
         // approach at all (QueuedServerTests.laneHeight).
-        double height = com.nullandkale.nullspace.testing.QueuedServerTests.laneHeight(ctx);
-        com.nullandkale.nullspace.testing.TestPlaces.sceneAt(vessel, SceneService.pose(vessel).position().add(0, height, 0));
-        com.nullandkale.nullspace.NullSpace.LOGGER.info("Test lane at height {} for {} ({})", height, vessel.getStringOr("home", "vessel"), vessel.getStringOr("id", ""));
+        double height = QueuedServerTests.laneHeight(ctx);
+        TestPlaces.sceneAt(vessel, SceneService.pose(vessel).position().add(0, height, 0));
+        NullSpace.LOGGER.info("Test lane at height {} for {} ({})", height, vessel.getStringOr("home", "vessel"), vessel.getStringOr("id", ""));
         return vessel;
     }
 
@@ -179,8 +206,8 @@ public final class StationGameTest
         s.putString("kind", ship ? "ship" : "station");
         s.putString("access", "public");
         s.put("crew", new ListTag());
-        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(s, ship ? -2800 : -3000, -2800);
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), s);
+        TestPlaces.sceneXZ(s, ship ? -2800 : -3000, -2800);
+        TestVessels.add(level.getServer(), s);
         for (var e : plan.blocks().entrySet())
             level.setBlock(base.offset(e.getKey()), e.getValue(), 18);
         for (var e : plan.blocks().entrySet())
@@ -234,7 +261,7 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var base = TestPlaces.space(ctx.getLevel().getServer(), 96);
         var ship = fixtureAt(ctx, level, base, true);
         var player = survivalPlayer(ctx);
         var at = boardingPoint(level, ship);
@@ -253,8 +280,8 @@ public final class StationGameTest
             replacement.getCompoundOrEmpty("systems").putIntArray("air", air);
             // Publish a new authoritative record, just as recovery does, so no cached air can mask the
             // check.
-            com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
-            com.nullandkale.nullspace.testing.TestVessels.add(server, replacement);
+            TestVessels.remove(server, ship);
+            TestVessels.add(server, replacement);
             var low = DockingManeuver.readiness(player, replacement);
             ctx.assertTrue(!low.ready() && low.message().contains("is aboard") && low.message().contains("10%") && low.message().contains(player.getPlainTextName()), "An aboard player gets an exact oxygen diagnostic");
             air[Atmosphere.index(eye.getX(), eye.getY(), eye.getZ())] = Atmosphere.FULL;
@@ -275,7 +302,7 @@ public final class StationGameTest
     public void waypointHasPoweredAirlocksAndConnectedDoorGraph(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var s = fixtureAt(ctx, level, base, false);
         try
         {
@@ -298,7 +325,7 @@ public final class StationGameTest
             {
                 DockingPorts.readPort(level, s, ports.getFirst().controller(), true);
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -319,7 +346,7 @@ public final class StationGameTest
     public void stationPermissionsAndTerminalActionsAreServerOwned(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var s = fixtureAt(ctx, level, base, false);
         var p = ctx.makeMockServerPlayerInLevel();
         var other = ctx.makeMockServerPlayerInLevel();
@@ -336,7 +363,7 @@ public final class StationGameTest
             {
                 ComputerTerminal.authorize(other, new TerminalPackets.Request(open.session(), ComputerTerminal.Action.STATION_DESIGN, "rivet", ""));
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -350,7 +377,7 @@ public final class StationGameTest
             {
                 ComputerTerminal.authorize(p, new TerminalPackets.Request(open.session(), ComputerTerminal.Action.LAUNCH, "", ""));
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -366,9 +393,9 @@ public final class StationGameTest
             ctx.assertTrue(StationAccess.useDoor(other, bulkhead) && ShipDoors.open(level.getBlockState(bulkhead)), "Ordinary station iron doors operate directly without buttons");
             ShipDoors.setOpen(level, bulkhead, false);
             // One empty-handed click arrives once per hand; the door must end open, not toggle twice.
-            var click = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(bulkhead), net.minecraft.core.Direction.UP, bulkhead, false);
-            for (var hand : net.minecraft.world.InteractionHand.values())
-                net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.invoker().interact(other, level, hand, click);
+            var click = new BlockHitResult(Vec3.atCenterOf(bulkhead), Direction.UP, bulkhead, false);
+            for (var hand : InteractionHand.values())
+                UseBlockCallback.EVENT.invoker().interact(other, level, hand, click);
             ctx.assertTrue(ShipDoors.open(level.getBlockState(bulkhead)), "A click that reaches both hands leaves an iron station door open");
             ShipDoors.setOpen(level, bulkhead, false);
             var visitor = new CompoundTag();
@@ -409,7 +436,7 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var origin = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var origin = TestPlaces.ground(ctx, 96);
         var a = new BlockPos(origin.getX(), 96, origin.getZ());
         var b = a.offset(512, 0, 0);
         var ship = fixtureAt(ctx, level, a, true);
@@ -459,7 +486,7 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var wreck = derelict(level, com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96));
+        var wreck = derelict(level, TestPlaces.space(ctx.getLevel().getServer(), 96));
         var p = survivalPlayer(ctx);
         try
         {
@@ -501,7 +528,7 @@ public final class StationGameTest
 
     private static CompoundTag encounterFixture(ServerLevel level, BlockPos base, int kind)
     {
-        var plan = com.nullandkale.nullspace.worldgen.encounters.EncounterSites.plan(kind, 77);
+        var plan = EncounterSites.plan(kind, 77);
         var station = new CompoundTag();
         station.putString("id", UUID.randomUUID().toString());
         station.putString("dimension", level.dimension().identifier().toString());
@@ -513,8 +540,8 @@ public final class StationGameTest
         station.putString("access", "public");
         station.putBoolean("worldGenerated", true);
         station.putBoolean("salvage", true);
-        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(station, -3000, -2800);
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), station);
+        TestPlaces.sceneXZ(station, -3000, -2800);
+        TestVessels.add(level.getServer(), station);
         for (var entry : plan.blocks().entrySet())
             level.setBlock(base.offset(entry.getKey()), entry.getValue(), 18);
         SystemsUpgrade.upgrade(level, station);
@@ -528,7 +555,7 @@ public final class StationGameTest
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
         for (int kind = 0; kind < 4; kind++)
         {
-            var station = encounterFixture(ctx, level, com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96), kind);
+            var station = encounterFixture(ctx, level, TestPlaces.space(ctx.getLevel().getServer(), 96), kind);
             try
             {
                 var ports = DockingPorts.ports(level, station);
@@ -548,7 +575,7 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var origin = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var origin = TestPlaces.ground(ctx, 96);
         var a = new BlockPos(origin.getX(), 96, origin.getZ());
         var b = a.offset(512, 0, 0);
         var ship = fixtureAt(ctx, level, a, true);
@@ -568,7 +595,7 @@ public final class StationGameTest
             {
                 DockingPorts.readPort(level, station, target.controller(), true);
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -595,12 +622,12 @@ public final class StationGameTest
             DockingService.action(p, current, source.controller(), "DOCK_BOARD");
             var intent = (CompoundTag) WorldStore.get(server).list("stationBoarding").stream().filter(t -> ((CompoundTag) t).getStringOr("player", "").equals(p.getUUID().toString())).findFirst().orElseThrow();
             Boarding.ready(p, new TravelPackets.Ready(UUID.fromString(intent.getStringOr("token", "")), false));
-            TestWaits.onPhase(ctx, com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
+            TestWaits.onPhase(ctx, Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
             {
                 ctx.assertTrue(WorldStore.bounds(station).contains(p.blockPosition()), "Passenger boards actual station blocks");
                 ctx.assertTrue(FlightDynamics.rotate(SceneService.pose(station).orientation(), p.getLookAngle()).distanceTo(outboundLook) < 3e-4, "Boarding keeps the passenger looking through the dock, including their head" + " tilt");
                 Boarding.ready(p, new TravelPackets.Ready(UUID.fromString(intent.getStringOr("token", "")), true));
-                TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
+                TestWaits.after(ctx, List.of(() -> Boarding.boardingOf(server, p.getUUID())), () ->
                 {
                     ctx.assertTrue(p.getInventory().countItem(Items.DIAMOND) == 7, "Boarding preserves inventory exactly once");
                     var dest = target.anchors().getFirst();
@@ -611,15 +638,15 @@ public final class StationGameTest
                     DockingService.action(p, WorldStore.get(server).repository().find(station.getStringOr("id", "")), target.controller(), "DOCK_BOARD");
                     var back = (CompoundTag) WorldStore.get(server).list("stationBoarding").stream().filter(t -> ((CompoundTag) t).getStringOr("player", "").equals(p.getUUID().toString())).findFirst().orElseThrow();
                     Boarding.ready(p, new TravelPackets.Ready(UUID.fromString(back.getStringOr("token", "")), false));
-                    TestWaits.onPhase(ctx, com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
+                    TestWaits.onPhase(ctx, Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
                     {
                         ctx.assertTrue(WorldStore.bounds(ship).contains(p.blockPosition()), "Return boards the original ship");
                         ctx.assertTrue(FlightDynamics.rotate(SceneService.pose(current).orientation(), p.getLookAngle()).distanceTo(returnLook) < 3e-4, "Returning preserves the view in the original ship's frame too");
                         Boarding.ready(p, new TravelPackets.Ready(UUID.fromString(back.getStringOr("token", "")), true));
-                        TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
+                        TestWaits.after(ctx, List.of(() -> Boarding.boardingOf(server, p.getUUID())), () ->
                         {
                             var unpoweredTarget = WorldStore.get(server).repository().find(station.getStringOr("id", ""));
-                            com.nullandkale.nullspace.testing.TestPower.blackout(unpoweredTarget);
+                            TestPower.blackout(unpoweredTarget);
                             ShipSystems.stepNow(level, unpoweredTarget);
                             ctx.assertTrue(ShipSystems.power(level, unpoweredTarget, PowerBus.System.CONTROLS) == 0, "The target is unpowered before departure");
                             DockingService.action(p, WorldStore.get(server).repository().find(ship.getStringOr("id", "")), WorldStore.pos(ship, "controller"), "DOCK_UNDOCK");
@@ -657,9 +684,9 @@ public final class StationGameTest
         Runnable[] poll = {null};
         poll[0] = () ->
         {
-            if (!StationAccess.ready(station) || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, id))
+            if (!StationAccess.ready(station) || BuildJournal.pending(server, id))
             {
-                TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
+                TestWaits.after(ctx, () -> poll[0].run(), () -> StationBuilds.begin(server, station), () -> BuildJournal.savingOf(server, id));
                 return;
             }
             try
@@ -687,7 +714,7 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var base = TestPlaces.space(ctx.getLevel().getServer(), 96);
         var ship = fixtureAt(ctx, level, base, true);
         var station = fixtureAt(ctx, level, base.offset(512, 0, 0), false);
         var p = ctx.makeMockServerPlayerInLevel();
@@ -697,7 +724,7 @@ public final class StationGameTest
         var port = target.controller().subtract(WorldStore.pos(station, "base"));
         DockingManeuver.request(p, ship, station.getStringOr("id", ""), port);
         var first = DockingManeuver.begin(server, ship).orElseThrow();
-        java.util.function.DoubleSupplier distance = () -> SceneService.pose(ship).toUniverse(new Vec3(16, 16, 16)).distanceTo(SceneService.pose(station).toUniverse(new Vec3(16, 16, 16)));
+        DoubleSupplier distance = () -> SceneService.pose(ship).toUniverse(new Vec3(16, 16, 16)).distanceTo(SceneService.pose(station).toUniverse(new Vec3(16, 16, 16)));
         // Cancelled on its final approach, close in, and asked for again at once: the new maneuver clamps. Nothing here counts ticks.
         TestWaits.until(ctx, () -> first.finished() || ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CONNECTING") && distance.getAsDouble() < 50, () ->
         {
@@ -716,75 +743,83 @@ public final class StationGameTest
         });
     }
 
-    @GameTest(maxTicks = 120)
+    @GameTest(maxTicks = 300)
     public void mobileShipDockingRequiresConsentAndRejectsReservationRaces(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var base = TestPlaces.space(ctx.getLevel().getServer(), 96);
         var a = fixtureAt(ctx, level, base, true);
         var b = fixtureAt(ctx, level, base.offset(512, 0, 0), true);
         var c = fixtureAt(ctx, level, base.offset(1024, 0, 0), true);
-        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(b, -3000, SceneService.pose(b).position().z);
-        com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(c, -2600, SceneService.pose(c).position().z);
+        TestPlaces.sceneXZ(b, -3000, SceneService.pose(b).position().z);
+        TestPlaces.sceneXZ(c, -2600, SceneService.pose(c).position().z);
         var pa = ctx.makeMockServerPlayerInLevel();
         var pb = ctx.makeMockServerPlayerInLevel();
         var pc = ctx.makeMockServerPlayerInLevel();
         var players = List.of(pa, pb, pc);
         var ships = List.of(a, b, c);
-        try
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                var point = boardingPoint(level, ships.get(i));
-                players.get(i).teleportTo(level, point.x, point.y, point.z, Set.of(), 0, 0, true);
-            }
-            var port = DockingPorts.firstPort(level, b).controller().subtract(WorldStore.pos(b, "base"));
-            DockingManeuver.request(pa, a, b.getStringOr("id", ""), port);
-            ctx.assertTrue(a.getCompoundOrEmpty("dock").getStringOr("state", "").equals("WAITING_CONSENT"), "Approach never starts before another vessel accepts");
-            boolean rejected = false;
-            try
-            {
-                DockingManeuver.request(pc, c, b.getStringOr("id", ""), port);
-            }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
-            {
-                throw loading;
-            }
-            catch (IllegalArgumentException expected)
-            {
-                rejected = true;
-            }
-            ctx.assertTrue(rejected, "One berth cannot be reserved by two vessels");
-            var helm = WorldStore.pos(b, "controller");
-            var session = ComputerTerminal.issue(pb, helm, "Incoming request", "docks", "0");
-            ComputerTerminal.authorize(pb, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.DOCK_ACCEPT, "", ""));
-            DockingService.action(pb, b, helm, "DOCK_ACCEPT");
-            ctx.assertTrue(a.getCompoundOrEmpty("dock").getStringOr("state", "").equals("APPROACHING"), "Target crew can accept from the helm without entering the locked airlock");
-            DockingService.action(pa, a, WorldStore.pos(a, "controller"), "DOCK_CANCEL");
-            ctx.assertTrue(!a.contains("dock") && !b.contains("dock") && b.getCompoundOrEmpty("dockLinks").isEmpty(), "Cancellation releases both movement and berth reservations");
-            ctx.succeed();
-        }
-        finally
+        TestWaits.onFinish(ctx, () ->
         {
             players.forEach(server.getPlayerList()::remove);
             ships.forEach(s -> cleanup(level, s));
+        });
+        for (int i = 0; i < 3; i++)
+        {
+            var point = boardingPoint(level, ships.get(i));
+            players.get(i).teleportTo(level, point.x, point.y, point.z, Set.of(), 0, 0, true);
         }
+        var port = DockingPorts.firstPort(level, b).controller().subtract(WorldStore.pos(b, "base"));
+        DockingManeuver.request(pa, a, b.getStringOr("id", ""), port);
+        ctx.assertTrue(a.getCompoundOrEmpty("dock").getStringOr("state", "").equals("WAITING_CONSENT"), "Approach never starts before another vessel accepts");
+        // In the December 12 playtest a request locked the other ship where it was, and its helm had no way to answer.
+        ctx.assertTrue(!DockingService.motionLocked(b), "A request never stops the ship it is made to: its crew can still fly, launch or leave");
+        var helm = WorldStore.pos(b, "controller");
+        ctx.assertTrue(ControllerChecks.reason(pb, b, null, ShipControl.Action.ACCEPT).isEmpty(), "The other ship's helm offers Allow docking: " + ControllerChecks.reason(pb, b, null, ShipControl.Action.ACCEPT));
+        boolean rejected = false;
+        try
+        {
+            DockingManeuver.request(pc, c, b.getStringOr("id", ""), port);
+        }
+        catch (NotReady loading)
+        {
+            throw loading;
+        }
+        catch (IllegalArgumentException expected)
+        {
+            rejected = true;
+        }
+        ctx.assertTrue(rejected, "One berth cannot be reserved by two vessels");
+        var view = ShipControl.open(pb, helm, "Incoming request");
+        String accepted = ShipControl.input(pb, new ControllerPackets.Input(view.session(), ShipControl.Action.ACCEPT, ""));
+        ctx.assertTrue(a.getCompoundOrEmpty("dock").getStringOr("state", "").equals("APPROACHING"), "Target crew accept from the helm: " + accepted);
+        ctx.assertTrue(DockingService.motionLocked(b), "Once it has accepted, the other ship holds still for the docking");
+        DockingService.action(pa, a, WorldStore.pos(a, "controller"), "DOCK_CANCEL");
+        ctx.assertTrue(!a.contains("dock") && !b.contains("dock") && b.getCompoundOrEmpty("dockLinks").isEmpty(), "Cancellation releases both movement and berth reservations");
+        // A ship that moves off while a request waits ends the request, and the requester is free again.
+        DockingManeuver.request(pa, a, b.getStringOr("id", ""), port);
+        ctx.assertTrue(a.getCompoundOrEmpty("dock").getStringOr("state", "").equals("WAITING_CONSENT"), "A second request waits for consent again");
+        b.putDouble("simVX", 3);
+        TestWaits.until(ctx, () -> !a.contains("dock"), () ->
+        {
+            ctx.assertTrue(b.getCompoundOrEmpty("dockLinks").isEmpty() && !b.contains("dock"), "The moving ship's berth is free again");
+            ctx.succeed();
+        });
     }
 
     /**
      * Claims a test's station for a player as deploying does: a lit warp core is its heart. The core stands in the station's top corner, out in the vacuum,
      * so its beam holds no air and nothing comes through it.
      */
-    public static void claim(ServerLevel level, CompoundTag s, net.minecraft.server.level.ServerPlayer p)
+    public static void claim(ServerLevel level, CompoundTag s, ServerPlayer p)
     {
         var core = WorldStore.pos(s, "base").offset(0, s.getIntOr("height", 32) - 2, 0);
-        level.setBlock(core, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState(), 18);
-        com.nullandkale.nullspace.gameplay.claims.StationClaims.hold(level.getServer(), s, p, core);
+        level.setBlock(core, WarpCores.WARP_CORE.defaultBlockState(), 18);
+        StationClaims.hold(level.getServer(), s, p, core);
     }
 
     /** Whether a local position stands over a planned room's floor plan. */
-    private static boolean over(com.nullandkale.nullspace.worldgen.stations.StationPlan.Room room, BlockPos local)
+    private static boolean over(StationPlan.Room room, BlockPos local)
     {
         var o = room.outer();
         return local.getX() >= o.x0() && local.getX() <= o.x1() && local.getZ() >= o.z0() && local.getZ() <= o.z1();
@@ -795,24 +830,24 @@ public final class StationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var base = TestPlaces.space(ctx.getLevel().getServer(), 96);
         var ship = fixtureAt(ctx, level, base, true);
         var p = survivalPlayer(ctx);
         var start = boardingPoint(level, ship);
         p.teleportTo(level, start.x, start.y, start.z, Set.of(), 0, 0, true);
-        p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        p.setGameMode(GameType.SURVIVAL);
         p.getInventory().add(new ItemStack(ModBlocks.STATION_CORE));
         p.getInventory().add(new ItemStack(ModBlocks.STATION_MODULE, 8));
-        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
-        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(ModBlocks.CHEST));
-        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, new ItemStack(ModBlocks.LEGS));
-        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new ItemStack(ModBlocks.BOOTS));
+        p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
+        p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(ModBlocks.CHEST));
+        p.setItemSlot(EquipmentSlot.LEGS, new ItemStack(ModBlocks.LEGS));
+        p.setItemSlot(EquipmentSlot.FEET, new ItemStack(ModBlocks.BOOTS));
         boolean refused = false;
         try
         {
             StationDeployment.start(p, ship);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -821,14 +856,14 @@ public final class StationGameTest
             refused = expected.getMessage().contains("Warp Core");
         }
         ctx.assertTrue(refused && p.getInventory().countItem(ModBlocks.STATION_CORE.asItem()) == 1, "A station is not deployed without a lit warp core, and its Station Core is kept");
-        p.getInventory().add(new ItemStack(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE));
+        p.getInventory().add(new ItemStack(WarpCores.WARP_CORE));
         var station = StationDeployment.start(p, ship);
-        ctx.assertTrue(p.getInventory().countItem(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.asItem()) == 0 && station.getStringOr("owner", "").equals(p.getUUID().toString()) && station.contains("heart"), "Deploying takes the lit warp core, and the station is the deployer's from its first block");
+        ctx.assertTrue(p.getInventory().countItem(WarpCores.WARP_CORE.asItem()) == 0 && station.getStringOr("owner", "").equals(p.getUUID().toString()) && station.contains("heart"), "Deploying takes the lit warp core, and the station is the deployer's from its first block");
         var source = DockingPorts.firstPort(level, ship);
         // The foundation is built first; the ship's construction dock is made when it is done, and then flown.
-        TestWaits.after(ctx, java.util.List.of(() -> StationBuilds.begin(server, station), () -> DockingManeuver.begin(server, ship)), () ->
+        TestWaits.after(ctx, List.of(() -> StationBuilds.begin(server, station), () -> DockingManeuver.begin(server, ship)), () ->
         {
-            ctx.assertTrue(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(level.getBlockState(WorldStore.pos(station, "heart"))) && com.nullandkale.nullspace.gameplay.claims.ShipClaims.claimed(server, station), "The platform carries the lit warp core, the heart of the deployer's claim");
+            ctx.assertTrue(WarpCores.lit(level.getBlockState(WorldStore.pos(station, "heart"))) && ShipClaims.claimed(server, station), "The platform carries the lit warp core, the heart of the deployer's claim");
             ctx.assertTrue(ship.getCompoundOrEmpty("dock").getStringOr("state", "").equals("CLAMPED"), "Construction berth captures automatically: " + ship.getStringOr("flightStatus", ""));
             var anchor = source.anchors().getFirst();
             p.teleportTo(anchor.getX() + .5, anchor.getY(), anchor.getZ() + .5);
@@ -836,11 +871,11 @@ public final class StationGameTest
             var intent = (CompoundTag) WorldStore.get(server).list("stationBoarding").stream().filter(t -> ((CompoundTag) t).getStringOr("player", "").equals(p.getUUID().toString())).findFirst().orElseThrow();
             var token = UUID.fromString(intent.getStringOr("token", ""));
             Boarding.ready(p, new TravelPackets.Ready(token, false));
-            TestWaits.onPhase(ctx, com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
+            TestWaits.onPhase(ctx, Boarding.boardingOf(server, p.getUUID()).orElseThrow(), "COMMITTED", () ->
             {
                 ctx.assertTrue(WorldStore.bounds(station).contains(p.blockPosition()) && StationConstruction.constructionAir(p, station), "Suited builder reaches the real platform with finite ship oxygen");
                 Boarding.ready(p, new TravelPackets.Ready(token, true));
-                TestWaits.after(ctx, java.util.List.of(() -> com.nullandkale.nullspace.gameplay.docking.Boarding.boardingOf(server, p.getUUID())), () ->
+                TestWaits.after(ctx, List.of(() -> Boarding.boardingOf(server, p.getUUID())), () ->
                 {
                     StationPlans.choose(p, station, "rivet");
                     TestWaits.after(ctx, () ->
@@ -855,8 +890,8 @@ public final class StationGameTest
                             var hall = first.getFirst();
                             var stationBase = WorldStore.pos(station, "base");
                             ctx.assertTrue(level.getBlockState(WorldStore.pos(station, "controller")).is(ModBlocks.STATION_CORE) && WorldStore.pos(station, "controller").equals(stationBase.offset(planned.blocks().core())), "The Station Core moves into the arrival hall");
-                            ctx.assertTrue(com.nullandkale.nullspace.gameplay.warpcore.WarpCores.lit(level.getBlockState(WorldStore.pos(station, "heart"))) && over(hall, WorldStore.pos(station, "heart").subtract(stationBase)), "The warp core moves into the arrival hall and stays the claim's heart");
-                            ctx.assertTrue(level.getBlockState(stationBase.offset(StationBlueprint.DEPLOYED_CORE)).isAir() && level.getBlockState(stationBase.offset(6, com.nullandkale.nullspace.worldgen.shipgen.StationGenerator.BASE, 6)).isAir(), "The platform is taken away");
+                            ctx.assertTrue(WarpCores.lit(level.getBlockState(WorldStore.pos(station, "heart"))) && over(hall, WorldStore.pos(station, "heart").subtract(stationBase)), "The warp core moves into the arrival hall and stays the claim's heart");
+                            ctx.assertTrue(level.getBlockState(stationBase.offset(StationBlueprint.DEPLOYED_CORE)).isAir() && level.getBlockState(stationBase.offset(6, StationGenerator.BASE, 6)).isAir(), "The platform is taken away");
                             ctx.assertTrue(over(hall, p.blockPosition().subtract(stationBase)), "Whoever stood on the platform is brought into the hall");
                             var next = StationPlans.next(station, planned);
                             ctx.assertTrue(!next.isEmpty(), "Rooms that join the hall can be built next");
@@ -893,19 +928,19 @@ public final class StationGameTest
      * docked ship's tunnel; the build's operation and the save that releases it are waited for by name, and the tunnel is put back by the docked ship's
      * maneuver on the docking system's pass, after which its own build and save are waited for the same way.
      */
-    private static void whenIdle(GameTestHelper ctx, net.minecraft.server.MinecraftServer server, CompoundTag station, Runnable then)
+    private static void whenIdle(GameTestHelper ctx, MinecraftServer server, CompoundTag station, Runnable then)
     {
         String id = station.getStringOr("id", "");
-        if (StationAccess.ready(station) && !station.contains("dock") && !com.nullandkale.nullspace.gameplay.travel.TransferLocks.busy(server, station))
+        if (StationAccess.ready(station) && !station.contains("dock") && !TransferLocks.busy(server, station))
         {
             then.run();
             return;
         }
-        TestWaits.describing(ctx, () -> "the station taking another module: ready " + StationAccess.ready(station) + ", dock " + station.contains("dock") + ", busy " + com.nullandkale.nullspace.gameplay.travel.TransferLocks.busy(server, station));
+        TestWaits.describing(ctx, () -> "the station taking another module: ready " + StationAccess.ready(station) + ", dock " + station.contains("dock") + ", busy " + TransferLocks.busy(server, station));
         var build = StationBuilds.begin(server, station);
-        var saving = com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id);
+        var saving = BuildJournal.savingOf(server, id);
         if (build.isPresent() || saving.isPresent())
-            TestWaits.after(ctx, () -> whenIdle(ctx, server, station, then), () -> build, () -> com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, id));
+            TestWaits.after(ctx, () -> whenIdle(ctx, server, station, then), () -> build, () -> BuildJournal.savingOf(server, id));
         else
             TestWaits.nextPass(ctx, "docking", () -> whenIdle(ctx, server, station, then));
     }

@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.rocks;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.dev.SphereLab;
 import com.nullandkale.nullspace.gameplay.combat.ShipCombat;
@@ -9,11 +10,14 @@ import com.nullandkale.nullspace.gameplay.farms.FarmMachines;
 import com.nullandkale.nullspace.gameplay.farms.FarmStop;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
+import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
+import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.model.space.BrokenRocks;
 import com.nullandkale.nullspace.model.space.SpaceDefinition;
@@ -23,12 +27,16 @@ import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
 import java.util.function.DoublePredicate;
+import java.util.stream.IntStream;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -42,6 +50,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -78,7 +87,7 @@ public final class RockMiningGameTest
         ship.putDouble("simYaw", 0);
         ship.put("crew", new ListTag());
         TestVessels.add(store, ship);
-        level.setBlock(scoop(base), FarmBlocks.CARGO_SCOOP.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(scoop(base), FarmBlocks.DRONE_BAY.defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(scoop(base).above(), Blocks.CHEST.defaultBlockState(), Block.UPDATE_ALL);
         if (armed)
         {
@@ -154,7 +163,7 @@ public final class RockMiningGameTest
         {
             return ShipCombat.fire(player, controller);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -162,7 +171,7 @@ public final class RockMiningGameTest
         {
             // What the refusal saw: the ship the controller resolves to, and its power, against the test's own record.
             var level = (ServerLevel) player.level();
-            var owner = com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology.find(level, controller).ship();
+            var owner = ShipTopology.find(level, controller).ship();
             throw new IllegalStateException(refused.getMessage() + " on tick " + level.getGameTime() + ": the test's ship " + power(level, ship) + "; the controller's " + (owner == ship ? "is the same record" : power(level, owner)), refused);
         }
     }
@@ -173,7 +182,7 @@ public final class RockMiningGameTest
             return "none";
         var machines = new TreeMap<String, Integer>();
         for (var at : ShipSystems.equipment(level, ship))
-            machines.merge(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()).getPath(), 1, Integer::sum);
+            machines.merge(BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()).getPath(), 1, Integer::sum);
         // The battery the fixture places, beside the generator.
         int stored = ShipSystems.enabled(ship) ? ShipSystems.deviceEnergy(ship, WorldStore.pos(ship, "base").offset(15, 5, 21)) : 0;
         return ship.getStringOr("id", "") + " (systems " + ShipSystems.enabled(ship) + ", controls " + ShipSystems.power(level, ship, PowerBus.System.CONTROLS) + ", air " + ShipSystems.power(level, ship, PowerBus.System.AIR) + ", weapons " + ShipSystems.power(level, ship, PowerBus.System.WEAPONS) + ", machines " + machines + ", fuel " + FuelSystem.available(level, ship) + ", battery " + stored + ")";
@@ -222,7 +231,7 @@ public final class RockMiningGameTest
             ctx.assertTrue(contents(chest).equals(plus(Map.of(), held)), "The chest holds what the rock held: " + contents(chest) + ", expected " + held);
             ctx.assertTrue(broken(server, zone, small), "The rock is broken");
             ctx.assertTrue(SceneCatalog.region(server, zone).getLongOr("revision", 0) == revision + 1, "Breaking it raised the region's revision, so viewers are sent the change");
-            var muzzle = com.nullandkale.nullspace.gameplay.scene.SceneService.pose(ship).toUniverse(MUZZLE);
+            var muzzle = SceneService.pose(ship).toUniverse(MUZZLE);
             var after = Rocks.trace(server, zone, muzzle, new Vec3(1, 0, 0), 200);
             ctx.assertTrue(after.isEmpty() || after.get().index() != small, "A shot passes where the broken rock was");
 
@@ -262,9 +271,9 @@ public final class RockMiningGameTest
                 for (int index : List.of(small, big, far, full))
                     ctx.assertTrue(Arrays.stream(savedBroken).anyMatch(i -> i == index), "The saved region has rock " + index + " broken: " + Arrays.toString(savedBroken));
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
 
             // When their time comes the rocks are back, read as the region is read; the shot meets the small one again.
@@ -331,9 +340,9 @@ public final class RockMiningGameTest
         TestWaits.loaded(ctx, () ->
         {
             var at = scoop(base);
-            var bay = (CargoScoopBlockEntity) level.getBlockEntity(at);
+            var bay = (DroneBayBlockEntity) level.getBlockEntity(at);
             // Walled in on every side, its drones have no way out.
-            var sides = new EnumMap<Direction, net.minecraft.world.level.block.state.BlockState>(Direction.class);
+            var sides = new EnumMap<Direction, BlockState>(Direction.class);
             for (var side : Direction.values())
             {
                 sides.put(side, level.getBlockState(at.relative(side)));
@@ -360,8 +369,8 @@ public final class RockMiningGameTest
             station.putString("localSpace", zone);
             TestVessels.add(server, station);
             var stationBay = stationBase.offset(2, 1, 2);
-            level.setBlock(stationBay, FarmBlocks.CARGO_SCOOP.defaultBlockState(), Block.UPDATE_ALL);
-            var stationProblem = ((CargoScoopBlockEntity) level.getBlockEntity(stationBay)).problem(level);
+            level.setBlock(stationBay, FarmBlocks.DRONE_BAY.defaultBlockState(), Block.UPDATE_ALL);
+            var stationProblem = ((DroneBayBlockEntity) level.getBlockEntity(stationBay)).problem(level);
             ctx.assertTrue(stationProblem != FarmStop.NOBODY_ABOARD && stationProblem != FarmStop.NOT_ABOARD && stationProblem != FarmStop.SEALED_IN, "A station's bay mines with nobody aboard: " + stationProblem);
             level.setBlock(stationBay, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             TestVessels.remove(server, station);
@@ -374,16 +383,16 @@ public final class RockMiningGameTest
             ctx.assertTrue(bay.problem(level) == null, "With a chest beside it, it can work: " + bay.problem(level));
             // A bay on the ground has no rocks to mine.
             var ground = TestPlaces.ground(ctx, 0).above(2);
-            ctx.getLevel().setBlock(ground, FarmBlocks.CARGO_SCOOP.defaultBlockState(), Block.UPDATE_ALL);
-            var grounded = (CargoScoopBlockEntity) ctx.getLevel().getBlockEntity(ground);
+            ctx.getLevel().setBlock(ground, FarmBlocks.DRONE_BAY.defaultBlockState(), Block.UPDATE_ALL);
+            var grounded = (DroneBayBlockEntity) ctx.getLevel().getBlockEntity(ground);
             ctx.assertTrue(grounded.problem(ctx.getLevel()) == FarmStop.NOT_ABOARD, "A bay off a ship says to build it into one: " + grounded.problem(ctx.getLevel()));
             ctx.getLevel().setBlock(ground, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             ctx.assertTrue(FarmMachines.record(ctx.getLevel(), ground).isEmpty(), "and broken, it leaves no record");
 
             // What the cannon broke 30 blocks off is fetched by the first drone out; the second goes to the nearest rock.
-            String address = com.nullandkale.nullspace.model.galaxy.LocalSpaces.address(ship);
-            var bayAt = com.nullandkale.nullspace.gameplay.scene.SceneService.pose(ship).toUniverse(Vec3.atCenterOf(at).subtract(base.getX(), base.getY(), base.getZ()));
-            var collected = CargoScoopBlockEntity.collect(level, ship, List.of(new ItemStack(Items.IRON_INGOT, 3)), bayAt.add(30, 0, 0));
+            String address = LocalSpaces.address(ship);
+            var bayAt = SceneService.pose(ship).toUniverse(Vec3.atCenterOf(at).subtract(base.getX(), base.getY(), base.getZ()));
+            var collected = DroneBayBlockEntity.collect(level, ship, List.of(new ItemStack(Items.IRON_INGOT, 3)), bayAt.add(30, 0, 0));
             ctx.assertTrue(collected.fetched() && collected.lost().isEmpty(), "A bay with drones and a way out sends one to fetch it: " + collected);
             int first = Rocks.nearest(server, address, bayAt, Rocks.REACH, index -> false).orElseThrow();
             var firstHeld = Rocks.held(server, address, first);
@@ -400,7 +409,7 @@ public final class RockMiningGameTest
                     ctx.assertTrue(bay.status() == FarmStop.NO_MINERS, "Its screen says why");
                     ctx.assertTrue(bay.dronesOut() == 0, "Every drone is home");
                     long now = level.getGameTime();
-                    ctx.assertTrue(java.util.stream.IntStream.range(0, rocks.size()).noneMatch(index -> Rocks.claimed(server, address, index, now)), "No rock stays claimed by a drone that went home");
+                    ctx.assertTrue(IntStream.range(0, rocks.size()).noneMatch(index -> Rocks.claimed(server, address, index, now)), "No rock stays claimed by a drone that went home");
                     ctx.assertTrue(FarmMachines.ticketed(level, at).isEmpty(), "A stopped bay holds no ticket");
                     ctx.succeed();
                 });

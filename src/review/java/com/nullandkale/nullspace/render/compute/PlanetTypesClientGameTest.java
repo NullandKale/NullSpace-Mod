@@ -16,6 +16,7 @@ import java.util.Set;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -120,7 +121,7 @@ public final class PlanetTypesClientGameTest implements FabricClientGameTest
     }
 
     /** The planet seen from space, coloured by its biome map, with the atmosphere the chart gives its type. */
-    private static void orbit(net.minecraft.client.Minecraft mc, String type, GalaxyPlan.Body body, String dimension)
+    private static void orbit(Minecraft mc, String type, GalaxyPlan.Body body, String dimension)
     {
         String id = "review:" + type;
         GroundTextures.bodyMap(id, dimension);

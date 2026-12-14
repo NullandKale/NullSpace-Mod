@@ -8,6 +8,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+
 /**
  * What a Synth block keeps: its patch, whether its loop is playing, and the redstone signal it last saw. It can instead play one of the game's cues as the
  * game plays it ({@link Cue}, set by the sound gallery); changing its patch ends that.
@@ -120,5 +123,5 @@ public final class SynthBlockEntity extends BlockEntity
             output.store("Cue", CUE_CODEC, cue);
     }
 
-    private static final com.mojang.serialization.Codec<Cue> CUE_CODEC = com.mojang.serialization.codecs.RecordCodecBuilder.create(i -> i.group(com.mojang.serialization.Codec.STRING.fieldOf("name").forGetter(Cue::name), com.mojang.serialization.Codec.FLOAT.fieldOf("volume").forGetter(Cue::volume), com.mojang.serialization.Codec.FLOAT.fieldOf("pitch").forGetter(Cue::pitch), com.mojang.serialization.Codec.FLOAT.fieldOf("brightness").forGetter(Cue::brightness), com.mojang.serialization.Codec.FLOAT.fieldOf("rate").forGetter(Cue::rate), com.mojang.serialization.Codec.FLOAT.fieldOf("muffle").forGetter(Cue::muffle)).apply(i, Cue::new));
+    private static final Codec<Cue> CUE_CODEC = RecordCodecBuilder.create(i -> i.group(Codec.STRING.fieldOf("name").forGetter(Cue::name), Codec.FLOAT.fieldOf("volume").forGetter(Cue::volume), Codec.FLOAT.fieldOf("pitch").forGetter(Cue::pitch), Codec.FLOAT.fieldOf("brightness").forGetter(Cue::brightness), Codec.FLOAT.fieldOf("rate").forGetter(Cue::rate), Codec.FLOAT.fieldOf("muffle").forGetter(Cue::muffle)).apply(i, Cue::new));
 }

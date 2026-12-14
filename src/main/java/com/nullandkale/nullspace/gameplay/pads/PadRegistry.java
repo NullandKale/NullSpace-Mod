@@ -9,6 +9,7 @@ import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.PadAllocation;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
@@ -16,8 +17,13 @@ import java.nio.file.*;
 import java.util.*;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
 
 import com.google.gson.*;
 
@@ -38,14 +44,14 @@ public final class PadRegistry
      * Prefer the nearest registered floor below a controller; never choose a lower stacked pad by
      * file order.
      */
-    public static java.util.Optional<Pad> below(ServerLevel level, BlockPos at)
+    public static Optional<Pad> below(ServerLevel level, BlockPos at)
     {
         PadRefresh.near(level, at);
         return PadRepository.get(level.getServer()).dimension(level.dimension().identifier().toString()).stream().filter(p ->
         {
             var b = p.bounds();
             return p.dimension().equals(level.dimension().identifier().toString()) && at.getX() >= b.minX() && at.getX() <= b.maxX() && at.getZ() >= b.minZ() && at.getZ() <= b.maxZ() && at.getY() > b.y() && at.getY() <= b.y() + 32;
-        }).max(java.util.Comparator.comparingInt(p -> p.bounds().y()));
+        }).max(Comparator.comparingInt(p -> p.bounds().y()));
     }
 
     public static int buildHeight(ServerLevel level, PadScanner.Pad pad)
@@ -67,7 +73,7 @@ public final class PadRegistry
         var pads = read(level.getServer());
         for (var tag : store.ships())
         {
-            var ship = (net.minecraft.nbt.CompoundTag) tag;
+            var ship = (CompoundTag) tag;
             if (!ship.getStringOr("dimension", "").equals(level.dimension().identifier().toString()) || level.dimension().equals(TravelService.SPACE))
                 continue;
             if (TransferLocks.locked(level, WorldStore.pos(ship, "controller")))
@@ -82,7 +88,7 @@ public final class PadRegistry
             if (ship.getIntOr("height", 32) != height || ship.getIntOr("width", 32) != b.width() || ship.getIntOr("depth", 32) != b.depth() || !delta.equals(BlockPos.ZERO))
             {
                 ShipSystems.cancelTransit(level, ship);
-                com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(level.getServer(), "resize-pad", () ->
+                RecordJournal.run(level.getServer(), "resize-pad", () ->
                 {
                     store.repository().mutate(new ShipRepository.ShipId(ship.getStringOr("id", "")), ShipRepository.Mutation.CONFIGURATION, candidate -> PadAllocation.resize(candidate, b, height));
                     return null;
@@ -105,7 +111,7 @@ public final class PadRegistry
 
     public static Status inspectState(MinecraftServer server, Pad pad)
     {
-        var level = server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.Identifier.parse(pad.dimension())));
+        var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(pad.dimension())));
         if (level == null)
             return new Status(pad, State.UNAVAILABLE, "Dimension missing");
         var b = pad.bounds();
@@ -136,7 +142,7 @@ public final class PadRegistry
         PadRepository.get(server).reload();
     }
 
-    /** Legacy launch/shipyard adapter; landing and status checks consume the result directly. */
+    /** For launch and the shipyard: refuses a pad that is not ready. Landing and status checks read the result of check directly. */
     public static void validate(ServerLevel level, Pad pad)
     {
         var result = check(level, pad);
@@ -173,7 +179,7 @@ public final class PadRegistry
             var floor = PadFloor.cell(s);
             if (floor != null)
                 return floor;
-            if (s.is(net.minecraft.world.level.block.Blocks.COBBLESTONE))
+            if (s.is(Blocks.COBBLESTONE))
                 return PadScanner.Cell.BORDER;
             return PadScanner.Cell.OTHER;
         }, p.getX(), p.getY(), p.getZ(), facing.getStepX(), facing.getStepZ());

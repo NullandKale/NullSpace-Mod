@@ -1,10 +1,10 @@
 # Ship block UI reference
 
-This is the block-by-block reference for every ship, station and computer block: what its screen shows, what each control does, and why. The [UI design](ui-refinement-design.md) explains the shared behavior and the reasons behind it, and the [audit](ui-audit-notes.md) records the problems that led to it. The [player stories](player-stories.md) and [first-ship walkthrough](../player/first-ship-walkthrough.md) explain the player tasks.
+This is the block-by-block reference for every ship, station and computer block: what its screen shows, what each control does, and why. The [UI design](ui-refinement-design.md) explains the shared behavior and the reasons behind it, and the [audit](../history/ui-audit-notes.md) records the problems that led to it. The [player stories](player-stories.md) and [first-ship walkthrough](../player/first-ship-walkthrough.md) explain the player tasks.
 
-The [hardware decisions](ship-systems-redesign.md), [fuel/power design](ship-fuel-and-power-design.md) and [recovery rules](ship-recall.md) provide the underlying system reference.
+The [hardware decisions](ship-systems-and-viewports.md#hardware-and-controls), [fuel/power design](ship-fuel-and-power-design.md) and [recovery rules](ship-recall.md) provide the underlying system reference.
 
-The first [November 5 navigation chunk](../development/playtest-chunks.md#chunk-1-navigation) implements **Engage**. The controller lists the places here on its Trip tab and operates the trip; the Scanner block lists the same places first and everything farther after them, and **Set destination** (or a double click) updates the course directly ([ship navigation](ship-navigation.md#the-ship-controller)). There is no marking step or controller Scanner feed. Going to another planet means setting it at the Scanner; Engage needs a powered Scanner only for interstellar travel. **Settings / upgrades** in the Scanner opens its equipment inventory.
+The first [November 5 navigation chunk](../history/playtest-chunks.md#chunk-1-navigation) implements **Engage**. The controller lists the places here on its Trip tab and operates the trip; the Scanner block lists the same places first and everything farther after them, and **Set destination** (or a double click) updates the course directly ([ship navigation](ship-navigation.md#the-ship-controller)). There is no marking step or controller Scanner feed. Going to another planet means setting it at the Scanner; Engage needs a powered Scanner only for interstellar travel. **Settings / upgrades** in the Scanner opens its equipment inventory.
 
 Captured from the focused GUI pass: [generator fuel slots](../images/ui-generator-fuel.png) and [controller repair feedback](../images/ui-controller-repair.png).
 

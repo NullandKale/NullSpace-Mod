@@ -1,6 +1,9 @@
 package com.nullandkale.nullspace.gameplay.trees;
 
+import com.nullandkale.nullspace.gameplay.systems.PlantAir;
+
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -42,12 +45,12 @@ public final class TreeBlockEntity extends BlockEntity
     /** Counts the days since the tree last looked and grows its apples; runs every second while the tree's chunk is loaded, and at once when it loads. */
     public static void tick(Level level, BlockPos pos, BlockState state, TreeBlockEntity tree)
     {
-        if (level instanceof net.minecraft.server.level.ServerLevel server && (tree.seen == TreeGrowth.NEVER || (level.getGameTime() + pos.asLong()) % 20 == 0))
+        if (level instanceof ServerLevel server && (tree.seen == TreeGrowth.NEVER || (level.getGameTime() + pos.asLong()) % 20 == 0))
             tree.advanceNow(server);
     }
 
     /** Counts the days up to now and grows the apples they bring, showing them on the leaves. */
-    public void advanceNow(net.minecraft.server.level.ServerLevel level)
+    public void advanceNow(ServerLevel level)
     {
         // An apple somebody knocked off or took away is gone from the count.
         int hanging = GoldenTrees.fruitCount(level, worldPosition);
@@ -57,7 +60,7 @@ public final class TreeBlockEntity extends BlockEntity
             setChanged();
         }
         // Plants need oxygen: without air the days pass and no apples grow.
-        if (seen != TreeGrowth.NEVER && !com.nullandkale.nullspace.gameplay.systems.PlantAir.canGrow(level, worldPosition))
+        if (seen != TreeGrowth.NEVER && !PlantAir.canGrow(level, worldPosition))
         {
             seen = level.getGameTime();
             setChanged();
@@ -76,7 +79,7 @@ public final class TreeBlockEntity extends BlockEntity
     }
 
     /** Gives the tree this many apples now (a tree that was generated has one to three) and counts its days from now. */
-    public void stock(net.minecraft.server.level.ServerLevel level, int count)
+    public void stock(ServerLevel level, int count)
     {
         apples = Math.clamp(count, 0, TreeGrowth.MAX_APPLES);
         seen = level.getGameTime();

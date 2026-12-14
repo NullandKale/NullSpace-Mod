@@ -4,7 +4,7 @@ import java.util.*;
 
 import net.minecraft.core.*;
 
-/** The rooms of a ship and how they join, before any block is placed. Coordinates are unshifted; the ship is symmetric about {@code x = cx}. */
+/** The halls of a station tile and how they join, before any block is placed (see {@link StationGenerator#tile}). */
 final class Layout
 {
     /** A solid block of hull mass, inclusive on every side. */
@@ -25,10 +25,8 @@ final class Layout
     StationGenerator.Kit station;
     /** Open cells that belong to the interior without being part of a room's box: stairwell holes and top steps. */
     final Set<BlockPos> extra = new HashSet<>();
-    /** The room the docking door opens into, and the wall cell (at floor row) the door stands in; it faces north. */
-    Space dockSpace;
+    /** Where reachability is rooted: a wall cell at floor row whose south neighbour is always clear. */
     BlockPos dockWall;
-    int cx;
     /** Horizontal and vertical hull thickness around the rooms. */
     int hullH = 1, hullV = 1;
 

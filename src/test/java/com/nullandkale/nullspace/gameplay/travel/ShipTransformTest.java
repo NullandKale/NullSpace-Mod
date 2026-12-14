@@ -2,6 +2,8 @@ package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 
+import java.util.Arrays;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -73,15 +75,15 @@ class ShipTransformTest
         var ship = new CompoundTag();
         var systems = new CompoundTag();
         int[] air = new int[32768];
-        java.util.Arrays.fill(air, -1);
+        Arrays.fill(air, -1);
         air[3 + 3 * 32 + 2 * 1024] = 600;
         systems.putIntArray("air", air);
         ship.put("systems", systems);
         RotatedShipState.ship(ship, new ShipTransform(BlockPos.ZERO, BlockPos.ZERO, 32, 32, 3, new BlockPos(0, 0, -25)));
         var result = systems.getIntArray("air").orElseThrow();
         assertEquals(-1, result[31 + 31 * 32 + 31 * 1024]);
-        assertEquals(600, java.util.Arrays.stream(result).filter(i -> i > 0).sum());
-        assertEquals(1, java.util.Arrays.stream(result).filter(i -> i >= 0).count());
+        assertEquals(600, Arrays.stream(result).filter(i -> i > 0).sum());
+        assertEquals(1, Arrays.stream(result).filter(i -> i >= 0).count());
     }
 
     @Test
@@ -111,7 +113,7 @@ class ShipTransformTest
         assertEquals("door-id", ship.getCompoundOrEmpty("doorNodes").getStringOr(Long.toString(expected.asLong()), ""));
         int[] moved = systems.getIntArray("air").orElseThrow();
         assertEquals(777, moved[24 + 5 * 32 + 2 * 1024]);
-        assertEquals(777, java.util.Arrays.stream(moved).sum());
+        assertEquals(777, Arrays.stream(moved).sum());
         var member = new CompoundTag();
         member.putDouble("x", 5.5);
         member.putDouble("y", 2);

@@ -2,9 +2,11 @@ package com.nullandkale.nullspace.gameplay.start;
 
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.Properties;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -82,12 +84,12 @@ class WorldStartSettingsTest
     }
 
     @Test
-    void theDerelictStartIsWrittenAndReadBack(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws java.io.IOException
+    void theDerelictStartIsWrittenAndReadBack(@TempDir Path root) throws IOException
     {
         var settings = new WorldStartSettings(true, WorldStartSettings.DEFAULT.ship(), false, false, "terra", true);
         settings.write(root);
         var read = WorldStartSettings.read(root.resolve(WorldStartSettings.FILE));
-        org.junit.jupiter.api.Assertions.assertTrue(read.derelict() && read.space() && !read.crash(), "A derelict start is a space start that is not a crash");
-        org.junit.jupiter.api.Assertions.assertFalse(new WorldStartSettings(true, WorldStartSettings.DEFAULT.ship(), true, false, "terra", true).derelict(), "A crash start is never a derelict start");
+        Assertions.assertTrue(read.derelict() && read.space() && !read.crash(), "A derelict start is a space start that is not a crash");
+        Assertions.assertFalse(new WorldStartSettings(true, WorldStartSettings.DEFAULT.ship(), true, false, "terra", true).derelict(), "A crash start is never a derelict start");
     }
 }

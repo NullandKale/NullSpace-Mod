@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.ship;
 
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 
+import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.core.BlockPos;
@@ -44,12 +45,12 @@ public final class ShipMessages
 
     public static HullScan.Failure entityProblem(Entity entity, String advice)
     {
-        return new HullScan.Failure(entity(entity) + ": " + advice + "\nEntity type: " + BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()), entity.blockPosition(), java.util.List.of(entity.blockPosition()));
+        return new HullScan.Failure(entity(entity) + ": " + advice + "\nEntity type: " + BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()), entity.blockPosition(), List.of(entity.blockPosition()));
     }
 
     public static HullScan.Failure blockProblem(ServerLevel level, BlockPos pos, String advice)
     {
-        return new HullScan.Failure(advice + "\nBlock: " + block(level, pos), pos, java.util.List.of(pos));
+        return new HullScan.Failure(advice + "\nBlock: " + block(level, pos), pos, List.of(pos));
     }
 
     public static String failure(Exception error)

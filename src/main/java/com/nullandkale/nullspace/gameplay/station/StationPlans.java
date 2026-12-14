@@ -2,13 +2,19 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.StationConstruction;
 import com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics;
 import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination;
@@ -23,12 +29,14 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
@@ -100,10 +108,10 @@ public final class StationPlans
      * A station's plan being made (docs/design/operations.md): from its design's choice until its plan is ready on a worker thread and settled in its
      * record. It sleeps while the worker plans and is woken when the plan comes back. Its subject is the station's id.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> PLAN = new com.nullandkale.nullspace.core.operations.OperationKind<>("station-plan", com.nullandkale.nullspace.core.ServerContext.Phase.TRAVEL, 1)
+    public static final OperationKind<String> PLAN = new OperationKind<>("station-plan", ServerContext.Phase.TRAVEL, 1)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        protected Step step(MinecraftServer server, Operation operation, String id)
         {
             return StationPlans.step(server, operation, id);
         }
@@ -116,14 +124,14 @@ public final class StationPlans
         }
 
         @Override
-        protected boolean gone(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+        protected boolean gone(MinecraftServer server, Operation operation, String id)
         {
             return WorldStore.get(server).repository().find(id) == null;
         }
     };
 
     /** The making of a station's plan: started now, or the one already running; none for a station with no design or whose plan is made. */
-    public static Optional<com.nullandkale.nullspace.core.operations.Operation> planning(MinecraftServer server, CompoundTag s)
+    public static Optional<Operation> planning(MinecraftServer server, CompoundTag s)
     {
         if (s == null || !own(s) || !s.contains("design"))
             return Optional.empty();
@@ -131,26 +139,26 @@ public final class StationPlans
         var future = PLANS.state(server).get(id);
         if (future != null && future.isDone() && s.contains("planAttempt"))
             return Optional.empty();
-        return Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, PLAN, id, id));
+        return Optional.of(Operations.start(server, PLAN, id, id));
     }
 
-    private static com.nullandkale.nullspace.core.operations.OperationKind.Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String id)
+    private static OperationKind.Step step(MinecraftServer server, Operation operation, String id)
     {
         var s = WorldStore.get(server).repository().find(id);
         if (s == null || !s.contains("design"))
         {
             operation.failed(s == null ? "the station is gone" : s.getStringOr("planFailure", "the design was dropped"));
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+            return OperationKind.Step.FINISHED;
         }
         var future = future(server, s);
         // Settled once its record has the attempt that worked; the plan's return wakes it.
         if (!future.isDone() || !s.contains("planAttempt"))
         {
             operation.sleep("planning the station on a worker thread");
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+            return OperationKind.Step.WAITING;
         }
         operation.done("planned");
-        return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+        return OperationKind.Step.FINISHED;
     }
 
     /** A player's own station, built from a deployed core: not a place the world made, a wreck or a hab. */
@@ -209,7 +217,7 @@ public final class StationPlans
                 else if (!current.contains("planAttempt"))
                     current.putInt("planAttempt", (int) (planned.plan().spec().seed() - current.getStringOr("id", "").hashCode() * 31L));
                 WorldStore.get(server).requestSave();
-                com.nullandkale.nullspace.core.operations.Operations.current(server, PLAN, id).ifPresent(com.nullandkale.nullspace.core.operations.Operation::wake);
+                Operations.current(server, PLAN, id).ifPresent(Operation::wake);
             });
             return future;
         });
@@ -415,7 +423,7 @@ public final class StationPlans
         if (!StationAccess.ready(s) || TransferLocks.busy(p.level().getServer(), s))
             throw new IllegalArgumentException("Finish construction and travel before choosing the design");
         StationBuilds.requireRoom(p.level(), s, AREA, AREA);
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "station-design", () ->
+        RecordJournal.run(p.level().getServer(), "station-design", () ->
         {
             s.putString("design", design.id());
             s.remove("planFailure");
@@ -495,7 +503,7 @@ public final class StationPlans
                 ShipDiagnostics.highlight(p, List.of(at));
                 throw ShipMessages.blockProblem(level, at, "A block is in the way of this room: clear it to build here");
             }
-            if (!e.getValue().isAir() && !before.equals(e.getValue()) && !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Entity.class, new AABB(at)).isEmpty())
+            if (!e.getValue().isAir() && !before.equals(e.getValue()) && !HullEntities.inBox(level, Entity.class, new AABB(at)).isEmpty())
                 throw new IllegalArgumentException("Move out of the room's footprint first");
         }
         var problem = StationConstruction.constructionProblem(level, s, out);
@@ -530,7 +538,7 @@ public final class StationPlans
                 if (newHeart != null && s.contains("heart"))
                     s.putLong("heart", base.offset(newHeart).asLong());
                 // Whoever stood on the platform is brought in front of the Station Core when the hall is up.
-                var facing = out.get(newController).getOptionalValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING).orElse(net.minecraft.core.Direction.SOUTH);
+                var facing = out.get(newController).getOptionalValue(HorizontalDirectionalBlock.FACING).orElse(Direction.SOUTH);
                 s.putLong("platformTo", base.offset(newController).relative(facing).asLong());
                 s.putInt("platformFrom", platformFrom);
             }
@@ -572,7 +580,7 @@ public final class StationPlans
         s.remove("platformFrom");
         var base = WorldStore.pos(s, "base");
         var platform = new AABB(base.getX(), base.getY(), base.getZ(), base.getX() + PLATFORM, base.getY() + 32, base.getZ() + PLATFORM);
-        for (var player : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ServerPlayer.class, platform))
+        for (var player : HullEntities.inBox(level, ServerPlayer.class, platform))
             player.teleportTo(to.getX() + .5, to.getY(), to.getZ() + .5);
     }
 

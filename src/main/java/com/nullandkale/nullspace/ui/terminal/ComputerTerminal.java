@@ -4,8 +4,15 @@ import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.content.machine.MachineMenus;
+import com.nullandkale.nullspace.content.synth.Synths;
+import com.nullandkale.nullspace.core.Jitter;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.claims.HabClaims;
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
+import com.nullandkale.nullspace.gameplay.claims.StationClaims;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.ownership.Claims;
@@ -18,6 +25,7 @@ import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.shipyard.ShipYardService;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
+import com.nullandkale.nullspace.gameplay.station.StationPlans;
 import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.systems.EquipmentPanel;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
@@ -45,6 +53,9 @@ import java.util.*;
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /** Server-owned, expiring sessions. Commands remain for development; the GUI uses typed packets. */
@@ -87,16 +98,16 @@ public final class ComputerTerminal
         }
     }
 
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Session>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("computer-terminals", server -> new java.util.HashMap<>()));
+    static final ServerSystem<Map<UUID, Session>> KEY = ServerSystems.register(ServerSystem.holding("computer-terminals", server -> new HashMap<>()));
 
     /** The player's live terminal session, or null: the one a terminal screen must show to be served. */
-    public static UUID sessionOf(net.minecraft.server.MinecraftServer server, UUID player)
+    public static UUID sessionOf(MinecraftServer server, UUID player)
     {
         var s = KEY.state(server).get(player);
         return s == null ? null : s.id;
     }
 
-    static Map<UUID, Session> sessions(net.minecraft.server.MinecraftServer server)
+    static Map<UUID, Session> sessions(MinecraftServer server)
     {
         return KEY.state(server);
     }
@@ -118,7 +129,7 @@ public final class ComputerTerminal
     }
 
     /** The block at the session's position is still the kind of block this session's mode belongs to. */
-    private static boolean blockServes(net.minecraft.server.level.ServerLevel level, Session s)
+    private static boolean blockServes(ServerLevel level, Session s)
     {
         var state = level.getBlockState(s.position);
         if (StationMenus.supports(s.mode))
@@ -170,7 +181,7 @@ public final class ComputerTerminal
         if (mode.equals("synth"))
         {
             session.destinations.clear();
-            for (var entry : com.nullandkale.nullspace.content.synth.Synths.view(player.level(), pos))
+            for (var entry : Synths.view(player.level(), pos))
                 session.destinations.put(entry.id(), entry);
         }
         if (mode.equals("navigation"))
@@ -192,7 +203,7 @@ public final class ComputerTerminal
                 var claim = claimRow(player, own);
                 if (claim != null)
                     session.destinations.put(claim.id(), claim);
-                if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.station(own))
+                if (ShipClaims.station(own))
                     for (var row : stationRows(player, own))
                         session.destinations.put(row.id(), row);
             }
@@ -208,7 +219,7 @@ public final class ComputerTerminal
         {
             session.destinations.clear();
             for (var preset : ShipBlueprints.PRESETS)
-                session.destinations.put(preset.id(), new Destination(preset.id(), preset.name(), "FREE"));
+                session.destinations.put(preset.id(), new Destination(preset.id(), preset.name(), preset.price() + " GEM BLOCKS"));
         }
         if (mode.equals("recall"))
         {
@@ -225,14 +236,14 @@ public final class ComputerTerminal
     }
 
     /** The claim row of a place taken at its core: a hab, a station or a derelict ship. Null for a ship, whose claim is at its helm. */
-    private static Destination claimRow(ServerPlayer player, net.minecraft.nbt.CompoundTag own)
+    private static Destination claimRow(ServerPlayer player, CompoundTag own)
     {
-        if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.hab(own))
-            return ShipSystems.enabled(own) ? com.nullandkale.nullspace.gameplay.claims.HabClaims.row(player, own) : null;
+        if (ShipClaims.hab(own))
+            return ShipSystems.enabled(own) ? HabClaims.row(player, own) : null;
         if (Claims.derelict(own))
             return Claims.row(player, own);
         if (StationAccess.station(own))
-            return com.nullandkale.nullspace.gameplay.claims.StationClaims.row(player, own);
+            return StationClaims.row(player, own);
         return null;
     }
 
@@ -240,7 +251,7 @@ public final class ComputerTerminal
      * A station's own rows on its Systems page: whether the reader builds here ({@code station_rights}), its name, whether visitors may dock, the way back
      * to the construction ship, and for its builders where its design stands and the rooms that can be built next ({@code StationPlans}).
      */
-    private static List<Destination> stationRows(ServerPlayer player, net.minecraft.nbt.CompoundTag station)
+    private static List<Destination> stationRows(ServerPlayer player, CompoundTag station)
     {
         var out = new ArrayList<Destination>();
         boolean builder = StationAccess.builder(player, station);
@@ -250,7 +261,7 @@ public final class ComputerTerminal
         if (!station.getStringOr("constructionShip", "").isEmpty() || StationAccess.returningVisitor(player, station))
             out.add(new Destination("construction_return", "My ship", "SETTING"));
         if (builder)
-            out.addAll(com.nullandkale.nullspace.gameplay.station.StationPlans.rows(player, station));
+            out.addAll(StationPlans.rows(player, station));
         return out;
     }
 
@@ -370,7 +381,7 @@ public final class ComputerTerminal
         PayloadTypeRegistry.clientboundPlay().register(Update.TYPE, Update.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Close.TYPE, Close.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Request.TYPE, (packet, context) -> context.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(context.server(), context.player().getUUID(), () ->
+        ServerPlayNetworking.registerGlobalReceiver(Request.TYPE, (packet, context) -> context.server().execute(() -> Jitter.inOrder(context.server(), context.player().getUUID(), () ->
         {
             var player = context.player();
             try
@@ -429,7 +440,7 @@ public final class ComputerTerminal
                 else if (a.mode().equals("shipyard"))
                     ShipYardService.action(player, a.position(), a.argument(), packet.action() == Action.SHIP_BUY);
                 else if (a.mode().equals("synth"))
-                    com.nullandkale.nullspace.content.synth.Synths.action(player, a.position(), packet.action(), a.argument());
+                    Synths.action(player, a.position(), packet.action(), a.argument());
                 else if (EquipmentMenus.supports(a.mode()))
                     EquipmentPanel.equipmentAction(player, a.position(), packet.action(), a.argument());
                 else
@@ -443,7 +454,7 @@ public final class ComputerTerminal
                 ServerPlayNetworking.send(player, new Rejected(packet.session(), ShipMessages.failure(error)));
             }
         })));
-        ServerPlayNetworking.registerGlobalReceiver(Close.TYPE, (packet, context) -> context.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(context.server(), context.player().getUUID(), () -> close(context.player(), packet.session()))));
+        ServerPlayNetworking.registerGlobalReceiver(Close.TYPE, (packet, context) -> context.server().execute(() -> Jitter.inOrder(context.server(), context.player().getUUID(), () -> close(context.player(), packet.session()))));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
         {
             var s = sessions(server).remove(handler.player.getUUID());

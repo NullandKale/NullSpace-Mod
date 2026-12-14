@@ -1,8 +1,16 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.Jitter;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
+import com.nullandkale.nullspace.core.operations.Requests;
+import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.combat.ShipCombat;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.navigation.Jumps.Jump;
@@ -15,6 +23,7 @@ import com.nullandkale.nullspace.gameplay.scene.ScenePanels;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
+import com.nullandkale.nullspace.gameplay.sound.TravelSounds;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
@@ -25,6 +34,7 @@ import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.model.flight.ShipHeading;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.power.PowerBus;
+import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
 
 import java.util.*;
 
@@ -32,6 +42,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -70,7 +81,7 @@ public final class NavigationService
         final Map<String, Jump> jumps = new HashMap<>();
     }
 
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Runtime> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("navigation", server -> new Runtime()));
+    static final ServerSystem<Runtime> KEY = ServerSystems.register(ServerSystem.holding("navigation", server -> new Runtime()));
 
     static Runtime state(MinecraftServer server)
     {
@@ -218,7 +229,7 @@ public final class NavigationService
         ScenePanels.shipView(p, vessel, l.token, ++l.revision, l.pilot, propulsion(p.level(), vessel));
     }
 
-    /** A jump waits for no client, so an acknowledgement of one (from a client of an earlier version) is accepted and changes nothing. */
+    /** A jump waits for no client, so the travel screen's acknowledgement of one is accepted and changes nothing. */
     public static boolean ready(ServerPlayer p, TravelPackets.Ready packet)
     {
         return state(p.level().getServer()).jumps.values().stream().anyMatch(j -> j.token.equals(packet.id()) && j.crew.contains(p.getUUID()));
@@ -276,7 +287,7 @@ public final class NavigationService
         {
             var p = server.getPlayerList().getPlayer(id);
             if (p != null)
-                p.sendSystemMessage(net.minecraft.network.chat.Component.literal(message));
+                p.sendSystemMessage(Component.literal(message));
         }
     }
 
@@ -288,7 +299,7 @@ public final class NavigationService
             return cached;
         var bounds = WorldStore.bounds(ship);
         int blocks = 0;
-        for (var at : net.minecraft.core.BlockPos.betweenClosed(bounds.min(), bounds.max()))
+        for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
             if (!level.getBlockState(at).isAir())
                 blocks++;
         ship.putInt("simMass", Math.max(150, blocks));
@@ -390,7 +401,7 @@ public final class NavigationService
                     try
                     {
                         var helm = l.helm;
-                        com.nullandkale.nullspace.core.operations.Requests.whenReady(p, q -> ShipCombat.fire(q, helm), q -> s.putString("flightStatus", "Target loading: the weapon fires as soon as it has"), (q, refused) -> s.putString("flightStatus", refused.getMessage()));
+                        Requests.whenReady(p, q -> ShipCombat.fire(q, helm), q -> s.putString("flightStatus", "Target loading: the weapon fires as soon as it has"), (q, refused) -> s.putString("flightStatus", refused.getMessage()));
                     }
                     catch (IllegalArgumentException unavailable)
                     {
@@ -440,10 +451,10 @@ public final class NavigationService
      * players: the ship's saved region and the sky change, and each crew client flashes while its sky changes; nothing waits for the clients and nobody is
      * held. Done with the message the crew were told; failed when it was cancelled. Its subject is the ship's id.
      */
-    static final com.nullandkale.nullspace.core.operations.OperationKind<Jumps.Jump> JUMP = new com.nullandkale.nullspace.core.operations.OperationKind<>("jump", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
+    static final OperationKind<Jumps.Jump> JUMP = new OperationKind<>("jump", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Jumps.Jump j)
+        protected Step step(MinecraftServer server, Operation operation, Jumps.Jump j)
         {
             if (state(server).jumps.get(j.ship) == j)
                 stepJump(server, j);
@@ -464,9 +475,9 @@ public final class NavigationService
     };
 
     /** The jump of a ship in progress, if it has one. */
-    public static Optional<com.nullandkale.nullspace.core.operations.Operation> jumpOf(MinecraftServer server, String ship)
+    public static Optional<Operation> jumpOf(MinecraftServer server, String ship)
     {
-        return com.nullandkale.nullspace.core.operations.Operations.current(server, JUMP, ship);
+        return Operations.current(server, JUMP, ship);
     }
 
     private static void stepJump(MinecraftServer server, Jumps.Jump j)
@@ -531,7 +542,7 @@ public final class NavigationService
                     else
                         s.remove(SceneService.BUBBLE_CLOSED);
                     var arrival = Jumps.arrivalOrigin(server, s);
-                    com.nullandkale.nullspace.core.save.ShipRepository.setPosition(s, arrival);
+                    ShipRepository.setPosition(s, arrival);
                     if (j.mode == Mode.INVESTIGATE)
                         JourneyService.selectEncounterDock(pilot, s);
                     WorldStore.get(server).requestSave();
@@ -555,7 +566,7 @@ public final class NavigationService
                     case INVESTIGATE -> "Reaching the signal";
                     case ARRIVE -> "Arriving at " + LocalSpaces.label(server, s);
                 }, "scene:" + target, false);
-                com.nullandkale.nullspace.gameplay.sound.TravelSounds.jump(server, s);
+                TravelSounds.jump(server, s);
                 finish(server, j, underwayMessage(server, j));
             }
             catch (RuntimeException error)
@@ -567,11 +578,11 @@ public final class NavigationService
 
     public static void initialize()
     {
-        com.nullandkale.nullspace.core.operations.Operations.register(JUMP);
-        com.nullandkale.nullspace.core.operations.Operations.register(JourneyService.JOURNEY);
-        com.nullandkale.nullspace.core.operations.Operations.register(com.nullandkale.nullspace.worldgen.encounters.EncounterSites.SITE);
+        Operations.register(JUMP);
+        Operations.register(JourneyService.JOURNEY);
+        Operations.register(EncounterSites.SITE);
         PayloadTypeRegistry.serverboundPlay().register(Input.TYPE, Input.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (p, c) -> c.server().execute(() -> com.nullandkale.nullspace.core.Jitter.inOrder(c.server(), c.player().getUUID(), () -> Piloting.input(c.player(), p))));
+        ServerPlayNetworking.registerGlobalReceiver(Input.TYPE, (p, c) -> c.server().execute(() -> Jitter.inOrder(c.server(), c.player().getUUID(), () -> Piloting.input(c.player(), p))));
         KEY.ticking(ServerContext.Phase.NAVIGATION, NavigationService::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> close(server, handler.player.getUUID()));
         KEY.onStopping(server ->

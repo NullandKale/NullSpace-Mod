@@ -2,7 +2,6 @@ package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
@@ -14,22 +13,43 @@ import com.nullandkale.nullspace.model.computer.ScriptLanguage;
 import com.nullandkale.nullspace.model.computer.VirtualComputer;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlayers;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.level.storage.TagValueInput;
+
+import io.netty.channel.embedded.EmbeddedChannel;
 
 /** Opt-in only: prepare and verify execute in separate JVMs against the same disposable save. */
 public final class CrashRecoveryGameTest
 {
     @GameTest(manualOnly = true, maxTicks = 400)
-    public void restart(GameTestHelper ctx) throws java.io.IOException
+    public void restart(GameTestHelper ctx) throws IOException
     {
         String mode = System.getProperty("nullspace.crash.mode", "");
         if (mode.isEmpty())
@@ -60,7 +80,7 @@ public final class CrashRecoveryGameTest
             planet.setBlock(base.above().offset(computerLocal), ModBlocks.TERMINAL.defaultBlockState(), 18);
             TestPads.register(planet, base.offset(-1, 1, 3), new PadScanner.Pad(4096, 4103, 96, 4096, 4103), "Crash Home");
             for (int x = 2; x <= 5; x++)
-                planet.setBlock(base.offset(x, 3, 5), new net.minecraft.world.level.block.Block[]{ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.AIR_SUPPLY, ModBlocks.LOCAL_SCANNER}[x - 2].defaultBlockState(), 18);
+                planet.setBlock(base.offset(x, 3, 5), new Block[]{ModBlocks.GENERATOR, ModBlocks.BATTERY, ModBlocks.AIR_SUPPLY, ModBlocks.LOCAL_SCANNER}[x - 2].defaultBlockState(), 18);
             var initial = ShipTopology.resolve(planet, planetController);
             SystemsUpgrade.upgrade(planet, initial);
             var player = ctx.makeMockServerPlayerInLevel();
@@ -68,12 +88,12 @@ public final class CrashRecoveryGameTest
             player.setYRot(63);
             player.setXRot(17);
             player.getInventory().add(new ItemStack(Items.EMERALD, 11));
-            var creeper = net.minecraft.world.entity.EntityTypes.CREEPER.create(planet, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var creeper = EntityTypes.CREEPER.create(planet, EntitySpawnReason.COMMAND);
             creeper.setNoAi(true);
             creeper.setHealth(13);
             creeper.setPos(base.getX() + 1.5, base.getY() + 3, base.getZ() + 3.5);
             planet.addFreshEntity(creeper);
-            var dropped = new net.minecraft.world.entity.item.ItemEntity(planet, base.getX() + 2.5, base.getY() + 3, base.getZ() + 4.5, new ItemStack(Items.GOLD_INGOT, 3));
+            var dropped = new ItemEntity(planet, base.getX() + 2.5, base.getY() + 3, base.getZ() + 4.5, new ItemStack(Items.GOLD_INGOT, 3));
             planet.addFreshEntity(dropped);
             var manifest = new CompoundTag();
             manifest.putString("player", player.getUUID().toString());
@@ -90,7 +110,7 @@ public final class CrashRecoveryGameTest
                 var vessel = WorldStore.get(server).at(source, controller);
                 ctx.assertTrue(vessel != null, "Crash setup needs its authoritative source ship");
                 var marker = sourceMin.offset(1, 5, 1);
-                source.setBlock(marker, net.minecraft.world.level.block.Blocks.GLASS.defaultBlockState(), 18);
+                source.setBlock(marker, Blocks.GLASS.defaultBlockState(), 18);
                 var offline = new CompoundTag();
                 offline.putString("id", UUID.randomUUID().toString());
                 offline.putDouble("x", 4.5);
@@ -128,11 +148,11 @@ public final class CrashRecoveryGameTest
                         if (stage.equals("CORRUPT_COMMITTED"))
                             try
                             {
-                                java.nio.file.Files.write(WorldStore.get(server).storeFile(), new byte[]{1, 2, 3});
+                                Files.write(WorldStore.get(server).storeFile(), new byte[]{1, 2, 3});
                             }
-                            catch (java.io.IOException error)
+                            catch (IOException error)
                             {
-                                throw new java.io.UncheckedIOException(error);
+                                throw new UncheckedIOException(error);
                             }
                         Runtime.getRuntime().halt(86);
                     }
@@ -171,7 +191,7 @@ public final class CrashRecoveryGameTest
                 restoredComputer.restore(ComputerImageCodec.decode(computerRecord.get("image")));
                 ctx.assertTrue(restoredComputer.files.read("/home/crew/cargo3").equals("\u661f\uD83D\uDE80".repeat(5461)) && restoredComputer.processes.size() == 1 && restoredComputer.processes.values().iterator().next().job().pc == 2, "Fresh JVM recovery preserves a large Unicode computer disk and sleeping detached" + " program counter");
                 var min = committed ? targetMin : sourceMin;
-                ctx.assertTrue(authoritative.getBlockState(landing && committed ? landingTransform.apply(sourceMin.offset(1, 5, 1)) : min.offset(1, 5, 1)).is(net.minecraft.world.level.block.Blocks.GLASS), "Edited hull survives restart");
+                ctx.assertTrue(authoritative.getBlockState(landing && committed ? landingTransform.apply(sourceMin.offset(1, 5, 1)) : min.offset(1, 5, 1)).is(Blocks.GLASS), "Edited hull survives restart");
                 ctx.assertTrue(vessel.getListOrEmpty("crew").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(manifest.getStringOr("offline", ""))), "Offline crew assignment survives recovery");
                 var bounds = new HullScan.Bounds(min, min.offset(31, 31, 31));
                 var entities = HullEntities.inBounds(authoritative, bounds);
@@ -181,19 +201,19 @@ public final class CrashRecoveryGameTest
                     ctx.assertTrue(entities.stream().filter(e -> e.getUUID().equals(id)).count() == 1, "Restart must preserve one " + key + " UUID");
                     ctx.assertTrue(HullEntities.inBounds(committed ? source : target, new HullScan.Bounds(committed ? sourceMin : targetMin, (committed ? sourceMin : targetMin).offset(31, 31, 31))).stream().noneMatch(e -> e.getUUID().equals(id)), "Restart must not duplicate " + key);
                 }
-                var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) authoritative.getBlockEntity(landing && committed ? landingTransform.apply(sourceMin.offset(2, 2, 2)) : min.offset(2, 2, 2));
+                var chest = (ChestBlockEntity) authoritative.getBlockEntity(landing && committed ? landingTransform.apply(sourceMin.offset(2, 2, 2)) : min.offset(2, 2, 2));
                 ctx.assertTrue(chest.getItem(0).getCount() == 7, "Restart must preserve chest cargo");
-                var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile(UUID.fromString(manifest.getStringOr("player", "")), "returning"), false);
-                var player = new net.minecraft.server.level.ServerPlayer(server, authoritative, cookie.gameProfile(), cookie.clientInformation());
+                var cookie = CommonListenerCookie.createInitial(TestPlayers.profile(UUID.fromString(manifest.getStringOr("player", "")), "returning"), false);
+                var player = new ServerPlayer(server, authoritative, cookie.gameProfile(), cookie.clientInformation());
                 // 26.3 loads player data in PrepareSpawnTask, before placeNewPlayer.
-                var data = server.getPlayerList().loadPlayerData(new net.minecraft.server.players.NameAndId(cookie.gameProfile())).orElseThrow();
-                var input = net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, server.registryAccess(), data);
+                var data = server.getPlayerList().loadPlayerData(new NameAndId(cookie.gameProfile())).orElseThrow();
+                var input = TagValueInput.create(ProblemReporter.DISCARDING, server.registryAccess(), data);
                 player.load(input);
-                var saved = input.read(net.minecraft.server.level.ServerPlayer.SavedPosition.MAP_CODEC).orElseThrow();
+                var saved = input.read(ServerPlayer.SavedPosition.MAP_CODEC).orElseThrow();
                 var rotation = saved.rotation().orElseThrow();
                 player.snapTo(saved.position().orElseThrow(), rotation.x, rotation.y);
-                var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-                new io.netty.channel.embedded.EmbeddedChannel(connection);
+                var connection = new Connection(PacketFlow.SERVERBOUND);
+                new EmbeddedChannel(connection);
                 server.getPlayerList().placeNewPlayer(connection, player, cookie);
                 // Arrival correction runs on the player's first tick after native login registration and consumes its pending target: wait for that.
                 TestWaits.until(ctx, () -> WorldStore.get(server).list("targets").stream().noneMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString())), () ->
@@ -204,11 +224,11 @@ public final class CrashRecoveryGameTest
                     server.getPlayerList().remove(player);
                     try
                     {
-                        java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty("nullspace.crash.result")), "passed");
+                        Files.writeString(Path.of(System.getProperty("nullspace.crash.result")), "passed");
                     }
-                    catch (java.io.IOException error)
+                    catch (IOException error)
                     {
-                        throw new java.io.UncheckedIOException(error);
+                        throw new UncheckedIOException(error);
                     }
                     ctx.succeed();
                 });
@@ -216,7 +236,7 @@ public final class CrashRecoveryGameTest
         }
     }
 
-    private static void afterEntitiesLoaded(GameTestHelper ctx, net.minecraft.server.level.ServerLevel planet, net.minecraft.server.level.ServerLevel space, BlockPos base, Runnable action)
+    private static void afterEntitiesLoaded(GameTestHelper ctx, ServerLevel planet, ServerLevel space, BlockPos base, Runnable action)
     {
         var ground = new HullScan.Bounds(base.above(), base.above().offset(31, 31, 31));
         var orbit = new HullScan.Bounds(new BlockPos(0, 96, 0), new BlockPos(31, 127, 31));

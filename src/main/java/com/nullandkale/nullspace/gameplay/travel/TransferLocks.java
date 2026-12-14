@@ -1,9 +1,13 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.Boarding;
+import com.nullandkale.nullspace.gameplay.habs.NaturalHabs;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
 import com.nullandkale.nullspace.gameplay.ownership.ShipStorage;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.travel.TravelService.Pending;
@@ -20,18 +24,21 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.levelgen.structure.templatesystem.*;
 import net.minecraft.world.level.storage.*;
+import net.minecraft.world.phys.AABB;
 
 /** Which ships, players and areas are busy with a transfer, so two moves never overlap. */
 public final class TransferLocks
 {
 
     /** The areas around every ship and pending move in space, read once per tick instead of once per slot asked about. */
-    private record Occupancy(int tick, int ships, int pending, long generation, List<net.minecraft.world.phys.AABB> areas)
+    private record Occupancy(int tick, int ships, int pending, long generation, List<AABB> areas)
     {}
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Occupancy[]> OCCUPANCY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("space-occupancy", server -> new Occupancy[1]));
+    private static final ServerSystem<Occupancy[]> OCCUPANCY = ServerSystems.register(ServerSystem.holding("space-occupancy", server -> new Occupancy[1]));
 
     private static Occupancy occupancy(MinecraftServer server)
     {
@@ -45,7 +52,7 @@ public final class TransferLocks
         if (known != null && known.tick() == tick && known.ships() == ships && known.pending() == pending.size() && known.generation() == generation)
             return known;
         String space = TravelService.SPACE.identifier().toString();
-        var areas = new ArrayList<net.minecraft.world.phys.AABB>();
+        var areas = new ArrayList<AABB>();
         for (var p : pending.values())
         {
             if (p.sourceDimension.equals(space))
@@ -91,7 +98,7 @@ public final class TransferLocks
                         clear = false;
                         break;
                     }
-                if (clear && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, new HullScan.Bounds(base, base.offset(width - 1, 31, depth - 1)).box()).isEmpty())
+                if (clear && HullEntities.inBox(level, Entity.class, new HullScan.Bounds(base, base.offset(width - 1, 31, depth - 1)).box()).isEmpty())
                     return Optional.of(base);
             }
         return Optional.empty();
@@ -108,7 +115,7 @@ public final class TransferLocks
         if (slot < 0 || slot > 7000)
             return false;
         var base = new BlockPos(slot * TravelService.SPACE_SPACING, 96, 0);
-        var area = new net.minecraft.world.phys.AABB(base.getX() - 128, -32, -128, base.getX() + 160, 256, 160);
+        var area = new AABB(base.getX() - 128, -32, -128, base.getX() + 160, 256, 160);
         var space = server.getLevel(TravelService.SPACE);
         if (space != null && UnresolvedJournals.areaBusy(space, new HullScan.Bounds(base.offset(-128, -128, -128), base.offset(159, 159, 159))))
             return false;
@@ -162,14 +169,14 @@ public final class TransferLocks
     public static void retryRelease(ServerLevel level, BlockPos pos)
     {
         var state = level.getBlockState(pos);
-        if ((state.getBlock() instanceof net.minecraft.world.level.block.BasePressurePlateBlock || state.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock) && state.getSignal(level, pos, Direction.UP) > 0)
+        if ((state.getBlock() instanceof BasePressurePlateBlock || state.getBlock() instanceof ButtonBlock) && state.getSignal(level, pos, Direction.UP) > 0)
             level.scheduleTick(pos, state.getBlock(), RELEASE_RETRY_TICKS);
     }
 
     static boolean physicalAreaBusy(ServerLevel level, HullScan.Bounds bounds, Pending ignored)
     {
         String dimension = level.dimension().identifier().toString();
-        if (UnresolvedJournals.areaBusy(level, bounds) || com.nullandkale.nullspace.gameplay.habs.NaturalHabs.areaBusy(level, bounds))
+        if (UnresolvedJournals.areaBusy(level, bounds) || NaturalHabs.areaBusy(level, bounds))
             return true;
         return TravelService.pending(level.getServer()).values().stream().anyMatch(p -> p != ignored && (p.sourceDimension.equals(dimension) && p.sourceBounds.box().intersects(bounds.box()) || p.targetDimension.equals(dimension) && p.targetBounds.box().intersects(bounds.box())));
     }

@@ -11,9 +11,13 @@ import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
@@ -23,15 +27,23 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.network.Filterable;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.component.WrittenBookContent;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.piston.*;
 import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.*;
+import net.minecraft.world.phys.AABB;
+
+import com.google.gson.GsonBuilder;
 
 public final class BlockSupportGameTest
 {
@@ -51,7 +63,7 @@ public final class BlockSupportGameTest
     {
         var book = new ItemStack(Items.WRITTEN_BOOK);
         book.set(DataComponents.CUSTOM_NAME, Component.literal(name));
-        book.set(DataComponents.WRITTEN_BOOK_CONTENT, new net.minecraft.world.item.component.WrittenBookContent(net.minecraft.server.network.Filterable.passThrough("Ship log"), "Crew", 0, List.of(net.minecraft.server.network.Filterable.passThrough(Component.literal("Engineering manifest")), net.minecraft.server.network.Filterable.passThrough(Component.literal("Cargo and navigation"))), true));
+        book.set(DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(Filterable.passThrough("Ship log"), "Crew", 0, List.of(Filterable.passThrough(Component.literal("Engineering manifest")), Filterable.passThrough(Component.literal("Cargo and navigation"))), true));
         return book;
     }
 
@@ -75,10 +87,10 @@ public final class BlockSupportGameTest
     }
 
     @GameTest
-    public void everyPortableBlockEntityVariantPreservesNbtWithoutDrops(GameTestHelper ctx) throws java.io.IOException
+    public void everyPortableBlockEntityVariantPreservesNbtWithoutDrops(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var source = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var source = TestPlaces.ground(ctx, 70);
         var target = source.offset(32, 0, 0);
         var types = new HashSet<String>();
         int variants = 0;
@@ -113,12 +125,12 @@ public final class BlockSupportGameTest
             types.add(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()).getPath());
             variants++;
         }
-        ctx.assertTrue(types.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE.stream().filter(BlockSupport::portable).map(t -> BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(t).getPath()).collect(java.util.stream.Collectors.toSet())), "Every portable BE type must have a tested representative: " + types);
-        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.item.ItemEntity.class, net.minecraft.world.phys.AABB.encapsulatingFullBlocks(source.offset(-2, -2, -2), target.offset(3, 3, 3))).isEmpty(), "Snapshot placement/removal cannot spill inventories, books, pots or music discs");
+        ctx.assertTrue(types.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE.stream().filter(BlockSupport::portable).map(t -> BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(t).getPath()).collect(Collectors.toSet())), "Every portable BE type must have a tested representative: " + types);
+        ctx.assertTrue(HullEntities.inBox(level, ItemEntity.class, AABB.encapsulatingFullBlocks(source.offset(-2, -2, -2), target.offset(3, 3, 3))).isEmpty(), "Snapshot placement/removal cannot spill inventories, books, pots or music discs");
         var rows = BlockSupport.catalog();
         ctx.assertTrue(rows.size() == BuiltInRegistries.BLOCK.stream().filter(b -> BuiltInRegistries.BLOCK.getKey(b).getNamespace().equals("minecraft")).count(), "Catalog must cover every vanilla block");
         var report = level.getServer().getWorldPath(LevelResource.ROOT).resolve("ship-block-support.json");
-        java.nio.file.Files.writeString(report, new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(rows));
+        Files.writeString(report, new GsonBuilder().setPrettyPrinting().create().toJson(rows));
         NullSpace.LOGGER.info("Ship block catalog: {}; {} portable variants, {} block entity types", report, variants, types.size());
         ctx.succeed();
     }
@@ -127,7 +139,7 @@ public final class BlockSupportGameTest
     public void unopenedLootSeedAndContentsAreNotRerolled(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var from = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var from = TestPlaces.ground(ctx, 70);
         var to = from.east(32);
         level.setBlock(from, Blocks.CHEST.defaultBlockState(), FLAGS);
         var nbt = data(level, from);
@@ -148,7 +160,7 @@ public final class BlockSupportGameTest
     public void transferDoesNotIgniteTntOrTriggerPoweredPistons(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var from = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var from = TestPlaces.ground(ctx, 70);
         var to = from.east(32);
         var states = List.of(Blocks.REDSTONE_BLOCK.defaultBlockState(), Blocks.TNT.defaultBlockState(), Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.SOUTH));
         for (int i = 0; i < states.size(); i++)
@@ -158,7 +170,7 @@ public final class BlockSupportGameTest
         TransferRecovery.place(level, template, to);
         for (int i = 0; i < states.size(); i++)
             ctx.assertTrue(level.getBlockState(to.east(i)).equals(states.get(i)), "Snapshot placement must preserve stable powered block state");
-        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.item.PrimedTnt.class, net.minecraft.world.phys.AABB.encapsulatingFullBlocks(to.offset(-1, -1, -1), to.offset(4, 2, 2))).isEmpty(), "Transport is not a fresh TNT placement/ignition");
+        ctx.assertTrue(HullEntities.inBox(level, PrimedTnt.class, AABB.encapsulatingFullBlocks(to.offset(-1, -1, -1), to.offset(4, 2, 2))).isEmpty(), "Transport is not a fresh TNT placement/ignition");
         ctx.assertTrue(((ShipBlockEventsAccessor) level).nullspace$blockEvents().stream().noneMatch(e -> e.pos().equals(to.east(2))), "Transport cannot queue a new piston action");
         ctx.succeed();
     }
@@ -167,7 +179,7 @@ public final class BlockSupportGameTest
     public void settledRedstonePistonsSoilAndFallingBlocksPassButActiveStatesFail(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var base = TestPlaces.ground(ctx, 70);
         var helm = ShipTestFixture.build(level, base);
         var pad = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
         var at = base.offset(2, 3, 3);
@@ -185,11 +197,11 @@ public final class BlockSupportGameTest
         level.setBlock(at, Blocks.REPEATER.defaultBlockState(), FLAGS);
         level.scheduleTick(at, Blocks.REPEATER, 20);
         BlockSupport.validate(level, at); // Pending block actions travel with the ship.
-        level.getBlockTicks().clearArea(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(at, at));
+        level.getBlockTicks().clearArea(BoundingBox.fromCorners(at, at));
         level.setBlock(at, Blocks.PISTON.defaultBlockState(), FLAGS);
         level.blockEvent(at, Blocks.PISTON, 0, Direction.NORTH.get3DDataValue());
         expect(ctx, () -> HullScan.inspect(level, helm, pad, true), "queued action");
-        level.clearBlockEvents(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(at, at));
+        level.clearBlockEvents(BoundingBox.fromCorners(at, at));
         level.setBlock(at, Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.WATERLOGGED, true), FLAGS);
         BlockSupport.validate(level, at); // Waterlogged blocks travel.
         level.setBlock(at, Blocks.FIRE.defaultBlockState(), FLAGS);
@@ -233,11 +245,11 @@ public final class BlockSupportGameTest
     }
 
     @GameTest(maxTicks = 400)
-    public void workshopCargoAndStoredBeesSurviveJournalRecoveryAndTravel(GameTestHelper ctx) throws java.io.IOException
+    public void workshopCargoAndStoredBeesSurviveJournalRecoveryAndTravel(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        var base = TestPlaces.ground(ctx, 70);
         var helm = ShipTestFixture.build(level, base);
         var pad = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
         String name = "Workshop " + UUID.randomUUID().toString().substring(0, 8);

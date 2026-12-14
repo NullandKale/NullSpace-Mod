@@ -12,9 +12,11 @@ import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 
 /** The derelict damage pass on real generated ships and stations: what it spares, how much it wrecks and what each history does. */
 public final class DerelictDamageGameTest
@@ -101,7 +103,7 @@ public final class DerelictDamageGameTest
                 for (var e : blocks.entrySet())
                 {
                     var s = e.getValue();
-                    if (!(s.getBlock() instanceof ChestBlock) || s.getValue(ChestBlock.TYPE) == net.minecraft.world.level.block.state.properties.ChestType.SINGLE)
+                    if (!(s.getBlock() instanceof ChestBlock) || s.getValue(ChestBlock.TYPE) == ChestType.SINGLE)
                         continue;
                     pairs++;
                     var partner = at(blocks, e.getKey().relative(ChestBlock.getConnectedDirection(s)));
@@ -230,7 +232,7 @@ public final class DerelictDamageGameTest
                     {
                         case "frame" ->
                         {
-                            var face = net.minecraft.core.Direction.byName(args[1]);
+                            var face = Direction.byName(args[1]);
                             ctx.assertTrue(!at(after.blocks(), point.pos().relative(face.getOpposite())).isAir(), "A frame still hangs on a wall at " + point.pos());
                             if (args[0].equals("minecraft:air"))
                                 emptied++;

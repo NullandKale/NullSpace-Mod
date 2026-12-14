@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.model.galaxy;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,7 +12,7 @@ class EncounterKindTest
     @Test
     void savedIdsAndLegacyNamesRemainStable()
     {
-        assertEquals(List.of("Abandoned growing station", "Damaged freighter", "Salvage ship", "Drifting cargo"), java.util.stream.IntStream.range(0, 4).mapToObj(JourneyPlan::name).toList());
+        assertEquals(List.of("Abandoned growing station", "Damaged freighter", "Salvage ship", "Drifting cargo"), IntStream.range(0, 4).mapToObj(JourneyPlan::name).toList());
         for (var kind : EncounterKind.values())
             assertSame(kind, EncounterKind.saved(kind.id));
         assertThrows(IllegalArgumentException.class, () -> EncounterKind.saved(99));

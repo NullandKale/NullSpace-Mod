@@ -1,13 +1,21 @@
 package com.nullandkale.nullspace.gameplay.start;
 
 import com.nullandkale.nullspace.content.BrokenMachines;
+import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.render.effects.AirViewRenderer;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.mixin.TeleportAwaitAccessor;
+import com.nullandkale.nullspace.ui.screen.StartScreen;
 import com.nullandkale.nullspace.ui.screen.WorldStartAccess;
+import com.nullandkale.nullspace.ui.screen.WorldStartDefaults;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -19,9 +27,16 @@ import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -52,14 +67,14 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
         // Offer what players are offered (the other client tests get the plain start), and only for this screen.
         c.runOnClient(mc ->
         {
-            com.nullandkale.nullspace.ui.screen.WorldStartDefaults.playersDefault(true);
+            WorldStartDefaults.playersDefault(true);
             CreateWorldScreen.openFresh(mc, () -> mc.gui.setScreen(new TitleScreen()));
         });
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof CreateWorldScreen);
         c.runOnClient(mc ->
         {
             var screen = (CreateWorldScreen) mc.gui.screen();
-            com.nullandkale.nullspace.ui.screen.WorldStartDefaults.playersDefault(false);
+            WorldStartDefaults.playersDefault(false);
             screen.getUiState().setName("NullSpace crash-start test");
             screen.getUiState().setSeed("20261104");
             var tabs = screen.children().stream().filter(MenuTabBar.class::isInstance).map(MenuTabBar.class::cast).findFirst().orElseThrow();
@@ -77,7 +92,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
         ClientWaits.waitFor(c, mc ->
         {
             if (mc.gui.screen() instanceof ConfirmScreen screen)
-                screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b -> java.util.Set.of("Proceed", "Yes").contains(b.getMessage().getString())).findFirst().ifPresent(b -> click(screen, b.getMessage().getString()));
+                screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).filter(b -> Set.of("Proceed", "Yes").contains(b.getMessage().getString())).findFirst().ifPresent(b -> click(screen, b.getMessage().getString()));
             return mc.getSingleplayerServer() != null && mc.level != null && mc.player != null && mc.player.level() == mc.level && !(mc.gui.screen() instanceof LevelLoadingScreen);
         });
         // The start finishes a few ticks after login: the ship is built in orbit, lands on Terra's pad, and is wrecked.
@@ -98,7 +113,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                     var record = WorldStore.get(server).section("spaceStarts").getCompoundOrEmpty(player.getUUID().toString());
                     if (!record.getBooleanOr("completed", false))
                         return;
-                    if (!WorldStartSettings.read(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(WorldStartSettings.FILE)).equals(new WorldStartSettings(true, WorldStartSettings.DEFAULT.ship(), true, false, "terra")))
+                    if (!WorldStartSettings.read(server.getWorldPath(LevelResource.ROOT).resolve(WorldStartSettings.FILE)).equals(new WorldStartSettings(true, WorldStartSettings.DEFAULT.ship(), true, false, "terra")))
                         throw new AssertionError("The crash choice was not written into the new world");
                     var ship = WorldStore.get(server).repository().find(record.getStringOr("ship", ""));
                     if (ship == null || !player.level().dimension().equals(Level.OVERWORLD) || !ship.getStringOr("dimension", "").equals(Level.OVERWORLD.identifier().toString()))
@@ -118,12 +133,12 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                     for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
                     {
                         var state = level.getBlockState(at);
-                        if (state.is(com.nullandkale.nullspace.content.ModBlocks.GENERATOR) || state.is(BrokenMachines.GENERATOR))
+                        if (state.is(ModBlocks.GENERATOR) || state.is(BrokenMachines.GENERATOR))
                             generators.add(at.immutable());
-                        air |= state.is(com.nullandkale.nullspace.content.ModBlocks.AIR_SUPPLY);
+                        air |= state.is(ModBlocks.AIR_SUPPLY);
                     }
-                    generators.sort(java.util.Comparator.comparingDouble(p -> p.distSqr(controller)));
-                    if (generators.isEmpty() || !level.getBlockState(generators.getFirst()).is(com.nullandkale.nullspace.content.ModBlocks.GENERATOR) || !air)
+                    generators.sort(Comparator.comparingDouble(p -> p.distSqr(controller)));
+                    if (generators.isEmpty() || !level.getBlockState(generators.getFirst()).is(ModBlocks.GENERATOR) || !air)
                         throw new AssertionError("A crash on Terra must still leave the bridge a working generator and air supply");
                     var center = new Vec3((bounds.min().getX() + bounds.max().getX() + 1) / 2.0, (bounds.min().getY() + bounds.max().getY()) / 2.0, (bounds.min().getZ() + bounds.max().getZ() + 1) / 2.0);
                     var list = new ArrayList<Shot>();
@@ -136,7 +151,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                         var at = broken.get(i * broken.size() / Math.min(4, broken.size()));
                         // Stand in an open cell beside the wreck, looking at it.
                         Vec3 stand = null;
-                        for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL)
+                        for (var side : Direction.Plane.HORIZONTAL)
                         {
                             var near = at.relative(side);
                             if (level.getBlockState(near).isAir() && level.getBlockState(near.above()).isAir())
@@ -148,7 +163,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                         if (stand != null)
                             list.add(new Shot("nullspace-crash-broken-" + i, stand, Vec3.atCenterOf(at)));
                     }
-                    var frames = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ItemFrame.class, new net.minecraft.world.phys.AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1));
+                    var frames = HullEntities.inBox(level, ItemFrame.class, new AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1));
                     if (!frames.isEmpty())
                     {
                         var frame = frames.getFirst();
@@ -156,8 +171,8 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                         list.add(new Shot("nullspace-crash-frames", look.add(frame.getDirection().getStepX() * 2.2, 0, frame.getDirection().getStepZ() * 2.2), look));
                     }
                     // The suit on its stand by the helm, seen from where the player wakes (docs/design/first-hour.md).
-                    var helm = controller.relative(level.getBlockState(controller).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));
-                    var suit = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ArmorStand.class, new net.minecraft.world.phys.AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1)).stream().filter(a -> a.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).is(com.nullandkale.nullspace.content.ModBlocks.HELMET)).findFirst();
+                    var helm = controller.relative(level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING));
+                    var suit = HullEntities.inBox(level, ArmorStand.class, new AABB(bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(), bounds.max().getX() + 1, bounds.max().getY() + 1, bounds.max().getZ() + 1)).stream().filter(a -> a.getItemBySlot(EquipmentSlot.HEAD).is(ModBlocks.HELMET)).findFirst();
                     if (suit.isEmpty())
                         throw new AssertionError("The suit stands on an armor stand by the helm");
                     list.add(new Shot("nullspace-crash-suit", Vec3.atBottomCenterOf(helm).add(0, 1.62, 0), suit.get().position().add(0, 1, 0)));
@@ -180,7 +195,7 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
             throw new AssertionError("The crash start never finished");
         // The cover goes up once vanilla's own terrain screen closes, which can be after the server has finished the start.
         // The start cover hides the spawn while the wreck is built.
-        ClientWaits.until(c, () -> c.computeOnClient(mc -> com.nullandkale.nullspace.ui.screen.StartScreen.covers()) > 0, "the start cover going up", () ->
+        ClientWaits.until(c, () -> c.computeOnClient(mc -> StartScreen.covers()) > 0, "the start cover going up", () ->
         {});
         ClientWaits.waitFor(c, mc -> mc.gui.screen() == null && mc.level != null && mc.player != null && mc.level.dimension().equals(Level.OVERWORLD) && !mc.level.getBlockState(mc.player.blockPosition().below()).isAir());
         ClientWaits.rendered(c);
@@ -188,12 +203,12 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
         ClientWaits.forTime(c, 60, "the wrecks' smoke building up");
         c.takeScreenshot("nullspace-crash-cabin");
         // The air view in the wrecked cabin: grey fog, thinning toward the breaches (docs/design/ship-systems-and-viewports.md, seeing the air).
-        c.runOnClient(mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.set(true));
+        c.runOnClient(mc -> AirViewRenderer.set(true));
         // The air view draws the field the server sends twice a second: wait for the first, then for it on screen.
-        ClientWaits.waitFor(c, mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.drawing());
+        ClientWaits.waitFor(c, mc -> AirViewRenderer.drawing());
         ClientWaits.rendered(c);
         c.takeScreenshot("nullspace-crash-air-view");
-        c.runOnClient(mc -> com.nullandkale.nullspace.render.effects.AirViewRenderer.set(false));
+        c.runOnClient(mc -> AirViewRenderer.set(false));
         c.runOnClient(mc ->
         {
             if (!mc.gui.hud.isHidden())
@@ -210,11 +225,11 @@ public final class CrashStartClientGameTest implements FabricClientGameTest
                 var look = shot.target().subtract(shot.eye());
                 float yaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
                 float pitch = (float) -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z)));
-                player.teleportTo(mc.getSingleplayerServer().overworld(), shot.eye().x, shot.eye().y - 1.62, shot.eye().z, java.util.Set.of(), yaw, pitch, true);
+                player.teleportTo(mc.getSingleplayerServer().overworld(), shot.eye().x, shot.eye().y - 1.62, shot.eye().z, Set.of(), yaw, pitch, true);
             }));
             // At the shot once the client has taken the teleport (the server no longer awaits it, and the player is there), then drawn (the wrecks' smoke runs
             // all the while).
-            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.getEyePosition().distanceToSqr(shot.eye()) < 1 && ((com.nullandkale.nullspace.testing.mixin.TeleportAwaitAccessor) mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst().connection).nullspace$awaitingPosition() == null);
+            ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.getEyePosition().distanceToSqr(shot.eye()) < 1 && ((TeleportAwaitAccessor) mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst().connection).nullspace$awaitingPosition() == null);
             ClientWaits.rendered(c);
             c.takeScreenshot(shot.name());
         }

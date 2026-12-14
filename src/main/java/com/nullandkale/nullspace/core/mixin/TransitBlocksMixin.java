@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import com.llamalad7.mixinextras.sugar.Share;
@@ -42,7 +43,7 @@ public abstract class TransitBlocksMixin
             var after = level.getBlockState(pos);
             if (before.get() == after)
                 return;
-            if (before.get().getBlock() instanceof net.minecraft.world.level.block.AbstractBedBlock && before.get().getBlock() != after.getBlock())
+            if (before.get().getBlock() instanceof AbstractBedBlock && before.get().getBlock() != after.getBlock())
                 ShipRespawns.changed(level, pos, true);
             HullEdits.blockChanged(level, pos, !before.get().isAir() && before.get().getBlock() != after.getBlock());
         }

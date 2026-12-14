@@ -1,17 +1,21 @@
 package com.nullandkale.nullspace.worldgen.encounters;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.WornSuits;
 import com.nullandkale.nullspace.content.entity.Stowaways;
 import com.nullandkale.nullspace.content.entity.SuitedCrew;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -60,7 +64,7 @@ public final class OurMobsGameTest
     private static List<Item> collect(ServerLevel level, Vec3 at)
     {
         var out = new ArrayList<Item>();
-        for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, new AABB(at.x - 1.2, at.y - 3, at.z - 1.2, at.x + 1.2, at.y + 3, at.z + 1.2)))
+        for (var item : HullEntities.inBox(level, ItemEntity.class, new AABB(at.x - 1.2, at.y - 3, at.z - 1.2, at.x + 1.2, at.y + 3, at.z + 1.2)))
         {
             for (int i = 0; i < item.getItem().getCount(); i++)
                 if (RAW.contains(item.getItem().getItem()))
@@ -107,7 +111,7 @@ public final class OurMobsGameTest
 
         // A mob drops its loot as it dies, inside hurtServer: the items are in the level now.
         {
-            var kinds = new java.util.HashSet<Item>();
+            var kinds = new HashSet<Item>();
             int raw = 0;
             for (int t = 0; t < OURS.size(); t++)
             {
@@ -124,5 +128,27 @@ public final class OurMobsGameTest
             ctx.assertTrue(collect(ares, aresAt).isEmpty(), "A vanilla zombie killed on an airless planet drops no raw item: drops belong to the mob, not the place");
             ctx.succeed();
         }
+    }
+
+    /**
+     * Enemies wear the suit in its worn look, so players in a fight can tell each other from them (playtest, December 12); a piece one drops is the suit
+     * as a player has it, its look cleaned back.
+     */
+    @GameTest
+    public void suitedEnemiesWearTheWornLookAndTheirDropsAreClean(GameTestHelper ctx)
+    {
+        var level = ctx.getLevel();
+        var at = Vec3.atBottomCenterOf(ctx.absolutePos(new BlockPos(1, 4, 1)));
+        var mob = spawn(level, SuitedCrew.ZOMBIE, at);
+        for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET))
+        {
+            var piece = mob.getItemBySlot(slot);
+            ctx.assertTrue(WornSuits.worn(piece), "The enemy's " + slot.getName() + " shows the worn look: " + piece.get(DataComponents.EQUIPPABLE));
+            var dropped = mob.spawnAtLocation(level, piece.copy());
+            ctx.assertTrue(dropped != null && dropped.getItem().is(piece.getItem()) && !WornSuits.worn(dropped.getItem()) && dropped.getItem().getComponentsPatch().isEmpty(), "A dropped " + slot.getName() + " is the clean suit: " + (dropped == null ? "none" : dropped.getItem().getComponentsPatch()));
+            dropped.discard();
+        }
+        mob.discard();
+        ctx.succeed();
     }
 }

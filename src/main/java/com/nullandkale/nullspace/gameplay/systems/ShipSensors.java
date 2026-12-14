@@ -40,7 +40,7 @@ public final class ShipSensors
     {
         var blocks = ShipSystems.connected(level, ship);
         long cameras = blocks.stream().filter(p -> level.getBlockState(p).is(ModBlocks.CAMERA) && ShipSystems.active(ship, p)).count();
-        var sensors = blocks.stream().filter(p -> (level.getBlockState(p).is(ModBlocks.LOCAL_SCANNER)) && ShipSystems.active(ship, p)).sorted(java.util.Comparator.comparingLong(BlockPos::asLong)).toList();
+        var sensors = blocks.stream().filter(p -> (level.getBlockState(p).is(ModBlocks.LOCAL_SCANNER)) && ShipSystems.active(ship, p)).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
         int granted = ShipSystems.power(level, ship, PowerBus.System.CAMERAS);
         for (int i = 0; i < sensors.size(); i++)
             if (granted > cameras + i && level.getBlockState(sensors.get(i)).is(ModBlocks.LOCAL_SCANNER) && (!far || FuelSystem.tier(level, sensors.get(i)) > 0))

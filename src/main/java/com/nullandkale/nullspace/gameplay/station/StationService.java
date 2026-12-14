@@ -3,7 +3,10 @@ package com.nullandkale.nullspace.gameplay.station;
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
 import com.nullandkale.nullspace.gameplay.docking.DockingTargets;
@@ -15,20 +18,17 @@ import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsConsole;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
-import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 
 import java.util.*;
 
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.player.*;
-import net.minecraft.commands.Commands;
 import net.minecraft.core.*;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.*;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
 import net.minecraft.world.item.*;
@@ -42,9 +42,9 @@ import net.minecraft.world.phys.*;
 public final class StationService
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("stations");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("stations");
 
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> PROGRESS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("station-build-progress", server -> new java.util.HashMap<>()));
+    static final ServerSystem<Map<String, Integer>> PROGRESS = ServerSystems.register(ServerSystem.holding("station-build-progress", server -> new HashMap<>()));
     static final ThreadLocal<Boolean> PLACING = ThreadLocal.withInitial(() -> false);
 
     /** Whether a station build is placing blocks on this thread: what it replaces is not broken by anyone. */
@@ -217,7 +217,7 @@ public final class StationService
                 String name = argument.strip();
                 if (name.isEmpty())
                     throw new IllegalArgumentException("Enter a station name");
-                com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "rename-station", () ->
+                RecordJournal.run(p.level().getServer(), "rename-station", () ->
                 {
                     s.putString("home", name);
                     return null;
@@ -229,7 +229,7 @@ public final class StationService
                 StationAccess.requireBuilder(p, s);
                 var before = WorldStore.get(p.level().getServer()).snapshot();
                 s.putString("access", s.getStringOr("access", "private").equals("public") ? "private" : "public");
-                com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(p.level().getServer(), "station-access", before);
+                RecordJournal.commit(p.level().getServer(), "station-access", before);
                 notice = s.getStringOr("access", "private").equals("public") ? "Visitors may dock and walk in" : "Only the station's crew may dock";
             }
             case DOCK_RETURN ->
@@ -270,16 +270,6 @@ public final class StationService
             for (var tag : List.copyOf(store.ships()))
             {
                 var s = (CompoundTag) tag;
-                // A player's station from before warp cores has an owner and no heart: it is nobody's until someone claims it with a lit core.
-                if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.station(s) && !s.getStringOr("owner", "").isEmpty() && !s.contains("heart"))
-                {
-                    s.putString("owner", "");
-                    s.putString("access", "public");
-                    s.remove("builders");
-                    s.remove("builderNames");
-                    s.remove("claimCharge");
-                    store.requestSave();
-                }
                 if (s.contains("stationBuild") && !s.getBooleanOr("buildPaid", true))
                 {
                     if (!s.contains("systems"))
@@ -314,8 +304,8 @@ public final class StationService
             if (changed)
                 server.getPlayerList().saveAll();
         });
-        com.nullandkale.nullspace.core.operations.Operations.register(StationBuilds.BUILD);
-        com.nullandkale.nullspace.core.operations.Operations.register(StationPlans.PLAN);
+        Operations.register(StationBuilds.BUILD);
+        Operations.register(StationPlans.PLAN);
         UseBlockCallback.EVENT.register((player, world, hand, hit) ->
         {
             if (StationDeployment.stationStartGesture(player, world, hand) && StationDeployment.stationStartTarget(world, hit.getBlockPos()))
@@ -336,7 +326,7 @@ public final class StationService
             }
             // A click fires once per hand when the client predicts no result, as it does for an iron door with an empty hand.
             // Toggle on the main hand only; the off-hand event on a door is consumed so it cannot toggle the door back.
-            if (player instanceof ServerPlayer p && world.getBlockState(hit.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.DoorBlock && StationAccess.station(WorldStore.get(p.level().getServer()).at(p.level(), hit.getBlockPos())))
+            if (player instanceof ServerPlayer p && world.getBlockState(hit.getBlockPos()).getBlock() instanceof DoorBlock && StationAccess.station(WorldStore.get(p.level().getServer()).at(p.level(), hit.getBlockPos())))
             {
                 if (hand == InteractionHand.MAIN_HAND)
                     return StationAccess.useDoor(p, hit.getBlockPos()) ? InteractionResult.SUCCESS : InteractionResult.PASS;
@@ -352,10 +342,15 @@ public final class StationService
         });
         PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, be) ->
         {
-            if (!(player instanceof ServerPlayer p) || StationAccess.mayEdit(p, pos))
+            if (!(player instanceof ServerPlayer p) || StationAccess.mayEdit(p, pos) || TreeFarms.cuttable(p.level(), pos, state))
                 return true;
             StationAccess.refused(p, pos);
             return false;
+        });
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, be) ->
+        {
+            if (world instanceof ServerLevel level)
+                TreeFarms.replant(level, pos, state);
         });
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && !StationAccess.mayEdit(p, entity.blockPosition()) ? InteractionResult.FAIL : InteractionResult.PASS);
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> player instanceof ServerPlayer p && !StationAccess.mayAttack(p, entity) ? InteractionResult.FAIL : InteractionResult.PASS);

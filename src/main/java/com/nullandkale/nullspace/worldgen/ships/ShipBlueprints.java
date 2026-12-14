@@ -1,32 +1,32 @@
 package com.nullandkale.nullspace.worldgen.ships;
 
+import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
-import com.nullandkale.nullspace.model.air.SpatialAir;
 import com.nullandkale.nullspace.worldgen.blueprint.BlueprintOrientation;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
-import com.nullandkale.nullspace.worldgen.piece.PieceLibrary;
 import com.nullandkale.nullspace.worldgen.shipgen.*;
+import com.nullandkale.nullspace.worldgen.stations.ShipPlanner;
 import com.nullandkale.nullspace.worldgen.stations.ShipSpec;
 import com.nullandkale.nullspace.worldgen.stations.ShipStructure;
+import com.nullandkale.nullspace.worldgen.stations.StationPlan;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 import net.minecraft.core.*;
 import net.minecraft.world.level.block.state.BlockState;
 
 import com.google.gson.*;
 
-/**
- * Catalog designs backed by generated plans or authored templates. An authored
- * {@code structure/ship/<id>.nbt} overrides the generator for that design.
- */
+/** The catalog designs (catalog/ships.json), each built by a generator: the tiny two-room ships by {@link TinyShipGenerator}, the rest planned by {@link ShipPlanner}. */
 public final class ShipBlueprints
 {
-    public record Preset(String id, String name, int width, int height, int depth, int decks, String description, String color, boolean armed, boolean cargo, String manufacturer, String role)
+    public record Preset(String id, String name, int width, int height, int depth, int decks, String description, String color, boolean armed, boolean cargo, String manufacturer, String role, int price)
     {
         public String size()
         {
@@ -38,7 +38,7 @@ public final class ShipBlueprints
             return HELMS.computeIfAbsent(id, key ->
             {
                 var made = GENERATED.get(id);
-                if (made != null && PieceLibrary.size(template()).isEmpty())
+                if (made.data().helm() != null)
                     return made.data().helm();
                 var computers = blocks(this).entrySet().stream().filter(e -> e.getValue().is(ModBlocks.COMPUTER)).map(Map.Entry::getKey).toList();
                 if (computers.size() != 1)
@@ -51,12 +51,7 @@ public final class ShipBlueprints
         public boolean planned()
         {
             var made = GENERATED.get(id);
-            return made != null && made.planned && PieceLibrary.size(template()).isEmpty();
-        }
-
-        public String template()
-        {
-            return "ship/" + id;
+            return made.planned;
         }
 
         public boolean tiny()
@@ -65,11 +60,9 @@ public final class ShipBlueprints
         }
     }
 
-    private static final Map<String, BlockPos> HELMS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, BlockPos> HELMS = new ConcurrentHashMap<>();
 
-    private static final Map<String, List<ShipRooms.Room>> ROOMS = new LinkedHashMap<>();
-
-    /** Designs built by the ship generator; a template saved in game under the same id replaces one. */
+    /** How each design is built, by id. */
     private static final Map<String, Made> GENERATED = new HashMap<>();
 
     /** A generated design's blocks, helm, size, room landmarks and the points its entities are spawned from. */
@@ -77,10 +70,10 @@ public final class ShipBlueprints
     {
         final int width, height, depth, decks;
         final boolean planned;
-        private final java.util.function.Supplier<Data> source;
+        private final Supplier<Data> source;
         private Data data;
 
-        Made(int width, int height, int depth, int decks, boolean planned, java.util.function.Supplier<Data> source)
+        Made(int width, int height, int depth, int decks, boolean planned, Supplier<Data> source)
         {
             this.width = width;
             this.height = height;
@@ -99,13 +92,11 @@ public final class ShipBlueprints
         }
     }
 
-    private record Data(Map<BlockPos, BlockState> blocks, BlockPos helm, List<ShipRooms.Room> rooms, List<Piece.Point> points, com.nullandkale.nullspace.worldgen.stations.StationPlan layout)
+    private record Data(Map<BlockPos, BlockState> blocks, BlockPos helm, List<ShipRooms.Room> rooms, List<NamedPoint> points, StationPlan layout)
     {}
 
     private static final Set<String> TINY = new HashSet<>();
     public static final String DEFAULT_STARTER = "rivet_spark";
-
-    private static final Map<String, Map<BlockPos, BlockState>> BLOCKS = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static final List<Preset> PRESETS = load();
 
@@ -129,83 +120,65 @@ public final class ShipBlueprints
             String id = d.get("id").getAsString();
             if (!id.matches("[a-z_]{1,32}") || presets.stream().anyMatch(p -> p.id().equals(id)))
                 throw new IllegalStateException("Invalid or duplicate ship design id " + id);
-            Made made = null;
-            if (d.has("generate"))
+            if (!d.has("generate"))
+                throw new IllegalStateException("Ship design " + id + " has no generator spec");
+            Made made;
+            var g = d.getAsJsonObject("generate");
+            var maker = Spec.Maker.valueOf(g.get("maker").getAsString());
+            var role = Spec.Role.valueOf(g.get("role").getAsString());
+            long seed = g.get("seed").getAsLong();
+            if (d.has("tiny") && d.get("tiny").getAsBoolean())
             {
-                var g = d.getAsJsonObject("generate");
-                var maker = Spec.Maker.valueOf(g.get("maker").getAsString());
-                var role = Spec.Role.valueOf(g.get("role").getAsString());
-                long seed = g.get("seed").getAsLong();
-                if (d.has("tiny") && d.get("tiny").getAsBoolean())
+                if (role != Spec.Role.SCOUT)
+                    throw new IllegalStateException("Tiny designs use the two-room small scout program: " + id);
+                TINY.add(id);
+                var tiny = TinyShipGenerator.build(maker, seed);
+                made = new Made(tiny.width(), tiny.height(), tiny.depth(), tiny.decks(), false, () ->
                 {
-                    if (!g.has("shape") || !g.get("shape").getAsString().equals("SPINE") || role != Spec.Role.SCOUT)
-                        throw new IllegalStateException("Tiny designs use the two-room small scout program: " + id);
-                    TINY.add(id);
-                    var tiny = TinyShipGenerator.build(maker, seed);
-                    made = new Made(tiny.width(), tiny.height(), tiny.depth(), tiny.decks(), false, () ->
-                    {
-                        var landmarks = new ArrayList<ShipRooms.Room>();
-                        for (var landmark : tiny.rooms())
-                            landmarks.add(new ShipRooms.Room(landmark.name(), use(landmark.use()), landmark.walk(), landmark.supplies()));
-                        var blocks = new LinkedHashMap<BlockPos, BlockState>(ShipBlocks.blocks(tiny));
-                        BlueprintOrientation.fix(blocks);
-                        return new Data(Collections.unmodifiableMap(blocks), tiny.helm(), List.copyOf(landmarks), List.of(), null);
-                    });
-                }
-                else
-                {
-                    // A design may name its four side rooms (the endgame testbed does), instead of having them drawn from its role.
-                    var named = new ArrayList<com.nullandkale.nullspace.worldgen.stations.StationPlan.Use>();
-                    if (g.has("rooms"))
-                        for (var room : g.getAsJsonArray("rooms"))
-                            named.add(com.nullandkale.nullspace.worldgen.stations.StationPlan.Use.valueOf(room.getAsString()));
-                    var ship = new ShipSpec(maker, ShipSpec.Size.valueOf(g.get("size").getAsString()), role, seed, List.copyOf(named));
-                    // The plan is pure geometry, so the catalog knows each ship's size and decks without touching blocks.
-                    com.nullandkale.nullspace.worldgen.stations.StationPlan plan;
-                    try
-                    {
-                        plan = com.nullandkale.nullspace.worldgen.stations.ShipPlanner.generate(ship);
-                    }
-                    catch (RuntimeException failure)
-                    {
-                        // A design that names its rooms must not take the whole catalog down with it if they do not fit.
-                        if (named.isEmpty())
-                            throw failure;
-                        com.nullandkale.nullspace.NullSpace.LOGGER.error("The catalog design {} could not be planned and is left out", id, failure);
-                        continue;
-                    }
-                    made = new Made(plan.width(), plan.height(), plan.depth() + com.nullandkale.nullspace.worldgen.stations.ShipPlanner.RAMP, plan.levels(), true, () ->
-                    {
-                        var built = ShipStructure.build(ship);
-                        var landmarks = new ArrayList<ShipRooms.Room>();
-                        for (var landmark : built.rooms())
-                            landmarks.add(new ShipRooms.Room(landmark.name(), station(landmark.use()), landmark.walk(), landmark.supplies()));
-                        var blocks = new LinkedHashMap<BlockPos, BlockState>(built.blueprint().blocks());
-                        BlueprintOrientation.fix(blocks);
-                        return new Data(Collections.unmodifiableMap(blocks), built.helm(), List.copyOf(landmarks), List.copyOf(built.blueprint().points()), built.plan());
-                    });
-                }
-                GENERATED.put(id, made);
+                    var landmarks = new ArrayList<ShipRooms.Room>();
+                    for (var landmark : tiny.rooms())
+                        landmarks.add(new ShipRooms.Room(landmark.name(), use(landmark.use()), landmark.walk(), landmark.supplies()));
+                    var blocks = new LinkedHashMap<BlockPos, BlockState>(ShipBlocks.blocks(tiny));
+                    BlueprintOrientation.fix(blocks);
+                    return new Data(Collections.unmodifiableMap(blocks), tiny.helm(), List.copyOf(landmarks), List.of(), null);
+                });
             }
-            var generated = made;
-            var size = PieceLibrary.size("ship/" + id).orElseGet(() ->
+            else
             {
-                if (generated == null)
-                    throw new IllegalStateException("Ship design " + id + " has no template structure/ship/" + id + ".nbt and no generator spec");
-                return new Vec3i(generated.width, generated.height, generated.depth);
-            });
-            int decks = d.has("decks") ? d.get("decks").getAsInt() : generated.decks;
-            presets.add(new Preset(id, d.get("name").getAsString(), size.getX(), size.getY(), size.getZ(), decks, d.get("description").getAsString(), d.get("color").getAsString(), d.get("armed").getAsBoolean(), d.get("cargo").getAsBoolean(), d.get("manufacturer").getAsString(), d.get("role").getAsString()));
-            if (generated == null)
-            {
-                var rooms = new ArrayList<ShipRooms.Room>();
-                for (var r : d.getAsJsonArray("rooms"))
+                // A design may name its four side rooms (the endgame testbed does), instead of having them drawn from its role.
+                var named = new ArrayList<StationPlan.Use>();
+                if (g.has("rooms"))
+                    for (var room : g.getAsJsonArray("rooms"))
+                        named.add(StationPlan.Use.valueOf(room.getAsString()));
+                var ship = new ShipSpec(maker, ShipSpec.Size.valueOf(g.get("size").getAsString()), role, seed, List.copyOf(named));
+                // The plan is pure geometry, so the catalog knows each ship's size and decks without touching blocks.
+                StationPlan plan;
+                try
                 {
-                    var room = r.getAsJsonObject();
-                    rooms.add(new ShipRooms.Room(room.get("name").getAsString(), ShipRooms.Use.valueOf(room.get("use").getAsString().toUpperCase(Locale.ROOT)), pos(room.getAsJsonArray("walk")), room.has("supplies") ? pos(room.getAsJsonArray("supplies")) : null));
+                    plan = ShipPlanner.generate(ship);
                 }
-                ROOMS.put(id, List.copyOf(rooms));
+                catch (RuntimeException failure)
+                {
+                    // A design that names its rooms must not take the whole catalog down with it if they do not fit.
+                    if (named.isEmpty())
+                        throw failure;
+                    NullSpace.LOGGER.error("The catalog design {} could not be planned and is left out", id, failure);
+                    continue;
+                }
+                made = new Made(plan.width(), plan.height(), plan.depth() + ShipPlanner.RAMP, plan.levels(), true, () ->
+                {
+                    var built = ShipStructure.build(ship);
+                    var landmarks = new ArrayList<ShipRooms.Room>();
+                    for (var landmark : built.rooms())
+                        landmarks.add(new ShipRooms.Room(landmark.name(), station(landmark.use()), landmark.walk(), landmark.supplies()));
+                    var blocks = new LinkedHashMap<BlockPos, BlockState>(built.blueprint().blocks());
+                    BlueprintOrientation.fix(blocks);
+                    return new Data(Collections.unmodifiableMap(blocks), built.helm(), List.copyOf(landmarks), List.copyOf(built.blueprint().points()), built.plan());
+                });
             }
+            GENERATED.put(id, made);
+            int decks = d.has("decks") ? d.get("decks").getAsInt() : made.decks;
+            presets.add(new Preset(id, d.get("name").getAsString(), made.width, made.height, made.depth, decks, d.get("description").getAsString(), d.get("color").getAsString(), d.get("armed").getAsBoolean(), d.get("cargo").getAsBoolean(), d.get("manufacturer").getAsString(), d.get("role").getAsString(), d.get("price").getAsInt()));
         }
         return List.copyOf(presets);
     }
@@ -224,7 +197,7 @@ public final class ShipBlueprints
         };
     }
 
-    private static ShipRooms.Use station(com.nullandkale.nullspace.worldgen.stations.StationPlan.Use use)
+    private static ShipRooms.Use station(StationPlan.Use use)
     {
         return switch (use)
         {
@@ -240,7 +213,7 @@ public final class ShipBlueprints
     }
 
     /** The entity points (frames, stands, paintings, animals) of a planned design, in ship coordinates; empty for the rest. */
-    public static List<Piece.Point> points(Preset preset)
+    public static List<NamedPoint> points(Preset preset)
     {
         var made = GENERATED.get(preset.id());
         return made != null && preset.planned() ? made.data().points() : List.of();
@@ -250,37 +223,22 @@ public final class ShipBlueprints
      * The room layout of a planned design, in plan coordinates: the blocks are shifted along z by {@link ShipPlanner#RAMP}.
      * Null for a design that is not planned.
      */
-    public static com.nullandkale.nullspace.worldgen.stations.StationPlan layout(Preset preset)
+    public static StationPlan layout(Preset preset)
     {
         var made = GENERATED.get(preset.id());
         return made != null && preset.planned() ? made.data().layout() : null;
-    }
-
-    private static BlockPos pos(JsonArray xyz)
-    {
-        return new BlockPos(xyz.get(0).getAsInt(), xyz.get(1).getAsInt(), xyz.get(2).getAsInt());
     }
 
     /** Room landmarks (walking spot, supply container) for a design; empty for unknown ids. */
     public static List<ShipRooms.Room> rooms(String id)
     {
         var made = GENERATED.get(id);
-        return made != null ? made.data().rooms() : ROOMS.getOrDefault(id, List.of());
+        return made != null ? made.data().rooms() : List.of();
     }
-
-    /** Air request (power per Air Supply) for a delivered ship: normal output. */
-    public static int airDemand(Preset preset)
-    {
-        return SpatialAir.SUPPLY_POWER;
-    }
-
-    /** Designs that were retired when ships became generated, and what replaces each, so old saves, settings and servers keep working. */
-    private static final Map<String, String> RETIRED = Map.of("sparrow", "rivet_bolt", "skylark", "halcyon_swift", "mule", "rivet_hauler", "wayfarer", "rivet_ranger", "aegis", "bastion_ward", "atlas", "rivet_ranger");
 
     public static Preset get(String id)
     {
-        var wanted = id == null ? null : RETIRED.getOrDefault(id, id);
-        return PRESETS.stream().filter(p -> p.id().equals(wanted)).findFirst().orElseThrow(() -> new IllegalArgumentException("Choose a ship from the beacon catalog."));
+        return PRESETS.stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("Choose a ship from the beacon catalog."));
     }
 
     /** Sizes are width/height/depth; never rotate a hull or silently use a different pad layer. */
@@ -297,25 +255,7 @@ public final class ShipBlueprints
      */
     public static Map<BlockPos, BlockState> blocks(Preset p)
     {
-        var made = GENERATED.get(p.id());
-        if (made != null && PieceLibrary.size(p.template()).isEmpty())
-            return made.data().blocks();
-        var template = PieceLibrary.template(p.template()).orElseThrow(() -> new IllegalStateException("Missing template for " + p.id()));
-        var out = new LinkedHashMap<BlockPos, BlockState>();
-        template.blocks().forEach((at, state) ->
-        {
-            if (!state.isAir())
-                out.put(at, state);
-        });
-        BlueprintOrientation.fix(out);
-        return Collections.unmodifiableMap(out);
-    }
-
-    /** Forgets cached helms after a design's template is edited in game. */
-    public static void invalidate()
-    {
-        HELMS.clear();
-        BLOCKS.clear();
+        return GENERATED.get(p.id()).data().blocks();
     }
 
     private ShipBlueprints()

@@ -9,6 +9,7 @@ import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 import com.nullandkale.nullspace.ui.terminal.TerminalTheme;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 /** One pad task, including first registration without a typing prerequisite. */
 public final class PadTerminal implements ControllerApplication
@@ -148,7 +149,7 @@ public final class PadTerminal implements ControllerApplication
         button(24, 11, shipShown ? "[ Hide ship area ]" : "[ Show ship area ]", () -> send("preview_ship"), !waiting, shipShown ? TerminalTheme.GREEN : TerminalTheme.CYAN);
         button(2, 13, "[ Show problem ]", () -> send("pad_problem"), !waiting);
         button(24, 13, "[ Check pad ]", () -> send("inspect"), !waiting);
-        var lines = status.replaceAll("[^ -~\\n]", "?").lines().filter(line -> !line.startsWith("Previews: pad ")).flatMap(line -> java.util.stream.IntStream.range(0, Math.max(1, (line.length() + 75) / 76)).mapToObj(i -> line.substring(i * 76, Math.min(line.length(), (i + 1) * 76)))).toList();
+        var lines = status.replaceAll("[^ -~\\n]", "?").lines().filter(line -> !line.startsWith("Previews: pad ")).flatMap(line -> IntStream.range(0, Math.max(1, (line.length() + 75) / 76)).mapToObj(i -> line.substring(i * 76, Math.min(line.length(), (i + 1) * 76)))).toList();
         for (int i = 0; i < Math.min(6, lines.size()); i++)
             text(15 + i, lines.get(i));
         if (waiting)

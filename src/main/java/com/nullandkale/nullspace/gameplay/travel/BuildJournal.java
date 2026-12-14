@@ -1,12 +1,19 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
+import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.Journals;
 import com.nullandkale.nullspace.core.save.StoreRecords;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.*;
@@ -34,7 +41,7 @@ public final class BuildJournal
     }
 
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("build-journal", server -> new State()));
+    private static final ServerSystem<State> SYSTEM = ServerSystems.register(ServerSystem.holding("build-journal", server -> new State()));
 
     private static final class Batch
     {
@@ -46,7 +53,7 @@ public final class BuildJournal
 
     public static void initialize()
     {
-        com.nullandkale.nullspace.core.operations.Operations.register(SAVE);
+        Operations.register(SAVE);
         SYSTEM.ticking(ServerContext.Phase.SAVE, server ->
         {
             var batch = SYSTEM.state(server).batch;
@@ -61,7 +68,7 @@ public final class BuildJournal
             {
                 // Keep completed hulls, rollback journals and locks intact while a disk failure is retried.
                 batch.dueTick = now + 40;
-                com.nullandkale.nullspace.NullSpace.LOGGER.error("Construction save failed; completed builds stay locked and the shared save will retry", error);
+                NullSpace.LOGGER.error("Construction save failed; completed builds stay locked and the shared save will retry", error);
             }
         });
     }
@@ -71,10 +78,10 @@ public final class BuildJournal
      * when a save covers its chunks and its store copy together. Several builds share one save, at most a second after the first of them. Its subject is the
      * journal's file name.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<Path> SAVE = new com.nullandkale.nullspace.core.operations.OperationKind<>("build-batch", ServerContext.Phase.SAVE, Integer.MAX_VALUE)
+    public static final OperationKind<Path> SAVE = new OperationKind<>("build-batch", ServerContext.Phase.SAVE, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, Path file)
+        protected Step step(MinecraftServer server, Operation operation, Path file)
         {
             if (SYSTEM.state(server).batch.jobs.containsKey(file))
             {
@@ -87,12 +94,12 @@ public final class BuildJournal
     };
 
     /** The save a ship's finished builds wait for, if any of them is waiting. */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> savingOf(MinecraftServer server, String ship)
+    public static Optional<Operation> savingOf(MinecraftServer server, String ship)
     {
         for (var job : SYSTEM.state(server).batch.jobs.values())
             if (job.journal.getListOrEmpty("ships").stream().anyMatch(id -> id.asString().orElse("").equals(ship)))
-                return com.nullandkale.nullspace.core.operations.Operations.current(server, SAVE, job.file.getFileName().toString());
-        return java.util.Optional.empty();
+                return Operations.current(server, SAVE, job.file.getFileName().toString());
+        return Optional.empty();
     }
 
     public static boolean pending(MinecraftServer server, String ship)
@@ -185,7 +192,7 @@ public final class BuildJournal
             job.prepare();
             return job;
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             throw new UncheckedIOException(error);
         }
@@ -202,7 +209,7 @@ public final class BuildJournal
         {
             return new Job(level, file, WorldStore.read(file));
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             throw new UncheckedIOException(error);
         }
@@ -516,7 +523,7 @@ public final class BuildJournal
                     batch.dueTick = server.getTickCount() + 20L;
                 batch.latestQueuedTick = server.getTickCount();
                 batch.jobs.put(file, this);
-                com.nullandkale.nullspace.core.operations.Operations.start(server, SAVE, file.getFileName().toString(), file);
+                Operations.start(server, SAVE, file.getFileName().toString(), file);
                 UnresolvedJournals.put(server, UnresolvedJournals.describe(journal, UnresolvedJournals.State.BUILDING, "construction awaiting shared world save", server.getTickCount(), file));
                 TravelService.failureInjector.accept("BUILD_QUEUED");
             }
@@ -571,7 +578,7 @@ public final class BuildJournal
                 {
                     JournalRestore.finishOriginal(server, journal, true);
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
                     throw new UncheckedIOException(error);
                 }

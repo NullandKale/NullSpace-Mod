@@ -31,14 +31,16 @@ public record StationPlan(StationSpec spec, int width, int depth, int height, Li
     public enum Use
     {
         ARRIVAL, ENGINEERING, DOCK, CORRIDOR, STORES, MAINTENANCE, COMMONS, KITCHEN, OBSERVATION, ARCHIVE, WORKSHOP, FOUNDRY, CARGO_HOLD, RECEIVING_BAY, GROWING_BAY, LAB, CABIN, BUNK_ROOM, GARDEN, OPERATIONS, ARMORY, LOOKOUT, EVA_PREP, INFIRMARY, BRIG,
-        /** The rooms only a hab has (see {@code docs/design/hab-room-catalog.md}): homes, a shrine, the power plant, the shaft to the seam, the bees and the room the hab is run from. */
+        /** The rooms only a hab has (see {@code docs/design/habs.md}): homes, a shrine, the power plant, the shaft to the seam, the bees and the room the hab is run from. */
         FAMILY_QUARTERS, CHAPEL, MACHINE_HALL, MINE_HEAD, APIARY, CONTROLLER_ROOM,
         /** The rooms of the endgame testbed ship: a food farm, an animal pen, a lava farm for fuel and a vault of crafting and loot. */
         FARM_BAY, PEN, LAVA_FARM, VAULT,
         /** A ship's helm room: the docking door is in its nose wall. */
         BRIDGE,
         /** A large ship's mining bay: the Drone Bay set into the hull, the chests its drones fill and the drones. */
-        MINING_BAY
+        MINING_BAY,
+        /** Sol's station's oak beds, with a Generator, an Air Supply and furnaces: the one place on neutral ground anyone may cut (docs/design/stations.md). */
+        TREE_FARM
     }
 
     /** An inclusive block box. */

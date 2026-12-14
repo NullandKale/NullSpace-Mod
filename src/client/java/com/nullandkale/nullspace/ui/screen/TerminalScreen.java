@@ -7,6 +7,8 @@ import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.ui.apps.MyShipsTerminal;
 import com.nullandkale.nullspace.ui.apps.PadTerminal;
 import com.nullandkale.nullspace.ui.apps.ShipControlTerminal;
+import com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal;
+import com.nullandkale.nullspace.ui.apps.SynthTerminal;
 import com.nullandkale.nullspace.ui.menu.EquipmentMenus;
 import com.nullandkale.nullspace.ui.menu.StationMenus;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
@@ -19,6 +21,13 @@ import com.nullandkale.nullspace.ui.terminal.TerminalInput;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 import com.nullandkale.nullspace.ui.terminal.TerminalTheme;
 
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.*;
@@ -42,13 +51,13 @@ public final class TerminalScreen extends Screen
     public static void rememberReturn(TerminalScreen screen)
     {
         returning = screen;
-        returnLevel = net.minecraft.client.Minecraft.getInstance().level;
+        returnLevel = Minecraft.getInstance().level;
     }
 
     public static TerminalScreen restore(ControllerPackets.View view)
     {
         var saved = returning;
-        if (saved != null && returnLevel == net.minecraft.client.Minecraft.getInstance().level && saved.device instanceof ShipControlTerminal control && control.state().position().equals(view.position()))
+        if (saved != null && returnLevel == Minecraft.getInstance().level && saved.device instanceof ShipControlTerminal control && control.state().position().equals(view.position()))
         {
             clearReturn();
             control.reopened(view);
@@ -61,7 +70,7 @@ public final class TerminalScreen extends Screen
     public static TerminalScreen restore(TerminalPackets.Open view)
     {
         var saved = returning;
-        if (saved != null && returnLevel == net.minecraft.client.Minecraft.getInstance().level && saved.state != null && saved.state.position().equals(view.position()) && saved.state.mode().equals(view.mode()))
+        if (saved != null && returnLevel == Minecraft.getInstance().level && saved.state != null && saved.state.position().equals(view.position()) && saved.state.mode().equals(view.mode()))
         {
             clearReturn();
             saved.update(view);
@@ -81,9 +90,9 @@ public final class TerminalScreen extends Screen
     private static ControllerApplication application(TerminalPackets.Open state)
     {
         if (state.mode().equals("synth"))
-            return new com.nullandkale.nullspace.ui.apps.SynthTerminal(state.message(), state.destinations());
+            return new SynthTerminal(state.message(), state.destinations());
         if (state.mode().equals("systems"))
-            return new com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal(state.message(), state.destinations());
+            return new ShipSystemsTerminal(state.message(), state.destinations());
         return state.mode().equals("pad") ? new PadTerminal(state.message(), state.value(), state.destinations()) : state.mode().equals("recall") ? new MyShipsTerminal(state.message(), state.destinations()) : controller(state);
     }
 
@@ -143,15 +152,15 @@ public final class TerminalScreen extends Screen
     public void removed()
     {
         if (device instanceof ShipControlTerminal control && minecraft.getConnection() != null)
-            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new ControllerPackets.Input(control.state().session(), ShipControl.Action.CLOSE, ""));
+            ClientPlayNetworking.send(new ControllerPackets.Input(control.state().session(), ShipControl.Action.CLOSE, ""));
         if (state != null && !state.session().equals(ComputerTerminal.NONE) && minecraft.getConnection() != null)
-            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new TerminalPackets.Close(state.session()));
+            ClientPlayNetworking.send(new TerminalPackets.Close(state.session()));
         deviceClose.run();
         minecraft.textInputManager().stopTextInput(this);
         super.removed();
     }
 
-    public void acknowledged(java.util.UUID session)
+    public void acknowledged(UUID session)
     {
         if (sessionId().equals(session) && device instanceof ControllerApplication app)
             app.acknowledged();
@@ -168,9 +177,9 @@ public final class TerminalScreen extends Screen
             controller.catalog(next.destinations());
         if (device instanceof MyShipsTerminal recall)
             recall.catalog(next.destinations());
-        if (device instanceof com.nullandkale.nullspace.ui.apps.SynthTerminal synth)
+        if (device instanceof SynthTerminal synth)
             synth.catalog(next.destinations());
-        if (device instanceof com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal systems)
+        if (device instanceof ShipSystemsTerminal systems)
             systems.catalog(next.destinations());
         state = next;
     }
@@ -212,9 +221,9 @@ public final class TerminalScreen extends Screen
             controller.catalog(next.destinations());
         if (device instanceof MyShipsTerminal recall)
             recall.catalog(next.destinations());
-        if (device instanceof com.nullandkale.nullspace.ui.apps.SynthTerminal synth)
+        if (device instanceof SynthTerminal synth)
             synth.catalog(next.destinations());
-        if (device instanceof com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal systems)
+        if (device instanceof ShipSystemsTerminal systems)
             systems.catalog(next.destinations());
         if (device instanceof PadTerminal pad)
         {
@@ -224,14 +233,14 @@ public final class TerminalScreen extends Screen
         state = next;
     }
 
-    public java.util.UUID sessionId()
+    public UUID sessionId()
     {
         return device instanceof ShipControlTerminal c ? c.state().session() : state == null ? ComputerTerminal.NONE : state.session();
     }
 
-    public java.util.List<TerminalPackets.Destination> destinations()
+    public List<TerminalPackets.Destination> destinations()
     {
-        return state == null ? java.util.List.of() : state.destinations();
+        return state == null ? List.of() : state.destinations();
     }
 
     public int revision()
@@ -306,7 +315,7 @@ public final class TerminalScreen extends Screen
         {
             ControllerPackets.Input action;
             while ((action = control.pollAction()) != null)
-                net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(action);
+                ClientPlayNetworking.send(action);
         }
         if (device instanceof ControllerApplication p && state != null)
         {
@@ -327,7 +336,7 @@ public final class TerminalScreen extends Screen
                             break;
                         }
                 int revision = revision();
-                net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new TerminalPackets.Request(state.session(), ComputerTerminal.Action.valueOf(action.verb().toUpperCase(java.util.Locale.ROOT)), action.argument(), id, revision));
+                ClientPlayNetworking.send(new TerminalPackets.Request(state.session(), ComputerTerminal.Action.valueOf(action.verb().toUpperCase(Locale.ROOT)), action.argument(), id, revision));
             }
         }
     }
@@ -340,7 +349,7 @@ public final class TerminalScreen extends Screen
 
     private void backToParent()
     {
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new TerminalPackets.Request(state.session(), minecraft.level.getBlockEntity(state.position()) instanceof MachineBlockEntity ? ComputerTerminal.Action.MACHINE_BACK : ComputerTerminal.Action.CONTROLLER_BACK, "", "", revision()));
+        ClientPlayNetworking.send(new TerminalPackets.Request(state.session(), minecraft.level.getBlockEntity(state.position()) instanceof MachineBlockEntity ? ComputerTerminal.Action.MACHINE_BACK : ComputerTerminal.Action.CONTROLLER_BACK, "", "", revision()));
     }
 
     @Override
@@ -404,7 +413,7 @@ public final class TerminalScreen extends Screen
         // Ctrl+Esc belongs to the Windows shell. Reserve a chord delivered to the game instead.
         if (event.key() == InputConstants.KEY_ESCAPE && (state != null || event.hasShiftDown()))
         {
-            if (device instanceof MyShipsTerminal || device instanceof com.nullandkale.nullspace.ui.apps.ShipSystemsTerminal systems && systems.editing())
+            if (device instanceof MyShipsTerminal || device instanceof ShipSystemsTerminal systems && systems.editing())
             {
                 input(TerminalInput.Key.ESCAPE);
                 return true;
@@ -509,7 +518,7 @@ public final class TerminalScreen extends Screen
                 {
                     var glyph = Component.literal(String.valueOf(cell.glyph()));
                     if (cell.bold())
-                        glyph.withStyle(net.minecraft.ChatFormatting.BOLD);
+                        glyph.withStyle(ChatFormatting.BOLD);
                     float glyphWidth = font.width(glyph), fit = Math.min(1, 6 / Math.max(1, glyphWidth));
                     graphics.pose().pushMatrix();
                     graphics.pose().translate(x + (6 - glyphWidth * fit) / 2, y);

@@ -54,17 +54,18 @@ The four source sets share one package layout: `main` (common and server), `clie
 | `worldgen` | Generated structures: ship and station blueprints, encounters, sites |
 | `ui` | Terminal screens and menus (`client` adds the Minecraft screens) |
 | `render` | Client rendering: space scenes, compute shaders, effects |
-| `dev` | Development worlds, test galleries and authoring tools |
+| `dev` | Development worlds and labs; `dev/gallery` holds the review galleries |
 
 ### Documentation
 
 - [`docs/player`](docs/player): setup, the first ship and the in-game guide
 - [`docs/design`](docs/design): how each feature works and why
-- [`docs/development`](docs/development): [architecture](docs/development/architecture.md), [testing](docs/development/local-verification.md) and the [playtest roadmap](docs/development/playtest-chunks.md)
-- [`docs/release`](docs/release): the [release policy](docs/release/release-policy.md) and alpha notes
+- [`docs/development`](docs/development): [architecture](docs/development/architecture.md), [testing](docs/development/local-verification.md) and [test hygiene](docs/development/test-hygiene.md)
+- [`docs/release`](docs/release): the [release policy](docs/release/release-policy.md) and the notes of each release
+- [`docs/history`](docs/history): finished plans, audits and playtest records, kept as they were
 
 Releases come from tags: pushing `vX.Y.Z` builds, tests and publishes the JAR through GitHub Actions.
 
 ## License
 
-No license has been chosen yet.
+NullSpace is licensed under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/), as stated on its Modrinth page. The repository does not include a `LICENSE` file yet.

@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.ui.apps;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +16,7 @@ class ChartLabelsTest
         for (int i = 0; i < 14; i++)
             contacts.add(new ChartLabels.Contact("place" + i, "Contact " + i, i < 12 ? 500 : 1000, i < 12 ? 500 : 1000));
         var placed = ChartLabels.place(contacts, 76, 18);
-        assertEquals(contacts.stream().map(ChartLabels.Contact::id).collect(java.util.stream.Collectors.toSet()), placed.stream().map(ChartLabels.Placed::id).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(contacts.stream().map(ChartLabels.Contact::id).collect(Collectors.toSet()), placed.stream().map(ChartLabels.Placed::id).collect(Collectors.toSet()));
         var occupied = new HashSet<ChartLabels.Cell>();
         for (var p : placed)
             assertTrue(occupied.add(new ChartLabels.Cell(p.x(), p.y())));

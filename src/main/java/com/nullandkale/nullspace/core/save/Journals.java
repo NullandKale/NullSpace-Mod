@@ -41,12 +41,6 @@ public final class Journals
         }
     }
 
-    /** A version 1 file, named only by its id. It holds whole-store copies and is rolled back with the old rules. */
-    public static boolean legacy(Path file)
-    {
-        return parse(file) == null && file.getFileName().toString().endsWith(".nbt");
-    }
-
     public static Name parse(Path file)
     {
         var matcher = NAME.matcher(file.getFileName().toString());
@@ -65,7 +59,7 @@ public final class Journals
         return directory(storeDirectory).resolve("quarantine");
     }
 
-    /** The journal files in the order the operations happened, legacy files first. */
+    /** The journal files in the order the operations happened; a file whose name is not a journal's comes first. */
     public static List<Path> list(Path storeDirectory) throws IOException
     {
         var directory = directory(storeDirectory);

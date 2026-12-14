@@ -1,11 +1,13 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 import com.nullandkale.nullspace.worldgen.blueprint.BlueprintOrientation;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.shipgen.*;
 
 import java.util.*;
+import java.util.function.Function;
 
 import net.minecraft.core.*;
 import net.minecraft.world.level.block.*;
@@ -16,10 +18,10 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 public final class StationBlueprint
 {
     /**
-     * A build ready to place. {@code points} are the named spots from its pieces (loot, mobs), in
-     * the same local coordinates; hand-coded plans have none.
+     * A build ready to place. {@code points} are the named spots its generator marked (room loot, crew), in the
+     * same local coordinates; hand-coded plans have none.
      */
-    public record Plan(Map<BlockPos, BlockState> blocks, BlockPos core, List<BlockPos> docks, List<Piece.Point> points)
+    public record Plan(Map<BlockPos, BlockState> blocks, BlockPos core, List<BlockPos> docks, List<NamedPoint> points)
     {
         public Plan
         {
@@ -36,7 +38,7 @@ public final class StationBlueprint
             this(blocks, core, docks, List.of());
         }
 
-        public List<Piece.Point> points(String name)
+        public List<NamedPoint> points(String name)
         {
             return points.stream().filter(p -> p.name().equals(name)).toList();
         }
@@ -109,13 +111,30 @@ public final class StationBlueprint
         return build(layout, Spec.Maker.HALCYON);
     }
 
+    /** A square tile's blocks turned about the vertical axis, still starting at the origin; clockwise turns north to east. */
+    private static Map<BlockPos, BlockState> turned(Map<BlockPos, BlockState> blocks, Rotation rotation)
+    {
+        if (rotation == Rotation.NONE)
+            return blocks;
+        int max = StationGenerator.TILE - 1;
+        var out = new LinkedHashMap<BlockPos, BlockState>();
+        blocks.forEach((at, state) -> out.put(switch (rotation)
+        {
+            case NONE -> at;
+            case CLOCKWISE_90 -> new BlockPos(max - at.getZ(), at.getY(), at.getX());
+            case CLOCKWISE_180 -> new BlockPos(max - at.getX(), at.getY(), max - at.getZ());
+            case COUNTERCLOCKWISE_90 -> new BlockPos(at.getZ(), at.getY(), max - at.getX());
+        }, state.rotate(rotation)));
+        return out;
+    }
+
     public static Plan build(StationLayout.Layout layout, Spec.Maker maker)
     {
         return build(layout, room -> maker);
     }
 
     /** As {@link #build(StationLayout.Layout)}, with each room in its own maker's materials. */
-    public static Plan build(StationLayout.Layout layout, java.util.function.Function<StationLayout.Room, Spec.Maker> makers)
+    public static Plan build(StationLayout.Layout layout, Function<StationLayout.Room, Spec.Maker> makers)
     {
         var out = new LinkedHashMap<BlockPos, BlockState>();
         var docks = new ArrayList<BlockPos>();
@@ -123,10 +142,8 @@ public final class StationBlueprint
         for (var room : layout.rooms())
         {
             var def = StationPieces.get(room.piece());
-            var size = new Vec3i(StationGenerator.TILE, StationGenerator.HEIGHT, StationGenerator.TILE);
-            var piece = new Piece(def.id(), size, tile(def, makers.apply(room)), List.of(), List.of()).rotate(room.turn());
             var b = room.origin();
-            for (var e : piece.blocks().entrySet())
+            for (var e : turned(tile(def, makers.apply(room)), room.turn()).entrySet())
             {
                 out.put(b.offset(e.getKey()), e.getValue());
                 if (e.getValue().is(ModBlocks.STATION_CORE))
@@ -208,7 +225,7 @@ public final class StationBlueprint
     {
         var foundation = foundation();
         var out = new LinkedHashMap<>(foundation.blocks());
-        out.put(DEPLOYED_CORE, com.nullandkale.nullspace.gameplay.warpcore.WarpCores.WARP_CORE.defaultBlockState());
+        out.put(DEPLOYED_CORE, WarpCores.WARP_CORE.defaultBlockState());
         return new Plan(out, foundation.core(), List.of());
     }
 

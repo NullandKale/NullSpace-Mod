@@ -1,10 +1,13 @@
 package com.nullandkale.nullspace.worldgen.ships;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.SpaceMaterials;
 import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
 import com.nullandkale.nullspace.gameplay.shipyard.TestbedStock;
 
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.function.Predicate;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -63,7 +66,7 @@ public final class EndgameTestbedGameTest
         for (int page = 1; page <= TestbedStock.SPACE_CHESTS; page++)
         {
             ctx.assertTrue(TestbedStock.fill(level, abs, "space" + page), "Space chest " + page + " is filled");
-            gems |= contains((Container) level.getBlockEntity(abs), com.nullandkale.nullspace.content.SpaceMaterials.GREEN_GEM);
+            gems |= contains((Container) level.getBlockEntity(abs), SpaceMaterials.GREEN_GEM);
         }
         ctx.assertTrue(gems, "A space chest holds green gems");
         ctx.assertTrue(TestbedStock.fill(level, abs, "fuel") && contains((Container) level.getBlockEntity(abs), Items.LAVA_BUCKET) && contains((Container) level.getBlockEntity(abs), Items.COAL_BLOCK) && contains((Container) level.getBlockEntity(abs), FarmBlocks.CHARCOAL_BLOCK.asItem()), "The fuel chest holds lava, coal and charcoal blocks for the Tree Farm");
@@ -84,7 +87,7 @@ public final class EndgameTestbedGameTest
         for (var item : BuiltInRegistries.ITEM)
             if (BuiltInRegistries.ITEM.getKey(item).getNamespace().equals("nullspace"))
                 ctx.assertTrue(held.contains(item), "The space chests hold " + BuiltInRegistries.ITEM.getKey(item));
-        ctx.assertTrue(held.contains(FarmBlocks.CARGO_SCOOP.asItem()) && held.contains(FarmBlocks.TREE_FARM.asItem()) && held.contains(FarmBlocks.MINING_LASER.asItem()) && held.contains(FarmBlocks.DRONE_ITEM), "The farm machines and drones are among them");
+        ctx.assertTrue(held.contains(FarmBlocks.DRONE_BAY.asItem()) && held.contains(FarmBlocks.TREE_FARM.asItem()) && held.contains(FarmBlocks.MINING_LASER.asItem()) && held.contains(FarmBlocks.DRONE_ITEM), "The farm machines and drones are among them");
         ctx.succeed();
     }
 
@@ -93,10 +96,10 @@ public final class EndgameTestbedGameTest
     {
         var preset = ShipBlueprints.get("endgame_testbed");
         var blocks = ShipBlueprints.blocks(preset);
-        var bays = blocks.entrySet().stream().filter(e -> e.getValue().is(FarmBlocks.CARGO_SCOOP)).map(java.util.Map.Entry::getKey).toList();
+        var bays = blocks.entrySet().stream().filter(e -> e.getValue().is(FarmBlocks.DRONE_BAY)).map(Map.Entry::getKey).toList();
         ctx.assertTrue(bays.size() == 1, "One Drone Bay: " + bays.size());
         var bay = bays.getFirst();
-        long chests = java.util.Arrays.stream(Direction.values()).filter(side -> blocks.getOrDefault(bay.relative(side), Blocks.AIR.defaultBlockState()).is(Blocks.CHEST)).count();
+        long chests = Arrays.stream(Direction.values()).filter(side -> blocks.getOrDefault(bay.relative(side), Blocks.AIR.defaultBlockState()).is(Blocks.CHEST)).count();
         ctx.assertTrue(chests >= 1, "A chest touches the bay to take what its drones bring: " + chests);
         // Set into the hull: on one side nothing stands between it and the edge of the ship, so its drones launch into space.
         int minX = blocks.keySet().stream().mapToInt(BlockPos::getX).min().orElseThrow(), maxX = blocks.keySet().stream().mapToInt(BlockPos::getX).max().orElseThrow();
@@ -116,7 +119,7 @@ public final class EndgameTestbedGameTest
         ctx.succeed();
     }
 
-    private static boolean contains(Container chest, net.minecraft.world.item.Item item)
+    private static boolean contains(Container chest, Item item)
     {
         for (int slot = 0; slot < chest.getContainerSize(); slot++)
             if (chest.getItem(slot).is(item))

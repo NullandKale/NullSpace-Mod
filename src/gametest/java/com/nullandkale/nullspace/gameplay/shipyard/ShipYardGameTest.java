@@ -1,48 +1,77 @@
 package com.nullandkale.nullspace.gameplay.shipyard;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.SpaceMaterials;
+import com.nullandkale.nullspace.core.ChunkHolds;
+import com.nullandkale.nullspace.core.operations.NotReady;
+import com.nullandkale.nullspace.core.operations.Operation;
 import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
+import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
+import com.nullandkale.nullspace.gameplay.ownership.CrewRelease;
+import com.nullandkale.nullspace.gameplay.ownership.ShipStorage;
+import com.nullandkale.nullspace.gameplay.ownership.ShipStorageGameTest;
+import com.nullandkale.nullspace.gameplay.ownership.ShipTitles;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
+import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
+import java.util.stream.StreamSupport;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
 
 public final class ShipYardGameTest
 {
-    private static net.minecraft.nbt.CompoundTag delivered(ServerPlayer player, BlockPos beacon, String preset)
+    private static CompoundTag delivered(ServerPlayer player, BlockPos beacon, String preset)
     {
         // The tests call this once their pads' areas have loaded (see later), so the delivery runs at once.
         var server = player.level().getServer();
         var result = ShipYardService.deliver(player, beacon, preset);
-        com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
+        BuildJournal.flushPending(server);
         return result;
     }
 
     @GameTest(maxTicks = 300)
     public void plantedCatalogRoomsKeepTheirSoilAndWaterAfterFluidTicks(GameTestHelper ctx)
     {
-        var planted = new LinkedHashMap<BlockPos, Map<BlockPos, net.minecraft.world.level.block.state.BlockState>>();
+        var planted = new LinkedHashMap<BlockPos, Map<BlockPos, BlockState>>();
         for (var preset : ShipBlueprints.PRESETS)
         {
             var blocks = ShipBlueprints.blocks(preset);
@@ -55,14 +84,14 @@ public final class ShipYardGameTest
                 ctx.getLevel().setBlock(origin.offset(entry.getKey()), entry.getValue(), 18);
             for (var entry : blocks.entrySet())
                 if (entry.getValue().is(Blocks.WATER))
-                    ctx.getLevel().scheduleTick(origin.offset(entry.getKey()), net.minecraft.world.level.material.Fluids.WATER, 1);
+                    ctx.getLevel().scheduleTick(origin.offset(entry.getKey()), Fluids.WATER, 1);
         }
         ctx.assertTrue(!planted.isEmpty(), "Exercise actual fixed catalog designs containing water");
         // The planted water spills, if it is going to, through its fluid ticks: wait until none is left scheduled anywhere round the ships. The soil's own
         // rule is its random tick, which comes rarely: give each block of it one now, as the world would.
         var level = ctx.getLevel();
         TestWaits.describing(ctx, () -> "the planted water's scheduled fluid ticks running out");
-        TestWaits.until(ctx, () -> planted.keySet().stream().noneMatch(origin -> java.util.stream.StreamSupport.stream(BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(32, 32, 32)).spliterator(), false).anyMatch(at -> level.getFluidTicks().hasScheduledTick(at, net.minecraft.world.level.material.Fluids.WATER) || level.getFluidTicks().hasScheduledTick(at, net.minecraft.world.level.material.Fluids.FLOWING_WATER))), () ->
+        TestWaits.until(ctx, () -> planted.keySet().stream().noneMatch(origin -> StreamSupport.stream(BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(32, 32, 32)).spliterator(), false).anyMatch(at -> level.getFluidTicks().hasScheduledTick(at, Fluids.WATER) || level.getFluidTicks().hasScheduledTick(at, Fluids.FLOWING_WATER))), () ->
         {
             for (var ship : planted.entrySet())
                 for (var entry : ship.getValue().entrySet())
@@ -81,10 +110,10 @@ public final class ShipYardGameTest
                     else if (entry.getValue().is(Blocks.WATER))
                     {
                         var fluid = level.getFluidState(origin.offset(entry.getKey()));
-                        ctx.assertTrue(fluid.is(net.minecraft.tags.FluidTags.WATER) && fluid.isSource(), "Every planted source remains in its channel at " + entry.getKey());
+                        ctx.assertTrue(fluid.is(FluidTags.WATER) && fluid.isSource(), "Every planted source remains in its channel at " + entry.getKey());
                     }
                 for (var at : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(32, 32, 32)))
-                    if (ctx.getLevel().getFluidState(at).is(net.minecraft.tags.FluidTags.WATER))
+                    if (ctx.getLevel().getFluidState(at).is(FluidTags.WATER))
                         ctx.assertTrue(blocks.getOrDefault(at.subtract(origin), Blocks.AIR.defaultBlockState()).is(Blocks.WATER), "Water stays in its planted channel at " + at);
             }
             ctx.succeed();
@@ -117,33 +146,35 @@ public final class ShipYardGameTest
     public void tinyShipStorageReturnsCargoAndConsumesItsTitleOnACompactPad(GameTestHelper ctx)
     {
         var f = fixture(ctx, 16, 16);
-        var player = com.nullandkale.nullspace.gameplay.ownership.ShipStorageGameTest.player(ctx, 323);
+        var player = ShipStorageGameTest.player(ctx, 323);
         var computer = f.base().offset(-1, 1, 8);
         player.teleportTo(ctx.getLevel(), computer.getX() - .5, computer.getY(), computer.getZ() + .5, Set.of(), -90, 0, true);
         // Delivery, storage and recall are each one operation: every step runs when the one before it is over.
         later(ctx, () ->
         {
+            // A player in survival pays for the ship (shipyard.md: prices).
+            player.getInventory().add(new ItemStack(SpaceMaterials.GREEN_GEM_BLOCK.asItem(), ShipBlueprints.get("rivet_spark").price()));
             var ship = delivered(player, f.beacon(), "rivet_spark");
-            com.nullandkale.nullspace.gameplay.ownership.CrewRelease.authorize(ship, player);
+            CrewRelease.authorize(ship, player);
             String id = ship.getStringOr("id", "");
-            String selection = com.nullandkale.nullspace.gameplay.ownership.ShipStorage.candidates(player, computer).getFirst().id().replace("-", "");
+            String selection = ShipStorage.candidates(player, computer).getFirst().id().replace("-", "");
             var origin = WorldStore.pos(ship, "controller").subtract(ShipBlueprints.get("rivet_spark").helm());
-            ((net.minecraft.world.Container) ctx.getLevel().getBlockEntity(origin.offset(7, 1, 7))).setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND, 7));
-            String notice = com.nullandkale.nullspace.gameplay.ownership.ShipStorage.store(player, computer, selection, null);
+            ((Container) ctx.getLevel().getBlockEntity(origin.offset(7, 1, 7))).setItem(0, new ItemStack(Items.DIAMOND, 7));
+            String notice = ShipStorage.store(player, computer, selection, null);
             ctx.assertTrue(notice.startsWith("Storing"), notice);
-            TestWaits.onCurrent(ctx, com.nullandkale.nullspace.gameplay.ownership.ShipStorage.RECALL, id, () ->
+            TestWaits.onCurrent(ctx, ShipStorage.RECALL, id, () ->
             {
                 var stored = WorldStore.get(ctx.getLevel().getServer()).repository().find(id);
-                ctx.assertTrue(com.nullandkale.nullspace.gameplay.ownership.ShipTitles.stored(stored), "Tiny ship reaches storage");
-                ctx.assertTrue(com.nullandkale.nullspace.gameplay.ownership.ShipTitles.holds(player, stored), "Storage awards its title");
-                String response = com.nullandkale.nullspace.gameplay.ownership.ShipStorage.request(player, computer, selection, null);
+                ctx.assertTrue(ShipTitles.stored(stored), "Tiny ship reaches storage");
+                ctx.assertTrue(ShipTitles.holds(player, stored), "Storage awards its title");
+                String response = ShipStorage.request(player, computer, selection, null);
                 ctx.assertTrue(response.startsWith("Recall requested"), response);
-                TestWaits.onCurrent(ctx, com.nullandkale.nullspace.gameplay.ownership.ShipStorage.RECALL, id, () ->
+                TestWaits.onCurrent(ctx, ShipStorage.RECALL, id, () ->
                 {
                     var current = WorldStore.get(ctx.getLevel().getServer()).repository().find(id);
-                    ctx.assertTrue(!com.nullandkale.nullspace.gameplay.ownership.ShipTitles.stored(current), "Deployment returns the same tiny identity");
-                    ctx.assertTrue(!com.nullandkale.nullspace.gameplay.ownership.ShipTitles.holds(player, current), "Deployment consumes the carried matching title");
-                    ctx.assertTrue(ShipSystems.connected(ctx.getLevel(), current).stream().map(ctx.getLevel()::getBlockEntity).filter(net.minecraft.world.Container.class::isInstance).map(net.minecraft.world.Container.class::cast).anyMatch(c -> c.countItem(net.minecraft.world.item.Items.DIAMOND) == 7), "Cargo survives rotated compact-pad deployment");
+                    ctx.assertTrue(!ShipTitles.stored(current), "Deployment returns the same tiny identity");
+                    ctx.assertTrue(!ShipTitles.holds(player, current), "Deployment consumes the carried matching title");
+                    ctx.assertTrue(ShipSystems.connected(ctx.getLevel(), current).stream().map(ctx.getLevel()::getBlockEntity).filter(Container.class::isInstance).map(Container.class::cast).anyMatch(c -> c.countItem(Items.DIAMOND) == 7), "Cargo survives rotated compact-pad deployment");
                     var port = DockingPorts.firstPort(ctx.getLevel(), current);
                     ctx.assertTrue(port != null && port.facing() == Direction.WEST, "Main entrance faces the west Pad Computer");
                     ctx.getLevel().getServer().getPlayerList().remove(player);
@@ -171,7 +202,7 @@ public final class ShipYardGameTest
                 level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
             }
             // The item frames of a designed ship come off with its walls.
-            for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, bounds.box()).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
+            for (var entity : HullEntities.inBox(level, Entity.class, bounds.box()).stream().filter(e -> !(e instanceof Player)).toList())
                 entity.discard();
             level.setBlock(f.beacon(), Blocks.AIR.defaultBlockState(), 18);
             level.setBlock(f.beacon(), ModBlocks.SHIP_BEACON.defaultBlockState(), 18);
@@ -182,13 +213,13 @@ public final class ShipYardGameTest
             ctx.assertTrue(ShipYardService.preview(f.player(), f.beacon(), "rivet_bolt").readiness() == 0, "A larger ship's remaining construction cannot be discarded for a smaller delivery");
             ctx.assertTrue(store.repository().find(id) != null, "Blocked delivery keeps original metadata");
             level.setBlock(remnant, Blocks.AIR.defaultBlockState(), 18);
-            var offline = new net.minecraft.nbt.CompoundTag();
+            var offline = new CompoundTag();
             offline.putString("id", UUID.randomUUID().toString());
             old.getListOrEmpty("crew").add(offline);
             var offlineMessage = ShipYardService.preview(f.player(), f.beacon(), "rivet_bolt").message();
             ctx.assertTrue(offlineMessage.contains("offline players aboard"), "An offline passenger is never silently evicted: " + offlineMessage);
             old.getListOrEmpty("crew").clear();
-            old.put("dock", new net.minecraft.nbt.CompoundTag());
+            old.put("dock", new CompoundTag());
             ctx.assertTrue(ShipYardService.preview(f.player(), f.beacon(), "rivet_bolt").readiness() == 0, "A docking connection is never erased by delivery");
             old.remove("dock");
             ctx.assertTrue(ShipYardService.preview(f.player(), f.beacon(), "rivet_bolt").readiness() == 1, "An entirely dismantled ship no longer occupies its pad, even with its saved record");
@@ -196,8 +227,43 @@ public final class ShipYardGameTest
             var replacement = delivered(f.player(), f.beacon(), "rivet_bolt");
             ctx.assertTrue(!replacement.getStringOr("id", "").equals(id) && store.repository().find(id) == null, "Delivery replaces the obsolete assignment with a fresh identity");
             var disk = WorldStore.read(store.storeFile());
-            ctx.assertTrue(disk.getListOrEmpty("ships").stream().noneMatch(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(id)), "Released assignment stays removed after saving");
+            ctx.assertTrue(disk.getListOrEmpty("ships").stream().noneMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(id)), "Released assignment stays removed after saving");
             rejects(ctx, () -> delivered(f.player(), f.beacon(), "rivet_bolt"), "Clear the pad");
+            ctx.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 300)
+    public void deliveryTakesItsPriceInGreenGemBlocksOnlyWhenTheShipStands(GameTestHelper ctx)
+    {
+        var f = fixture(ctx, 32, 32);
+        // A real player in survival: the fixture's mock player is always in creative, which pays nothing.
+        var buyer = ShipStorageGameTest.player(ctx, 325);
+        buyer.teleportTo(ctx.getLevel(), f.base().getX() - 2.5, f.base().getY() + 1, f.base().getZ() + 1.5, Set.of(), 0, 0, true);
+        later(ctx, () ->
+        {
+            var level = ctx.getLevel();
+            var gems = SpaceMaterials.GREEN_GEM_BLOCK.asItem();
+            var spark = ShipBlueprints.get("rivet_spark");
+            ctx.assertTrue(spark.price() == 16 && ShipBlueprints.get("endgame_testbed").price() == 256, "A tiny ship costs 16 green gem blocks and the Endgame Testbed 256");
+            ctx.assertTrue(ShipYardService.preview(f.player(), f.beacon(), spark.id()).message().contains("free in creative"), "A creative player is shown that they pay nothing");
+            buyer.getInventory().clearContent();
+            buyer.getInventory().add(new ItemStack(gems, 15));
+            var shortOf = ShipYardService.preview(buyer, f.beacon(), spark.id());
+            ctx.assertTrue(shortOf.readiness() == 0 && shortOf.message().contains("you carry 15") && shortOf.message().contains("Bring 1 more"), "The beacon shows the price, what the buyer carries and what is missing: " + shortOf.message());
+            rejects(ctx, () -> delivered(buyer, f.beacon(), spark.id()), "Bring 1 more");
+            ctx.assertTrue(buyer.getInventory().countItem(gems) == 15, "A buyer who carries too few keeps them all");
+            buyer.getInventory().add(new ItemStack(gems, 6));
+            var pad = PadComputers.inspect(level, f.beacon()).pad();
+            var blocker = new BlockPos((pad.minX() + pad.maxX()) / 2, pad.y() + 1, (pad.minZ() + pad.maxZ()) / 2);
+            level.setBlock(blocker, Blocks.STONE.defaultBlockState(), 18);
+            rejects(ctx, () -> delivered(buyer, f.beacon(), spark.id()), "Clear the pad");
+            ctx.assertTrue(buyer.getInventory().countItem(gems) == 21, "A delivery refused for its pad takes nothing");
+            level.setBlock(blocker, Blocks.AIR.defaultBlockState(), 18);
+            var ship = delivered(buyer, f.beacon(), spark.id());
+            ctx.assertTrue(ship.getStringOr("blueprint", "").equals(spark.id()), "The paid ship is delivered");
+            ctx.assertTrue(buyer.getInventory().countItem(gems) == 5, "Exactly the price is taken once the ship stands");
+            ctx.getLevel().getServer().getPlayerList().remove(buyer);
             ctx.succeed();
         });
     }
@@ -210,8 +276,13 @@ public final class ShipYardGameTest
 
     private static Fixture fixture(GameTestHelper ctx, int width, int depth)
     {
-        var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 70);
+        return fixture(ctx, ctx.getLevel(), 70, width, depth);
+    }
+
+    /** A registered pad with a Ship Beacon beside it and a player at the beacon, in {@code level} at height {@code y}. */
+    private static Fixture fixture(GameTestHelper ctx, ServerLevel level, int y, int width, int depth)
+    {
+        var base = TestPlaces.ground(ctx, y);
         for (int x = -1; x <= width; x++)
             for (int z = -1; z <= depth; z++)
                 level.getChunk(base.offset(x, 0, z));
@@ -219,18 +290,18 @@ public final class ShipYardGameTest
         {
             ShipYard.buildPad(level, base, width, depth, "YardTest " + UUID.randomUUID().toString().substring(0, 8));
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             throw new RuntimeException(error);
         }
         for (int x = (base.getX() - 1) >> 4; x <= (base.getX() + width) >> 4; x++)
             for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + depth) >> 4; z++)
-                com.nullandkale.nullspace.core.ChunkHolds.hold(level, x, z);
+                ChunkHolds.hold(level, x, z);
         var beacon = base.offset(-1, 1, 1);
         level.setBlock(beacon, ModBlocks.SHIP_BEACON.defaultBlockState(), 18);
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(level, base.getX() - 2.5, base.getY() + 1, base.getZ() + 1.5, Set.of(), 0, 0, true);
-        PADS.computeIfAbsent(ctx, ignored -> new ArrayList<>()).add(new HullScan.Bounds(base.offset(-1, 0, -1), base.offset(width, 64, depth)));
+        PADS.computeIfAbsent(ctx, ignored -> new ArrayList<>()).add(new PadArea(level, new HullScan.Bounds(base.offset(-1, 0, -1), base.offset(width, 64, depth))));
         return new Fixture(base, beacon, player);
     }
 
@@ -241,14 +312,17 @@ public final class ShipYardGameTest
     }
 
     /** Every pad a test has made, with the sky above it: the delivery area whose creatures and items must load first. */
-    private static final Map<GameTestHelper, List<HullScan.Bounds>> PADS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<GameTestHelper, List<PadArea>> PADS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    private record PadArea(ServerLevel level, HullScan.Bounds bounds)
+    {}
 
     /** Runs {@code action} once every pad of this test has its creatures and items (an area-load operation for each pad). */
     private static void later(GameTestHelper ctx, Checked action)
     {
-        var loads = new java.util.ArrayList<com.nullandkale.nullspace.core.operations.Operation>();
+        var loads = new ArrayList<Operation>();
         for (var pad : List.copyOf(PADS.getOrDefault(ctx, List.of())))
-            loads.add(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.load(ctx.getLevel(), pad));
+            loads.add(HullEntities.load(pad.level(), pad.bounds()));
         TestWaits.onAll(ctx, loads, () ->
         {
             try
@@ -269,7 +343,7 @@ public final class ShipYardGameTest
             action.run();
             throw new AssertionError("Expected rejection: " + text);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -294,13 +368,13 @@ public final class ShipYardGameTest
             for (var entry : plan.entrySet())
                 level.setBlock(at.offset(entry.getKey()), entry.getValue(), 18);
             var scan = HullScan.inspect(level, at.offset(p.helm()), pad, true);
-            var attached = new java.util.HashSet<>(scan.blocks());
+            var attached = new HashSet<>(scan.blocks());
             var loose = plan.entrySet().stream().filter(e -> !attached.contains(at.offset(e.getKey()))).limit(6).map(e -> e.getKey().toShortString() + " " + e.getValue().getBlock().getName().getString()).toList();
             ctx.assertTrue(scan.blocks().size() == plan.size(), "Every block is attached on " + p.name() + ": " + (plan.size() - scan.blocks().size()) + " loose, such as " + loose);
             for (var supplyAt : scan.blocks())
                 if (level.getBlockState(supplyAt).is(ModBlocks.AIR_SUPPLY))
                 {
-                    var outlet = supplyAt.relative(level.getBlockState(supplyAt).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));
+                    var outlet = supplyAt.relative(level.getBlockState(supplyAt).getValue(HorizontalDirectionalBlock.FACING));
                     ctx.assertTrue(level.getBlockState(outlet).isAir(), "Air supply outlet is clear on " + p.name() + " at " + supplyAt + " -> " + outlet + ": " + level.getBlockState(outlet));
                 }
             ctx.assertTrue(scan.pressure().breathable(scan.boarding()), "Bridge has sealed standing room on " + p.name());
@@ -321,7 +395,7 @@ public final class ShipYardGameTest
             }
             finally
             {
-                com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+                TestVessels.remove(level.getServer(), ship);
             }
         }
         ctx.succeed();
@@ -359,27 +433,31 @@ public final class ShipYardGameTest
             var id = ship.getStringOr("id", "");
             var helm = WorldStore.pos(ship, "controller");
             var savedSystems = ship.getCompoundOrEmpty("systems").copy();
+            String name = ship.getStringOr("home", "");
+            ctx.assertTrue(name.equals(player.getPlainTextName() + "'s " + ShipBlueprints.get("rivet_hauler").name()), "A bought ship is named for its buyer and design, not its pad: " + name);
             var pads = PadRepository.get(server);
             var oldPad = pads.id(ship.getStringOr("homeId", ""));
             var replacement = new PadRegistry.Pad(UUID.randomUUID().toString(), "Re-registered yard", oldPad.dimension(), oldPad.computer(), oldPad.bounds());
             pads.replace(pads.all().stream().map(p -> p.id().equals(oldPad.id()) ? replacement : p).toList());
-            java.util.function.LongSupplier records = () -> WorldStore.get(server).ships().stream().filter(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(id)).count();
+            LongSupplier records = () -> WorldStore.get(server).ships().stream().filter(t -> ((CompoundTag) t).getStringOr("id", "").equals(id)).count();
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 var resolved = ShipTopology.resolve(level, helm);
                 var inspected = ShipService.preflight(level, helm);
                 ctx.assertTrue(resolved == ship && inspected.vessel() == ship && resolved.getStringOr("id", "").equals(id) && resolved.getStringOr("homeId", "").equals(replacement.id()) && resolved.getCompoundOrEmpty("systems").equals(savedSystems) && records.getAsLong() == 1, "Repeated engineering/preflight lookup keeps one upgraded identity after" + " re-registration");
             }
+            // In the December 12 playtest two ships on pads named alike were both called "Landing pad 2".
+            ctx.assertTrue(ship.getStringOr("home", "").equals(name), "A ship keeps its name when its pad changes: " + ship.getStringOr("home", ""));
             WorldStore.get(server).save();
             var disk = WorldStore.read(WorldStore.get(server).storeFile());
-            var persisted = disk.getListOrEmpty("ships").stream().map(t -> (net.minecraft.nbt.CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(id)).findFirst().orElseThrow();
+            var persisted = disk.getListOrEmpty("ships").stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(id)).findFirst().orElseThrow();
             ctx.assertTrue(persisted.getCompoundOrEmpty("systems").equals(savedSystems), "Battery, air, device identities and allocations survive the real save");
             ctx.succeed();
         });
     }
 
     @GameTest(maxTicks = 500)
-    public void freeDeliveryCreatesOnePersistentPoweredShipAndNeverReplacesIt(GameTestHelper ctx) throws java.io.IOException
+    public void freeDeliveryCreatesOnePersistentPoweredShipAndNeverReplacesIt(GameTestHelper ctx) throws IOException
     {
         var f = fixture(ctx, HAULER, 32);
         later(ctx, () ->
@@ -389,14 +467,35 @@ public final class ShipYardGameTest
             var ship = delivered(p, f.beacon(), "rivet_hauler");
             ctx.assertTrue(p.experienceLevel == xp && p.getInventory().isEmpty(), "No money, experience or materials are consumed");
             ctx.assertTrue(ShipSystems.enabled(ship), "Delivered ships have finite systems enabled");
+            var generators = ShipSystems.equipment(p.level(), ship).stream().filter(at -> p.level().getBlockState(at).is(ModBlocks.GENERATOR)).toList();
+            ctx.assertTrue(!generators.isEmpty() && generators.stream().allMatch(at -> p.level().getBlockEntity(at) instanceof Container machine && machine.getItem(3).is(Items.COAL) && machine.getItem(3).getCount() == FuelSystem.STARTING_COAL), "Every generator of a bought ship holds the starting coal, like a starting ship's (playtest, December 12: they held 64)");
             ctx.assertTrue(DockingPorts.firstPort(p.level(), ship).anchors().size() >= 2, "The actual delivered ship has an operational powered docking airlock");
             ctx.assertTrue(ship.getStringOr("blueprint", "").equals("rivet_hauler"), "Selected design is persisted");
-            ctx.assertTrue(WorldStore.get(p.level().getServer()).list("shipyardOrders").isEmpty(), "Completed order is cleared after saving terrain");
             var before = ship.copy();
             rejects(ctx, () -> delivered(p, f.beacon(), "rivet_bolt"), "clear");
             ctx.assertTrue(before.equals(ship), "A second call preserves the delivered ship");
             var saved = WorldStore.read(WorldStore.get(p.level().getServer()).storeFile());
-            ctx.assertTrue(saved.getListOrEmpty("ships").stream().anyMatch(tag -> ((net.minecraft.nbt.CompoundTag) tag).getStringOr("id", "").equals(ship.getStringOr("id", ""))), "Ship identity survives real compressed NBT");
+            ctx.assertTrue(saved.getListOrEmpty("ships").stream().anyMatch(tag -> ((CompoundTag) tag).getStringOr("id", "").equals(ship.getStringOr("id", ""))), "Ship identity survives real compressed NBT");
+            ctx.succeed();
+        });
+    }
+
+    /**
+     * A ship bought on another planet is in that planet's local space: its helm plans from there. In the December 12 playtest a ship bought on Naridia I took
+     * Terra's (the default), offered Sol / Terra as near, and stopped in orbit when the jump turned out to be out of range.
+     */
+    @GameTest(maxTicks = 500)
+    public void aShipBoughtOnAnotherPlanetIsInThatPlanetsLocalSpace(GameTestHelper ctx)
+    {
+        var server = ctx.getLevel().getServer();
+        String zone = LocalSpaces.destinations(server).stream().map(LocalSpaces.Destination::id).filter(id -> !id.equals(LocalSpaces.HOME)).filter(id -> PlanetSurfaces.dimension(server, id) != null && server.getLevel(PlanetSurfaces.dimension(server, id)) != null).findFirst().orElseThrow(() -> new AssertionError("Some planet other than Terra has a surface"));
+        var planet = server.getLevel(PlanetSurfaces.dimension(server, zone));
+        // High enough to clear any mountain of the planet's terrain, low enough for the delivery's sky.
+        var f = fixture(ctx, planet, 250, BOLT, 32);
+        later(ctx, () ->
+        {
+            var ship = delivered(f.player(), f.beacon(), "rivet_bolt");
+            ctx.assertTrue(ship.getStringOr("localSpace", "").equals(zone), "The bought ship is in " + zone + ", where it stands: " + ship.getStringOr("localSpace", "(none, which reads as Terra)"));
             ctx.succeed();
         });
     }
@@ -418,7 +517,7 @@ public final class ShipYardGameTest
             level.setBlock(wet, Blocks.WATER.defaultBlockState(), 18);
             rejects(ctx, () -> delivered(f.player(), f.beacon(), "rivet_bolt"), "Water");
             level.setBlock(wet, Blocks.AIR.defaultBlockState(), 18);
-            var pig = EntityTypes.PIG.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var pig = EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
             pig.setPos(wet.getX() + .5, wet.getY(), wet.getZ() + .5);
             level.addFreshEntity(pig);
             rejects(ctx, () -> delivered(f.player(), f.beacon(), "rivet_bolt"), "Pig");
@@ -429,7 +528,7 @@ public final class ShipYardGameTest
     }
 
     @GameTest(maxTicks = 500)
-    public void interruptedDeliveryRollsBackItsHullAndRecordsWithoutDuplicateShips(GameTestHelper ctx) throws java.io.IOException
+    public void interruptedDeliveryRollsBackItsHullAndRecordsWithoutDuplicateShips(GameTestHelper ctx) throws IOException
     {
         var f = fixture(ctx, BOLT, 32);
         later(ctx, () ->
@@ -458,15 +557,13 @@ public final class ShipYardGameTest
             }
             var store = WorldStore.get(f.player().level().getServer());
             var disk = WorldStore.read(store.storeFile());
-            ctx.assertTrue(disk.getListOrEmpty("shipyardOrders").isEmpty(), "An interrupted BUILD durably rolls back its delivery order");
             var preset = ShipBlueprints.get("rivet_bolt");
             var origin = ShipBlueprints.origin(preset, PadComputers.inspect(f.player().level(), f.beacon()).pad(), 32);
             for (var at : ShipBlueprints.blocks(preset).keySet())
                 ctx.assertTrue(f.player().level().getBlockState(origin.offset(at)).isAir(), "Rollback clears every partially placed hull block");
             var ship = delivered(f.player(), f.beacon(), "rivet_bolt");
             String order = ship.getStringOr("shipyardOrder", "");
-            ShipYardService.recover(f.player().level().getServer());
-            ctx.assertTrue(store.ships().stream().filter(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("shipyardOrder", "").equals(order)).count() == 1, "Repeated recovery does not duplicate a completed ship");
+            ctx.assertTrue(store.ships().stream().filter(t -> ((CompoundTag) t).getStringOr("shipyardOrder", "").equals(order)).count() == 1, "The retried delivery makes exactly one ship");
             ctx.succeed();
         });
     }
@@ -489,7 +586,7 @@ public final class ShipYardGameTest
     }
 
     @GameTest(maxTicks = 1000)
-    public void showroomIsAdditiveHasAllLaunchableShipsAndPreservesEditsOnRevisit(GameTestHelper ctx) throws java.io.IOException
+    public void showroomIsAdditiveHasAllLaunchableShipsAndPreservesEditsOnRevisit(GameTestHelper ctx) throws IOException
     {
         var server = ctx.getLevel().getServer();
         var yard = ShipYard.ensure(server);
@@ -566,7 +663,6 @@ public final class ShipYardGameTest
             {
                 WorldStore.writeObserver = previous;
             }
-            ctx.assertTrue(store.list("shipyardOrders").isEmpty(), "Failed intent is removed from memory");
             var preset = ShipBlueprints.get("rivet_bolt");
             var origin = ShipBlueprints.origin(preset, PadComputers.inspect(f.player().level(), f.beacon()).pad(), 32);
             for (var at : ShipBlueprints.blocks(preset).keySet())
@@ -588,7 +684,7 @@ public final class ShipYardGameTest
             var delivered = ShipYardService.deliver(f.player(), f.beacon(), "rivet_bolt");
             String id = delivered.getStringOr("id", "");
             var previous = WorldStore.writeObserver;
-            var injected = new java.util.concurrent.atomic.AtomicBoolean();
+            var injected = new AtomicBoolean();
             try
             {
                 WorldStore.writeObserver = progress ->
@@ -599,7 +695,7 @@ public final class ShipYardGameTest
                 boolean failed = false;
                 try
                 {
-                    com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
+                    BuildJournal.flushPending(server);
                 }
                 catch (IllegalStateException expected)
                 {
@@ -611,57 +707,16 @@ public final class ShipYardGameTest
             {
                 WorldStore.writeObserver = previous;
             }
-            ctx.assertTrue(store.list("shipyardOrders").isEmpty() && store.repository().find(id) != null, "A failed shared save keeps the delivery without recreating a legacy order");
-            ctx.assertTrue(com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, id), "The uncommitted delivery stays locked for retry");
+            ctx.assertTrue(store.repository().find(id) != null, "A failed shared save keeps the delivery");
+            ctx.assertTrue(BuildJournal.pending(server, id), "The uncommitted delivery stays locked for retry");
             var preset = ShipBlueprints.get("rivet_bolt");
             var origin = ShipBlueprints.origin(preset, PadComputers.inspect(f.player().level(), f.beacon()).pad(), 32);
             for (var entry : ShipBlueprints.blocks(preset).entrySet())
                 ctx.assertTrue(f.player().level().getBlockState(origin.offset(entry.getKey())).equals(entry.getValue()), "A temporary save failure never tears down a delivered hull");
-            com.nullandkale.nullspace.gameplay.travel.BuildJournal.flushPending(server);
-            ctx.assertTrue(!com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, id), "A successful retry releases the same delivery");
+            BuildJournal.flushPending(server);
+            ctx.assertTrue(!BuildJournal.pending(server, id), "A successful retry releases the same delivery");
             var disk = WorldStore.read(store.storeFile());
-            ctx.assertTrue(disk.getListOrEmpty("ships").stream().anyMatch(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(id)), "The original identity is durable after retry");
-            ctx.succeed();
-        });
-    }
-
-    @GameTest(maxTicks = 500)
-    public void recoveryPreservesConflictingBuildsAndResumesOnlyTheOriginalOrder(GameTestHelper ctx)
-    {
-        var f = fixture(ctx, 28, 32);
-        later(ctx, () ->
-        {
-            // Migration fixture: a version 1 order and a partial hull, without a BUILD journal.
-            var server = f.player().level().getServer();
-            var bounds = PadComputers.inspect(f.player().level(), f.beacon()).pad();
-            var pad = PadRegistry.read(server).stream().filter(each -> each.bounds().equals(bounds)).findFirst().orElseThrow();
-            var preset = ShipBlueprints.get("rivet_bolt");
-            var oldOrigin = ShipBlueprints.origin(preset, bounds, 32);
-            var order = new net.minecraft.nbt.CompoundTag();
-            order.putInt("version", 1);
-            order.putString("id", UUID.randomUUID().toString());
-            order.putString("dimension", pad.dimension());
-            order.putString("pad", pad.id());
-            order.putString("preset", preset.id());
-            order.putLong("beacon", f.beacon().asLong());
-            order.putLong("origin", oldOrigin.asLong());
-            order.putLong("padFloor", new BlockPos(bounds.minX(), bounds.y(), bounds.minZ()).asLong());
-            order.putInt("padWidth", bounds.width());
-            order.putInt("padDepth", bounds.depth());
-            WorldStore.get(server).list("shipyardOrders").add(order);
-            for (var entry : ShipBlueprints.blocks(preset).entrySet().stream().limit(7).toList())
-                f.player().level().setBlock(oldOrigin.offset(entry.getKey()), entry.getValue(), 18);
-            WorldStore.get(server).save();
-            var p = ShipBlueprints.get("rivet_bolt");
-            var origin = ShipBlueprints.origin(p, PadComputers.inspect(ctx.getLevel(), f.beacon()).pad(), 32);
-            var conflicting = origin.offset(ShipBlueprints.blocks(p).keySet().iterator().next());
-            ctx.getLevel().setBlock(conflicting, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
-            rejects(ctx, () -> delivered(f.player(), f.beacon(), "halcyon_swift"), "pending");
-            rejects(ctx, () -> delivered(f.player(), f.beacon(), "rivet_bolt"), "Diamond");
-            ctx.assertTrue(ctx.getLevel().getBlockState(conflicting).is(Blocks.DIAMOND_BLOCK), "Resume never erases a player's conflicting build");
-            ctx.getLevel().setBlock(conflicting, Blocks.AIR.defaultBlockState(), 18);
-            ShipYardService.recover(f.player().level().getServer());
-            ctx.assertTrue(WorldStore.get(f.player().level().getServer()).at(f.player().level(), origin.offset(p.helm())) != null, "Startup recovery can finish the restored order");
+            ctx.assertTrue(disk.getListOrEmpty("ships").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(id)), "The original identity is durable after retry");
             ctx.succeed();
         });
     }

@@ -4,21 +4,36 @@ import com.nullandkale.nullspace.content.machine.MachineMenu;
 import com.nullandkale.nullspace.content.machine.MachineMenus;
 import com.nullandkale.nullspace.gameplay.scene.ScenePackets;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
+import com.nullandkale.nullspace.model.galaxy.EncounterKind;
 import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.render.scene.SceneViewport;
+import com.nullandkale.nullspace.worldgen.shipgen.Spec;
+import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
+import com.nullandkale.nullspace.worldgen.stations.StationSpec;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
+
 /** Ordinary Minecraft slots plus the controls for the block being inspected. */
 public final class MachineScreen extends AbstractContainerScreen<MachineMenu> implements SceneScreen
 {
-    private record Draft(Object level, Object block, net.minecraft.core.BlockPos at, String mode, String name, int page, String selected, boolean nearby, boolean editing, boolean details)
+    private record Draft(Object level, Object block, BlockPos at, String mode, String name, int page, String selected, boolean nearby, boolean editing, boolean details)
     {}
 
     private static Draft returning;
@@ -36,7 +51,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
     private int pendingResponse;
     private Button setDestination, previous, next, restart;
     private boolean nearby = true;
-    private final java.util.List<Button> resultButtons = new java.util.ArrayList<>();
+    private final List<Button> resultButtons = new ArrayList<>();
     private Button enabledButton, saveName, editName;
     private Button accept, decline, cancel, undock;
     private Button lessPower, morePower;
@@ -50,10 +65,10 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
     private static final String[] KIND_NAMES = {"Growing station", "Freighter", "Salvage ship", "Cargo", "Station"};
     private static final String[] HISTORY_IDS = {"auto", "evacuated", "breach", "power_failure", "interrupted_work"};
     private static final String[] HISTORY_NAMES = {"Story: by seed", "Evacuated", "Breach", "Power failure", "Interrupted work"};
-    private final java.util.List<Button> creativeButtons = new java.util.ArrayList<>();
+    private final List<Button> creativeButtons = new ArrayList<>();
     private boolean refreshPreview;
 
-    private java.util.List<CompoundTag> rows()
+    private List<CompoundTag> rows()
     {
         return menu.reading.getListOrEmpty(mode.equals("monitor") ? "cameras" : "destinations").stream().map(t -> (CompoundTag) t).filter(t -> !mode.contains("scanner") || !nearby || t.getStringOr("region", "").equals(menu.reading.getStringOr("region", "sol_terra"))).toList();
     }
@@ -187,11 +202,11 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         spawnSeed = null;
         if (mode.contains("scanner"))
         {
-            var kinds = com.nullandkale.nullspace.model.galaxy.EncounterKind.values();
-            var ships = com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.PRESETS.stream().filter(p -> !p.tiny()).toList();
-            var makers = com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker.values();
-            var purposes = com.nullandkale.nullspace.worldgen.stations.StationSpec.Purpose.values();
-            var sizes = com.nullandkale.nullspace.worldgen.stations.StationSpec.Size.values();
+            var kinds = EncounterKind.values();
+            var ships = ShipBlueprints.PRESETS.stream().filter(p -> !p.tiny()).toList();
+            var makers = Spec.Maker.values();
+            var purposes = StationSpec.Purpose.values();
+            var sizes = StationSpec.Size.values();
             // Three columns below the upgrade panel: the encounter, its ship or station, and the actions.
             spawnKind = button("", 8, 66, 112, () ->
             {
@@ -231,13 +246,13 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
             var go = button("Start FTL", 244, 66, 72, () ->
             {
                 String seed = spawnSeed.getValue().strip().replace(' ', '_');
-                send(16, kinds[kindChoice].id + " " + dangerChoice + " " + HISTORY_IDS[historyChoice] + " " + (designChoice == 0 || kindChoice != 1 && kindChoice != 2 ? "auto" : ships.get(designChoice - 1).id()) + " " + (makerChoice == 0 ? "auto" : makers[makerChoice - 1].name().toLowerCase(java.util.Locale.ROOT)) + " " + (purposeChoice == 0 ? "auto" : purposes[purposeChoice - 1].name().toLowerCase(java.util.Locale.ROOT)) + " " + (sizeChoice == 0 ? "auto" : sizes[sizeChoice - 1].name().toLowerCase(java.util.Locale.ROOT)) + " " + (seed.isEmpty() ? "random" : seed));
+                send(16, kinds[kindChoice].id + " " + dangerChoice + " " + HISTORY_IDS[historyChoice] + " " + (designChoice == 0 || kindChoice != 1 && kindChoice != 2 ? "auto" : ships.get(designChoice - 1).id()) + " " + (makerChoice == 0 ? "auto" : makers[makerChoice - 1].name().toLowerCase(Locale.ROOT)) + " " + (purposeChoice == 0 ? "auto" : purposes[purposeChoice - 1].name().toLowerCase(Locale.ROOT)) + " " + (sizeChoice == 0 ? "auto" : sizes[sizeChoice - 1].name().toLowerCase(Locale.ROOT)) + " " + (seed.isEmpty() ? "random" : seed));
             });
             var system = button("New system", 244, 126, 72, () -> send(17, ""));
             spawnSeed = addRenderableWidget(new EditBox(font, leftPos + 8, topPos + 126, 112, 18, Component.literal("Seed")));
             spawnSeed.setMaxLength(24);
             spawnSeed.setHint(Component.literal("Seed: random"));
-            creativeButtons.addAll(java.util.List.of(spawnKind, spawnDanger, spawnHistory, spawnDesign, spawnMaker, spawnPurpose, spawnSize, go, system));
+            creativeButtons.addAll(List.of(spawnKind, spawnDanger, spawnHistory, spawnDesign, spawnMaker, spawnPurpose, spawnSize, go, system));
             creativeLabels(ships, makers, purposes, sizes);
         }
         else if (mode.equals("monitor"))
@@ -283,7 +298,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
     }
 
     @Override
-    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick)
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick)
     {
         boolean wasEditing = editingName;
         boolean handled = super.mouseClicked(event, doubleClick);
@@ -312,15 +327,15 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         updateControls();
     }
 
-    private void creativeLabels(java.util.List<com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.Preset> ships, com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker[] makers, com.nullandkale.nullspace.worldgen.stations.StationSpec.Purpose[] purposes, com.nullandkale.nullspace.worldgen.stations.StationSpec.Size[] sizes)
+    private void creativeLabels(List<ShipBlueprints.Preset> ships, Spec.Maker[] makers, StationSpec.Purpose[] purposes, StationSpec.Size[] sizes)
     {
         spawnKind.setMessage(Component.literal(KIND_NAMES[kindChoice]));
         spawnDanger.setMessage(Component.literal("Danger " + dangerChoice));
         spawnHistory.setMessage(Component.literal(HISTORY_NAMES[historyChoice]));
         spawnDesign.setMessage(Component.literal(designChoice == 0 ? "Ship: by seed" : ships.get(designChoice - 1).name()));
-        spawnMaker.setMessage(Component.literal(makerChoice == 0 ? "Maker: by seed" : makers[makerChoice - 1].name().charAt(0) + makers[makerChoice - 1].name().substring(1).toLowerCase(java.util.Locale.ROOT)));
-        spawnPurpose.setMessage(Component.literal(purposeChoice == 0 ? "Purpose: by seed" : purposes[purposeChoice - 1].name().charAt(0) + purposes[purposeChoice - 1].name().substring(1).toLowerCase(java.util.Locale.ROOT)));
-        spawnSize.setMessage(Component.literal(sizeChoice == 0 ? "Size: by seed" : sizes[sizeChoice - 1].name().charAt(0) + sizes[sizeChoice - 1].name().substring(1).toLowerCase(java.util.Locale.ROOT)));
+        spawnMaker.setMessage(Component.literal(makerChoice == 0 ? "Maker: by seed" : makers[makerChoice - 1].name().charAt(0) + makers[makerChoice - 1].name().substring(1).toLowerCase(Locale.ROOT)));
+        spawnPurpose.setMessage(Component.literal(purposeChoice == 0 ? "Purpose: by seed" : purposes[purposeChoice - 1].name().charAt(0) + purposes[purposeChoice - 1].name().substring(1).toLowerCase(Locale.ROOT)));
+        spawnSize.setMessage(Component.literal(sizeChoice == 0 ? "Size: by seed" : sizes[sizeChoice - 1].name().charAt(0) + sizes[sizeChoice - 1].name().substring(1).toLowerCase(Locale.ROOT)));
         updateControls();
     }
 
@@ -415,7 +430,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         if (menu.machineHasSlots())
             g.fill(leftPos + 122, topPos + 150, leftPos + 292, topPos + 234, 0xff292929);
         // The upgrade column gets its own panel instead of straddling the readings panel's edge; an Air Supply keeps its canister there.
-        if (java.util.Set.of("generator", "engine", "battery", "local_scanner", "air_supply").contains(mode))
+        if (Set.of("generator", "engine", "battery", "local_scanner", "air_supply").contains(mode))
         {
             g.fill(leftPos + 244, topPos + 1, leftPos + 318, topPos + 66, 0xff4a4a4a);
             g.fill(leftPos + 245, topPos + 2, leftPos + 317, topPos + 65, 0xff2c2c2c);
@@ -430,7 +445,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         super.extractRenderState(g, mx, my, delta);
         if (mx >= leftPos + 248 && mx < leftPos + 308 && my >= topPos + 32 && my < topPos + 52 && !menu.reading.getStringOr("upgradeBenefit", "").isBlank())
         {
-            g.setComponentTooltipForNextFrame(font, java.util.List.of(Component.literal("System Upgrades: " + menu.reading.getIntOr("tier", 0) + "/3"), Component.literal("Now: " + menu.reading.getStringOr("upgradeBenefit", "")), Component.literal("Next: " + menu.reading.getStringOr("nextUpgradeBenefit", ""))), mx, my);
+            g.setComponentTooltipForNextFrame(font, List.of(Component.literal("System Upgrades: " + menu.reading.getIntOr("tier", 0) + "/3"), Component.literal("Now: " + menu.reading.getStringOr("upgradeBenefit", "")), Component.literal("Next: " + menu.reading.getStringOr("nextUpgradeBenefit", ""))), mx, my);
         }
     }
 
@@ -446,7 +461,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
             text(g, data.getBooleanOr("short", false) ? "Power: short" : "Power", videoMode() ? 220 : 8, 208, 92);
             text(g, allocation + " / 8", videoMode() ? 250 : 38, 224, 36);
         }
-        if (java.util.Set.of("generator", "engine", "battery", "local_scanner").contains(mode))
+        if (Set.of("generator", "engine", "battery", "local_scanner").contains(mode))
         {
             text(g, "Upgrades", 250, 4, 66);
             text(g, data.getIntOr("tier", 0) + "/3", 250, 16, 66);
@@ -476,7 +491,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
                 sy += 9;
             }
         }
-        if (java.util.Set.of("generator", "engine", "battery", "local_scanner").contains(mode))
+        if (Set.of("generator", "engine", "battery", "local_scanner").contains(mode))
         {
             String benefit = switch (mode)
             {
@@ -552,7 +567,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
             g.fill(64, 48, 256, 156, 0xff080b10);
             if (viewport != null && viewport.target != null)
             {
-                var sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getSampler(com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE, com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE, com.mojang.renderpearl.api.textures.FilterMode.LINEAR, com.mojang.renderpearl.api.textures.FilterMode.LINEAR, false);
+                var sampler = RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, false);
                 g.blit(viewport.target.getColorTextureView(), sampler, 64, 48, 256, 156, 0, 1, 1, 0);
             }
             text(g, mode.equals("camera") ? "Facing: " + data.getStringOr("facing", "") : "Wall: " + data.getIntOr("tiles", 1) + " tiles", 8, 36, 304);
@@ -581,7 +596,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
             text(g, actionNotice, 8, 145, 304);
         // Full status is available without clipping, including slot-removal and permission failures.
         if (videoMode() ? mx >= leftPos + 8 && mx < leftPos + 212 && my >= topPos + 202 && my < topPos + 216 : mx >= leftPos + 140 && mx < leftPos + 316 && my >= topPos + 64 && my < topPos + 99)
-            g.setComponentTooltipForNextFrame(font, java.util.List.of(Component.literal(status)), mx, my);
+            g.setComponentTooltipForNextFrame(font, List.of(Component.literal(status)), mx, my);
     }
 
     public int panelWidth()

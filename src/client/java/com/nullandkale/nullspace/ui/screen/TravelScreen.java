@@ -6,6 +6,7 @@ import com.nullandkale.nullspace.render.scene.SpaceSceneRenderer;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -35,7 +36,7 @@ public final class TravelScreen extends Screen
     }
 
     /** The player is faded out, the destination is the world or scene on screen, and the ground under them has been drawn. */
-    private static boolean arrived(net.minecraft.client.Minecraft client)
+    private static boolean arrived(Minecraft client)
     {
         if (active.dimension().isEmpty() || sent || opacity() < .999 || client.level == null || client.player == null)
             return false;

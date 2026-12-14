@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.worldgen.condition.DerelictHistory;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec;
+import com.nullandkale.nullspace.worldgen.stations.EncounterStations;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
 import org.junit.jupiter.api.Test;
@@ -49,7 +50,7 @@ class CreativeEncounterTest
         assertEquals(StationSpec.Size.COMPACT, brief.size());
         assertEquals(StationSpec.Condition.DERELICT, brief.condition());
         assertEquals(321, brief.seed());
-        var drawn = com.nullandkale.nullspace.worldgen.stations.EncounterStations.encounter(321);
+        var drawn = EncounterStations.encounter(321);
         assertEquals(drawn.purpose(), brief.purpose(), "The open purpose is the seed's own");
     }
 

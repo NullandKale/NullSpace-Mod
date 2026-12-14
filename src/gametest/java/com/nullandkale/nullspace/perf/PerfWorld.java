@@ -1,22 +1,53 @@
 package com.nullandkale.nullspace.perf;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.NotReady;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
+import com.nullandkale.nullspace.gameplay.shipyard.ShipYard;
+import com.nullandkale.nullspace.gameplay.station.StationBuilds;
+import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.computer.ComputerImageCodec;
+import com.nullandkale.nullspace.model.computer.VirtualComputer;
+import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
+import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
+import com.nullandkale.nullspace.worldgen.stations.StationLayout;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.LongConsumer;
+import java.util.stream.Collectors;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The fixture world of the performance test: reference ships on registered pads, some of them launched into space.
@@ -57,11 +88,11 @@ final class PerfWorld
     {}
 
     final List<Ship> ships = new ArrayList<>();
-    final List<net.minecraft.nbt.CompoundTag> stations = new ArrayList<>();
+    final List<CompoundTag> stations = new ArrayList<>();
     final List<ServerPlayer> crew = new ArrayList<>();
     int requestedCount, launchedCount;
     /** When set, each representative ship is a random catalog design (the video test) instead of the next in order. */
-    java.util.Random designs;
+    Random designs;
     ServerPlayer builder;
     /**
      * Roof lights on every ship. Remote ships are drawn from the light stored at their blocks, and a ship in space
@@ -71,9 +102,9 @@ final class PerfWorld
     /** Hulls of glass instead of stone, so a ship in view shows its rooms and machinery. Only the client test turns it on. */
     boolean glass;
     /** Told when a move starts, so the stage timings measure from the right moment. */
-    java.util.function.LongConsumer stageClock = nanos ->
+    LongConsumer stageClock = nanos ->
     {};
-    java.util.function.Consumer<Move> listener = move ->
+    Consumer<Move> listener = move ->
     {};
     private final ServerLevel planet;
 
@@ -83,7 +114,7 @@ final class PerfWorld
     }
 
     /** Builds one ship on its own registered pad. */
-    Ship build(int index) throws java.io.IOException
+    Ship build(int index) throws IOException
     {
         var ship = new Ship(index);
         if (requestedCount > 0)
@@ -119,14 +150,14 @@ final class PerfWorld
 
     void refresh()
     {
-        stations.replaceAll(station -> java.util.Objects.requireNonNull(WorldStore.get(server()).repository().find(station.getStringOr("id", "")), "Fixture station disappeared"));
+        stations.replaceAll(station -> Objects.requireNonNull(WorldStore.get(server()).repository().find(station.getStringOr("id", "")), "Fixture station disappeared"));
     }
 
-    private Ship representative(Ship ship) throws java.io.IOException
+    private Ship representative(Ship ship) throws IOException
     {
         var level = ship.index >= launchedCount && (ship.index - launchedCount) % 2 == 1 ? WorldStore.level(server(), "nullspace:sol_ares") : planet;
         ship.home = level;
-        var presets = com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.PRESETS;
+        var presets = ShipBlueprints.PRESETS;
         var preset = presets.get(designs != null ? designs.nextInt(presets.size()) : ship.index % presets.size());
         for (int x = (ship.base.getX() - 1) >> 4; x <= (ship.base.getX() + 32) >> 4; x++)
             for (int z = (ship.base.getZ() - 1) >> 4; z <= (ship.base.getZ() + 32) >> 4; z++)
@@ -138,28 +169,28 @@ final class PerfWorld
         // column, including terrain above the 32-block build volume, before placing cargo.
         for (int x = ship.base.getX() - 1; x <= ship.base.getX() + 32; x++)
             for (int z = ship.base.getZ() - 1; z <= ship.base.getZ() + 32; z++)
-                for (int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x, z); y > ship.base.getY(); y--)
+                for (int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z); y > ship.base.getY(); y--)
                 {
                     var at = new BlockPos(x, y, z);
                     if (!level.getBlockState(at).isAir())
                         level.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
                 }
-        com.nullandkale.nullspace.gameplay.shipyard.ShipYard.buildPad(level, ship.base, 32, 32, ship.pad);
+        ShipYard.buildPad(level, ship.base, 32, 32, ship.pad);
         var pad = new PadScanner.Pad(ship.base.getX(), ship.base.getX() + 31, ship.base.getY(), ship.base.getZ(), ship.base.getZ() + 31);
-        var origin = com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.origin(preset, pad, 32);
-        for (var entry : com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.blocks(preset).entrySet())
+        var origin = ShipBlueprints.origin(preset, pad, 32);
+        for (var entry : ShipBlueprints.blocks(preset).entrySet())
         {
             var at = origin.offset(entry.getKey());
             level.setBlock(at, entry.getValue(), 18);
             if (entry.getValue().is(ModBlocks.GENERATOR))
-                com.nullandkale.nullspace.gameplay.systems.FuelSystem.provision(level, at, 64);
+                FuelSystem.provision(level, at, 64);
         }
         if (beacons)
         {
             // A ship in space has no stored light, so it is drawn at 15 percent brightness: roof lights on the top of the hull,
             // only on columns the ship's own blocks occupy, so no light is left loose beside the hull.
-            var tops = new java.util.HashMap<Long, Integer>();
-            for (var key : com.nullandkale.nullspace.worldgen.ships.ShipBlueprints.blocks(preset).keySet())
+            var tops = new HashMap<Long, Integer>();
+            for (var key : ShipBlueprints.blocks(preset).keySet())
                 tops.merge(((long) key.getX() << 32) | (key.getZ() & 0xffffffffL), key.getY(), Math::max);
             for (var spot : new double[][]{{.2, .2}, {.8, .2}, {.2, .8}, {.8, .8}, {.5, .5}, {.5, .2}, {.5, .8}, {.2, .5}, {.8, .5}})
             {
@@ -184,7 +215,7 @@ final class PerfWorld
         ship.helm = origin.offset(preset.helm());
         var record = ShipTopology.resolve(level, ship.helm);
         ship.id = record.getStringOr("id", "");
-        String address = com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces.address(level);
+        String address = PlanetSurfaces.address(level);
         if (address != null)
             record.putString("localSpace", address);
         record.putString("name", preset.name());
@@ -192,20 +223,20 @@ final class PerfWorld
         if (!crew.isEmpty())
             record.putString("owner", crew.get(ship.index % crew.size()).getUUID().toString());
         SystemsUpgrade.upgrade(level, record);
-        var shulker = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHULKER_BOX);
-        shulker.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(java.util.Collections.nCopies(27, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_INGOT, 64))));
+        var shulker = new ItemStack(Items.SHULKER_BOX);
+        shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(Collections.nCopies(27, new ItemStack(Items.IRON_INGOT, 64))));
         for (var at : BlockPos.betweenClosed(WorldStore.bounds(record).min(), WorldStore.bounds(record).max()))
-            if ((level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity || level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity) && level.getBlockEntity(at) instanceof net.minecraft.world.Container container)
+            if ((level.getBlockEntity(at) instanceof ChestBlockEntity || level.getBlockEntity(at) instanceof BarrelBlockEntity) && level.getBlockEntity(at) instanceof Container container)
             {
                 for (int slot = 0; slot < container.getContainerSize(); slot++)
-                    container.setItem(slot, slot % 3 == 0 ? shulker.copy() : new net.minecraft.world.item.ItemStack(slot % 3 == 1 ? net.minecraft.world.item.Items.COAL : net.minecraft.world.item.Items.BREAD, 64));
+                    container.setItem(slot, slot % 3 == 0 ? shulker.copy() : new ItemStack(slot % 3 == 1 ? Items.COAL : Items.BREAD, 64));
                 container.setChanged();
             }
         var scan = ShipService.inspect(level, ship.helm).scan();
         var boarding = scan.boarding();
         for (int i = 0; i < 2; i++)
         {
-            var pig = net.minecraft.world.entity.EntityTypes.PIG.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var pig = EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
             pig.setNoAi(true);
             pig.setPos(boarding.getX() + .5, boarding.getY(), boarding.getZ() + .5);
             level.addFreshEntity(pig);
@@ -220,14 +251,14 @@ final class PerfWorld
         }
         if (terminal.isPresent())
         {
-            var computer = new com.nullandkale.nullspace.model.computer.VirtualComputer((name, args) -> 0);
+            var computer = new VirtualComputer((name, args) -> 0);
             computer.files.write("/home/crew/cargo", "cargo manifest\n".repeat(256));
-            var data = new net.minecraft.nbt.CompoundTag();
-            data.putString("id", UUID.nameUUIDFromBytes(("perf-computer-" + ship.index).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+            var data = new CompoundTag();
+            data.putString("id", UUID.nameUUIDFromBytes(("perf-computer-" + ship.index).getBytes(StandardCharsets.UTF_8)).toString());
             data.putString("owner", record.getStringOr("owner", ""));
             data.putBoolean("powered", true);
-            data.put("image", com.nullandkale.nullspace.model.computer.ComputerImageCodec.encode(computer.save()));
-            var computers = new net.minecraft.nbt.CompoundTag();
+            data.put("image", ComputerImageCodec.encode(computer.save()));
+            var computers = new CompoundTag();
             computers.put(Long.toString(terminal.get().subtract(WorldStore.pos(record, "base")).asLong()), data);
             record.put("computers", computers);
         }
@@ -239,9 +270,9 @@ final class PerfWorld
     {
         for (int index = 0; index < count; index++)
         {
-            var metadata = new net.minecraft.nbt.CompoundTag();
+            var metadata = new CompoundTag();
             metadata.putBoolean("worldGenerated", true);
-            var station = com.nullandkale.nullspace.gameplay.station.StationBuilds.queueAmbient(server(), UUID.nameUUIDFromBytes(("perf-station-" + index).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString(), "Perf Station " + index, com.nullandkale.nullspace.model.galaxy.LocalSpaces.HOME, new net.minecraft.world.phys.Vec3(2000 + index * 300, 0, 2000), com.nullandkale.nullspace.worldgen.stations.StationBlueprint.build(com.nullandkale.nullspace.worldgen.stations.StationLayout.waypoint()), metadata);
+            var station = StationBuilds.queueAmbient(server(), UUID.nameUUIDFromBytes(("perf-station-" + index).getBytes(StandardCharsets.UTF_8)).toString(), "Perf Station " + index, LocalSpaces.HOME, new Vec3(2000 + index * 300, 0, 2000), StationBlueprint.build(StationLayout.waypoint()), metadata);
             stations.add(station);
         }
     }
@@ -257,13 +288,13 @@ final class PerfWorld
             for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
                 for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
                     level.setChunkForced(x, z, true);
-            try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+            try (var needs = Operations.collect())
             {
                 try
                 {
                     boardings.add(ShipService.preflight(level, WorldStore.pos(record, "controller")).scan().boarding());
                 }
-                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                catch (NotReady loading)
                 {
                     if (!loading.getMessage().contains("loading"))
                         throw loading;
@@ -273,9 +304,9 @@ final class PerfWorld
                 }
             }
         }
-        var ids = crew.stream().map(p -> p.getUUID().toString()).collect(java.util.stream.Collectors.toSet());
+        var ids = crew.stream().map(p -> p.getUUID().toString()).collect(Collectors.toSet());
         for (var ship : ships)
-            record(ship).getListOrEmpty("crew").removeIf(t -> ids.contains(((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "")));
+            record(ship).getListOrEmpty("crew").removeIf(t -> ids.contains(((CompoundTag) t).getStringOr("id", "")));
         for (int index = 0; index < movers().size(); index++)
         {
             var ship = movers().get(index);
@@ -288,13 +319,13 @@ final class PerfWorld
         return true;
     }
 
-    net.minecraft.server.MinecraftServer server()
+    MinecraftServer server()
     {
         return planet.getServer();
     }
 
     /** The record of the ship, wherever it is now. */
-    net.minecraft.nbt.CompoundTag record(Ship ship)
+    CompoundTag record(Ship ship)
     {
         return WorldStore.get(planet.getServer()).repository().find(ship.id);
     }
@@ -307,11 +338,11 @@ final class PerfWorld
 
     /** Launches or lands the ship with its own actor. Returns the outcome message when the move did not complete. */
     /** What the last move waited for when it could not run yet (an area loading): the operations a caller waits for before trying it again. */
-    java.util.List<com.nullandkale.nullspace.core.operations.Operation> needed = java.util.List.of();
+    List<Operation> needed = List.of();
 
     String move(Ship ship)
     {
-        try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+        try (var needs = Operations.collect())
         {
             String problem = moveNow(ship);
             needed = needs.needed();
@@ -332,7 +363,7 @@ final class PerfWorld
         {
             inspection = ShipService.preflight(level, controller);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             return loading.getMessage();
         }
@@ -347,7 +378,7 @@ final class PerfWorld
             var result = TravelService.transfer(actor, controller, launch ? "" : ship.pad, inspection);
             problem = result.outcome() == TravelService.Outcome.COMPLETED ? "" : result.message();
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }

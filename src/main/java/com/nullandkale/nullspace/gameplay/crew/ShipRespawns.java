@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.worldgen.sites.TerraHarbor;
@@ -17,7 +18,9 @@ import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.attribute.BedRule;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.portal.TeleportTransition;
@@ -33,7 +36,7 @@ public final class ShipRespawns
 
     public static boolean bind(ServerPlayer player, BlockPos at)
     {
-        return com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(player.level().getServer(), "bind-bed", () -> bindRecord(player, at));
+        return RecordJournal.run(player.level().getServer(), "bind-bed", () -> bindRecord(player, at));
     }
 
     private static boolean bindRecord(ServerPlayer player, BlockPos at)
@@ -81,7 +84,7 @@ public final class ShipRespawns
         var identities = List.of(at, at.north(), at.south(), at.east(), at.west()).stream().map(p -> key(ship.getStringOr("id", ""), p.subtract(WorldStore.pos(ship, "base")))).filter(placements::contains).toList();
         if (identities.isEmpty())
             return;
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(level.getServer(), "remove-bed", () ->
+        RecordJournal.run(level.getServer(), "remove-bed", () ->
         {
             identities.forEach(placements::remove);
             return null;
@@ -96,7 +99,7 @@ public final class ShipRespawns
         var level = player.level().getServer().getLevel(config.respawnData().dimension());
         if (level != null && WorldStore.get(level.getServer()).at(level, config.respawnData().pos()) == null)
         {
-            com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(level.getServer(), "surface-respawn", () ->
+            RecordJournal.run(level.getServer(), "surface-respawn", () ->
             {
                 WorldStore.get(level.getServer()).section("vesselBeds").remove(player.getUUID().toString());
                 return null;
@@ -141,7 +144,7 @@ public final class ShipRespawns
         member.putDouble("y", spot.y - base.getY());
         member.putDouble("z", spot.z - base.getZ());
         var crew = ship.getListOrEmpty("crew");
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "respawn-crew", () ->
+        RecordJournal.run(server, "respawn-crew", () ->
         {
             crew.removeIf(t -> ((CompoundTag) t).getStringOr("id", "").equals(player.getUUID().toString()));
             crew.add(member);
@@ -166,7 +169,7 @@ public final class ShipRespawns
         var helm = controller.relative(level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING));
         var base = WorldStore.pos(ship, "base");
         var bed = ShipSystems.connected(level, ship).stream().filter(p -> level.getBlockState(p).getBlock() instanceof AbstractBedBlock && level.getBlockState(p).getValue(AbstractBedBlock.PART) == BedPart.HEAD && p.distManhattan(helm) <= 8).min(Comparator.comparingDouble((BlockPos p) -> p.distSqr(helm)).thenComparingLong(BlockPos::asLong));
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "bind-start", () ->
+        RecordJournal.run(server, "bind-start", () ->
         {
             var binding = new CompoundTag();
             binding.putString("ship", ship.getStringOr("id", ""));
@@ -240,13 +243,13 @@ public final class ShipRespawns
      * cycle and would destroy a bed). Elsewhere vanilla sleeps and sets the spawn; launch then
      * converts that spawn into a ship-relative one (captureSurface).
      */
-    static boolean replacesVanilla(net.minecraft.world.level.Level level, BlockPos at)
+    static boolean replacesVanilla(Level level, BlockPos at)
     {
         var state = level.getBlockState(at);
         if (!(state.getBlock() instanceof AbstractBedBlock bed))
             return false;
         var rule = bed.getBedRule(level, at);
-        return rule.destroyOnUse() || rule.canSleep() == net.minecraft.world.attribute.BedRule.Rule.NEVER;
+        return rule.destroyOnUse() || rule.canSleep() == BedRule.Rule.NEVER;
     }
 
     public static void initialize()

@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.gameplay.station.StationSpace;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
@@ -233,7 +234,7 @@ public final class StationStructureGameTest
                         {
                             StationSpace.extent(out, true);
                         }
-                        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                        catch (NotReady loading)
                         {
                             throw loading;
                         }
@@ -263,7 +264,7 @@ public final class StationStructureGameTest
                         var glazing = glazing(plan, blocks);
                         if (glazing < .35)
                             problems.add(spec.description() + ": only " + (int) (glazing * 100) + "% of the glazing rows are glass");
-                        var floors = new HashSet<net.minecraft.world.level.block.Block>();
+                        var floors = new HashSet<Block>();
                         for (var room : plan.rooms())
                         {
                             var i = room.interior();

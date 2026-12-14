@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.core.systems;
 
+import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -45,7 +46,7 @@ class WorkersTest
             assertTrue(started.await(5, TimeUnit.SECONDS), "The only worker must be occupied");
             var queued = workers.async(executed::incrementAndGet);
             var queuedAgain = workers.async(executed::incrementAndGet);
-            for (var future : java.util.List.of(running, queued, queuedAgain))
+            for (var future : List.of(running, queued, queuedAgain))
                 future.whenComplete((value, failure) -> callbacks.incrementAndGet());
             workers.stop();
             assertAll(() -> assertTrue(running.isCancelled()), () -> assertTrue(queued.isCancelled()), () -> assertTrue(queuedAgain.isCancelled()), () -> assertEquals(3, callbacks.get()), () -> assertEquals(0, executed.get()), () -> assertTrue(workers.async(executed::incrementAndGet).isCancelled()));

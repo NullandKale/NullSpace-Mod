@@ -1,14 +1,23 @@
 package com.nullandkale.nullspace.content;
 
+import com.nullandkale.nullspace.content.machine.ControllerBlockEntity;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.content.machine.MachineMenus;
+import com.nullandkale.nullspace.content.synth.SynthBlock;
 import com.nullandkale.nullspace.gameplay.computer.ComputerService;
 import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
+import com.nullandkale.nullspace.gameplay.habs.MadeHabs;
+import com.nullandkale.nullspace.gameplay.navigation.OreSurvey;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.shipyard.ShipYardService;
 import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.systems.EquipmentPanel;
 import com.nullandkale.nullspace.ui.menu.EquipmentMenus;
+import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.core.*;
 import net.minecraft.core.component.DataComponents;
@@ -16,16 +25,24 @@ import net.minecraft.core.registries.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.*;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.equipment.*;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class ModBlocks
 {
@@ -44,7 +61,7 @@ public final class ModBlocks
     public static final Item CREATIVE_UPGRADE = component("creative_system_upgrade");
 
     /** 0 for anything that is not an upgrade; 1 plain, 2 advanced, 3 exotic, 4 creative. */
-    public static int upgradeRank(net.minecraft.world.item.ItemStack stack)
+    public static int upgradeRank(ItemStack stack)
     {
         return stack.is(CREATIVE_UPGRADE) ? 4 : stack.is(EXOTIC_UPGRADE) ? 3 : stack.is(ADVANCED_UPGRADE) ? 2 : stack.is(SYSTEM_UPGRADE) ? 1 : 0;
     }
@@ -76,15 +93,15 @@ public final class ModBlocks
      * The starting space suit: vacuum and air protection with almost no armor, so new players do not
      * begin in the equivalent of iron armor. White with orange trim and a tinted visor.
      */
-    private static net.minecraft.resources.ResourceKey<net.minecraft.world.item.equipment.EquipmentAsset> suitLook(String name)
+    private static ResourceKey<EquipmentAsset> suitLook(String name)
     {
-        return net.minecraft.resources.ResourceKey.create(net.minecraft.world.item.equipment.EquipmentAssets.ROOT_ID, Identifier.parse("nullspace:" + name));
+        return ResourceKey.create(EquipmentAssets.ROOT_ID, Identifier.parse("nullspace:" + name));
     }
 
-    public static final net.minecraft.world.item.equipment.ArmorMaterial PLAIN_SUIT = new net.minecraft.world.item.equipment.ArmorMaterial(15, java.util.Map.of(ArmorType.BOOTS, 1, ArmorType.LEGGINGS, 1, ArmorType.CHESTPLATE, 2, ArmorType.HELMET, 1, ArmorType.BODY, 1), 9, net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_IRON, 0, 0, net.minecraft.tags.ItemTags.REPAIRS_IRON_ARMOR, suitLook("space_suit"));
+    public static final ArmorMaterial PLAIN_SUIT = new ArmorMaterial(15, Map.of(ArmorType.BOOTS, 1, ArmorType.LEGGINGS, 1, ArmorType.CHESTPLATE, 2, ArmorType.HELMET, 1, ArmorType.BODY, 1), 9, SoundEvents.ARMOR_EQUIP_IRON, 0, 0, ItemTags.REPAIRS_IRON_ARMOR, suitLook("space_suit"));
 
     /** The crafted armored suit: iron-level protection with a little toughness, gunmetal look. */
-    public static final net.minecraft.world.item.equipment.ArmorMaterial ARMORED_SUIT = new net.minecraft.world.item.equipment.ArmorMaterial(25, java.util.Map.of(ArmorType.BOOTS, 2, ArmorType.LEGGINGS, 5, ArmorType.CHESTPLATE, 6, ArmorType.HELMET, 2, ArmorType.BODY, 5), 9, net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_NETHERITE, 1, 0, net.minecraft.tags.ItemTags.REPAIRS_IRON_ARMOR, suitLook("armored_space_suit"));
+    public static final ArmorMaterial ARMORED_SUIT = new ArmorMaterial(25, Map.of(ArmorType.BOOTS, 2, ArmorType.LEGGINGS, 5, ArmorType.CHESTPLATE, 6, ArmorType.HELMET, 2, ArmorType.BODY, 5), 9, SoundEvents.ARMOR_EQUIP_NETHERITE, 1, 0, ItemTags.REPAIRS_IRON_ARMOR, suitLook("armored_space_suit"));
 
     public static final Item HELMET = suit("space_helmet", ArmorType.HELMET, PLAIN_SUIT);
     public static final Item CHEST = suit("space_chestplate", ArmorType.CHESTPLATE, PLAIN_SUIT);
@@ -105,7 +122,7 @@ public final class ModBlocks
         if (name.equals("station_core"))
             itemProperties.stacksTo(1);
         if (name.equals("computer_base"))
-            itemProperties.component(DataComponents.LORE, new ItemLore(java.util.List.of(Component.translatable("tooltip.nullspace.computer_base"))));
+            itemProperties.component(DataComponents.LORE, new ItemLore(List.of(Component.translatable("tooltip.nullspace.computer_base"))));
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, itemProperties));
         return block;
     }
@@ -115,8 +132,8 @@ public final class ModBlocks
         if (name.equals("ship_computer") || name.equals("station_core"))
             return new Controller(props);
         if (name.equals("synth"))
-            return new com.nullandkale.nullspace.content.synth.SynthBlock(props);
-        return java.util.Set.of("generator", "battery", "engine", "local_scanner", "camera", "monitor", "air_supply", "weapon", "docking_base").contains(name) ? new InventoryMachine(props, name) : new Machine(props);
+            return new SynthBlock(props);
+        return Set.of("generator", "battery", "engine", "local_scanner", "camera", "monitor", "air_supply", "weapon", "docking_base").contains(name) ? new InventoryMachine(props, name) : new Machine(props);
     }
 
     private static Item component(String name)
@@ -127,15 +144,15 @@ public final class ModBlocks
             properties.stacksTo(1);
         if (name.equals("air_canister"))
             // Every canister starts empty, however it is made or found: it fills in an Air Supply.
-            properties.durability(LifeSupport.CANISTER_TICKS).component(DataComponents.DAMAGE, LifeSupport.CANISTER_TICKS).component(DataComponents.LORE, new ItemLore(java.util.List.of(Component.literal("Suit air away from the ship: 2 minutes when full"), Component.literal("Fill: leave it in a powered Air Supply for 30 seconds"))));
+            properties.durability(LifeSupport.CANISTER_TICKS).component(DataComponents.DAMAGE, LifeSupport.CANISTER_TICKS).component(DataComponents.LORE, new ItemLore(List.of(Component.literal("Suit air away from the ship: 2 minutes when full"), Component.literal("Fill: leave it in a powered Air Supply for 30 seconds"))));
         if (name.equals("creative_system_upgrade"))
-            properties.stacksTo(1).component(DataComponents.LORE, new ItemLore(java.util.List.of(Component.literal("Creative only: install in a Scanner"), Component.literal("Scanner tier 4, and it can spawn encounters and star systems"))));
+            properties.stacksTo(1).component(DataComponents.LORE, new ItemLore(List.of(Component.literal("Creative only: install in a Scanner"), Component.literal("Scanner tier 4, and it can spawn encounters and star systems"))));
         if (name.equals("system_upgrade"))
-            properties.component(DataComponents.LORE, new ItemLore(java.util.List.of(Component.literal("Install in Engine, Generator, Battery or Scanner"), Component.literal("1 / 2 / 3 modules: Tier I / II / III"))));
+            properties.component(DataComponents.LORE, new ItemLore(List.of(Component.literal("Install in Engine, Generator, Battery or Scanner"), Component.literal("1 / 2 / 3 modules: Tier I / II / III"))));
         return Registry.register(BuiltInRegistries.ITEM, id, new Item(properties));
     }
 
-    private static Item suit(String name, ArmorType type, net.minecraft.world.item.equipment.ArmorMaterial material)
+    private static Item suit(String name, ArmorType type, ArmorMaterial material)
     {
         var id = Identifier.parse("nullspace:" + name);
         return Registry.register(BuiltInRegistries.ITEM, id, new Item(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).humanoidArmor(material, type)));
@@ -145,7 +162,7 @@ public final class ModBlocks
     {
     }
 
-    public static boolean navigation(net.minecraft.world.level.block.state.BlockState state)
+    public static boolean navigation(BlockState state)
     {
         return state.is(COMPUTER);
     }
@@ -184,7 +201,7 @@ public final class ModBlocks
             if (state.is(LOCAL_SCANNER))
             {
                 if (player instanceof ServerPlayer sp && sp.isShiftKeyDown())
-                    com.nullandkale.nullspace.gameplay.navigation.OreSurvey.use(sp, pos);
+                    OreSurvey.use(sp, pos);
                 else if (player instanceof ServerPlayer sp)
                 {
                     try
@@ -210,10 +227,10 @@ public final class ModBlocks
                     {
                         // A hab's core is its controller and opens its Ship Systems page, where the hab is taken; one in a sealed space with a golden apple
                         // sapling or tree makes a hab. A station's opens the station screens.
-                        if (!com.nullandkale.nullspace.gameplay.habs.MadeHabs.use(serverPlayer, pos))
+                        if (!MadeHabs.use(serverPlayer, pos))
                         {
                             // A defended site (security turrets, locked doors) answers to whoever uses its core once it has power.
-                            var secured = com.nullandkale.nullspace.worldgen.encounters.SiteDefences.secure(serverPlayer, pos);
+                            var secured = SiteDefences.secure(serverPlayer, pos);
                             if (secured != null && !secured.isEmpty())
                                 serverPlayer.sendSystemMessage(Component.literal(secured));
                             StationService.open(serverPlayer, pos, "");
@@ -250,7 +267,7 @@ public final class ModBlocks
                 }
                 catch (IllegalArgumentException error)
                 {
-                    serverPlayer.sendSystemMessage(net.minecraft.network.chat.Component.literal(error.getMessage()));
+                    serverPlayer.sendSystemMessage(Component.literal(error.getMessage()));
                 }
             }
             return InteractionResult.SUCCESS;
@@ -266,9 +283,9 @@ public final class ModBlocks
         }
 
         @Override
-        public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(BlockPos at, BlockState state)
+        public BlockEntity newBlockEntity(BlockPos at, BlockState state)
         {
-            return new com.nullandkale.nullspace.content.machine.ControllerBlockEntity(at, state);
+            return new ControllerBlockEntity(at, state);
         }
     }
 
@@ -296,10 +313,10 @@ public final class ModBlocks
         }
 
         @Override
-        protected net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos at, net.minecraft.world.phys.shapes.CollisionContext context)
+        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos at, CollisionContext context)
         {
             if (!("camera".equals(kind) || "monitor".equals(kind)))
-                return net.minecraft.world.phys.shapes.Shapes.block();
+                return Shapes.block();
             double min = "camera".equals(kind) ? 5 : 0, max = "camera".equals(kind) ? 11 : 16, depth = "camera".equals(kind) ? 9 : 14;
             return switch (state.getValue(FACING))
             {
@@ -311,7 +328,7 @@ public final class ModBlocks
         }
 
         @Override
-        protected boolean canSurvive(BlockState state, net.minecraft.world.level.LevelReader level, BlockPos at)
+        protected boolean canSurvive(BlockState state, LevelReader level, BlockPos at)
         {
             if ("camera".equals(kind) || "monitor".equals(kind))
             {
@@ -322,7 +339,7 @@ public final class ModBlocks
         }
 
         @Override
-        public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(BlockPos at, BlockState state)
+        public BlockEntity newBlockEntity(BlockPos at, BlockState state)
         {
             return new MachineBlockEntity(at, state);
         }

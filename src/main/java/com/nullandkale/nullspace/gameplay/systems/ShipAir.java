@@ -6,6 +6,7 @@ import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.model.air.SpatialAir;
+import com.nullandkale.nullspace.model.power.MachinePower;
 import com.nullandkale.nullspace.model.power.PowerBus;
 
 import java.util.*;
@@ -247,7 +248,7 @@ public final class ShipAir
                 long quantity = 0;
                 for (int c : room.cells())
                     quantity += Math.max(0, r.air[c]);
-                percents[i] = room.cells().length == 0 ? 100 : (int) Math.min(100, quantity * 100 / (room.cells().length * (long) com.nullandkale.nullspace.model.air.Atmosphere.FULL));
+                percents[i] = room.cells().length == 0 ? 100 : (int) Math.min(100, quantity * 100 / (room.cells().length * (long) Atmosphere.FULL));
             }
             r.roomPercents = percents;
             r.roomPercentsRooms = r.rooms;
@@ -278,8 +279,8 @@ public final class ShipAir
     {
         if (!airOutlets(level, ship, r).contains(supply) || r.airAllowance == 0)
             return 0;
-        var kind = com.nullandkale.nullspace.model.power.MachinePower.Kind.AIR;
-        int draw = com.nullandkale.nullspace.model.power.MachinePower.draw(kind, PowerSystem.level(r, supply, kind), r.filling.contains(supply.asLong()));
+        var kind = MachinePower.Kind.AIR;
+        int draw = MachinePower.draw(kind, PowerSystem.level(r, supply, kind), r.filling.contains(supply.asLong()));
         return (int) Math.round(draw * Math.min(1.0, bus / (double) r.airAllowance));
     }
 

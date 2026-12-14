@@ -1,14 +1,18 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
+import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
 import com.nullandkale.nullspace.worldgen.stations.RoomKit.Side;
 import com.nullandkale.nullspace.worldgen.stations.RoomKit.Spec;
 
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
@@ -34,7 +38,7 @@ final class RoomsTestbed
             }
     }
 
-    private static BlockState grown(net.minecraft.world.level.block.Block crop)
+    private static BlockState grown(Block crop)
     {
         return crop.defaultBlockState().setValue(CropBlock.AGE, 7);
     }
@@ -146,7 +150,7 @@ final class RoomsTestbed
         int c = k.doorU, right = k.w - 1, back = k.d - 1;
         k.floorFill(k.planks);
         // The bay in the hull at the back right and its chest first, so nothing else takes the corner: in the back wall, else the right wall.
-        var bay = com.nullandkale.nullspace.gameplay.farms.FarmBlocks.CARGO_SCOOP.defaultBlockState();
+        var bay = FarmBlocks.DRONE_BAY.defaultBlockState();
         if (k.outerWall(right, k.d, 0, bay))
         {
             k.mark(right, k.d, 0, "drones", "4");
@@ -165,7 +169,7 @@ final class RoomsTestbed
             k.put(right - 1, back, 0, Fx.CHEST.get(k.back));
         }
         // The air supply by the door, breathing into the room.
-        k.put(right, 1, 0, com.nullandkale.nullspace.content.ModBlocks.AIR_SUPPLY.defaultBlockState().setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, k.left));
+        k.put(right, 1, 0, ModBlocks.AIR_SUPPLY.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, k.left));
         k.keep(right - 1, 1, 0);
         // The table two cells in from the shelves: the cells between stay clear, or the shelves give it no power.
         int tableU = 2, tableV = back - 2;

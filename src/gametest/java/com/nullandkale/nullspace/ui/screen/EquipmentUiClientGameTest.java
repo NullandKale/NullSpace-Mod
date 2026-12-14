@@ -14,7 +14,10 @@ import java.util.*;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 
 /** One world covers the shared equipment layout, real item slots and direct power controls. */
@@ -35,7 +38,7 @@ public final class EquipmentUiClientGameTest implements FabricClientGameTest
                 for (var pair : List.of(Map.entry(new BlockPos(3, 1, 1), ModBlocks.BATTERY), Map.entry(new BlockPos(4, 1, 1), ModBlocks.WEAPON), Map.entry(new BlockPos(5, 1, 1), ModBlocks.CAMERA), Map.entry(new BlockPos(6, 1, 1), ModBlocks.MONITOR), Map.entry(new BlockPos(7, 1, 1), ModBlocks.DOCKING_BASE), Map.entry(new BlockPos(8, 1, 1), ModBlocks.LOCAL_SCANNER)))
                     level.setBlock(WorldStore.pos(ship, "base").offset(pair.getKey()), pair.getValue().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), 18);
                 ShipSystems.stepNow(level, ship);
-                world.getConnection().getServerPlayer().setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                world.getConnection().getServerPlayer().setGameMode(GameType.CREATIVE);
             });
             for (String mode : List.of("generator", "engine", "battery", "air_supply", "weapon", "camera", "monitor", "docking_base", "local_scanner"))
             {
@@ -44,7 +47,7 @@ public final class EquipmentUiClientGameTest implements FabricClientGameTest
                     var p = world.getConnection().getServerPlayer();
                     var level = server.getLevel(TravelService.SPACE);
                     var ship = WorldStore.get(server).repository().find(id[0]);
-                    var at = ShipSystems.connected(level, ship).stream().filter(pos -> net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).getPath().equals(mode)).findFirst().orElseThrow();
+                    var at = ShipSystems.connected(level, ship).stream().filter(pos -> BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).getPath().equals(mode)).findFirst().orElseThrow();
                     p.teleportTo(level, at.getX() + .5, at.getY(), at.getZ() + 1.5, Set.of(), 0, 0, true);
                     MachineMenus.open(p, at);
                 });
@@ -53,7 +56,7 @@ public final class EquipmentUiClientGameTest implements FabricClientGameTest
                 c.runOnClient(mc ->
                 {
                     var s = (MachineScreen) mc.gui.screen();
-                    if (s.children().stream().anyMatch(w -> w instanceof net.minecraft.client.gui.components.Button b && b.getMessage().getString().equals("Advanced")))
+                    if (s.children().stream().anyMatch(w -> w instanceof Button b && b.getMessage().getString().equals("Advanced")))
                         throw new AssertionError("Equipment screens must not require Advanced");
                     for (var slot : s.getMenu().slots)
                         if (slot.isActive() && (slot.x < 0 || slot.y < 0 || slot.x + 16 > s.panelWidth() || slot.y + 16 > s.panelHeight()))

@@ -1,8 +1,14 @@
 package com.nullandkale.nullspace.gameplay.defence;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -13,6 +19,7 @@ import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * A salvage turret's own state: the nine slots where it keeps what its kills drop, the experience it has gathered, and two
@@ -92,12 +99,12 @@ public final class TurretBlockEntity extends BaseContainerBlockEntity
     }
 
     /** Turns the gun to look from a point to a target, and tells the clients if it moved visibly. */
-    public void aim(net.minecraft.world.phys.Vec3 from, net.minecraft.world.phys.Vec3 to)
+    public void aim(Vec3 from, Vec3 to)
     {
         var d = to.subtract(from);
         float yaw = (float) Math.toDegrees(Math.atan2(-d.x, -d.z));
         float pitch = (float) Math.toDegrees(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)));
-        if (Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - aimYaw)) < 1.5F && Math.abs(pitch - aimPitch) < 1.5F)
+        if (Math.abs(Mth.wrapDegrees(yaw - aimYaw)) < 1.5F && Math.abs(pitch - aimPitch) < 1.5F)
             return;
         aimYaw = yaw;
         aimPitch = pitch;
@@ -107,13 +114,13 @@ public final class TurretBlockEntity extends BaseContainerBlockEntity
     }
 
     @Override
-    public net.minecraft.network.protocol.Packet<net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket()
+    public Packet<ClientGamePacketListener> getUpdatePacket()
     {
-        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override
-    public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries)
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries)
     {
         return saveCustomOnly(registries);
     }

@@ -3,21 +3,31 @@ package com.nullandkale.nullspace.worldgen.encounters;
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.navigation.JourneyService;
+import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationBuilds;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.EncounterKind;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
 import com.nullandkale.nullspace.worldgen.blueprint.VesselTemplate;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.worldgen.condition.DerelictDamage;
+import com.nullandkale.nullspace.worldgen.condition.DerelictHistory;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 import com.nullandkale.nullspace.worldgen.stations.EncounterStations;
+import com.nullandkale.nullspace.worldgen.stations.ShipPlanner;
 import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import net.minecraft.core.*;
@@ -26,12 +36,15 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
 
 /** Uncrewed, salvageable places. A saved identity owns real blocks and finite supplies. */
 public final class EncounterSites
 {
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> RETRY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("signal-site-retries", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<String, Integer>> RETRY = ServerSystems.register(ServerSystem.holding("signal-site-retries", server -> new HashMap<>()));
 
     /** The vessel as built, whole. A found vessel is built with {@link #plan(int, long, int)}, which wrecks it. */
     public static StationBlueprint.Plan plan(int kind, long seed)
@@ -52,7 +65,7 @@ public final class EncounterSites
      * As above, for a site whose settings were chosen: {@code design} names the ship (empty for the seed's own pick),
      * {@code spec} is the station's brief (null for the seed's own) and {@code history} the wreck's story (null to draw it).
      */
-    public static StationBlueprint.Plan plan(int kind, long seed, int danger, String design, StationSpec spec, com.nullandkale.nullspace.worldgen.condition.DerelictHistory history)
+    public static StationBlueprint.Plan plan(int kind, long seed, int danger, String design, StationSpec spec, DerelictHistory history)
     {
         EncounterKind.saved(kind);
         if (kind == EncounterKind.ABANDONED_STATION.id)
@@ -69,7 +82,7 @@ public final class EncounterSites
         var blocks = new LinkedHashMap<>(ShipBlueprints.blocks(preset));
         var controller = preset.helm();
         blocks.put(controller, ModBlocks.STATION_CORE.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, blocks.get(controller).getValue(HorizontalDirectionalBlock.FACING)));
-        var points = new ArrayList<Piece.Point>();
+        var points = new ArrayList<NamedPoint>();
         if (preset.planned())
         {
             // A planned ship keeps its rooms' frames and stands and one marked loot chest per room.
@@ -80,7 +93,7 @@ public final class EncounterSites
                 // The hoard room is shut behind a blocked door, repairable with an ordinary pickaxe. The dock stays intact.
                 BlockPos nearest = null;
                 for (var e : blocks.entrySet())
-                    if (e.getValue().getBlock() instanceof DoorBlock && e.getValue().getValue(DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER && !blocks.getOrDefault(e.getKey().below(), Blocks.AIR.defaultBlockState()).is(ModBlocks.DOCKING_BASE) && (nearest == null || e.getKey().distManhattan(hoard.pos()) < nearest.distManhattan(hoard.pos())))
+                    if (e.getValue().getBlock() instanceof DoorBlock && e.getValue().getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER && !blocks.getOrDefault(e.getKey().below(), Blocks.AIR.defaultBlockState()).is(ModBlocks.DOCKING_BASE) && (nearest == null || e.getKey().distManhattan(hoard.pos()) < nearest.distManhattan(hoard.pos())))
                         nearest = e.getKey();
                 if (nearest != null)
                 {
@@ -98,7 +111,7 @@ public final class EncounterSites
         }
         var whole = new StationBlueprint.Plan(blocks, controller, docks(blocks), points);
         var layout = danger < 0 ? null : ShipBlueprints.layout(preset);
-        return layout == null ? whole : com.nullandkale.nullspace.worldgen.condition.DerelictDamage.apply(layout, com.nullandkale.nullspace.worldgen.stations.ShipPlanner.RAMP, whole, seed, danger, history).plan();
+        return layout == null ? whole : DerelictDamage.apply(layout, ShipPlanner.RAMP, whole, seed, danger, history).plan();
     }
 
     public static String design(int kind, long seed)
@@ -110,7 +123,7 @@ public final class EncounterSites
         return designs.get((int) Math.floorMod(seed, designs.size()));
     }
 
-    private static List<BlockPos> docks(Map<BlockPos, net.minecraft.world.level.block.state.BlockState> blocks)
+    private static List<BlockPos> docks(Map<BlockPos, BlockState> blocks)
     {
         return blocks.entrySet().stream().filter(e -> e.getValue().is(ModBlocks.DOCKING_BASE)).map(Map.Entry::getKey).toList();
     }
@@ -142,7 +155,7 @@ public final class EncounterSites
         {
             for (int z = 12; z <= 19; z++)
             {
-                t.state(new BlockPos(x, 0, z), Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.MOISTURE, 7));
+                t.state(new BlockPos(x, 0, z), Blocks.FARMLAND.defaultBlockState().setValue(BlockStateProperties.MOISTURE, 7));
                 t.state(new BlockPos(x, 1, z), Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
             }
         }
@@ -154,7 +167,7 @@ public final class EncounterSites
         t.light(10, 6, 5);
         t.light(7, 6, 15);
         t.light(13, 6, 15);
-        var blocks = new LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+        var blocks = new LinkedHashMap<BlockPos, BlockState>();
         t.finish(21, 8, 25).forEach((p, state) -> blocks.put(p.above(), state));
         for (int x = 2; x <= 18; x++)
             for (int z = 2; z <= 22; z++)
@@ -187,7 +200,7 @@ public final class EncounterSites
         // A mast with a red beacon so the pod reads as cargo from outside.
         t.put(7, 6, 8, Blocks.END_ROD);
         t.put(7, 7, 8, Blocks.REDSTONE_LAMP);
-        var blocks = new LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+        var blocks = new LinkedHashMap<BlockPos, BlockState>();
         t.finish(15, 9, 13).forEach(blocks::put);
         return new StationBlueprint.Plan(blocks, core, docks(blocks));
     }
@@ -254,10 +267,10 @@ public final class EncounterSites
      * is built. One site is placed at a time, and only while no other place of the world is being built, so two large builds never run at once. Fails if the
      * ship leaves the signal before the site is placed, or the site's vessel is gone. Its subject is the site's address.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> SITE = new com.nullandkale.nullspace.core.operations.OperationKind<>("signal-site", com.nullandkale.nullspace.core.ServerContext.Phase.NAVIGATION, 1)
+    public static final OperationKind<String> SITE = new OperationKind<>("signal-site", ServerContext.Phase.NAVIGATION, 1)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String traveller)
+        protected Step step(MinecraftServer server, Operation operation, String traveller)
         {
             return EncounterSites.step(server, operation, traveller);
         }
@@ -271,10 +284,10 @@ public final class EncounterSites
     };
 
     /** The operation making the site a ship's journey has reached, started now or the one already running; none if there is no site to make. */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> begin(MinecraftServer server, CompoundTag traveller)
+    public static Optional<Operation> begin(MinecraftServer server, CompoundTag traveller)
     {
         if (!JourneyService.contact(traveller))
-            return java.util.Optional.empty();
+            return Optional.empty();
         String address = traveller.getCompoundOrEmpty("journey").getStringOr("encounter", "");
         var store = WorldStore.get(server);
         var site = store.section("encounters").getCompoundOrEmpty(address);
@@ -283,20 +296,14 @@ public final class EncounterSites
         {
             var vessel = store.repository().find(site.getStringOr("vessel", ""));
             if (vessel == null || StationAccess.ready(vessel))
-                return java.util.Optional.empty();
+                return Optional.empty();
         }
         else if (!state.equals("planned"))
-            return java.util.Optional.empty();
-        return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, SITE, address, traveller.getStringOr("id", "")));
+            return Optional.empty();
+        return Optional.of(Operations.start(server, SITE, address, traveller.getStringOr("id", "")));
     }
 
-    /** The making of the site at an address in progress, if it is. */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> siteOf(MinecraftServer server, String address)
-    {
-        return com.nullandkale.nullspace.core.operations.Operations.current(server, SITE, address);
-    }
-
-    private static com.nullandkale.nullspace.core.operations.OperationKind.Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String travellerId)
+    private static OperationKind.Step step(MinecraftServer server, Operation operation, String travellerId)
     {
         var store = WorldStore.get(server);
         String address = operation.subject();
@@ -308,40 +315,40 @@ public final class EncounterSites
             if (vessel == null)
             {
                 operation.failed("the site's vessel is gone");
-                return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+                return OperationKind.Step.FINISHED;
             }
             if (StationAccess.ready(vessel))
             {
                 operation.done("placed and built");
-                return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+                return OperationKind.Step.FINISHED;
             }
             operation.waiting("the site's vessel being built");
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+            return OperationKind.Step.WAITING;
         }
         if (!state.equals("planned"))
         {
             operation.failed(state.isEmpty() ? "the site is not planned" : "the site is " + state);
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+            return OperationKind.Step.FINISHED;
         }
         var traveller = store.repository().find(travellerId);
         if (traveller == null || !JourneyService.contact(traveller) || !traveller.getCompoundOrEmpty("journey").getStringOr("encounter", "").equals(address))
         {
             operation.failed("the ship left the signal before the site was placed");
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+            return OperationKind.Step.FINISHED;
         }
         if (RETRY.state(server).getOrDefault(address, 0) > server.getTickCount())
         {
             operation.waiting("a failed placement, retried after 60 seconds");
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+            return OperationKind.Step.WAITING;
         }
         if (StationAccess.worldBuilding(server))
         {
             operation.waiting("another place of the world being built");
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+            return OperationKind.Step.WAITING;
         }
         place(server, traveller);
         operation.running("placing the site");
-        return com.nullandkale.nullspace.core.operations.OperationKind.Step.PROGRESSED;
+        return OperationKind.Step.PROGRESSED;
     }
 
     /** Fades the sites journeys have left behind, and starts the making of every site a journey has reached (see {@link #SITE}). */
@@ -370,7 +377,7 @@ public final class EncounterSites
                 return false;
             try
             {
-                String id = UUID.nameUUIDFromBytes(("nullspace:" + address).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+                String id = UUID.nameUUIDFromBytes(("nullspace:" + address).getBytes(StandardCharsets.UTF_8)).toString();
                 var metadata = new CompoundTag();
                 metadata.putBoolean("worldGenerated", true);
                 metadata.putBoolean("salvage", true);
@@ -379,7 +386,7 @@ public final class EncounterSites
                 metadata.putInt("encounterDanger", site.getIntOr("danger", 0));
                 // A site made by the creative Scanner carries its own design and history; every other site draws them from its seed.
                 String shipDesign = site.contains("design") ? site.getStringOr("design", "") : design(site.getIntOr("kind", 0), site.getLongOr("seed", 1));
-                var history = site.contains("history") ? com.nullandkale.nullspace.worldgen.condition.DerelictHistory.values()[Math.floorMod(site.getIntOr("history", 0), com.nullandkale.nullspace.worldgen.condition.DerelictHistory.values().length)] : null;
+                var history = site.contains("history") ? DerelictHistory.values()[Math.floorMod(site.getIntOr("history", 0), DerelictHistory.values().length)] : null;
                 if (history != null)
                     metadata.putInt("encounterHistory", history.ordinal());
                 metadata.putString("encounterDesign", shipDesign);
@@ -432,9 +439,9 @@ public final class EncounterSites
         String address = LocalSpaces.address(ship);
         String treasure = SiteLoot.treasure(level.getServer(), address);
         // The site's own danger, as the wreck was built with, not the danger of the zone it sits in.
-        int danger = ship.contains("encounterDanger") ? ship.getIntOr("encounterDanger", 0) : com.nullandkale.nullspace.gameplay.navigation.StarSystems.danger(level.getServer(), address);
+        int danger = ship.contains("encounterDanger") ? ship.getIntOr("encounterDanger", 0) : StarSystems.danger(level.getServer(), address);
         long historySeed = ship.getLongOr("encounterSeed", 1);
-        var history = ship.contains("encounterHistory") ? com.nullandkale.nullspace.worldgen.condition.DerelictHistory.values()[Math.floorMod(ship.getIntOr("encounterHistory", 0), com.nullandkale.nullspace.worldgen.condition.DerelictHistory.values().length)] : com.nullandkale.nullspace.worldgen.condition.DerelictHistory.of(historySeed, danger);
+        var history = ship.contains("encounterHistory") ? DerelictHistory.values()[Math.floorMod(ship.getIntOr("encounterHistory", 0), DerelictHistory.values().length)] : DerelictHistory.of(historySeed, danger);
         SiteLoot.apply(level, assignments(kind, ship.getStringOr("encounterDesign", design(kind, seed)), base, SitePoints.read(ship), treasure, danger, seed, history, ship.getStringOr("name", "Salvage") + " supplies"));
         ship.putBoolean("encounterStocked", true);
         SiteDefences.apply(level, ship, danger, seed);
@@ -445,18 +452,18 @@ public final class EncounterSites
      * Which table each of a site's containers takes. The same decision stocks the game and the loot survey, so the
      * survey measures what players actually find.
      */
-    public static List<SiteLoot.Assignment> assignments(int kind, String design, BlockPos base, List<Piece.Point> points, String treasure, int danger, long seed, String name)
+    public static List<SiteLoot.Assignment> assignments(int kind, String design, BlockPos base, List<NamedPoint> points, String treasure, int danger, long seed, String name)
     {
-        return assignments(kind, design, base, points, treasure, danger, seed, com.nullandkale.nullspace.worldgen.condition.DerelictHistory.of(seed, danger), name);
+        return assignments(kind, design, base, points, treasure, danger, seed, DerelictHistory.of(seed, danger), name);
     }
 
     /** As above, with the derelict's history: the one its damage was made from, drawn from the site's own seed or chosen. */
-    public static List<SiteLoot.Assignment> assignments(int kind, String design, BlockPos base, List<Piece.Point> points, String treasure, int danger, long seed, com.nullandkale.nullspace.worldgen.condition.DerelictHistory history, String name)
+    public static List<SiteLoot.Assignment> assignments(int kind, String design, BlockPos base, List<NamedPoint> points, String treasure, int danger, long seed, DerelictHistory history, String name)
     {
         if (DerelictLoot.has(points))
             return DerelictLoot.assignments(base, points, treasure, danger, seed, history, name);
         if (!points.isEmpty())
-            return SitePoints.assignments(base, points, treasure, seed, name);
+            return List.of();
         var out = new ArrayList<SiteLoot.Assignment>();
         if (kind == 3)
         {

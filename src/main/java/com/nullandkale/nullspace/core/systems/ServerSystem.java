@@ -1,9 +1,13 @@
 package com.nullandkale.nullspace.core.systems;
 
+import com.nullandkale.nullspace.core.Jitter;
 import com.nullandkale.nullspace.core.ServerContext;
 
 import java.util.*;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -43,10 +47,10 @@ public abstract class ServerSystem<S>
     /** Parts of its work that run less often than its tick ({@link #alsoEvery}). */
     private final List<Periodic> periodic = new ArrayList<>();
 
-    private record Periodic(int every, java.util.function.Consumer<MinecraftServer> body)
+    private record Periodic(int every, Consumer<MinecraftServer> body)
     {}
 
-    private final List<java.util.function.Consumer<MinecraftServer>> onStarted = new ArrayList<>(), onStopping = new ArrayList<>(), onStopped = new ArrayList<>();
+    private final List<Consumer<MinecraftServer>> onStarted = new ArrayList<>(), onStopping = new ArrayList<>(), onStopped = new ArrayList<>();
 
     /** A system ticked in {@code phase}, or never ticked if {@code phase} is null. */
     protected ServerSystem(String name, ServerContext.Phase phase)
@@ -116,7 +120,7 @@ public abstract class ServerSystem<S>
     }
 
     /** Declares a part of the system's work that runs every {@code ticks} server ticks, after its tick (a save request, a slow check). */
-    public final ServerSystem<S> alsoEvery(int ticks, java.util.function.Consumer<MinecraftServer> body)
+    public final ServerSystem<S> alsoEvery(int ticks, Consumer<MinecraftServer> body)
     {
         if (ticks < 1)
             throw new IllegalArgumentException("A part of a system runs every tick or less often");
@@ -168,7 +172,7 @@ public abstract class ServerSystem<S>
      * Gives a system that keeps state its tick, in the mod's initializer: the body reaches the state through {@link #state}. A system has one tick and one
      * phase.
      */
-    public final ServerSystem<S> ticking(ServerContext.Phase phase, java.util.function.Consumer<MinecraftServer> tick)
+    public final ServerSystem<S> ticking(ServerContext.Phase phase, Consumer<MinecraftServer> tick)
     {
         if (this.phase != null || ticker != null)
             throw new IllegalStateException("Server system " + name + " already ticks");
@@ -179,21 +183,21 @@ public abstract class ServerSystem<S>
     }
 
     /** Runs once every system on a server has its state. */
-    public final ServerSystem<S> onStarted(java.util.function.Consumer<MinecraftServer> hook)
+    public final ServerSystem<S> onStarted(Consumer<MinecraftServer> hook)
     {
         onStarted.add(hook);
         return this;
     }
 
     /** Runs when the server is stopping, before the worlds save: flush to the records, release what is held. */
-    public final ServerSystem<S> onStopping(java.util.function.Consumer<MinecraftServer> hook)
+    public final ServerSystem<S> onStopping(Consumer<MinecraftServer> hook)
     {
         onStopping.add(hook);
         return this;
     }
 
     /** Runs after the server stopped and saved, before the state is dropped. */
-    public final ServerSystem<S> onStopped(java.util.function.Consumer<MinecraftServer> hook)
+    public final ServerSystem<S> onStopped(Consumer<MinecraftServer> hook)
     {
         onStopped.add(hook);
         return this;
@@ -236,7 +240,7 @@ public abstract class ServerSystem<S>
     {
         var workers = workers(server);
         if (workers == null)
-            return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException("The server is stopping"));
+            return CompletableFuture.failedFuture(new CancellationException("The server is stopping"));
         return workers.async(work);
     }
 
@@ -254,7 +258,7 @@ public abstract class ServerSystem<S>
      * Runs {@code then} on the server thread with the result of a task on this system's workers (or its failure), unless that server has stopped meanwhile:
      * a result never reaches a server other than the one that asked for it.
      */
-    public final <T> void onServer(MinecraftServer server, CompletableFuture<T> future, java.util.function.BiConsumer<T, Throwable> then)
+    public final <T> void onServer(MinecraftServer server, CompletableFuture<T> future, BiConsumer<T, Throwable> then)
     {
         var asked = ServerContext.isActive(server) ? ServerContext.get(server).existing(workersKey) : null;
         future.whenComplete((result, failure) -> server.execute(() ->
@@ -265,7 +269,7 @@ public abstract class ServerSystem<S>
             if (asked != null && now != asked)
                 return;
             // In jitter mode the result arrives a few ticks late, as from a busy worker (see Jitter).
-            com.nullandkale.nullspace.core.Jitter.later(server, () ->
+            Jitter.later(server, () ->
             {
                 if (ServerSystems.life(server) == ServerSystems.Life.RUNNING)
                     then.accept(result, failure);
@@ -302,7 +306,7 @@ public abstract class ServerSystem<S>
     }
 
     /** A system with no state of its own, ticked in {@code phase}: it works on the saved records or on another system's state. Registered. */
-    public static ServerSystem<Boolean> ticking(String name, ServerContext.Phase phase, java.util.function.Consumer<MinecraftServer> tick)
+    public static ServerSystem<Boolean> ticking(String name, ServerContext.Phase phase, Consumer<MinecraftServer> tick)
     {
         return ServerSystems.register(of(name, phase, server -> Boolean.TRUE, (server, ignored) -> tick.accept(server)));
     }

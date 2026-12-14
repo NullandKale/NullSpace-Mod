@@ -3,11 +3,10 @@ package com.nullandkale.nullspace.content;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetDimensions;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
-import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -15,9 +14,13 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 
@@ -53,7 +56,7 @@ public final class SpaceMaterialsGameTest
         {
             ctx.assertTrue(!level.getFluidState(gap).isSource(), "Two sources beside a gap do not make a third, as water would");
             ctx.assertTrue(level.getFluidState(gap).getType() == SpaceMaterials.FLOWING_GREEN_FLUID, "What flows is the flowing fluid");
-            ctx.assertTrue(level.getFluidState(gap).is(net.minecraft.tags.FluidTags.WATER), "It swims like water");
+            ctx.assertTrue(level.getFluidState(gap).is(FluidTags.WATER), "It swims like water");
             pig.discard();
             ctx.succeed();
         });
@@ -63,10 +66,10 @@ public final class SpaceMaterialsGameTest
     public void greenGeodesAreSmallFilledWithFluidAndHoldARepairBaysGemsOnAverage(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var center = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var center = TestPlaces.ground(ctx, 80);
         for (int cx = -3; cx <= 3; cx++)
             for (int cz = -3; cz <= 3; cz++)
-                com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, true);
+                TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, true);
         try
         {
             for (int cx = -3; cx <= 3; cx++)
@@ -122,7 +125,7 @@ public final class SpaceMaterialsGameTest
         {
             for (int cx = -3; cx <= 3; cx++)
                 for (int cz = -3; cz <= 3; cz++)
-                    com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, false);
+                    TestWaits.forced(ctx, level, (center.getX() >> 4) + cx, (center.getZ() >> 4) + cz, false);
         }
     }
 
@@ -164,8 +167,8 @@ public final class SpaceMaterialsGameTest
         ctx.assertTrue(names.contains("nullspace:repair_bay") && names.contains("nullspace:salvage_turret"), "The two machines have recipes");
         var at = ctx.absolutePos(new BlockPos(2, 2, 2));
         level.setBlock(at, SpaceMaterials.GREEN_GEM_CLUSTER.defaultBlockState(), 3);
-        var drops = net.minecraft.world.level.block.Block.getDrops(level.getBlockState(at), level, at, null, null, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_PICKAXE));
-        int gems = drops.stream().filter(s -> s.is(SpaceMaterials.GREEN_GEM)).mapToInt(net.minecraft.world.item.ItemStack::getCount).sum();
+        var drops = Block.getDrops(level.getBlockState(at), level, at, null, null, new ItemStack(Items.IRON_PICKAXE));
+        int gems = drops.stream().filter(s -> s.is(SpaceMaterials.GREEN_GEM)).mapToInt(ItemStack::getCount).sum();
         ctx.assertTrue(gems >= SpaceMaterials.CLUSTER_GEMS, "A cluster drops its gems: " + drops);
         ctx.succeed();
     }

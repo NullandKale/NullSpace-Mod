@@ -4,15 +4,22 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.model.computer.ComputerImageCodec;
+import com.nullandkale.nullspace.model.computer.KeyboardPackets;
 import com.nullandkale.nullspace.model.computer.VirtualComputer;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Blocks;
+
+import io.netty.buffer.Unpooled;
 
 /** Session, range, input-budget and registry boundaries of {@link ComputerService}. */
 public final class ComputerServiceBoundaryGameTest
@@ -20,11 +27,11 @@ public final class ComputerServiceBoundaryGameTest
     private static final UUID NONE = new UUID(0, 0);
 
     /** Each test's own square of ground, where all its terminals stand together. */
-    private static final java.util.Map<GameTestHelper, BlockPos> GROUND = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final Map<GameTestHelper, BlockPos> GROUND = Collections.synchronizedMap(new WeakHashMap<>());
 
     private static BlockPos terminal(GameTestHelper ctx, int index)
     {
-        var pos = GROUND.computeIfAbsent(ctx, test -> com.nullandkale.nullspace.testing.TestPlaces.ground(test, 80)).offset(index % 20 * 2, 0, index / 20 * 2);
+        var pos = GROUND.computeIfAbsent(ctx, test -> TestPlaces.ground(test, 80)).offset(index % 20 * 2, 0, index / 20 * 2);
         ctx.getLevel().setBlock(pos, ModBlocks.TERMINAL.defaultBlockState(), 18);
         return pos;
     }
@@ -136,7 +143,7 @@ public final class ComputerServiceBoundaryGameTest
             var mine = keys.subList(0, created).stream().map(k -> section.getCompoundOrEmpty(k).getStringOr("id", "")).toList();
             ctx.assertTrue(created > 0 && mine.stream().noneMatch(String::isEmpty) && mine.stream().noneMatch(m -> ComputerService.running(server, m)), "Confirmed removals retire every machine of this fixture");
             // A broken terminal's computer keeps its disk, marked as standing nowhere (ComputerService's "terminalRemoved"), for a terminal placed there again.
-            ctx.assertTrue(keys.subList(0, created).stream().allMatch(k -> section.getCompoundOrEmpty(k).getBooleanOr("terminalRemoved", false) && section.getCompoundOrEmpty(k).get("image") instanceof net.minecraft.nbt.CompoundTag), "Removed computers keep their saved disks, marked as without a terminal");
+            ctx.assertTrue(keys.subList(0, created).stream().allMatch(k -> section.getCompoundOrEmpty(k).getBooleanOr("terminalRemoved", false) && section.getCompoundOrEmpty(k).get("image") instanceof CompoundTag), "Removed computers keep their saved disks, marked as without a terminal");
             String firstId = section.getCompoundOrEmpty(keys.get(0)).getStringOr("id", "");
             ComputerService.replaced(server, ShipRepository.Mutation.RECOVERY);
             var fresh = terminal(ctx, 299);
@@ -162,7 +169,7 @@ public final class ComputerServiceBoundaryGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var pos = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var pos = TestPlaces.ground(ctx, 80);
         level.setBlock(pos, ModBlocks.TERMINAL.defaultBlockState(), 18);
         var player = ctx.makeMockServerPlayerInLevel();
         String key = key(ctx, pos);
@@ -183,7 +190,7 @@ public final class ComputerServiceBoundaryGameTest
             ComputerService.input(player, new ComputerService.Input(session, "echo late > late\r", false));
             ctx.assertTrue(ComputerService.queuedInput(player) == 32768, "A full queue refuses more input");
             // The computer takes the queue a part at a time; each take must shorten it.
-            com.nullandkale.nullspace.testing.TestWaits.stepUntil(ctx, () -> ComputerService.takeInput(server), () -> ComputerService.queuedInput(player) == 0, () -> ComputerService.queuedInput(player), "the computer taking the queued input");
+            TestWaits.stepUntil(ctx, () -> ComputerService.takeInput(server), () -> ComputerService.queuedInput(player) == 0, () -> ComputerService.queuedInput(player), "the computer taking the queued input");
             ComputerService.input(player, new ComputerService.Input(session, "\u0003echo again > again\r", false));
             ComputerService.takeInput(server);
             var disk = durable(ctx, key).files.files();
@@ -203,7 +210,7 @@ public final class ComputerServiceBoundaryGameTest
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var pos = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var pos = TestPlaces.ground(ctx, 80);
         level.setBlock(pos, ModBlocks.TERMINAL.defaultBlockState(), 18);
         var player = ctx.makeMockServerPlayerInLevel();
         var bystander = ctx.makeMockServerPlayerInLevel();
@@ -259,9 +266,9 @@ public final class ComputerServiceBoundaryGameTest
             var session = ComputerService.session(player);
             ctx.assertTrue(!session.equals(NONE), "The real terminal session must open");
             String expected = "a".repeat(250) + "\uD83D\uDE80".repeat(20);
-            for (var packet : com.nullandkale.nullspace.model.computer.KeyboardPackets.split("echo " + expected + " > unicode\r"))
+            for (var packet : KeyboardPackets.split("echo " + expected + " > unicode\r"))
             {
-                var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), level.registryAccess());
+                var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
                 try
                 {
                     ComputerService.Input.CODEC.encode(buffer, new ComputerService.Input(session, packet, false));

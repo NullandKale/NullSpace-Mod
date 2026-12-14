@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.habs;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.SpaceMaterials;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.claims.ClaimRules;
 import com.nullandkale.nullspace.gameplay.claims.HabClaims;
@@ -18,18 +19,20 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsView;
 import com.nullandkale.nullspace.gameplay.trees.GoldenTrees;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestPlayers;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination;
 import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.BuiltHabs;
+import com.nullandkale.nullspace.worldgen.stations.StationPlan;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -51,19 +54,7 @@ public final class HabControllerGameTest
 {
     private static ServerPlayer player(GameTestHelper ctx, String role)
     {
-        var server = ctx.getLevel().getServer();
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile(role), false);
-        var p = new ServerPlayer(server, ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
-        server.getPlayerList().placeNewPlayer(connection, p, cookie);
-        TestWaits.onFinish(ctx, () ->
-        {
-            if (server.getPlayerList().getPlayer(p.getUUID()) == p || p.level().players().contains(p))
-                server.getPlayerList().remove(p);
-            channel.finishAndReleaseAll();
-        });
-        p.setGameMode(GameType.SURVIVAL);
+        var p = TestPlayers.join(ctx, ctx.getLevel(), role, GameType.SURVIVAL);
         Power.remember(p);
         return p;
     }
@@ -213,7 +204,7 @@ public final class HabControllerGameTest
             {
                 SystemsConsole.action(taker, room.core(), ComputerTerminal.Action.CONFIGURE, "turret " + id + " off");
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -266,7 +257,7 @@ public final class HabControllerGameTest
             MadeHabs.use(p, room.core());
             return "";
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -298,7 +289,7 @@ public final class HabControllerGameTest
                 var plan = hab.plan();
                 var blocks = cached.build().plan().blocks();
                 String label = maker + " " + seed;
-                var cores = blocks.entrySet().stream().filter(e -> e.getValue().is(ModBlocks.STATION_CORE)).map(java.util.Map.Entry::getKey).toList();
+                var cores = blocks.entrySet().stream().filter(e -> e.getValue().is(ModBlocks.STATION_CORE)).map(Map.Entry::getKey).toList();
                 ctx.assertTrue(cores.size() == 1, label + ": a hab has one Station Core: " + cores);
                 var controller = plan.rooms(Use.CONTROLLER_ROOM).getFirst();
                 ctx.assertTrue(plan.rooms().stream().filter(r -> inside(r, cores.getFirst())).allMatch(r -> r == controller), label + ": its core is in the controller room");
@@ -331,7 +322,7 @@ public final class HabControllerGameTest
         ctx.succeed();
     }
 
-    private static boolean inside(com.nullandkale.nullspace.worldgen.stations.StationPlan.Room room, BlockPos at)
+    private static boolean inside(StationPlan.Room room, BlockPos at)
     {
         var i = room.interior();
         return at.getX() >= i.x0() && at.getX() <= i.x1() && at.getY() >= i.y0() && at.getY() <= i.y1() && at.getZ() >= i.z0() && at.getZ() <= i.z1();

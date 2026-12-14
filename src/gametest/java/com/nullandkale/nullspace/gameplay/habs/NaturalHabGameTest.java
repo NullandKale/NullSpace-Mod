@@ -1,21 +1,38 @@
 package com.nullandkale.nullspace.gameplay.habs;
 
+import com.nullandkale.nullspace.content.BrokenMachines;
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
+import com.nullandkale.nullspace.gameplay.pads.PadComputers;
+import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.gameplay.trees.TreeBlockEntity;
+import com.nullandkale.nullspace.testing.TestPads;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
 import com.nullandkale.nullspace.worldgen.stations.HabStructure;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.List;
+
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 
 public final class NaturalHabGameTest
 {
@@ -49,7 +66,7 @@ public final class NaturalHabGameTest
             }
             var vessel = WorldStore.get(server).repository().find(record.getStringOr("id", ""));
             ctx.assertTrue(vessel != null && vessel.getBooleanOr("hab", false) && vessel.getBooleanOr("worldGenerated", false), "Terrain ticks register the hab as a real station vessel");
-            ctx.assertTrue(com.nullandkale.nullspace.gameplay.systems.ShipSystems.sealScans(level, vessel) == 0, "Registering the hab does not scan its blocks on the server thread: the build already found its seals, a few milliseconds a tick");
+            ctx.assertTrue(ShipSystems.sealScans(level, vessel) == 0, "Registering the hab does not scan its blocks on the server thread: the build already found its seals, a few milliseconds a tick");
             var bounds = WorldStore.bounds(vessel);
             if (!held[0])
             {
@@ -58,21 +75,21 @@ public final class NaturalHabGameTest
                 TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
             }
-            if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, bounds))
+            if (!HullEntities.loaded(level, bounds))
             {
                 TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
             }
             var built = assertDungeon(ctx, level, record, vessel);
-            var pad = com.nullandkale.nullspace.core.save.PadRepository.get(server).id(record.getStringOr("pad", ""));
+            var pad = PadRepository.get(server).id(record.getStringOr("pad", ""));
             ctx.assertTrue(pad != null && pad.name().startsWith("Hab "), "The hab's pad is built and registered with it");
             var b = pad.bounds();
             ctx.assertTrue(b.minX() - 1 > bounds.max().getX() || b.maxX() + 1 < bounds.min().getX() || b.minZ() - 1 > bounds.max().getZ() || b.maxZ() + 1 < bounds.min().getZ(), "The pad and its ring lie outside the hab");
             var core = built.core();
             // The first landing wrecks the pad as a crash wrecks its pad, and spares the hab beside it.
             HabPads.landed(server, pad.id());
-            ctx.assertTrue(level.getBlockState(pad.computer()).is(com.nullandkale.nullspace.content.BrokenMachines.PAD_COMPUTER), "The landing breaks the Pad Computer");
-            ctx.assertTrue(com.nullandkale.nullspace.core.save.PadRepository.get(server).id(pad.id()) == null && record.getBooleanOr("padWrecked", false), "The wrecked pad is registered no more");
+            ctx.assertTrue(level.getBlockState(pad.computer()).is(BrokenMachines.PAD_COMPUTER), "The landing breaks the Pad Computer");
+            ctx.assertTrue(PadRepository.get(server).id(pad.id()) == null && record.getBooleanOr("padWrecked", false), "The wrecked pad is registered no more");
             int gone = 0;
             for (int x = b.minX() - 1; x <= b.maxX() + 1; x++)
                 for (int z : new int[]{b.minZ() - 1, b.maxZ() + 1})
@@ -81,6 +98,32 @@ public final class NaturalHabGameTest
             ctx.assertTrue(gone > 0, "Part of the ring is blown away");
             ctx.assertTrue(level.getBlockState(new BlockPos(b.minX() + 16, b.y(), b.minZ() + 16)).is(Blocks.DIRT), "The floor under the ship is unharmed");
             ctx.assertTrue(level.getBlockState(core).is(ModBlocks.STATION_CORE), "The hab beside the pad is spared");
+            // The entrance keeps a repair kit for the pad: a crew that lands unprepared walks into the hab, mends the pad from the kit alone and flies out.
+            // The mended pad is the player's, and a later landing leaves it whole.
+            ctx.assertTrue(record.contains("padKit"), "The hab keeps a repair kit for its pad");
+            var kitAt = WorldStore.pos(record, "padKit");
+            ctx.assertTrue(bounds.box().contains(Vec3.atCenterOf(kitAt)) && level.getBlockState(kitAt).is(Blocks.CHEST), "The kit is a chest inside the hab: " + level.getBlockState(kitAt));
+            // Just inside the surface door: on the door's floor, at most 4 cells along its wall and one in. (On a large hab the entrance may be far from the
+            // edge the pad stands beside.)
+            boolean byDoor = false;
+            for (var at : BlockPos.betweenClosed(kitAt.offset(-5, 0, -5), kitAt.offset(5, 0, 5)))
+                byDoor |= level.getBlockState(at).is(Blocks.IRON_DOOR);
+            ctx.assertTrue(byDoor, "The kit is just inside the hab's surface door");
+            var scan = TestPads.mendFromKit(ctx, level, b, pad.computer(), kitAt);
+            ctx.assertTrue(scan.valid() && scan.pad().equals(b), "The ring mended from the kit is a pad again: " + scan.message());
+            String registered;
+            try
+            {
+                registered = TestPads.register(level, pad.computer(), scan.pad(), "Mended " + pad.name());
+            }
+            catch (IOException error)
+            {
+                throw new UncheckedIOException(error);
+            }
+            ctx.assertTrue(registered.startsWith("Registered"), "The mended pad registers: " + registered);
+            var mended = PadRegistry.read(server).stream().filter(p -> p.dimension().equals(pad.dimension()) && p.computer().equals(pad.computer())).findFirst().orElseThrow();
+            HabPads.landed(server, mended.id());
+            ctx.assertTrue(level.getBlockState(pad.computer()).is(PadComputers.BLOCK) && PadRepository.get(server).id(mended.id()) != null && TestPads.ringWhole(level, b), "A second landing leaves the mended pad whole");
             var inventories = built.inventories();
             inventories.forEach(p ->
             {
@@ -102,7 +145,7 @@ public final class NaturalHabGameTest
                 {
                     ctx.assertTrue(level.getBlockState(core).isAir(), "Reload and rediscovery never rebuild a stripped core");
                     ctx.assertTrue(inventories.stream().allMatch(p -> ((Container) level.getBlockEntity(p)).isEmpty()), "Loot stays depleted after rediscovery");
-                    ctx.assertTrue(WorldStore.get(server).ships().stream().filter(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(record.getStringOr("id", ""))).count() == 1, "The same hab is never registered twice");
+                    ctx.assertTrue(WorldStore.get(server).ships().stream().filter(t -> ((CompoundTag) t).getStringOr("id", "").equals(record.getStringOr("id", ""))).count() == 1, "The same hab is never registered twice");
                     ctx.succeed();
                 }
                 finally
@@ -200,7 +243,7 @@ public final class NaturalHabGameTest
                 TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
             }
-            if (!com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.loaded(level, bounds))
+            if (!HullEntities.loaded(level, bounds))
             {
                 TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
                 return;
@@ -218,11 +261,11 @@ public final class NaturalHabGameTest
         TestWaits.loaded(ctx, () -> poll[0].run());
     }
 
-    record Built(BlockPos core, java.util.List<BlockPos> inventories)
+    record Built(BlockPos core, List<BlockPos> inventories)
     {}
 
     /** What a finished natural hab must be: a working Station Core, its door at the surface, its rooms under the terrain, its tree, loot and crew. */
-    private static Built assertDungeon(GameTestHelper ctx, ServerLevel level, net.minecraft.nbt.CompoundTag record, net.minecraft.nbt.CompoundTag vessel)
+    private static Built assertDungeon(GameTestHelper ctx, ServerLevel level, CompoundTag record, CompoundTag vessel)
     {
         var origin = WorldStore.pos(record, "origin");
         var build = HabStructure.build(HabPlanner.generate(StationSpec.read(record.getCompoundOrEmpty("spec"))));
@@ -237,23 +280,23 @@ public final class NaturalHabGameTest
             if (at.getX() >= entry.x0() - 2 && at.getX() <= entry.x1() + 2 && at.getZ() >= entry.z0() - 2 && at.getZ() <= entry.z1() + 2)
                 continue;
             var absolute = origin.offset(at);
-            int surface = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, absolute.getX(), absolute.getZ()) - 1;
+            int surface = level.getHeight(Heightmap.Types.OCEAN_FLOOR, absolute.getX(), absolute.getZ()) - 1;
             ctx.assertTrue(absolute.getY() < surface, "The dungeon's rooms stay below the terrain at " + absolute + " (" + build.plan().blocks().get(at) + "), surface " + surface + ", above " + level.getBlockState(absolute.above()));
         }
         var tree = origin.offset(build.plan().points("tree").getFirst().pos());
-        ctx.assertTrue(level.getBlockEntity(tree) instanceof com.nullandkale.nullspace.gameplay.trees.TreeBlockEntity, "The deepest floor holds its golden tree");
+        ctx.assertTrue(level.getBlockEntity(tree) instanceof TreeBlockEntity, "The deepest floor holds its golden tree");
         var inventories = build.plan().blocks().keySet().stream().map(origin::offset).filter(p -> level.getBlockEntity(p) instanceof Container).toList();
         ctx.assertTrue(inventories.stream().anyMatch(p -> !((Container) level.getBlockEntity(p)).isEmpty()), "Generated dungeon containers hold real loot");
-        ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBounds(level, WorldStore.bounds(vessel)).stream().anyMatch(e -> e instanceof net.minecraft.world.entity.Mob), "The dungeon has its lost crew, including its inactive chunks");
+        ctx.assertTrue(HullEntities.inBounds(level, WorldStore.bounds(vessel)).stream().anyMatch(e -> e instanceof Mob), "The dungeon has its lost crew, including its inactive chunks");
         return new Built(core, inventories);
     }
 
-    private static void force(net.minecraft.gametest.framework.GameTestHelper ctx, ServerLevel level, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds bounds, boolean on)
+    private static void force(GameTestHelper ctx, ServerLevel level, HullScan.Bounds bounds, boolean on)
     {
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
             {
-                com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, x, z, on);
+                TestWaits.forced(ctx, level, x, z, on);
                 if (on)
                     level.getChunk(x, z);
             }

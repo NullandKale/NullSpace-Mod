@@ -7,7 +7,10 @@ import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Pad/ship application. Owns editing and actions, but knows nothing about Minecraft screens or
@@ -32,7 +35,7 @@ public final class ControllerTerminal implements ControllerApplication
     private boolean dirty = true;
     private String readingSource;
     private List<Reading> cachedReadings;
-    private final java.util.Map<String, Integer> allocations = new java.util.HashMap<>();
+    private final Map<String, Integer> allocations = new HashMap<>();
     private int[] readingColors;
 
     public ControllerTerminal(boolean ship, String status, String name)
@@ -150,7 +153,7 @@ public final class ControllerTerminal implements ControllerApplication
     {
         if (status.equals(readingSource))
             return cachedReadings;
-        var lines = new java.util.ArrayList<Reading>();
+        var lines = new ArrayList<Reading>();
         int offset = 0;
         for (var part : statusText().split("\\n", -1))
         {
@@ -438,7 +441,7 @@ public final class ControllerTerminal implements ControllerApplication
         for (int row = 0; row < 25; row++)
             line(row, "", false);
         line(0, "+" + "-".repeat(78) + "+", false);
-        line(1, "| NULLSPACE / " + (!equipment.isEmpty() ? mode.toUpperCase(java.util.Locale.ROOT).replace('_', ' ') : mode.equals("shipyard") ? "SHIPYARD" : ship ? "HELM" : "PAD ") + " TERMINAL", false);
+        line(1, "| NULLSPACE / " + (!equipment.isEmpty() ? mode.toUpperCase(Locale.ROOT).replace('_', ' ') : mode.equals("shipyard") ? "SHIPYARD" : ship ? "HELM" : "PAD ") + " TERMINAL", false);
         display.put(70, 1, "80 x 25  |", TerminalTheme.MUTED, TerminalTheme.PANEL);
         if (equipment.isEmpty() && !mode.equals("shipyard"))
         {
@@ -473,9 +476,9 @@ public final class ControllerTerminal implements ControllerApplication
             for (int i = page * 6; i < Math.min(presets.size(), page * 6 + 6); i++)
             {
                 var p = presets.get(i);
-                menu(12 + i % 6, i, p.name(), p.size() + " | " + p.decks() + " deck(s) | FREE" + (p.id().equals(name) ? " | SELECTED" : ""), "ship_quote");
+                menu(12 + i % 6, i, p.name(), p.size() + " | " + p.decks() + " deck(s) | " + p.price() + " gem blocks" + (p.id().equals(name) ? " | SELECTED" : ""), "ship_quote");
             }
-            menu(18, presets.size(), "Call selected", ShipBlueprints.get(name).name() + " | FREE", "ship_buy");
+            menu(18, presets.size(), "Call selected", ShipBlueprints.get(name).name() + " | " + ShipBlueprints.get(name).price() + " gem blocks", "ship_buy");
             line(22, waiting ? "  Waiting for server..." : "  Select a design for details, then Call selected. Stand off the pad.", false);
             line(23, "  Arrows / Click Select   ENTER Run   PgUp/Dn Details   ESC Close", false);
             display.cursorVisible(false);

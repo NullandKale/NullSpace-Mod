@@ -1,25 +1,29 @@
 package com.nullandkale.nullspace.gameplay.habs;
 
+import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.shipyard.HabGallery;
+import com.nullandkale.nullspace.dev.gallery.HabGallery;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
+import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.testing.TestWaits;
-import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
-import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
-import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
-import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
-import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 /** A hab in the gallery is a registered station, its Station Core is the real controller, and its systems see the hab and not the rock round it. */
 public final class HabVesselGameTest
@@ -47,7 +51,7 @@ public final class HabVesselGameTest
         long started = System.nanoTime();
         var text = StationService.status(player, vessel, core);
         long ms = (System.nanoTime() - started) / 1_000_000;
-        com.nullandkale.nullspace.NullSpace.LOGGER.info("HAB VESSEL status took {} ms: {}", ms, text.replace('\n', '|'));
+        NullSpace.LOGGER.info("HAB VESSEL status took {} ms: {}", ms, text.replace('\n', '|'));
         ctx.assertTrue(text.contains("Power:") && text.contains("Fuel:") && text.contains("Air:") && text.contains("Door nodes"), "The Station Core shows power, fuel, air and doors: " + text);
         // A large vessel is saved from its own records: its air and seals are kept as runs, and neither is read back from the world.
         ShipSystems.flushLargeAir(server);
@@ -67,16 +71,16 @@ public final class HabVesselGameTest
      * the largest) once its chunks have unloaded, and keeps it in its record. Asking about its air reads it back as it was, after which it is let go again;
      * a player coming near wakes it. The test starts with the hab's chunks held, and {@code chunks} holds or lets them go.
      */
-    public static void checkSleep(GameTestHelper ctx, HabGallery.Placed placed, java.util.function.Consumer<Boolean> chunks, Runnable then)
+    public static void checkSleep(GameTestHelper ctx, HabGallery.Placed placed, Consumer<Boolean> chunks, Runnable then)
     {
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
         // Always the store's current record: another test in this JVM may replace the store's records, and a runtime is kept per record.
         String id = HabVessels.idAt(level, placed.origin());
-        java.util.function.Supplier<net.minecraft.nbt.CompoundTag> vessel = () -> WorldStore.get(server).repository().find(id);
+        Supplier<CompoundTag> vessel = () -> WorldStore.get(server).repository().find(id);
         var core = WorldStore.pos(vessel.get(), "controller");
         var visitor = ctx.makeMockServerPlayerInLevel();
-        visitor.teleportTo(level, core.getX() + 0.5, core.getY() + 1, core.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
+        visitor.teleportTo(level, core.getX() + 0.5, core.getY() + 1, core.getZ() + 0.5, Set.of(), 0, 0, true);
         TestWaits.describing(ctx, () -> "the hab holding its air with a player in it");
         TestWaits.until(ctx, () -> ShipSystems.holdsAir(server, vessel.get()), () ->
         {
@@ -98,7 +102,7 @@ public final class HabVesselGameTest
                 TestWaits.until(ctx, () -> !ShipSystems.holdsAir(server, vessel.get()), () ->
                 {
                     var returning = ctx.makeMockServerPlayerInLevel();
-                    returning.teleportTo(level, core.getX() + 0.5, core.getY() + 1, core.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
+                    returning.teleportTo(level, core.getX() + 0.5, core.getY() + 1, core.getZ() + 0.5, Set.of(), 0, 0, true);
                     TestWaits.describing(ctx, () -> "the hab waking for a player who came back");
                     TestWaits.until(ctx, () -> ShipSystems.holdsAir(server, vessel.get()), () ->
                     {
@@ -111,9 +115,9 @@ public final class HabVesselGameTest
         });
     }
 
-    private static long air(net.minecraft.server.level.ServerLevel level, net.minecraft.nbt.CompoundTag vessel)
+    private static long air(ServerLevel level, CompoundTag vessel)
     {
-        return com.nullandkale.nullspace.gameplay.systems.ShipAir.rooms(level, vessel).stream().mapToLong(com.nullandkale.nullspace.gameplay.systems.ShipAir.RoomReading::quantity).sum();
+        return ShipAir.rooms(level, vessel).stream().mapToLong(ShipAir.RoomReading::quantity).sum();
     }
 
     /** What a large hab costs the server tick while it runs, and what one block change costs: measured, since a player in one noticed lag. */
@@ -126,8 +130,8 @@ public final class HabVesselGameTest
         var worst = new long[]{0, 0};
         var rebuilds = new long[]{0, 0};
         var total = new long[]{0, 0};
-        var vessel = new net.minecraft.nbt.CompoundTag[]{WorldStore.get(server).repository().find(HabVessels.idAt(level, placed.origin()))};
-        var edit = new net.minecraft.core.BlockPos[]{WorldStore.pos(vessel[0], "controller").offset(2, 0, 2)};
+        var vessel = new CompoundTag[]{WorldStore.get(server).repository().find(HabVessels.idAt(level, placed.origin()))};
+        var edit = new BlockPos[]{WorldStore.pos(vessel[0], "controller").offset(2, 0, 2)};
         tick[0] = () ->
         {
             // Always the store's current record: another test in this JVM may have replaced the store's records, and a runtime is kept per record.
@@ -142,8 +146,8 @@ public final class HabVesselGameTest
             if (phase[0] == 1 && phase[1] == 200)
             {
                 // A block next to a door's frame changes: stone where there was air, as a player placing a block would.
-                level.setBlock(edit[0], net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
-                level.setBlock(edit[0].above(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+                level.setBlock(edit[0], Blocks.STONE.defaultBlockState(), 3);
+                level.setBlock(edit[0].above(), Blocks.STONE.defaultBlockState(), 3);
                 phase[0] = 2;
                 phase[1] = 0;
                 rebuilds[1] = ShipSystems.airRebuilds(level, vessel[0]);
@@ -151,10 +155,10 @@ public final class HabVesselGameTest
             if (phase[0] == 2 && phase[1] == 200)
             {
                 rebuilds[0] = ShipSystems.airRebuilds(level, vessel[0]) - rebuilds[1];
-                com.nullandkale.nullspace.NullSpace.LOGGER.info("HAB VESSEL TICK steady: avg {} ms, worst {} ms over 200 ticks; after a block change: avg {} ms, worst {} ms over 200 ticks", total[0] / 200.0, worst[0], total[1] / 200.0, worst[1]);
+                NullSpace.LOGGER.info("HAB VESSEL TICK steady: avg {} ms, worst {} ms over 200 ticks; after a block change: avg {} ms, worst {} ms over 200 ticks", total[0] / 200.0, worst[0], total[1] / 200.0, worst[1]);
                 long flushed = System.nanoTime();
                 ShipSystems.flushLargeAir(server);
-                com.nullandkale.nullspace.NullSpace.LOGGER.info("HAB VESSEL flush of the air and seals took {} ms", (System.nanoTime() - flushed) / 1_000_000);
+                NullSpace.LOGGER.info("HAB VESSEL flush of the air and seals took {} ms", (System.nanoTime() - flushed) / 1_000_000);
                 // What a block change must not do is work the vessel's air out in full on the server thread: its seals change a cell at a time and its air
                 // is worked out on a worker. (The device list may be found again on the server thread: that reads a few thousand cells.) That is asserted
                 // by counting full air passes, not milliseconds, which a slow machine would change.

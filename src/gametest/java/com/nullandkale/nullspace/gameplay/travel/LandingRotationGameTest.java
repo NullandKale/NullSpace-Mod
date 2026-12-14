@@ -7,28 +7,30 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.pads.*;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
-import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.systems.*;
 import com.nullandkale.nullspace.model.flight.ShipHeading;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.block.state.BlockState;
 
 public final class LandingRotationGameTest
 {
-    static PadRegistry.Pad pad(GameTestHelper ctx, BlockPos base, int width, int depth, Direction side, String name) throws java.io.IOException
+    static PadRegistry.Pad pad(GameTestHelper ctx, BlockPos base, int width, int depth, Direction side, String name) throws IOException
     {
         var level = ctx.getLevel();
         EntityTravelGameTest.hold(ctx, level, base.getX() - 2, base.getX() + width + 2, base.getZ() - 2, base.getZ() + depth + 2);
@@ -80,7 +82,7 @@ public final class LandingRotationGameTest
     private static void edge(GameTestHelper ctx, Direction side, int slot) throws Exception
     {
         var source = EntityTravelGameTest.referenceBed(ctx, slot);
-        var destination = pad(ctx, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80), 8, 8, side, "Rotate " + side);
+        var destination = pad(ctx, TestPlaces.ground(ctx, 80), 8, 8, side, "Rotate " + side);
         TestWaits.launchSlot(ctx, orbit ->
         {
             var bed = source.get();
@@ -96,7 +98,7 @@ public final class LandingRotationGameTest
             ship = bed.ship();
             var orbitBase = WorldStore.pos(ship, "base");
             var scan = ShipService.preflight(bed.space(), bed.helm()).scan();
-            var blocks = new LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+            var blocks = new LinkedHashMap<BlockPos, BlockState>();
             scan.blocks().forEach(p -> blocks.put(p, bed.space().getBlockState(p)));
             var oldPlayer = bed.player().position();
             float oldYaw = bed.player().getYRot();
@@ -127,9 +129,9 @@ public final class LandingRotationGameTest
                         journal = tag;
                 }
             }
-            catch (java.io.IOException e)
+            catch (IOException e)
             {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
             ctx.assertTrue(journal != null, "The MOVE retains its transform for recovery");
             var transform = ShipTransform.fromJournal(journal);
@@ -143,7 +145,7 @@ public final class LandingRotationGameTest
             var chest = (ChestBlockEntity) bed.level().getBlockEntity(transform.apply(chestOld));
             ctx.assertTrue(chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == 7, "Chest cargo is unchanged");
             ctx.assertTrue(bed.level().getBlockTicks().hasScheduledTick(transform.apply(ticksAt), blocks.get(ticksAt).getBlock()), "Scheduled work follows rotated coordinates");
-            var afterBlocks = new LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+            var afterBlocks = new LinkedHashMap<BlockPos, BlockState>();
             blocks.keySet().forEach(p -> afterBlocks.put(transform.apply(p), bed.level().getBlockState(transform.apply(p))));
             completed(ctx, TravelService.transfer(bed.player(), bed.helm(), "", ShipService.preflight(bed.level(), bed.helm())));
             completed(ctx, TravelService.transfer(bed.player(), bed.helm(), "id:" + destination.id(), ShipService.preflight(bed.space(), bed.helm())));
@@ -156,7 +158,7 @@ public final class LandingRotationGameTest
     public void interruptedRotatedLandingCanBeRestoredWithoutLeavingItsStagedHull(GameTestHelper ctx) throws Exception
     {
         var fixture = EntityTravelGameTest.referenceBed(ctx, 176);
-        var target = pad(ctx, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80), 8, 8, Direction.EAST, "Rotated rescue target");
+        var target = pad(ctx, TestPlaces.ground(ctx, 80), 8, 8, Direction.EAST, "Rotated rescue target");
         TestWaits.loaded(ctx, () -> TestWaits.launchSlot(ctx, orbit ->
         {
             var bed = fixture.get();
@@ -199,7 +201,7 @@ public final class LandingRotationGameTest
         ctx.assertTrue(injected[0], "The rotated hull was staged and the source cleared");
         try
         {
-            java.nio.file.Path pending = null;
+            Path pending = null;
             CompoundTag journal = null;
             for (var file : Journals.list(store.directory))
             {
@@ -220,9 +222,9 @@ public final class LandingRotationGameTest
             // quarantine, and runs again once they have loaded.
             TestWaits.whenReady(ctx, () -> rescue(ctx, bed, entry.id(), moved));
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
     }
 
@@ -233,9 +235,9 @@ public final class LandingRotationGameTest
         {
             JournalRestore.restore(server, UnresolvedJournals.get(server, entryId), "space");
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
         var restored = bed.ship();
         ctx.assertTrue(bed.space().getBlockState(WorldStore.pos(restored, "controller")).is(ModBlocks.COMPUTER), "Operator restore establishes one authoritative source-oriented hull");
@@ -249,7 +251,7 @@ public final class LandingRotationGameTest
     {
         var fixture = EntityTravelGameTest.catalogBed(ctx, 175, "rivet_bolt");
         var preset = ShipBlueprints.get("rivet_bolt");
-        var ground = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var ground = TestPlaces.ground(ctx, 80);
         var wrong = pad(ctx, ground, preset.depth(), preset.width(), Direction.NORTH, "Wrong rotation footprint");
         var right = pad(ctx, ground.offset(128, 0, 0), preset.depth(), preset.width(), Direction.EAST, "Swapped rotation footprint");
         TestWaits.launchSlot(ctx, orbit ->

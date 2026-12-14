@@ -5,12 +5,22 @@ import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.*;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.lighting.LevelLightEngine;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.vertex.*;
@@ -59,7 +69,7 @@ public final class SceneMeshes
         if ((size != 16 && size != 32) || states.length != size * size * size)
             return;
         var world = new SectionWorld(data, size);
-        var fluids = new net.minecraft.client.renderer.block.FluidRenderer(Minecraft.getInstance().getModelManager().getFluidStateModelSet());
+        var fluids = new FluidRenderer(Minecraft.getInstance().getModelManager().getFluidStateModelSet());
         var lights = data.getByteArray("light").orElse(new byte[0]);
         var random = RandomSource.create(0);
         var parts = new ArrayList<BlockStateModelPart>();
@@ -75,7 +85,7 @@ public final class SceneMeshes
                 var collector = new FluidCollector(output);
                 fluids.tesselate(world, new BlockPos(x, y, z), layer ->
                 {
-                    collector.translucent = layer == net.minecraft.client.renderer.chunk.ChunkSectionLayer.TRANSLUCENT;
+                    collector.translucent = layer == ChunkSectionLayer.TRANSLUCENT;
                     return collector;
                 }, state, state.getFluidState());
                 collector.flush();
@@ -137,7 +147,7 @@ public final class SceneMeshes
         }
     }
 
-    static final class SectionWorld implements net.minecraft.client.renderer.block.BlockAndTintGetter
+    static final class SectionWorld implements BlockAndTintGetter
     {
         final CompoundTag data;
         final int size;
@@ -153,27 +163,27 @@ public final class SceneMeshes
             lights = d.getByteArray("light").orElse(new byte[0]);
         }
 
-        public net.minecraft.world.level.CardinalLighting cardinalLighting()
+        public CardinalLighting cardinalLighting()
         {
-            return net.minecraft.world.level.CardinalLighting.DEFAULT;
+            return CardinalLighting.DEFAULT;
         }
 
-        public net.minecraft.world.level.lighting.LevelLightEngine getLightEngine()
+        public LevelLightEngine getLightEngine()
         {
-            return net.minecraft.world.level.lighting.LevelLightEngine.EMPTY;
+            return LevelLightEngine.EMPTY;
         }
 
-        public int getBlockTint(BlockPos p, net.minecraft.world.level.ColorResolver c)
+        public int getBlockTint(BlockPos p, ColorResolver c)
         {
             return data.getIntOr(c == BiomeColors.GRASS_COLOR_RESOLVER ? "grass" : c == BiomeColors.FOLIAGE_COLOR_RESOLVER || c == BiomeColors.DRY_FOLIAGE_COLOR_RESOLVER ? "foliage" : "water", c == BiomeColors.WATER_COLOR_RESOLVER ? 0x3f76e4 : 0x90bc70);
         }
 
-        public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos p)
+        public BlockEntity getBlockEntity(BlockPos p)
         {
             return null;
         }
 
-        public net.minecraft.world.level.block.state.BlockState getBlockState(BlockPos p)
+        public BlockState getBlockState(BlockPos p)
         {
             int x = p.getX(), y = p.getY(), z = p.getZ();
             if (x >= 0 && x < size && y >= 0 && y < size && z >= 0 && z < size)
@@ -183,7 +193,7 @@ public final class SceneMeshes
             return Blocks.AIR.defaultBlockState();
         }
 
-        public net.minecraft.world.level.material.FluidState getFluidState(BlockPos p)
+        public FluidState getFluidState(BlockPos p)
         {
             return getBlockState(p).getFluidState();
         }
@@ -198,7 +208,7 @@ public final class SceneMeshes
             return 0;
         }
 
-        public int getBrightness(net.minecraft.world.level.LightLayer layer, BlockPos p)
+        public int getBrightness(LightLayer layer, BlockPos p)
         {
             int x = p.getX(), y = p.getY(), z = p.getZ();
             return x >= 0 && x < size && y >= 0 && y < size && z >= 0 && z < size && lights.length == blocks.length ? Byte.toUnsignedInt(lights[x + z * size + y * size * size]) : 15;
@@ -206,7 +216,7 @@ public final class SceneMeshes
 
         public int getRawBrightness(BlockPos p, int dark)
         {
-            return getBrightness(net.minecraft.world.level.LightLayer.BLOCK, p);
+            return getBrightness(LightLayer.BLOCK, p);
         }
     }
 

@@ -1,5 +1,9 @@
 package com.nullandkale.nullspace.gameplay.pads;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -13,7 +17,7 @@ class PadScannerTest
             for (int[] facing : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
             {
                 var result = PadScanner.scan(this::pad, at[0], 1, at[1], facing[0], facing[1]);
-                assertTrue(result.valid(), java.util.Arrays.toString(at) + java.util.Arrays.toString(facing) + result.message());
+                assertTrue(result.valid(), Arrays.toString(at) + Arrays.toString(facing) + result.message());
                 assertEquals(new PadScanner.Pad(0, 7, 0, 0, 7), result.pad());
             }
     }
@@ -21,7 +25,7 @@ class PadScannerTest
     @Test
     void layeredPadsReadOnlyTheSupportingRingHeight()
     {
-        var heights = new java.util.HashSet<Integer>();
+        var heights = new HashSet<Integer>();
         PadScanner.Grid stacked = (x, y, z) ->
         {
             heights.add(y);
@@ -31,7 +35,7 @@ class PadScannerTest
         var upper = PadScanner.scan(stacked, -1, 41, 3, 0, 1);
         assertTrue(lower.valid());
         assertTrue(upper.valid());
-        assertEquals(java.util.Set.of(0, 40), heights);
+        assertEquals(Set.of(0, 40), heights);
         assertFalse(lower.pad().overlaps(upper.pad()));
         assertTrue(lower.pad().overlaps(lower.pad()));
     }
@@ -53,14 +57,14 @@ class PadScannerTest
     @Test
     void noRingAtControllerHeightNeverFallsThroughToALowerPad()
     {
-        var heights = new java.util.HashSet<Integer>();
+        var heights = new HashSet<Integer>();
         var result = PadScanner.scan((x, y, z) ->
         {
             heights.add(y);
             return pad(x, y, z);
         }, -1, 21, 3, 1, 0);
         assertFalse(result.valid());
-        assertEquals(java.util.Set.of(20), heights);
+        assertEquals(Set.of(20), heights);
     }
 
     private PadScanner.Cell pad(int x, int y, int z)

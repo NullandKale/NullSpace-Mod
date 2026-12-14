@@ -4,7 +4,9 @@ import com.nullandkale.nullspace.model.optics.AtmosphereProfile;
 import com.nullandkale.nullspace.model.optics.SpaceRenderMath;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 
 import org.junit.jupiter.api.Test;
@@ -35,7 +37,7 @@ class SpaceDefinitionTest
         var body = encoded.getListOrEmpty("bodies").getCompound(0).orElseThrow();
         body.put("optics", AtmosphereProfile.temperate(1100, .04).encode());
         assertThrows(IllegalArgumentException.class, () -> SpaceDefinitionCodec.decode(encoded));
-        body.put("optics", new net.minecraft.nbt.CompoundTag());
+        body.put("optics", new CompoundTag());
         assertThrows(IllegalArgumentException.class, () -> SpaceDefinitionCodec.decode(encoded));
     }
 
@@ -56,7 +58,7 @@ class SpaceDefinitionTest
         assertThrows(IllegalArgumentException.class, () -> body("bad", new Vec3(Double.NaN, 0, 0), 1));
         assertThrows(IllegalArgumentException.class, () -> body("bad", Vec3.ZERO, -1));
         assertThrows(IllegalArgumentException.class, () -> new SpaceDefinition("test:space", 0, 0, 2, 0, List.of(), List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> scene(java.util.stream.IntStream.range(0, 65).mapToObj(i -> body("b" + i, Vec3.ZERO, 1)).toList()));
+        assertThrows(IllegalArgumentException.class, () -> scene(IntStream.range(0, 65).mapToObj(i -> body("b" + i, Vec3.ZERO, 1)).toList()));
     }
 
     @Test
@@ -244,9 +246,9 @@ class SpaceDefinitionTest
     @Test
     void maximumHierarchyFitsTheGpuTraversalStack()
     {
-        var bodies = java.util.stream.IntStream.range(0, SpaceDefinition.MAX_INSTANCES).mapToObj(i -> body("b" + i, new Vec3(i, 0, 0), .4)).toList();
+        var bodies = IntStream.range(0, SpaceDefinition.MAX_INSTANCES).mapToObj(i -> body("b" + i, new Vec3(i, 0, 0), .4)).toList();
         var nodes = new SpaceBvh(bodies, 0).nodes();
-        var stack = new java.util.ArrayDeque<int[]>();
+        var stack = new ArrayDeque<int[]>();
         stack.push(new int[]{0, 1});
         int max = 0;
         while (!stack.isEmpty())

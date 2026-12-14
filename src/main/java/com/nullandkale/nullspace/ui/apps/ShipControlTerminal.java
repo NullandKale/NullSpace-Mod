@@ -10,6 +10,7 @@ import com.nullandkale.nullspace.ui.terminal.TerminalInput;
 import com.nullandkale.nullspace.ui.terminal.TerminalTheme;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * The helm and the Scanner. The helm lists the places here on its Trip tab, where one click chooses and Engage goes. The Scanner lists the same places
@@ -347,7 +348,7 @@ public final class ShipControlTerminal implements TerminalDevice
 
     static String state(String state)
     {
-        var berths = java.util.regex.Pattern.compile("^Station: (\\d+)/\\d+ free$").matcher(state);
+        var berths = Pattern.compile("^Station: (\\d+)/\\d+ free$").matcher(state);
         if (berths.find())
             return berths.group(1) + " berths free";
         return state.equals(state.toUpperCase(Locale.ROOT)) && state.length() > 1 ? state.charAt(0) + state.substring(1).toLowerCase(Locale.ROOT) : state;

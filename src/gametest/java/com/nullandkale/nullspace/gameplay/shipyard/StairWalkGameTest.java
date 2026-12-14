@@ -1,55 +1,49 @@
 package com.nullandkale.nullspace.gameplay.shipyard;
 
-import com.nullandkale.nullspace.worldgen.shipgen.*;
+import com.nullandkale.nullspace.testing.TestBlocks;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.worldgen.shipgen.Spec;
+import com.nullandkale.nullspace.worldgen.stations.*;
+
+import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
+/** A player walks up the stairs of generated builds without jumping: every flight of a planned ship's hall and of the station tiles. */
 public final class StairWalkGameTest
 {
     @GameTest(maxTicks = 600)
-    public void aPlayerWalksUpTheNorthFlightOfBothMultideckShipsWithoutJumping(GameTestHelper ctx)
+    public void aPlayerWalksUpEveryFlightOfPlannedMultideckShipsWithoutJumping(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().overworld();
-        int tested = 0;
-        var ground = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 150);
-        for (var spec : new Spec[]{new Spec(Spec.Maker.BASTION, Spec.Shape.SPINE, Spec.Tier.MEDIUM, Spec.Role.SCOUT, 1), new Spec(Spec.Maker.HALCYON, Spec.Shape.SPINE, Spec.Tier.LARGE, Spec.Role.SCOUT, 2)})
+        var ground = TestPlaces.ground(ctx, 150);
+        int walked = 0, ships = 0;
+        for (var spec : new ShipSpec[]{new ShipSpec(Spec.Maker.BASTION, ShipSpec.Size.MEDIUM, Spec.Role.SCOUT, 1), new ShipSpec(Spec.Maker.HALCYON, ShipSpec.Size.LARGE, Spec.Role.FREIGHTER, 2)})
         {
-            var ship = ShipGenerator.build(spec);
-            var at = ground.offset(tested * 64, 0, 0);
-            for (int dx = -2; dx < 40; dx++)
-                for (int dy = -1; dy < 30; dy++)
-                    for (int dz = -2; dz < 40; dz++)
-                        level.setBlock(at.offset(dx, dy, dz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
-            ShipBlocks.blocks(ship).forEach((pos, state) -> level.setBlock(at.offset(pos), state, 18));
-            BlockPos foot = null;
-            for (var e : ship.voxels().entrySet())
-                if (e.getValue().kind() == Kind.STAIR && e.getValue().facing() == Direction.NORTH && e.getKey().getY() >= 1 && ship.kind(e.getKey().south()) != Kind.STAIR && (foot == null || e.getKey().getY() < foot.getY()))
-                    foot = e.getKey();
-            ctx.assertTrue(foot != null, "Both controlled multideck fixtures must contain a north flight: " + spec);
-            tested++;
-            var player = ctx.makeMockServerPlayerInLevel();
-            // Stand on the landing in front of the lowest stair and walk straight up the lane.
-            var start = at.offset(foot).south();
-            player.teleportTo(level, start.getX() + 0.5, start.getY(), start.getZ() + 0.5, java.util.Set.of(), 180, 0, true);
-            double laneX = start.getX() + 0.5;
-            var trace = new StringBuilder("foot " + foot + " laneX " + laneX + " at " + at + " p0 " + player.position() + "; ");
-            for (int tick = 0; tick < 200; tick++)
+            var ship = ShipStructure.build(spec);
+            var hall = ship.plan().rooms().stream().filter(r -> r.use() == StationPlan.Use.ARRIVAL && r.levels() >= 2 && r.climb() != null).findFirst();
+            ctx.assertTrue(hall.isPresent(), "A multideck ship has a tall arrival hall with flights: " + spec);
+            var at = ground.offset(ships * 96, 0, 0);
+            ships++;
+            place(level, at, ship.blueprint().blocks(), ship.width(), ship.height(), ship.depth());
+            var feet = feet(ship.blueprint().blocks(), hall.get().interior().shift(0, ShipPlanner.RAMP));
+            ctx.assertTrue(feet.size() == 3 * (hall.get().levels() - 1), "Every flight of the hall has three lanes: " + feet.size() + " feet for " + hall.get().levels() + " levels on " + spec);
+            for (var foot : feet.entrySet())
             {
-                player.move(MoverType.SELF, new Vec3(Math.clamp(laneX - player.getX(), -0.05, 0.05), -0.08, -0.2));
-                if (tick % 10 == 0)
-                    trace.append(String.format("(%.2f,%.2f,%.2f) ", player.getX(), player.getY(), player.getZ()));
+                walk(ctx, level, at.offset(foot.getKey()), foot.getValue(), StationPlan.PITCH, spec + " lane at " + foot.getKey());
+                walked++;
             }
-            for (int k = 0; k < 6; k++)
-                trace.append(" | z-").append(k).append(": ").append(level.getBlockState(at.offset(foot).north(k)).getBlock().getDescriptionId()).append("/").append(level.getBlockState(at.offset(foot).north(k).above()).getBlock().getDescriptionId());
-            // The upper deck stands one pitch above the lower.
-            ctx.assertTrue(player.getY() >= start.getY() + 3.9, trace + " Walked up without jumping: " + spec + " ended at y " + player.getY() + " from " + start.getY() + " z " + player.getZ());
         }
-        ctx.assertTrue(tested == 2, "Walked the flight of both controlled multideck fixtures");
+        ctx.assertTrue(walked >= 6, "Walked the flights of both ships: " + walked);
         ctx.succeed();
     }
 
@@ -58,31 +52,76 @@ public final class StairWalkGameTest
     {
         var level = ctx.getLevel().getServer().overworld();
         int tested = 0;
-        var ground = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 150);
-        for (var piece : com.nullandkale.nullspace.worldgen.stations.StationPieces.ALL)
+        var ground = TestPlaces.ground(ctx, 150);
+        for (var piece : StationPieces.ALL)
         {
-            if (piece.windows() != 1 || piece.role() == com.nullandkale.nullspace.worldgen.stations.StationLayout.Role.CORRIDOR && !piece.id().equals("tunnel_cross"))
+            if (piece.windows() != 1 || piece.role() == StationLayout.Role.CORRIDOR && !piece.id().equals("tunnel_cross"))
                 continue;
             var at = ground.offset(tested * 24, 0, 0);
-            for (int dx = -2; dx < 20; dx++)
-                for (int dy = -1; dy < 20; dy++)
-                    for (int dz = -2; dz < 20; dz++)
-                        level.setBlock(at.offset(dx, dy, dz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
-            var plan = com.nullandkale.nullspace.worldgen.stations.StationBlueprint.build(new com.nullandkale.nullspace.worldgen.stations.StationLayout.Layout(java.util.List.of(new com.nullandkale.nullspace.worldgen.stations.StationLayout.Room("t", piece.id(), 0, 0, 0)), java.util.List.of()));
-            plan.blocks().forEach((pos, state) -> level.setBlock(at.offset(pos), state, 18));
+            var plan = StationBlueprint.build(new StationLayout.Layout(List.of(new StationLayout.Room("t", piece.id(), 0, 0, 0)), List.of()));
+            place(level, at, plan.blocks(), 18, 18, 18);
             tested++;
             // Both flights: the landing in front of each, then straight along the wall.
             for (int z : new int[]{14, 1})
             {
                 var player = ctx.makeMockServerPlayerInLevel();
                 var start = at.offset(4, 2, z);
-                player.teleportTo(level, start.getX() + 0.5, start.getY(), start.getZ() + 0.5, java.util.Set.of(), 270, 0, true);
+                player.teleportTo(level, start.getX() + 0.5, start.getY(), start.getZ() + 0.5, Set.of(), 270, 0, true);
                 for (int tick = 0; tick < 200; tick++)
                     player.move(MoverType.SELF, new Vec3(0.2, -0.08, Math.clamp(start.getZ() + 0.5 - player.getZ(), -0.05, 0.05)));
                 ctx.assertTrue(player.getY() >= start.getY() + 6.9 && player.getX() > at.getX() + 11.5, "Walked up the station stair without jumping: " + piece.id() + " flight at z " + z + " ended at " + player.position() + " from y " + start.getY());
             }
         }
-        ctx.assertTrue(tested >= 5, "Tested the kits: " + tested);
+        ctx.assertTrue(tested >= 5, "Tested the tiles: " + tested);
         ctx.succeed();
+    }
+
+    /** Clears a box two blocks larger than the build, then places the build's blocks at {@code at}. */
+    private static void place(ServerLevel level, BlockPos at, Map<BlockPos, BlockState> blocks, int width, int height, int depth)
+    {
+        for (int dx = -2; dx < width + 2; dx++)
+            for (int dy = -1; dy < height + 2; dy++)
+                for (int dz = -2; dz < depth + 2; dz++)
+                    TestBlocks.set(level, at.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 18);
+        blocks.forEach((pos, state) -> TestBlocks.set(level, at.offset(pos), state, 18));
+    }
+
+    /** The lowest step of every flight lane inside {@code box}, with the way it climbs: a stair whose next step up is another stair facing the same way, and whose cell below and behind is not. */
+    private static Map<BlockPos, Direction> feet(Map<BlockPos, BlockState> blocks, StationPlan.Box box)
+    {
+        var out = new TreeMap<BlockPos, Direction>();
+        blocks.forEach((pos, state) ->
+        {
+            if (!(state.getBlock() instanceof StairBlock) || pos.getX() < box.x0() || pos.getX() > box.x1() || pos.getZ() < box.z0() || pos.getZ() > box.z1() || pos.getY() < box.y0() - 1 || pos.getY() > box.y1())
+                return;
+            var climb = state.getValue(StairBlock.FACING);
+            if (facing(blocks.get(pos.relative(climb).above()), climb) && !facing(blocks.get(pos.relative(climb.getOpposite()).below()), climb))
+                out.put(pos, climb);
+        });
+        return out;
+    }
+
+    private static boolean facing(BlockState state, Direction climb)
+    {
+        return state != null && state.getBlock() instanceof StairBlock && state.getValue(StairBlock.FACING) == climb;
+    }
+
+    /** Stands on the landing in front of {@code foot} and walks straight up the lane; the player must rise {@code rise} rows. */
+    private static void walk(GameTestHelper ctx, ServerLevel level, BlockPos foot, Direction climb, int rise, String what)
+    {
+        var start = foot.relative(climb.getOpposite());
+        var player = ctx.makeMockServerPlayerInLevel();
+        player.teleportTo(level, start.getX() + 0.5, start.getY(), start.getZ() + 0.5, Set.of(), climb.toYRot(), 0, true);
+        double laneX = start.getX() + 0.5, laneZ = start.getZ() + 0.5;
+        var trace = new StringBuilder();
+        for (int tick = 0; tick < 200; tick++)
+        {
+            double dx = climb.getAxis() == Direction.Axis.X ? climb.getStepX() * 0.2 : Math.clamp(laneX - player.getX(), -0.05, 0.05);
+            double dz = climb.getAxis() == Direction.Axis.Z ? climb.getStepZ() * 0.2 : Math.clamp(laneZ - player.getZ(), -0.05, 0.05);
+            player.move(MoverType.SELF, new Vec3(dx, -0.08, dz));
+            if (tick % 20 == 0)
+                trace.append(String.format(Locale.ROOT, "(%.2f,%.2f,%.2f) ", player.getX(), player.getY(), player.getZ()));
+        }
+        ctx.assertTrue(player.getY() >= start.getY() + rise - 0.1, "Walked up without jumping: " + what + " climbing " + climb + " ended at y " + player.getY() + " from " + start.getY() + "; " + trace);
     }
 }

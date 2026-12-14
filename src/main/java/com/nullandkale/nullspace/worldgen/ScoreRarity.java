@@ -16,7 +16,7 @@ import com.mojang.serialization.MapCodec;
 /**
  * Vanilla's rarity filter with a chance that grows with the planet's difficulty score ({@link PlanetDimensions#score}): a feature is placed in one chunk in
  * {@code per / score}, so a planet twice as hard has it twice as often, and Terra and anything else that scores 0 never has it. The green geode uses it
- * ({@code data/nullspace/worldgen/placed_feature/green_geode.json}) at one chunk in 96 / score: one in 48 on Luna and Ares, one in 12 at score 8, so gems
+ * ({@code data/nullspace/worldgen/placed_feature/green_geode.json}) at one chunk in 192 / score: one in 96 on Luna and Ares, one in 24 at score 8, so gems
  * come mostly from far trips (docs/design/planet-farms.md#decisions).
  */
 public record ScoreRarity(int per) implements PlacementFilter

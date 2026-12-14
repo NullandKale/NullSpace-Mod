@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
 import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.model.air.SpatialAir;
 
@@ -100,12 +101,12 @@ public final class AirSounds
             if (p.isSpectator() || p.isCreative() || !p.isAlive())
                 continue;
             ServerLevel level = p.level();
-            var meter = com.nullandkale.nullspace.gameplay.crew.LifeSupport.oxygen(p);
+            var meter = LifeSupport.oxygen(p);
             if (meter.isEmpty())
                 continue;
             if (meter.getAsInt() < DYING)
                 out.accept(new ShipSounds.Loop("alarm.lowair:" + p.getUUID(), "alarm.lowair", null, level, null, List.of(p), ALARM_VOLUME, 1, 0, alarmRate(meter.getAsInt())));
-            else if (com.nullandkale.nullspace.gameplay.crew.LifeSupport.onSuitAir(p) && store.at(level, BlockPos.containing(p.getEyePosition())) != null)
+            else if (LifeSupport.onSuitAir(p) && store.at(level, BlockPos.containing(p.getEyePosition())) != null)
                 out.accept(new ShipSounds.Loop("air.suit:" + p.getUUID(), "air.suit", null, level, null, List.of(p), SUIT_VOLUME, 1, 0, 1));
         }
     }

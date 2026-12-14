@@ -3,6 +3,8 @@ package com.nullandkale.nullspace.worldgen.stations;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 
+import java.util.ArrayList;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,7 +20,7 @@ class HabRoomCountTest
     @Test
     void everySizeHoldsEnoughRoomsOnEveryMakerAndPurpose()
     {
-        var low = new java.util.ArrayList<String>();
+        var low = new ArrayList<String>();
         int[] least = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
         long[] total = new long[3], widest = new long[3], deepest = new long[3];
         int[] count = new int[3];

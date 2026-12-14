@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -25,6 +26,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
@@ -310,13 +313,13 @@ public final class GoldenTrees
         }
 
         @Override
-        protected boolean canSurvive(BlockState state, net.minecraft.world.level.LevelReader level, BlockPos pos)
+        protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
         {
             return level.getBlockState(pos.above()).is(leavesOf(kind));
         }
 
         @Override
-        protected BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction direction, BlockPos neighbourPos, BlockState neighbour, RandomSource random)
+        protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos, Direction direction, BlockPos neighbourPos, BlockState neighbour, RandomSource random)
         {
             return direction == Direction.UP && !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState() : super.updateShape(state, level, ticks, pos, direction, neighbourPos, neighbour, random);
         }
@@ -334,7 +337,7 @@ public final class GoldenTrees
                 if (!player.getInventory().add(apple))
                     Block.popResource(server, pos, apple);
                 server.playSound(null, pos, SoundEvents.SWEET_BERRY_BUSH_PICK_BERRIES, SoundSource.BLOCKS, 1.0F, 1.0F);
-                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)
+                if (player instanceof ServerPlayer serverPlayer)
                     serverPlayer.sendOverlayMessage(Component.literal(kind == Kind.PLAIN ? "Golden apple picked" : "Enchanted golden apple picked"));
             }
             return InteractionResult.SUCCESS;

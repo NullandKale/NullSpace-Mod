@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.crew;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.ownership.ShipStorageGameTest;
+import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
@@ -14,11 +15,13 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.phys.Vec3;
 
 /** Focused coverage for chunk 2 (rescue) and chunk 3 (vessel-relative respawn). */
 public final class PlayerRescueGameTest
@@ -30,7 +33,7 @@ public final class PlayerRescueGameTest
         return p.level() == s.server().overworld() && at.x >= base.getX() && at.x < base.getX() + 14 && at.z >= base.getZ() && at.z < base.getZ() + 40;
     }
 
-    private record MinecraftServerAccess(net.minecraft.server.MinecraftServer server)
+    private record MinecraftServerAccess(MinecraftServer server)
     {}
 
     @GameTest(maxTicks = 400)
@@ -46,7 +49,7 @@ public final class PlayerRescueGameTest
         var message = PlayerRescue.request(f.player, false);
         ctx.assertTrue(message.contains("Terra Harbor") && message.contains("keep what you are carrying"), "Rescue states its consequences before committing: " + message);
         ctx.assertTrue(PlayerRescue.request(f.player, false).contains("already"), "A second request must not queue another arrival");
-        TestWaits.after(ctx, java.util.List.of(() -> PlayerRescue.rescueOf(server, f.player.getUUID())), () ->
+        TestWaits.after(ctx, List.of(() -> PlayerRescue.rescueOf(server, f.player.getUUID())), () ->
         {
             ctx.assertTrue(atHarbor(access, f.player), "Rescued player stands on Terra Harbor");
             ctx.assertTrue(f.player.getInventory().countItem(Items.DIAMOND) == 5, "Rescue keeps carried inventory without duplicating it");
@@ -90,7 +93,7 @@ public final class PlayerRescueGameTest
         var player = ShipStorageGameTest.player(ctx, 203);
         player.teleportTo(ctx.getLevel(), ctx.absolutePos(BlockPos.ZERO).getX() + .5, ctx.absolutePos(BlockPos.ZERO).getY() + 2, ctx.absolutePos(BlockPos.ZERO).getZ() + .5, Set.of(), 0, 0, true);
         PlayerRescue.request(player, false);
-        TestWaits.after(ctx, java.util.List.of(() -> PlayerRescue.rescueOf(server, player.getUUID())), () ->
+        TestWaits.after(ctx, List.of(() -> PlayerRescue.rescueOf(server, player.getUUID())), () ->
         {
             ctx.assertTrue(atHarbor(access, player), "A player with no ship at all can still recover");
             server.getPlayerList().remove(player);
@@ -116,9 +119,13 @@ public final class PlayerRescueGameTest
         ctx.assertTrue(!TransferLocks.locked(level, base.offset(1, 1, 5)), "The harbor is not a frozen transit area: furnaces smelt and blocks update");
         ctx.assertTrue(!TerraHarbor.protectedAt(level, base.offset(200, 1, 200)), "Unrelated terrain is not protected");
         var furnace = level.getBlockState(base.offset(1, 1, 5));
-        ctx.assertTrue(furnace.is(Blocks.FURNACE) && furnace.getValue(net.minecraft.world.level.block.AbstractFurnaceBlock.FACING) == Direction.EAST, "The furnace faces into the hall, not the wall");
+        ctx.assertTrue(furnace.is(Blocks.FURNACE) && furnace.getValue(AbstractFurnaceBlock.FACING) == Direction.EAST, "The furnace faces into the hall, not the wall");
         var pane = level.getBlockState(base.offset(0, 2, 10));
-        ctx.assertTrue(pane.getValue(net.minecraft.world.level.block.CrossCollisionBlock.NORTH) && pane.getValue(net.minecraft.world.level.block.CrossCollisionBlock.SOUTH), "Window panes connect along the wall instead of standing as spikes");
+        ctx.assertTrue(pane.getValue(CrossCollisionBlock.NORTH) && pane.getValue(CrossCollisionBlock.SOUTH), "Window panes connect along the wall instead of standing as spikes");
+        // In the December 12 playtest the harbor's pad had a smooth stone floor and no ring, so no ship could use it.
+        var pad = PadRegistry.read(server).stream().filter(p -> p.name().equals("Terra Harbor")).findFirst().orElseThrow(() -> new AssertionError("The harbor registers its pad"));
+        var status = PadRegistry.check(level, pad);
+        ctx.assertTrue(status.state() == PadRegistry.State.READY, "The harbor's pad is a valid pad, with a cobblestone ring and a grass floor: " + status.detail());
         var padArea = base.offset(20, 0, 10);
         ctx.assertTrue(TerraHarbor.conflicts(server, padArea, null), "A harbor site next to a registered landing pad (its own) is rejected");
         ctx.succeed();
@@ -197,9 +204,9 @@ public final class PlayerRescueGameTest
 
     private static final class Vec3Util
     {
-        static net.minecraft.world.phys.Vec3 center(BlockPos p)
+        static Vec3 center(BlockPos p)
         {
-            return net.minecraft.world.phys.Vec3.atBottomCenterOf(p);
+            return Vec3.atBottomCenterOf(p);
         }
     }
 }

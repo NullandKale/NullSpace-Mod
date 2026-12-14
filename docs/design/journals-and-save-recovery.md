@@ -1,6 +1,6 @@
 # Journals and save recovery
 
-**Status: implemented and locally verified.** Production BUILD and RECORD journals, operator restore and batched BUILD saves pass local acceptance, including fresh-process crash recovery. [The completion log](../development/journal-completion-work.md) records the complete verification inventory and release status. Further performance measurement and tuning are deferred at the user's request; the one-second pause target does not gate this batch.
+**Status: implemented and locally verified.** Production BUILD and RECORD journals, operator restore and batched BUILD saves pass local acceptance, including fresh-process crash recovery. [The completion log](../history/journal-completion-work.md) records the complete verification inventory and release status. Further performance measurement and tuning are deferred at the user's request; the one-second pause target does not gate this batch.
 
 NullSpace keeps one global ship store beside the Minecraft world, and a transfer journal for every move. This document defines what a journal holds, when the store is saved, how a damaged store is recovered without disagreeing with the world, and what happens when a journal cannot be replayed. It answers repository review findings 1 (journals pile up), 2 (one bad journal stops the server), 3 (a waiting journal does not lock its area) and 9 (the store has no second copy).
 
@@ -17,7 +17,7 @@ The ship store stays one global file. Ship data does not move into chunks.
 | Part | Built | Code |
 | --- | --- | --- |
 | Store saved with the world | The store is written at the end of every world save and only marked dirty by ordinary edits. Save-off is honoured. | [`MinecraftServerSaveMixin`](../../src/main/java/com/nullandkale/nullspace/core/mixin/MinecraftServerSaveMixin.java), [`WorldStore`](../../src/main/java/com/nullandkale/nullspace/core/save/WorldStore.java) |
-| Two copies | `ships-a.nbt` and `ships-b.nbt` with save numbers, damaged copy kept, refusal to start when none is readable, migration from `ships.nbt` | [`StoreSlots`](../../src/main/java/com/nullandkale/nullspace/core/save/StoreSlots.java) |
+| Two copies | `ships-a.nbt` and `ships-b.nbt` with save numbers, damaged copy kept, refusal to start when none is readable | [`StoreSlots`](../../src/main/java/com/nullandkale/nullspace/core/save/StoreSlots.java) |
 | Records and replay | Before and after values of the store entries an operation changed; replay onto an older copy. What an edit changed is found against a copy of the store taken before it whose long arrays (a vessel's cells) are the store's own (`StoreRecords.before`), and the store written last is remembered as a digest, not a copy | [`StoreRecords`](../../src/main/java/com/nullandkale/nullspace/core/save/StoreRecords.java), [`JournalReplay`](../../src/main/java/com/nullandkale/nullspace/core/save/JournalReplay.java) |
 | Journal files | Sequence-numbered names, finished journals renamed with their save number, pruning by name | [`Journals`](../../src/main/java/com/nullandkale/nullspace/core/save/Journals.java) |
 | MOVE journals | Hull-only template, records instead of two whole stores, rollback of the journal's own records, hull, entities and players | [`ShipTransfer`](../../src/main/java/com/nullandkale/nullspace/gameplay/travel/ShipTransfer.java), [`TransferRecovery`](../../src/main/java/com/nullandkale/nullspace/gameplay/travel/TransferRecovery.java), [`TransferReplay`](../../src/main/java/com/nullandkale/nullspace/gameplay/travel/TransferReplay.java) |
@@ -29,7 +29,7 @@ The ship store stays one global file. Ship data does not move into chunks.
 
 ### Where the code differs from the design above
 
-- **Production BUILD and RECORD replace the earlier deferrals.** New physical deliveries and station builds belong to BUILD jobs, including their intermediate saves and nested collar work. Old delivery intents retain a migration path. Ownership, titles, crew, respawn bindings, registration and station access use RECORD journals. Continuous simulation still marks the store dirty.
+- **Production BUILD and RECORD replace the earlier deferrals.** New physical deliveries and station builds belong to BUILD jobs, including their intermediate saves and nested collar work. Ownership, titles, crew, respawn bindings, registration and station access use RECORD journals. Continuous simulation still marks the store dirty.
 - **Operator restore is implemented.** A readable MOVE can be restored to a clear named pad or free space slot. Its original is held while a rescue BUILD captures all affected footprints, entities and records; rollback returns the original to quarantine, and commit archives it as restored.
 - **The controllers needed a block entity.** The ship controller and the station core were plain blocks. [`ControllerBlockEntity`](../../src/main/java/com/nullandkale/nullspace/content/machine/ControllerBlockEntity.java) is a minimal one for them (the ship id only, no inventory, no menu), so hoppers and players cannot put anything in it. Like any block entity it travels with the hull. Registering a ship, or claiming a new helm, stamps the controller ([`ShipTopology`](../../src/main/java/com/nullandkale/nullspace/gameplay/ship/structure/ShipTopology.java)); ships from before this version are stamped the first time record and controller agree.
 - **The chunk-load check runs from the server tick.** Chunk loading happens inside the chunk pipeline, where an exception is swallowed and leaves the chunk half loaded (its entities never load). The load callback only notes the chunk, and [`ShipIntegrity`](../../src/main/java/com/nullandkale/nullspace/gameplay/ship/ShipIntegrity.java) checks up to 32 noted chunks per tick, catching and logging any failure. A stale stamp, left by a ship the store no longer has, is replaced with the id of the record that stands at the controller instead of being flagged; only two existing ships claiming one controller, or a controller of a ship the store does not record, are flagged. One flag per controller position.
@@ -193,7 +193,7 @@ Unloaded chunks are checked when they next load.
 - **Unknown newer format, or unreadable:** the file moves to `transfers/quarantine/` with a reason file. If its header is readable, its areas stay locked.
 - **Operators** get `/nullspace recovery`: `list`, `retry <journal>`, and `discard <journal>`, which accepts the world as it is, moves the file to quarantine and releases its locks. Operators are told about anything unresolved when they join.
 - **Retries** run in the TRAVEL phase of [`ServerContext`](../../src/main/java/com/nullandkale/nullspace/core/ServerContext.java), not from a static tick hook.
-- [Public alpha operations](../release/public-alpha.md) changes "never delete live transfer journals" to "use `/nullspace recovery`".
+- Operators never delete live transfer journals by hand: they use `/nullspace recovery`.
 
 ### Rescuing a ship by hand
 
@@ -209,11 +209,9 @@ A journal that failed or was quarantined still holds the ship: hull, entities an
 
 `restore` follows the rules of an ordinary landing: the destination must be clear and is locked for the duration, and the restore is itself a journaled BUILD, so a crash during a rescue is recovered like any other operation.
 
-## Migration
+## No migration
 
-- On the first start with this version, `ships.nbt` is read as save number 0 and written as `ships-a.nbt`. The original is renamed `ships.nbt.pre-journals` and kept.
-- Version 1 journals that are unfinished are still rolled back with today's rules (whole-store `before`, whole-box template), because that is the data they hold. Finished version 1 journals carry nothing replayable and are deleted after the first successful save.
-- Older mod versions cannot read `ships-a.nbt`/`ships-b.nbt`, so downgrading past this version needs the kept `ships.nbt.pre-journals` and loses what changed since.
+There is none. A world saved before journals (one `ships.nbt`) is not read, and a journal of any version other than the current one is refused as unreadable and set aside like any other journal that cannot be replayed ([`JournalReplay`](../../src/main/java/com/nullandkale/nullspace/core/save/JournalReplay.java)).
 
 ## Where the code changes
 
@@ -234,7 +232,7 @@ A journal that failed or was quarantined still holds the ship: hull, entities an
 
 The journal, integrity, pad registry and save tests share one world with every other test ([test hygiene](../development/test-hygiene.md)): a failure hook is set only around a transfer within one tick, a launch's orbit slot comes from `TestWaits.launchSlot`, and a restart is simulated with `WorldStore.reload`, which reads the saved copy back into the running store.
 
-- **Unit:** slot selection by save number, damaged newest copy, both copies damaged, record differences, replay order, the deletion rule, version 1 journals.
+- **Unit:** slot selection by save number, damaged newest copy, both copies damaged, record differences, replay order, the deletion rule.
 - **Native server:** a damaged newest copy is replayed back to the world on restart; a waiting journal locks its areas; a journal for a missing dimension stays locked and does not stop the server; quarantine and the recovery command; `/save-off` leaves the store untouched; a chunk-load mismatch marks the ship.
 - **Crash matrix:** the existing launch and landing process-halt cases ([local verification](../development/local-verification.md)) on the new format, plus halts during a BUILD and between a COMMITTED journal and the next save, followed by a damaged-copy restart.
 - **Rescue:** a quarantined journal is shown, retried, exported (hull as a structure file, records as text) and discarded through the commands. Restore tests cover destination rejection, interrupted rescue rollback, passenger uniqueness, offline arrival targets and a successful command-driven retry. Final integration is still required.

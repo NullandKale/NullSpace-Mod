@@ -2,16 +2,20 @@ package com.nullandkale.nullspace.gameplay.ship.structure;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.mixin.ShipBlockEventsAccessor;
+import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
 import com.nullandkale.nullspace.gameplay.docking.DockingTunnel;
+import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
+import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
 import java.util.*;
 
 import net.minecraft.core.*;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.phys.AABB;
 
@@ -51,8 +55,8 @@ public final class HullScan
         Set<BlockPos> blocks = new HashSet<>();
         var docking = DockingTunnel.positions(level);
         // A docked hull stands against its berth's area: the berth's blocks are another vessel's, never this hull's.
-        var store = com.nullandkale.nullspace.core.save.WorldStore.get(level.getServer());
-        var own = level.dimension().equals(com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE) ? store.at(level, controller) : null;
+        var store = WorldStore.get(level.getServer());
+        var own = level.dimension().equals(TravelService.SPACE) ? store.at(level, controller) : null;
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         queue.add(controller);
         var queued = new HashSet<BlockPos>();
@@ -68,7 +72,7 @@ public final class HullScan
             if (state.isAir() || state.is(Blocks.SNOW) && !pos.equals(controller))
                 continue;
             // A pad's own computer and a delivery beacon stand at the pad edge, and are never part of the ship, even when the hull's ground step touches one.
-            if (state.is(com.nullandkale.nullspace.gameplay.pads.PadComputers.BLOCK) || state.is(ModBlocks.SHIP_BEACON))
+            if (state.is(PadComputers.BLOCK) || state.is(ModBlocks.SHIP_BEACON))
                 continue;
             if (!allowed.contains(pos) && own != null && store.at(level, pos) != null && store.at(level, pos) != own)
                 continue;
@@ -261,7 +265,7 @@ public final class HullScan
      * Loose ground cover that launch checks ignore: snow layers and replaceable plants such as grass
      * and flowers on the pad. Never fluids. Plants attached to the ship still travel with it.
      */
-    public static boolean cover(net.minecraft.world.level.block.state.BlockState state)
+    public static boolean cover(BlockState state)
     {
         return !state.isAir() && (state.is(Blocks.SNOW) || state.canBeReplaced() && state.getFluidState().isEmpty());
     }
@@ -315,7 +319,7 @@ public final class HullScan
         return true;
     }
 
-    public static java.util.List<BlockPos> leakTrace(ServerLevel level, Bounds bounds, Set<BlockPos> captured, BlockPos start)
+    public static List<BlockPos> leakTrace(ServerLevel level, Bounds bounds, Set<BlockPos> captured, BlockPos start)
     {
         var queue = new ArrayDeque<BlockPos>();
         var parent = new HashMap<BlockPos, BlockPos>();
@@ -346,19 +350,19 @@ public final class HullScan
                 queue.add(next);
             }
         }
-        return java.util.List.of(start);
+        return List.of(start);
     }
 
     public static final class Failure extends IllegalArgumentException
     {
         public final BlockPos location;
-        public final java.util.List<BlockPos> trace;
+        public final List<BlockPos> trace;
 
-        public Failure(String message, BlockPos location, java.util.List<BlockPos> trace)
+        public Failure(String message, BlockPos location, List<BlockPos> trace)
         {
             super(message + "\nLocation: " + location.toShortString());
             this.location = location;
-            this.trace = java.util.List.copyOf(trace);
+            this.trace = List.copyOf(trace);
         }
     }
 

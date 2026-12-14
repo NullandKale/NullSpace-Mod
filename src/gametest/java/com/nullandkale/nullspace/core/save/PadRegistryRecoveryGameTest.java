@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.core.save;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -10,6 +11,8 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.storage.LevelResource;
+
+import com.google.gson.JsonParser;
 
 /** The pad registry keeps its previous generation, and falls back to it when the file cannot be read. */
 public final class PadRegistryRecoveryGameTest
@@ -80,10 +83,10 @@ public final class PadRegistryRecoveryGameTest
     /** Reads the ids in a registry file without going through the repository. */
     private static final class PadRegistryReader
     {
-        static List<String> ids(Path file) throws java.io.IOException
+        static List<String> ids(Path file) throws IOException
         {
             var ids = new ArrayList<String>();
-            for (var element : com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonArray())
+            for (var element : JsonParser.parseString(Files.readString(file)).getAsJsonArray())
                 ids.add(element.getAsJsonObject().get("id").getAsString());
             return ids;
         }

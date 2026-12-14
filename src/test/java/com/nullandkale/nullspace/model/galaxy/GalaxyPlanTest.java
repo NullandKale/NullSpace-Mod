@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.model.galaxy.GalaxyPlan.*;
 
 import java.util.*;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -11,45 +12,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class GalaxyPlanTest
 {
     private static final int SEEDS = 5000;
-
-    @Test
-    void migrationKeepsAssignedLegacyTerrainAndEveryBodyField()
-    {
-        var old = new Body("old", "Existing world", BodyType.DESERT, null, 123, .7, 1400, 0xff123456, 71, "nullspace:surface_desert_a");
-        var missing = new Body("new", "Unassigned world", BodyType.TOXIC, null, 345, .9, 1300, 0xff987654, 99, null);
-        var system = new StarSystem("legacy", "Saved system", 14, 22, "G", 0xffffffff, 1700, 87, List.of(old, missing));
-        var repaired = GalaxyPlan.repairMissingLandings(new Galaxy(42, List.of(system), List.of()));
-        assertEquals(old, repaired.systems().getFirst().bodies().getFirst());
-        var added = repaired.systems().getFirst().bodies().get(1);
-        assertEquals(new Body(missing.id(), missing.name(), missing.type(), missing.parent(), missing.orbitRadius(), missing.angle(), missing.radius(), missing.color(), missing.seed(), GalaxyPlan.planetDimension(missing.id())), added);
-        assertSame(repaired, GalaxyPlan.repairMissingLandings(repaired));
-    }
-
-    @Test
-    void oldChartsGainMissingLandingsWithoutReplacingExistingWorldAssignments()
-    {
-        var original = GalaxyPlan.generate(42);
-        var legacy = new Galaxy(original.seed(), original.systems().stream().map(s -> s.id().equals(GalaxyPlan.HOME) ? s : new StarSystem(s.id(), s.name(), s.x(), s.y(), s.spectralClass(), s.color(), s.starRadius(), s.seed(), s.bodies().stream().map(b -> new Body(b.id(), b.name(), b.type(), b.parent(), b.orbitRadius(), b.angle(), b.radius(), b.color(), b.seed(), null)).toList())).toList(), original.features());
-        var repaired = GalaxyPlan.repairMissingLandings(legacy);
-        assertEquals(original.systems().getFirst(), repaired.systems().getFirst());
-        assertEquals(legacy.zones(), repaired.zones());
-        assertEquals(legacy.features(), repaired.features());
-        var surfaces = new HashSet<String>();
-        for (int i = 0; i < repaired.systems().size(); i++)
-        {
-            var before = legacy.systems().get(i);
-            var after = repaired.systems().get(i);
-            assertEquals(before.id(), after.id());
-            assertEquals(before.seed(), after.seed());
-            assertEquals(before.x(), after.x());
-            assertEquals(before.y(), after.y());
-            assertTrue(after.bodies().stream().anyMatch(Body::landable));
-            for (var body : after.bodies())
-                if (body.landable())
-                    assertTrue(surfaces.add(body.surface()), "Each landing keeps its own dimension");
-        }
-        assertSame(repaired, GalaxyPlan.repairMissingLandings(repaired));
-    }
 
     @Test
     void everyPlaceIsReachableWithTheStartingEngineOnThousandsOfSeeds()
@@ -182,8 +144,8 @@ class GalaxyPlanTest
             var population = GalaxyPlan.population(galaxy);
             assertEquals(population, GalaxyPlan.population(galaxy), "stable");
             var home = population.get(LocalSpaces.HOME);
-            assertTrue(home.waypoint() && home.exchange(), "Sol keeps its Waypoint and Exchange");
-            long stations = population.entrySet().stream().filter(e -> !e.getKey().equals(LocalSpaces.HOME)).filter(e -> e.getValue().waypoint() || e.getValue().exchange()).count();
+            assertTrue(home.station(), "Sol keeps its station");
+            long stations = population.entrySet().stream().filter(e -> !e.getKey().equals(LocalSpaces.HOME)).filter(e -> e.getValue().station()).count();
             assertTrue(stations >= 2 && stations <= 3, "two or three stations away from Sol");
             long derelicts = galaxy.features().stream().filter(f -> population.getOrDefault(f.id(), GalaxyPlan.Population.NONE).salvage() > 0).count();
             assertTrue(derelicts >= 1 && derelicts <= 2, "one or two derelicts at features");
@@ -195,7 +157,7 @@ class GalaxyPlanTest
                     if (b.landable() && !s.id().equals(GalaxyPlan.HOME))
                     {
                         var p = population.get(b.id());
-                        assertTrue(p == null || !(p.waypoint() || p.exchange()) || s.bodies().stream().noneMatch(o -> !o.landable() && !o.moon()), "stations prefer zones you cannot land in");
+                        assertTrue(p == null || !p.station() || s.bodies().stream().noneMatch(o -> !o.landable() && !o.moon()), "stations prefer zones you cannot land in");
                     }
         }
     }
@@ -243,7 +205,7 @@ class GalaxyPlanTest
         assertSame(feature, galaxy.placeOfZone(feature.id()));
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void theSpaceWithersNestIsAtLeastThreeJumpsFromSolWheneverTheChartReachesThatFar()
     {
         for (long seed = 0; seed < 200; seed++)
@@ -252,7 +214,7 @@ class GalaxyPlanTest
             var nest = galaxy.features().stream().filter(f -> f.type() == GalaxyPlan.FeatureType.PULSAR || f.type() == GalaxyPlan.FeatureType.BLACK_HOLE).findFirst().orElseThrow();
             int farthest = galaxy.features().stream().mapToInt(f -> GalaxyPlan.jumps(galaxy, f)).max().orElse(0);
             int jumps = GalaxyPlan.jumps(galaxy, nest);
-            org.junit.jupiter.api.Assertions.assertTrue(jumps >= GalaxyPlan.NEST_JUMPS || jumps == farthest, "seed " + seed + ": the nest is " + jumps + " jumps from Sol, the farthest feature " + farthest);
+            Assertions.assertTrue(jumps >= GalaxyPlan.NEST_JUMPS || jumps == farthest, "seed " + seed + ": the nest is " + jumps + " jumps from Sol, the farthest feature " + farthest);
         }
     }
 }

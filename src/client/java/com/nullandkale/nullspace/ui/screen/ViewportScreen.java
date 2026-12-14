@@ -5,10 +5,19 @@ import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.ui.terminal.TerminalTheme;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.util.UUID;
+
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -26,12 +35,12 @@ public final class ViewportScreen extends Screen implements SceneScreen
     public ViewportScreen(ScenePackets.Frame frame)
     {
         super(Component.literal("Remote viewport"));
-        parent = net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof TerminalScreen t ? t : null;
+        parent = Minecraft.getInstance().gui.screen() instanceof TerminalScreen t ? t : null;
         this.frame = frame;
         this.selection = frame.scene().getIntOr("selection", 0);
     }
 
-    public boolean owns(java.util.UUID id)
+    public boolean owns(UUID id)
     {
         return frame.lease().equals(id);
     }
@@ -41,9 +50,9 @@ public final class ViewportScreen extends Screen implements SceneScreen
         return frame.scene().getStringOr("status", "");
     }
 
-    public net.minecraft.core.BlockPos sourcePosition()
+    public BlockPos sourcePosition()
     {
-        return net.minecraft.core.BlockPos.of(frame.scene().getLongOr("source", 0));
+        return BlockPos.of(frame.scene().getLongOr("source", 0));
     }
 
     public void update(ScenePackets.Frame next)
@@ -78,10 +87,10 @@ public final class ViewportScreen extends Screen implements SceneScreen
     {
         if (!frame.scene().getBooleanOr("fixedCamera", false))
         {
-            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("Previous camera"), b -> changeCamera(-1)).bounds(8, height - 24, 96, 18).build());
-            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("Next camera"), b -> changeCamera(1)).bounds(width - 104, height - 24, 96, 18).build());
+            addRenderableWidget(Button.builder(Component.literal("Previous camera"), b -> changeCamera(-1)).bounds(8, height - 24, 96, 18).build());
+            addRenderableWidget(Button.builder(Component.literal("Next camera"), b -> changeCamera(1)).bounds(width - 104, height - 24, 96, 18).build());
         }
-        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal(frame.scene().getBooleanOr("returnMachine", false) ? "Back" : "Close"), b -> onClose()).bounds(width - 62, 4, 54, 18).build());
+        addRenderableWidget(Button.builder(Component.literal(frame.scene().getBooleanOr("returnMachine", false) ? "Back" : "Close"), b -> onClose()).bounds(width - 62, 4, 54, 18).build());
         resizeViewport();
     }
 
@@ -154,17 +163,17 @@ public final class ViewportScreen extends Screen implements SceneScreen
                     changeCamera(1);
                 }
             }
-            case InputConstants.KEY_F2 -> net.minecraft.client.Screenshot.takeScreenshot(viewport.target, image ->
+            case InputConstants.KEY_F2 -> Screenshot.takeScreenshot(viewport.target, image ->
             {
                 try
                 {
                     var path = minecraft.gameDirectory.toPath().resolve("screenshots");
-                    java.nio.file.Files.createDirectories(path);
+                    Files.createDirectories(path);
                     image.writeToFile(path.resolve("viewport-" + System.currentTimeMillis() + ".png"));
                 }
-                catch (java.io.IOException e)
+                catch (IOException e)
                 {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
                 finally
                 {

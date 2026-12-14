@@ -5,17 +5,28 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.ControllerBlockEntity;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.gameplay.travel.UnresolvedJournals;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
@@ -42,13 +53,13 @@ public final class ShipIntegrity
     private record Index(long generation, int size, Map<String, Map<Long, List<CompoundTag>>> byChunk, Map<String, CompoundTag> byId)
     {}
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Index[]> INDEX = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("integrity-index", server -> new Index[1]));
+    private static final ServerSystem<Index[]> INDEX = ServerSystems.register(ServerSystem.holding("integrity-index", server -> new Index[1]));
 
     /** A chunk that loaded and is waiting to be checked. */
-    private record Loaded(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension, int x, int z)
+    private record Loaded(ResourceKey<Level> dimension, int x, int z)
     {}
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<java.util.Set<Loaded>> QUEUE = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("integrity-chunk-queue", server -> new java.util.LinkedHashSet<>()));
+    private static final ServerSystem<Set<Loaded>> QUEUE = ServerSystems.register(ServerSystem.holding("integrity-chunk-queue", server -> new LinkedHashSet<>()));
 
     public static void initialize()
     {
@@ -108,7 +119,7 @@ public final class ShipIntegrity
         return built;
     }
 
-    private static boolean isController(net.minecraft.world.level.block.state.BlockState state)
+    private static boolean isController(BlockState state)
     {
         return state.is(ModBlocks.COMPUTER) || state.is(ModBlocks.STATION_CORE);
     }
@@ -117,7 +128,7 @@ public final class ShipIntegrity
     {
         var server = level.getServer();
         // While a move or a recovery edits blocks, the store and the chunks are legitimately out of step.
-        if (com.nullandkale.nullspace.gameplay.travel.TravelService.worldMutation())
+        if (TravelService.worldMutation())
             return;
         var store = WorldStore.get(server);
         var index = index(server, store);
@@ -153,7 +164,7 @@ public final class ShipIntegrity
                 continue;
             var pos = entry.getKey();
             var record = index.byId().get(controller.ship);
-            if (record != null && TransferLocks.busy(server, record) || TransferLocks.areaBusy(level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(pos, pos)))
+            if (record != null && TransferLocks.busy(server, record) || TransferLocks.areaBusy(level, new HullScan.Bounds(pos, pos)))
                 continue;
             if (record == null)
                 flag(server, List.of(controller.ship), level, pos, "the controller at " + pos.toShortString() + " belongs to ship " + controller.ship + ", which the store does not record");
@@ -171,7 +182,7 @@ public final class ShipIntegrity
             var ship = (CompoundTag) tag;
             if (!ship.contains("controller") || ship.getStringOr("kind", "").equals("debris"))
                 continue;
-            var level = server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.Identifier.parse(ship.getStringOr("dimension", ""))));
+            var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(ship.getStringOr("dimension", ""))));
             var pos = BlockPos.of(ship.getLongOr("controller", 0));
             if (level == null || !level.hasChunkAt(pos) || !isController(level.getBlockState(pos)))
                 continue;
@@ -192,8 +203,8 @@ public final class ShipIntegrity
         NullSpace.LOGGER.error("Ships {} need attention: {}", shipIds, reason);
         UnresolvedJournals.put(server, new UnresolvedJournals.Entry(id, 0, CHECK, "controller", List.copyOf(shipIds), dimension, dimension, pos, pos, BlockPos.ZERO, UnresolvedJournals.State.SET_ASIDE, reason, server.getTickCount(), null));
         for (var player : server.getPlayerList().getPlayers())
-            if (player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
-                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Ships " + shipIds + " need attention: " + reason + ". Run /nullspace recovery list"));
+            if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                player.sendSystemMessage(Component.literal("Ships " + shipIds + " need attention: " + reason + ". Run /nullspace recovery list"));
     }
 
     /** A ship was registered or its controller changed: the controller now carries this ship's id, replacing any stale stamp. */
@@ -209,7 +220,7 @@ public final class ShipIntegrity
     /** An operator accepts the store as it is: the stale controller stamp is cleared, so the check passes. */
     public static void accept(MinecraftServer server, UnresolvedJournals.Entry entry)
     {
-        var level = server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.Identifier.parse(entry.sourceDimension())));
+        var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(entry.sourceDimension())));
         if (level != null && entry.min() != null && level.hasChunkAt(entry.min()) && level.getBlockEntity(entry.min()) instanceof ControllerBlockEntity controller && entry.ships().contains(controller.ship))
         {
             controller.ship = "";

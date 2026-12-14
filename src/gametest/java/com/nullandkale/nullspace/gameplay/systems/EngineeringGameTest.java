@@ -1,11 +1,17 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 import com.nullandkale.nullspace.model.air.SpatialAir;
+import com.nullandkale.nullspace.model.power.MachinePower;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestBlocks;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestPower;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 
@@ -13,9 +19,11 @@ import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /** Real native blocks, two independent viewers, durability boundaries and immediate grants. */
 public final class EngineeringGameTest
@@ -26,10 +34,10 @@ public final class EngineeringGameTest
     private static Fixture fixture(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
-        com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(0, 3, 1), Blocks.STONE.defaultBlockState());
-        com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(6, 3, 1), Blocks.STONE.defaultBlockState());
+        TestBlocks.set(level, base.offset(0, 3, 1), Blocks.STONE.defaultBlockState());
+        TestBlocks.set(level, base.offset(6, 3, 1), Blocks.STONE.defaultBlockState());
         for (int x : new int[]{1, 2, 4, 5})
             level.setBlock(base.offset(x, 3, 6), (switch (x)
             {
@@ -47,7 +55,7 @@ public final class EngineeringGameTest
         ship.putLong("controller", helm.asLong());
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
+        TestVessels.add(level.getServer(), ship);
         SystemsUpgrade.upgrade(level, ship);
         ShipSystems.stepNow(level, ship);
         return new Fixture(base, helm, ship);
@@ -60,8 +68,8 @@ public final class EngineeringGameTest
         var f = fixture(ctx);
         var before = f.ship.getCompoundOrEmpty("systems").copy();
         var bounds = WorldStore.bounds(f.ship);
-        var template = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
-        template.fillFromWorld(level, bounds.min(), new net.minecraft.core.Vec3i(bounds.max().getX() - bounds.min().getX() + 1, bounds.max().getY() - bounds.min().getY() + 1, bounds.max().getZ() - bounds.min().getZ() + 1), false, List.of());
+        var template = new StructureTemplate();
+        template.fillFromWorld(level, bounds.min(), new Vec3i(bounds.max().getX() - bounds.min().getX() + 1, bounds.max().getY() - bounds.min().getY() + 1, bounds.max().getZ() - bounds.min().getZ() + 1), false, List.of());
         TransferRecovery.place(level, template, bounds.min());
         ctx.assertTrue(f.ship.getCompoundOrEmpty("systems").equals(before), "Replaying an authoritative journal cannot delete device records, battery energy or stored" + " air");
         ShipSystems.revision(level, f.ship);
@@ -97,7 +105,7 @@ public final class EngineeringGameTest
             ctx.assertTrue(ComputerTerminal.reading(p, f.controller).startsWith("ROOMS") && ComputerTerminal.reading(other, f.controller).startsWith("DEVICES"), "Each viewer must retain their own live page");
             WorldStore.writeObserver = observer;
             // A blackout: the batteries emptied, then the supply switched off from the console.
-            com.nullandkale.nullspace.testing.TestPower.blackout(f.ship);
+            TestPower.blackout(f.ship);
             SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "supply off");
             ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.CONTROLS) == 0, "Switching the supply off must update grants immediately");
             SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "room here");
@@ -107,7 +115,7 @@ public final class EngineeringGameTest
             {
                 SystemsConsole.action(p, f.controller, ComputerTerminal.Action.CONFIGURE, "supply on");
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -123,7 +131,7 @@ public final class EngineeringGameTest
             {
                 ComputerTerminal.authorize(p, new TerminalPackets.Request(session.session(), ComputerTerminal.Action.CONFIGURE, "supply off", "", revision));
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }
@@ -154,7 +162,7 @@ public final class EngineeringGameTest
             var state = f.ship.getCompoundOrEmpty("systems");
             var battery = state.getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:battery")).findFirst().orElseThrow();
             battery.putInt("energy", 100);
-            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS) == com.nullandkale.nullspace.model.power.MachinePower.Kind.WEAPONS.normal, "The physical weapon may draw its own level with nothing set at the helm: " + ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS));
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS) == MachinePower.Kind.WEAPONS.normal, "The physical weapon may draw its own level with nothing set at the helm: " + ShipSystems.power(level, f.ship, PowerBus.System.WEAPONS));
             int energy = battery.getIntOr("energy", 0);
             for (int i = 0; i < 40; i++)
                 for (var system : PowerBus.System.values())
@@ -163,7 +171,7 @@ public final class EngineeringGameTest
             EquipmentPanel.equipmentAction(p, f.base.offset(4, 3, 6), ComputerTerminal.Action.DEVICE_DISABLE);
             ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == 0, "A switched-off Air Supply is given nothing");
             EquipmentPanel.equipmentAction(p, f.base.offset(4, 3, 6), ComputerTerminal.Action.DEVICE_ENABLE);
-            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == com.nullandkale.nullspace.model.power.MachinePower.Kind.AIR.normal, "The re-enabled Air Supply runs at its own normal level: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
+            ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == MachinePower.Kind.AIR.normal, "The re-enabled Air Supply runs at its own normal level: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
             EquipmentPanel.allocatePower(p, f.base.offset(4, 3, 6), 8);
             ctx.assertTrue(ShipSystems.power(level, f.ship, PowerBus.System.AIR) == SpatialAir.MAX_SUPPLY_POWER, "The re-enabled Air Supply overclocks to its 8-power cap once it is set to 8: " + ShipSystems.power(level, f.ship, PowerBus.System.AIR));
             EquipmentPanel.equipmentAction(p, f.base.offset(1, 3, 6), ComputerTerminal.Action.DEVICE_DISABLE);

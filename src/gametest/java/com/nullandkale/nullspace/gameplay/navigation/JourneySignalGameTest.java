@@ -6,6 +6,7 @@ import com.nullandkale.nullspace.content.entity.Stowaways;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.JourneyPlan;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
 import com.nullandkale.nullspace.worldgen.encounters.SiteThreats;
@@ -16,6 +17,9 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
@@ -63,7 +67,7 @@ public final class JourneySignalGameTest
         ship.putInt("depth", 8);
         ship.putInt("height", 6);
         ship.putBoolean("salvage", true);
-        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
+        TestVessels.add(server, ship);
         for (int x = 0; x < 8; x++)
             for (int y = 0; y < 6; y++)
                 for (int z = 0; z < 8; z++)
@@ -125,8 +129,8 @@ public final class JourneySignalGameTest
         journey.putString("corridor", liveCorridor);
         traveller.put("journey", journey);
         var visitor = record(SPACE, visited);
-        com.nullandkale.nullspace.testing.TestVessels.add(store, traveller);
-        com.nullandkale.nullspace.testing.TestVessels.add(store, visitor);
+        TestVessels.add(store, traveller);
+        TestVessels.add(store, visitor);
         try
         {
             EncounterSites.vanish(server);
@@ -139,7 +143,7 @@ public final class JourneySignalGameTest
         }
         finally
         {
-            com.nullandkale.nullspace.testing.TestVessels.removeIf(store, t -> vessels.containsValue(t) || t == traveller || t == visitor);
+            TestVessels.removeIf(store, t -> vessels.containsValue(t) || t == traveller || t == visitor);
             for (var id : List.of(faded, followed, visited, claimed, oldCorridor, liveCorridor))
             {
                 store.section("encounters").remove(id);
@@ -159,7 +163,7 @@ public final class JourneySignalGameTest
         var base = new BlockPos(1_960_000, 96, 1_960_000);
         var safeBase = new BlockPos(1_960_064, 96, 1_960_000);
         for (var b : List.of(base, safeBase))
-            com.nullandkale.nullspace.testing.TestWaits.hold(ctx, space, b.getX() >> 4, b.getZ() >> 4);
+            TestWaits.hold(ctx, space, b.getX() >> 4, b.getZ() >> 4);
         var far = site(ctx, "e_threat_far", base);
         far.putInt("encounterDanger", 3);
         var home = site(ctx, "e_threat_home", safeBase);
@@ -216,7 +220,7 @@ public final class JourneySignalGameTest
         for (int d = 0; d < 2; d++)
             for (int i = 0; i < 300; i++)
             {
-                var mob = SiteThreats.crew(space, i % 2 == 0 ? net.minecraft.world.entity.EntityTypes.ZOMBIE : net.minecraft.world.entity.EntityTypes.SKELETON, SiteThreats.difficulty(dangers[d], d == 1 ? SiteThreats.FULL_HEAT : 0));
+                var mob = SiteThreats.crew(space, i % 2 == 0 ? EntityTypes.ZOMBIE : EntityTypes.SKELETON, SiteThreats.difficulty(dangers[d], d == 1 ? SiteThreats.FULL_HEAT : 0));
                 ctx.assertTrue(mob.getCustomName() == null && !mob.isBaby() && !mob.isPassenger() && !mob.isVehicle(), "Crew carry no tag and are never a baby or a jockey");
                 if (mob instanceof Zombie zombie)
                     ctx.assertTrue(!zombie.canBreakDoors(), "Crew never break doors, which would vent the rooms");
@@ -242,7 +246,7 @@ public final class JourneySignalGameTest
         var space = server.getLevel(TravelService.SPACE);
         var store = WorldStore.get(server);
         var base = new BlockPos(1_960_192, 96, 1_960_000);
-        com.nullandkale.nullspace.testing.TestWaits.hold(ctx, space, base.getX() >> 4, base.getZ() >> 4);
+        TestWaits.hold(ctx, space, base.getX() >> 4, base.getZ() >> 4);
         var ship = site(ctx, "e_threat_pests", base);
         ship.putInt("encounterDanger", 3);
         var spawned = new ArrayList<>(SiteThreats.populate(space, ship));
@@ -252,8 +256,8 @@ public final class JourneySignalGameTest
             ctx.assertTrue(pests.size() == SiteThreats.pests(3) && SiteThreats.pests(3) == 3 && SiteThreats.pests(1) == 1 && SiteThreats.pests(0) == 0, "Danger 3 has three pests: " + pests.size());
             var allowed = Set.of(Stowaways.PALE_SPIDER, Stowaways.PALE_CAVE_SPIDER, Stowaways.PALE_SILVERFISH, Stowaways.GHOST_CREEPER, Stowaways.VIOLET_SLIME, Stowaways.VIOLET_BLAZE);
             ctx.assertTrue(pests.stream().allMatch(m -> allowed.contains(m.getType())), "Pests are only the stowaways");
-            var random = net.minecraft.util.RandomSource.create(7);
-            var seen = new HashSet<net.minecraft.world.entity.EntityType<?>>();
+            var random = RandomSource.create(7);
+            var seen = new HashSet<EntityType<?>>();
             for (int i = 0; i < 300; i++)
             {
                 ctx.assertTrue(SiteThreats.pest(1, random) != Stowaways.GHOST_CREEPER && SiteThreats.pest(2, random) != Stowaways.VIOLET_SLIME && SiteThreats.pest(2, random) != Stowaways.VIOLET_BLAZE, "No creeper below danger 2, and the violet pair only at danger 3");
@@ -264,7 +268,7 @@ public final class JourneySignalGameTest
         finally
         {
             spawned.forEach(Mob::discard);
-            com.nullandkale.nullspace.testing.TestVessels.remove(store, ship);
+            TestVessels.remove(store, ship);
             clear(ctx, base);
         }
         ctx.succeed();
@@ -277,7 +281,7 @@ public final class JourneySignalGameTest
         var space = server.getLevel(TravelService.SPACE);
         var store = WorldStore.get(server);
         var base = new BlockPos(1_960_128, 96, 1_960_000);
-        com.nullandkale.nullspace.testing.TestWaits.hold(ctx, space, base.getX() >> 4, base.getZ() >> 4);
+        TestWaits.hold(ctx, space, base.getX() >> 4, base.getZ() >> 4);
         var ship = site(ctx, "e_threat_wait", base);
         ship.putInt("encounterDanger", 2);
         var spawned = new ArrayList<>(SiteThreats.populate(space, ship));
@@ -305,7 +309,7 @@ public final class JourneySignalGameTest
         finally
         {
             spawned.forEach(Mob::discard);
-            com.nullandkale.nullspace.testing.TestVessels.remove(store, ship);
+            TestVessels.remove(store, ship);
             clear(ctx, base);
         }
         ctx.succeed();
@@ -314,8 +318,8 @@ public final class JourneySignalGameTest
     private static void finish(GameTestHelper ctx, WorldStore store, CompoundTag far, CompoundTag home, BlockPos base, BlockPos safeBase, List<Mob> spawned)
     {
         spawned.forEach(Mob::discard);
-        com.nullandkale.nullspace.testing.TestVessels.remove(store, far);
-        com.nullandkale.nullspace.testing.TestVessels.remove(store, home);
+        TestVessels.remove(store, far);
+        TestVessels.remove(store, home);
         clear(ctx, base);
         clear(ctx, safeBase);
     }

@@ -5,13 +5,17 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.station.StationClientGameTest;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -45,9 +49,9 @@ public final class CourseClientGameTest implements FabricClientGameTest
                 {
                     registered = PadComputers.register(level, computer, new PadScanner.Pad(128, 159, 100, 0, 31), "Course Home");
                 }
-                catch (java.io.IOException e)
+                catch (IOException e)
                 {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
                 if (!registered.startsWith("Registered"))
                     throw new AssertionError(registered);
@@ -57,7 +61,7 @@ public final class CourseClientGameTest implements FabricClientGameTest
                 vessels[1] = StationGameTest.fixture(space, false);
                 vessels[1].putString("localSpace", "sol_luna");
                 vessels[1].putString("home", "Course Outpost");
-                com.nullandkale.nullspace.testing.TestPlaces.sceneXZ(vessels[1], -320, -280);
+                TestPlaces.sceneXZ(vessels[1], -320, -280);
                 var p = world.getConnection().getServerPlayer();
                 var at = StationGameTest.boardingPoint(level, vessels[0]);
                 p.teleportTo(level, at.x, at.y, at.z, Set.of(), 0, 0, true);
@@ -83,7 +87,7 @@ public final class CourseClientGameTest implements FabricClientGameTest
                 return ship.getCompoundOrEmpty("course").getStringOr("state", "").equals("ARRIVED");
             });
             // The course arrives once the hull has joined the berth; the crew's arrival behind the loading screen finishes before the helm opens.
-            com.nullandkale.nullspace.gameplay.station.StationClientGameTest.docked(c, world, id[0]);
+            StationClientGameTest.docked(c, world, id[0]);
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();

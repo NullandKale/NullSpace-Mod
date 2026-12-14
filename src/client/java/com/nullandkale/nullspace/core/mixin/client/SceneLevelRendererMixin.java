@@ -1,11 +1,18 @@
 package com.nullandkale.nullspace.core.mixin.client;
 
+import com.nullandkale.nullspace.render.effects.AirViewRenderer;
+import com.nullandkale.nullspace.render.effects.DroneTripRenderer;
 import com.nullandkale.nullspace.render.effects.PreviewRenderer;
 import com.nullandkale.nullspace.render.scene.SpaceSceneRenderer;
 
+import java.util.function.Predicate;
+
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.phys.AABB;
 
 import com.mojang.renderpearl.api.commands.RenderPass;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,12 +27,12 @@ public abstract class SceneLevelRendererMixin
     {
         var renderer = (LevelRenderer) (Object) this;
         PreviewRenderer.draw(renderer);
-        com.nullandkale.nullspace.render.effects.AirViewRenderer.draw(renderer);
-        com.nullandkale.nullspace.render.effects.DroneTripRenderer.draw(renderer);
-        java.util.function.Predicate<net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection> hidden = section ->
+        AirViewRenderer.draw(renderer);
+        DroneTripRenderer.draw(renderer);
+        Predicate<SectionRenderDispatcher.RenderSection> hidden = section ->
         {
-            var p = net.minecraft.core.SectionPos.of(section.getSectionNode()).origin();
-            return !SpaceSceneRenderer.physicalVisible(new net.minecraft.world.phys.AABB(p.getX(), p.getY(), p.getZ(), p.getX() + 16, p.getY() + 16, p.getZ() + 16));
+            var p = SectionPos.of(section.getSectionNode()).origin();
+            return !SpaceSceneRenderer.physicalVisible(new AABB(p.getX(), p.getY(), p.getZ(), p.getX() + 16, p.getY() + 16, p.getZ() + 16));
         };
         renderer.visibleSections().removeIf(hidden);
         renderer.nearbyVisibleSections().removeIf(hidden);

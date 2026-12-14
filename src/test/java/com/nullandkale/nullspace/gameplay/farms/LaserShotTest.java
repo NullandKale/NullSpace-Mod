@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The bounds of a Mining Laser's shot (docs/development/0.10.0-build-plan.md#performance): what one shot may read, and the chunks its ticket holds. */
+/** The bounds of a Mining Laser's shot (docs/history/0.10.0-build-plan.md#performance): what one shot may read, and the chunks its ticket holds. */
 class LaserShotTest
 {
     @Test

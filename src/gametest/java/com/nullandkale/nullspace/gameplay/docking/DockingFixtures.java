@@ -14,6 +14,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Docking states a test starts from, made by the game's own code with only the flight skipped: a step of a long test that needs a docked ship gets one even
@@ -38,6 +40,12 @@ public final class DockingFixtures
      */
     public static Optional<Operation> atBerth(MinecraftServer server, ServerPlayer pilot, String ship, String station, BlockPos port)
     {
+        return atBerth(server, pilot, ship, station, port, 2);
+    }
+
+    /** As {@link #atBerth(MinecraftServer, ServerPlayer, String, String, BlockPos)}, gliding in from {@code out} blocks out along the port's normal. */
+    public static Optional<Operation> atBerth(MinecraftServer server, ServerPlayer pilot, String ship, String station, BlockPos port, double out)
+    {
         if (docked(server, ship, station))
             return Optional.empty();
         var own = DockingService.find(server, ship);
@@ -46,7 +54,7 @@ public final class DockingFixtures
             DockingManeuver.release(server, own, "Test fixture: docking again from the berth");
         var level = server.getLevel(TravelService.SPACE);
         var helm = WorldStore.pos(own, "controller");
-        var front = helm.relative(level.getBlockState(helm).getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING));
+        var front = helm.relative(level.getBlockState(helm).getValue(HorizontalDirectionalBlock.FACING));
         pilot.teleportTo(level, front.getX() + .5, front.getY(), front.getZ() + .5, Set.of(), 0, 0, true);
         var ready = DockingManeuver.request(pilot, own, station, port.subtract(WorldStore.pos(host, "base")));
         if (!ready.ready())
@@ -57,7 +65,7 @@ public final class DockingFixtures
         var goal = DockingManeuver.matingPose(own, source, host, target, d.getDoubleOr("gap", .05));
         var hostPose = SceneService.pose(host);
         var normal = hostPose.toUniverse(DockingMotion.normal(target.facing())).subtract(hostPose.position());
-        SceneService.setPose(own, new ScenePose(goal.position().add(normal.scale(2)), goal.orientation()));
+        SceneService.setPose(own, new ScenePose(goal.position().add(normal.scale(out)), goal.orientation()));
         stage(d, "CONNECTING");
         return DockingManeuver.begin(server, own);
     }
@@ -73,7 +81,7 @@ public final class DockingFixtures
     }
 
     /** Puts {@code player} aboard {@code vessel} as its crew, at {@code at}, with {@code home} as the ship they return to: as a boarding leaves them. */
-    public static void aboard(ServerPlayer player, CompoundTag home, CompoundTag vessel, net.minecraft.world.phys.Vec3 at)
+    public static void aboard(ServerPlayer player, CompoundTag home, CompoundTag vessel, Vec3 at)
     {
         player.closeContainer();
         Boarding.crew(player, home, vessel, false);

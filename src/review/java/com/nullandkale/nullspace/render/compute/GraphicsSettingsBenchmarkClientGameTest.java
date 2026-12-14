@@ -7,6 +7,9 @@ import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -226,9 +229,9 @@ public final class GraphicsSettingsBenchmarkClientGameTest implements FabricClie
                         bases.add(base);
                         ratios.add(value / base);
                     }
-                    java.util.Collections.sort(values);
-                    java.util.Collections.sort(bases);
-                    java.util.Collections.sort(ratios);
+                    Collections.sort(values);
+                    Collections.sort(bases);
+                    Collections.sort(ratios);
                     results.add(new Result(test.group, test.label, isSky ? "planet sky" : "space", width, values.get(REPEATS / 2), bases.get(REPEATS / 2), ratios.get(REPEATS / 2), ratios.getFirst(), ratios.getLast()));
                 }
             }
@@ -262,12 +265,12 @@ public final class GraphicsSettingsBenchmarkClientGameTest implements FabricClie
                 try
                 {
                     var dir = mc.gameDirectory.toPath();
-                    java.nio.file.Files.writeString(dir.resolve("graphics-settings-benchmark.json"), new GsonBuilder().setPrettyPrinting().create().toJson(report));
-                    java.nio.file.Files.writeString(dir.resolve("graphics-settings-benchmark.tsv"), tsv.toString());
+                    Files.writeString(dir.resolve("graphics-settings-benchmark.json"), new GsonBuilder().setPrettyPrinting().create().toJson(report));
+                    Files.writeString(dir.resolve("graphics-settings-benchmark.tsv"), tsv.toString());
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
                 System.out.println("GFXBENCH report written: " + results.size() + " measurements on " + machine[0]);
             });

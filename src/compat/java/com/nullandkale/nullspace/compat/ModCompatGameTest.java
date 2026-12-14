@@ -1,27 +1,47 @@
 package com.nullandkale.nullspace.compat;
 
+import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.travel.EntityTravelGameTest;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.TestVessels;
+import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.ProblemReporter;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.entity.vehicle.boat.Boat;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraft.world.level.storage.TagValueOutput;
+
+import com.google.gson.JsonParser;
 
 /**
  * Does the ship still travel when another mod's content is aboard? Registry driven, so a new mod needs no
@@ -35,7 +55,7 @@ import net.minecraft.world.level.storage.TagValueOutput;
 public final class ModCompatGameTest
 {
     /** Establish the landing orientation before selecting world coordinates for mod fixtures. */
-    static java.util.function.Supplier<EntityTravelGameTest.Bed> bed(GameTestHelper ctx, int slot)
+    static Supplier<EntityTravelGameTest.Bed> bed(GameTestHelper ctx, int slot)
     {
         var make = EntityTravelGameTest.catalogBed(ctx, slot, "rivet_ranger");
         return () ->
@@ -81,15 +101,15 @@ public final class ModCompatGameTest
             var accepted = new HashSet<String>();
             if (in == null)
                 return accepted;
-            var root = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            var root = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
             if (root.has(category))
                 for (var element : root.getAsJsonArray(category))
                     accepted.add(element.getAsString());
             return accepted;
         }
-        catch (java.io.IOException failure)
+        catch (IOException failure)
         {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
     }
 
@@ -107,9 +127,9 @@ public final class ModCompatGameTest
         unexpected.forEach((id, why) -> report.add("  " + id + ": " + why));
         try
         {
-            Files.writeString(java.nio.file.Path.of("compat-" + name + ".txt"), String.join("\n", report) + "\n");
+            Files.writeString(Path.of("compat-" + name + ".txt"), String.join("\n", report) + "\n");
         }
-        catch (java.io.IOException ignored)
+        catch (IOException ignored)
         {
         }
         System.out.println("MOD COMPAT " + name + "\n" + String.join("\n", report));
@@ -147,14 +167,14 @@ public final class ModCompatGameTest
      * (assigning an id, registering with a network). Beds and the like place a second block, so they are put down raw.
      * Returns what went wrong, or null.
      */
-    static String place(ServerLevel level, BlockPos pos, BlockState state, net.minecraft.server.level.ServerPlayer player)
+    static String place(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player)
     {
         level.setBlock(pos, state, 18);
-        if (!state.hasBlockEntity() || state.getBlock() instanceof net.minecraft.world.level.block.BedBlock)
+        if (!state.hasBlockEntity() || state.getBlock() instanceof BedBlock)
             return null;
         try
         {
-            state.getBlock().setPlacedBy(level, pos, state, player, new net.minecraft.world.item.ItemStack(state.getBlock()));
+            state.getBlock().setPlacedBy(level, pos, state, player, new ItemStack(state.getBlock()));
         }
         catch (RuntimeException failure)
         {
@@ -175,7 +195,7 @@ public final class ModCompatGameTest
             throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
         var make = bed(ctx, 40);
-        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
@@ -220,7 +240,7 @@ public final class ModCompatGameTest
                 tested++;
                 if (!type.canSerialize())
                     anomalies.put(id, "NOT SAVED: the mod marks this type no-save, so it cannot be carried");
-                if (entity instanceof net.minecraft.world.entity.vehicle.ContainerEntity cargo)
+                if (entity instanceof ContainerEntity cargo)
                     ContainerFill.fill(cargo, level, spaces);
                 if (entity instanceof Boat boat && next < cells.size())
                 {
@@ -241,10 +261,10 @@ public final class ModCompatGameTest
                     anomalies.put(problem.length() > 90 ? problem.substring(0, 90) : problem, problem);
             }
             for (var entity : HullEntitiesProxy.inShip(bed))
-                if (!(entity instanceof net.minecraft.server.level.ServerPlayer))
+                if (!(entity instanceof ServerPlayer))
                     entity.discard();
             level.getServer().getPlayerList().remove(bed.player());
-            com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+            TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
             conclude(ctx, "entities", notes, anomalies);
         });
     }
@@ -270,14 +290,14 @@ public final class ModCompatGameTest
     /** Anything that a ship has no way to treat as an ordinary block. */
     static boolean interesting(BlockState state)
     {
-        return state.hasBlockEntity() || state.getBlock() instanceof EntityBlock || !state.getFluidState().isEmpty() || state.isRandomlyTicking() || state.getBlock() instanceof net.minecraft.world.level.block.FallingBlock || state.getProperties().stream().anyMatch(p -> p.getName().equals("half") || p.getName().equals("part") || p.getName().equals("waterlogged") || p.getName().equals("distance") || p.getName().equals("persistent"));
+        return state.hasBlockEntity() || state.getBlock() instanceof EntityBlock || !state.getFluidState().isEmpty() || state.isRandomlyTicking() || state.getBlock() instanceof FallingBlock || state.getProperties().stream().anyMatch(p -> p.getName().equals("half") || p.getName().equals("part") || p.getName().equals("waterlogged") || p.getName().equals("distance") || p.getName().equals("persistent"));
     }
 
     /** A closed two-block-high cell also holds the upper half of a modded block. */
     static List<BlockPos> cage(BlockPos center)
     {
         var walls = new ArrayList<BlockPos>(List.of(center.below(), center.above(2)));
-        for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL)
+        for (var direction : Direction.Plane.HORIZONTAL)
             for (int y = -1; y <= 2; y++)
                 walls.add(center.relative(direction).above(y));
         return walls;
@@ -315,7 +335,7 @@ public final class ModCompatGameTest
                     {
                         originals.put(at, level.getBlockState(at));
                         changed.add(at);
-                        level.setBlock(at, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 18);
+                        level.setBlock(at, Blocks.STONE.defaultBlockState(), 18);
                     }
                 try
                 {
@@ -327,11 +347,11 @@ public final class ModCompatGameTest
                     {
                         // Plants and fluids cannot be structural supports for
                         // the cage. Its roof and sides must travel without one.
-                        level.setBlock(candidate, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
-                        level.setBlock(candidate.above(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18);
+                        level.setBlock(candidate, Blocks.AIR.defaultBlockState(), 18);
+                        level.setBlock(candidate.above(), Blocks.AIR.defaultBlockState(), 18);
                         ShipService.preflight(level, bed.helm());
-                        level.setBlock(candidate, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 18);
-                        level.setBlock(candidate.above(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 18);
+                        level.setBlock(candidate, Blocks.STONE.defaultBlockState(), 18);
+                        level.setBlock(candidate.above(), Blocks.STONE.defaultBlockState(), 18);
                     }
                     spare.add(candidate);
                 }
@@ -355,7 +375,7 @@ public final class ModCompatGameTest
     {
         Placed(BlockPos cell, BlockState state)
         {
-            this(cell, state, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+            this(cell, state, Blocks.AIR.defaultBlockState());
         }
     }
 
@@ -369,7 +389,7 @@ public final class ModCompatGameTest
             throw new IllegalStateException("The selected compatibility test has no loaded mod fixture");
         }
         var make = bed(ctx, 50);
-        com.nullandkale.nullspace.testing.TestWaits.loaded(ctx, () ->
+        TestWaits.loaded(ctx, () ->
         {
             var bed = make.get();
             var level = bed.level();
@@ -390,7 +410,7 @@ public final class ModCompatGameTest
                     continue;
                 blocks++;
                 // A door means nothing without its frame, so doors are swapped into the ship's real doorways below.
-                if (block instanceof net.minecraft.world.level.block.DoorBlock)
+                if (block instanceof DoorBlock)
                 {
                     doors.add(block.defaultBlockState());
                     continue;
@@ -417,7 +437,7 @@ public final class ModCompatGameTest
             notes.add(batches + " batches, " + doors.size() + " door types swapped into doorways");
             runDoors(ctx, bed, doors, anomalies);
             level.getServer().getPlayerList().remove(bed.player());
-            com.nullandkale.nullspace.testing.TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
+            TestVessels.removeIf(level.getServer(), t -> ((CompoundTag) t).getStringOr("id", "").equals(bed.shipId()));
             conclude(ctx, "blocks", notes, anomalies);
         });
     }
@@ -431,7 +451,7 @@ public final class ModCompatGameTest
         for (var at : BlockPos.betweenClosed(scan.bounds().min(), scan.bounds().max()))
         {
             var state = level.getBlockState(at);
-            if (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock && state.getValue(net.minecraft.world.level.block.DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER && !level.getBlockState(at.below()).is(com.nullandkale.nullspace.content.ModBlocks.DOCKING_BASE))
+            if (state.getBlock() instanceof DoorBlock && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER && !level.getBlockState(at.below()).is(ModBlocks.DOCKING_BASE))
                 slots.add(at.immutable());
         }
         if (doors.isEmpty())
@@ -445,9 +465,9 @@ public final class ModCompatGameTest
                 var slot = slots.get(i);
                 var old = level.getBlockState(slot);
                 var modded = doors.get(offset + i);
-                var lower = modded.setValue(net.minecraft.world.level.block.DoorBlock.FACING, old.getValue(net.minecraft.world.level.block.DoorBlock.FACING)).setValue(net.minecraft.world.level.block.DoorBlock.HINGE, old.getValue(net.minecraft.world.level.block.DoorBlock.HINGE)).setValue(net.minecraft.world.level.block.DoorBlock.OPEN, false);
-                batch.add(new Placed(slot, lower.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER), old));
-                batch.add(new Placed(slot.above(), lower.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), level.getBlockState(slot.above())));
+                var lower = modded.setValue(DoorBlock.FACING, old.getValue(DoorBlock.FACING)).setValue(DoorBlock.HINGE, old.getValue(DoorBlock.HINGE)).setValue(DoorBlock.OPEN, false);
+                batch.add(new Placed(slot, lower.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), old));
+                batch.add(new Placed(slot.above(), lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), level.getBlockState(slot.above())));
             }
             runBatch(ctx, bed, batch, anomalies);
         }
@@ -472,7 +492,7 @@ public final class ModCompatGameTest
         runBatch(ctx, bed, batch, anomalies, null);
     }
 
-    static void runBatch(GameTestHelper ctx, EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies, java.util.function.Consumer<List<Placed>> afterPlace)
+    static void runBatch(GameTestHelper ctx, EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies, Consumer<List<Placed>> afterPlace)
     {
         try
         {
@@ -485,7 +505,7 @@ public final class ModCompatGameTest
         }
     }
 
-    private static void runBatchChecked(GameTestHelper ctx, EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies, java.util.function.Consumer<List<Placed>> afterPlace)
+    private static void runBatchChecked(GameTestHelper ctx, EntityTravelGameTest.Bed bed, List<Placed> batch, Map<String, String> anomalies, Consumer<List<Placed>> afterPlace)
     {
         var level = bed.level();
         var space = bed.space();
@@ -585,7 +605,7 @@ public final class ModCompatGameTest
     {
         static List<Entity> inShip(EntityTravelGameTest.Bed bed)
         {
-            return com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBounds(bed.level(), WorldStore.bounds(bed.ship()));
+            return HullEntities.inBounds(bed.level(), WorldStore.bounds(bed.ship()));
         }
     }
 }

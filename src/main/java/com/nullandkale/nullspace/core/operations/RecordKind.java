@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
 
 import java.util.List;
+import java.util.Optional;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -45,12 +46,12 @@ public abstract class RecordKind extends OperationKind<String>
     }
 
     /** Starts the operation for a record that holds this work, or returns the one already running; none if the record holds no such work. */
-    public final java.util.Optional<Operation> begin(MinecraftServer server, CompoundTag record)
+    public final Optional<Operation> begin(MinecraftServer server, CompoundTag record)
     {
         if (record == null || !active(record))
-            return java.util.Optional.empty();
+            return Optional.empty();
         String id = record.getStringOr("id", "");
-        return java.util.Optional.of(Operations.start(server, this, id, id));
+        return Optional.of(Operations.start(server, this, id, id));
     }
 
     @Override

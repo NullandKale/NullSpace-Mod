@@ -1,14 +1,16 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan.*;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.model.optics.AtmosphereProfile;
 import com.nullandkale.nullspace.model.space.SpaceDefinition;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 
@@ -29,7 +31,7 @@ public final class StarSystems
     {}
 
     /** The decoded galaxy chart of a server, kept while its saved document is the same one (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Catalog[]> CACHE = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("star-systems", server -> new Catalog[1]));
+    private static final ServerSystem<Catalog[]> CACHE = ServerSystems.register(ServerSystem.holding("star-systems", server -> new Catalog[1]));
 
     public static void initialize()
     {
@@ -68,13 +70,7 @@ public final class StarSystems
             return cached;
         if (document.getIntOr("version", 0) != GalaxyPlan.VERSION)
             throw new IllegalStateException("Unsupported saved galaxy chart version");
-        var decoded = decode(document);
-        var galaxy = GalaxyPlan.repairMissingLandings(decoded);
-        if (galaxy != decoded)
-        {
-            document.merge(encode(galaxy));
-            store.requestSave();
-        }
+        var galaxy = decode(document);
         cached = new Catalog(document, galaxy, destinations(galaxy));
         holder[0] = cached;
         return cached;
@@ -374,7 +370,7 @@ public final class StarSystems
                     atmospheres++;
                 String id = "nullspace:" + b.id();
                 double thickness = air ? (b.type() == BodyType.GAS_GIANT ? .08 : .04) : 0;
-                bodies.add(new SpaceDefinition.Body(id, b.moon() ? 2 : 1, position(system, b).add(offset), Vec3.ZERO, b.radius(), b.color(), 0, 0, b.seed(), thickness, new Vec3(0, 1, 0), .0005, air && toxic ? com.nullandkale.nullspace.model.optics.AtmosphereProfile.toxic(b.radius(), thickness) : null));
+                bodies.add(new SpaceDefinition.Body(id, b.moon() ? 2 : 1, position(system, b).add(offset), Vec3.ZERO, b.radius(), b.color(), 0, 0, b.seed(), thickness, new Vec3(0, 1, 0), .0005, air && toxic ? AtmosphereProfile.toxic(b.radius(), thickness) : null));
                 names.put(id, b.name());
             }
             scenery(system, zone, rng, bodies, volumes, fields, names);

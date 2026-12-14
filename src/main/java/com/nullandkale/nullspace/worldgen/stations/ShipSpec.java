@@ -3,18 +3,19 @@ package com.nullandkale.nullspace.worldgen.stations;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Role;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
  * Everything that decides a planned ship: the same spec always builds the same ship. Size is the
  * ship's scale (how many decks it stands on); every size has large rooms and small rooms.
  */
-public record ShipSpec(Maker maker, Size size, Role role, long seed, java.util.List<StationPlan.Use> rooms)
+public record ShipSpec(Maker maker, Size size, Role role, long seed, List<StationPlan.Use> rooms)
 {
     /** A ship whose rooms the planner draws from its role. */
     public ShipSpec(Maker maker, Size size, Role role, long seed)
     {
-        this(maker, size, role, seed, java.util.List.of());
+        this(maker, size, role, seed, List.of());
     }
 
     public enum Size

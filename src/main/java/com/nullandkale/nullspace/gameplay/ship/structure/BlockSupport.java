@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.ship.structure;
 import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
 
 import java.util.*;
+import java.util.function.UnaryOperator;
 
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -115,7 +116,7 @@ public final class BlockSupport
         return destinationTemplate(original, captured, p -> p.offset(delta));
     }
 
-    public static CompoundTag destinationTemplate(CompoundTag original, Set<BlockPos> captured, java.util.function.UnaryOperator<BlockPos> move)
+    public static CompoundTag destinationTemplate(CompoundTag original, Set<BlockPos> captured, UnaryOperator<BlockPos> move)
     {
         var copy = original.copy();
         for (var entry : copy.getListOrEmpty("blocks"))
@@ -142,7 +143,7 @@ public final class BlockSupport
         return copy;
     }
 
-    private static void flower(CompoundTag tag, Set<BlockPos> captured, java.util.function.UnaryOperator<BlockPos> move)
+    private static void flower(CompoundTag tag, Set<BlockPos> captured, UnaryOperator<BlockPos> move)
     {
         tag.read("flower_pos", BlockPos.CODEC).ifPresent(pos ->
         {

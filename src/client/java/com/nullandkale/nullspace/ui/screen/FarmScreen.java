@@ -3,6 +3,8 @@ package com.nullandkale.nullspace.ui.screen;
 import com.nullandkale.nullspace.gameplay.farms.FarmMenu;
 import com.nullandkale.nullspace.gameplay.farms.FarmStop;
 
+import java.util.List;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -58,7 +60,7 @@ public final class FarmScreen extends AbstractContainerScreen<FarmMenu>
         g.nextStratum();
         super.extractRenderState(g, mx, my, delta);
         if (keep.isHovered())
-            g.setComponentTooltipForNextFrame(font, java.util.List.of(Component.literal("Keeps this machine running while nobody is near"), Component.literal("Your loaded machines: " + menu.data(FarmMenu.MINE) + " of " + menu.data(FarmMenu.LIMIT))), mx, my);
+            g.setComponentTooltipForNextFrame(font, List.of(Component.literal("Keeps this machine running while nobody is near"), Component.literal("Your loaded machines: " + menu.data(FarmMenu.MINE) + " of " + menu.data(FarmMenu.LIMIT))), mx, my);
     }
 
     @Override
@@ -74,7 +76,7 @@ public final class FarmScreen extends AbstractContainerScreen<FarmMenu>
             y += 10;
         }
         int kind = menu.data(FarmMenu.KIND), first = menu.data(FarmMenu.FIRST), second = menu.data(FarmMenu.SECOND);
-        if (kind == FarmMenu.SCOOP)
+        if (kind == FarmMenu.DRONE_BAY)
         {
             // The Drone Bay draws ship power, so its readings are the drones out and the room left for what the rocks hold.
             g.text(font, "Drones out: " + first, 8, 40, 0xffdddddd, false);

@@ -40,10 +40,10 @@ public final class StoreSlots
     {}
 
     /**
-     * The store as found on disk. {@code slot} is where the loaded copy lives, or null when the store came from the
-     * old single file or is new. {@code olderNumber} is the other readable copy's number, or -1 when there is none.
+     * The store as found on disk. {@code slot} is where the loaded copy lives, or null when the store is new.
+     * {@code olderNumber} is the other readable copy's number, or -1 when there is none.
      */
-    public record Loaded(CompoundTag root, long saveNumber, Slot slot, long olderNumber, List<Damaged> damaged, boolean migrated)
+    public record Loaded(CompoundTag root, long saveNumber, Slot slot, long olderNumber, List<Damaged> damaged)
     {}
 
     /** Every copy of the store exists but none can be read. The server must not start with an empty store. */
@@ -67,8 +67,6 @@ public final class StoreSlots
             return problem == null;
         }
     }
-
-    public static final String LEGACY = "ships.nbt";
 
     public static Path file(Path directory, Slot slot)
     {
@@ -118,19 +116,7 @@ public final class StoreSlots
             var broken = List.of(a, b).stream().filter(Attempt::exists).toList();
             if (!broken.isEmpty())
                 throw new Unreadable("None of the ship store copies can be read: " + broken.stream().map(x -> x.file() + " (" + x.problem() + ")").toList() + ". Restore ships-a.nbt or ships-b.nbt from a backup of the world's nullspace directory. The server will not start with an empty ship store.", null);
-            var legacy = directory.resolve(LEGACY);
-            if (Files.exists(legacy))
-            {
-                try
-                {
-                    return new Loaded(WorldStore.read(legacy), 0, null, -1, List.of(), true);
-                }
-                catch (IOException | RuntimeException error)
-                {
-                    throw new Unreadable("The ship store " + legacy + " cannot be read and no newer copy exists. Restore it from a backup of the world's nullspace directory.", error);
-                }
-            }
-            return new Loaded(new CompoundTag(), 0, null, -1, List.of(), false);
+            return new Loaded(new CompoundTag(), 0, null, -1, List.of());
         }
         var damaged = new ArrayList<Damaged>();
         var stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
@@ -142,7 +128,7 @@ public final class StoreSlots
                 damaged.add(new Damaged(candidate.slot(), kept, candidate.problem()));
             }
         var other = best == a ? b : a;
-        return new Loaded(best.root(), best.number(), best.slot(), other.ok() ? other.number() : -1, List.copyOf(damaged), false);
+        return new Loaded(best.root(), best.number(), best.slot(), other.ok() ? other.number() : -1, List.copyOf(damaged));
     }
 
     /**
@@ -166,14 +152,6 @@ public final class StoreSlots
                 root.put(NUMBER, previous);
         }
         return target;
-    }
-
-    /** After the first save of a migrated store, the old single file is kept under another name. */
-    public static void retireLegacy(Path directory) throws IOException
-    {
-        var legacy = directory.resolve(LEGACY);
-        if (Files.exists(legacy))
-            Files.move(legacy, directory.resolve(LEGACY + ".pre-journals"), StandardCopyOption.REPLACE_EXISTING);
     }
 
     private StoreSlots()

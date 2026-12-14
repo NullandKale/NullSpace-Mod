@@ -8,6 +8,10 @@ import com.nullandkale.nullspace.model.space.BrokenRocks;
 import com.nullandkale.nullspace.model.space.SpaceDefinition;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -20,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 import com.google.gson.*;
 
 /**
- * The {@code rocks} scenario (docs/development/0.10.0-build-plan.md#measurements): one rock zone, a nebula if the chart has one, with rocks broken at a rate
+ * The {@code rocks} scenario (docs/history/0.10.0-build-plan.md#measurements): one rock zone, a nebula if the chart has one, with rocks broken at a rate
  * that rises each window from one a minute to four a second, by the calls a cannon shot makes (a trace through the standing rocks, then hits until it breaks),
  * and eight drone scoops working beside them by the calls a scoop makes (the nearest rock in reach, what it holds, the break). Every break raises the region's
  * revision, which rebuilds the server's rock tree and sends the region's definition to each viewer again: the definition's size is recorded, since that is
@@ -141,7 +145,7 @@ final class PerfRocks
         {
             if (now - runStart >= PerfRun.WARMUP_TICKS * 50_000_000L)
                 startStep(now);
-            pace(ms);
+            PerfRun.pace(ms);
             return;
         }
         tickMs.add(ms);
@@ -155,7 +159,7 @@ final class PerfRocks
             }
             startStep(now);
         }
-        pace(ms);
+        PerfRun.pace(ms);
     }
 
     private void startStep(long now)
@@ -169,13 +173,6 @@ final class PerfRocks
         breaks = 0;
         scoopBreaks = 0;
         revisionAtStep = SceneCatalog.region(server, zone).getLongOr("revision", 0);
-    }
-
-    private static void pace(double elapsedMs)
-    {
-        long wait = 50_000_000L - (long) (elapsedMs * 1e6);
-        if (wait > 0)
-            java.util.concurrent.locks.LockSupport.parkNanos(wait);
     }
 
     private static JsonObject stats(List<Double> values)
@@ -213,13 +210,13 @@ final class PerfRocks
         json.addProperty("rocksBroken", BrokenRocks.broken(scene).length);
         try
         {
-            var bytes = new java.io.ByteArrayOutputStream();
-            NbtIo.write(scene, new java.io.DataOutputStream(bytes));
+            var bytes = new ByteArrayOutputStream();
+            NbtIo.write(scene, new DataOutputStream(bytes));
             json.addProperty("definitionBytes", bytes.size());
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         json.addProperty("heapUsedMb", (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576);
         results.add(json);
@@ -242,9 +239,9 @@ final class PerfRocks
             Files.createDirectories(output.getParent());
             Files.writeString(output, new GsonBuilder().setPrettyPrinting().create().toJson(root));
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         after.run();
     }

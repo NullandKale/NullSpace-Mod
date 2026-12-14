@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operations;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 
 import java.nio.file.Path;
@@ -56,7 +58,7 @@ public final class UnresolvedJournals
         }
     }
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Entry>> ENTRIES = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("unresolved-journals", server -> new java.util.LinkedHashMap<>()));
+    private static final ServerSystem<Map<String, Entry>> ENTRIES = ServerSystems.register(ServerSystem.holding("unresolved-journals", server -> new LinkedHashMap<>()));
 
     private static Map<String, Entry> entries(MinecraftServer server)
     {
@@ -87,7 +89,7 @@ public final class UnresolvedJournals
         entries(server).put(entry.id(), entry);
         // A journal that waits (for its entities to load) is finished by an operation of its own.
         if (entry.state() == State.WAITING)
-            com.nullandkale.nullspace.core.operations.Operations.start(server, TransferRecovery.RECOVERY, entry.id(), entry.id());
+            Operations.start(server, TransferRecovery.RECOVERY, entry.id(), entry.id());
     }
 
     public static Entry get(MinecraftServer server, String id)

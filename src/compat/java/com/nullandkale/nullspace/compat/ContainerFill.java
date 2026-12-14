@@ -10,6 +10,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.block.Blocks;
 
 /** What goes into a container to see whether it comes back: ordinary things, awkward things, and other mods' items. */
 final class ContainerFill
@@ -31,7 +32,7 @@ final class ContainerFill
         var damaged = new ItemStack(Items.IRON_PICKAXE);
         damaged.setDamageValue(10);
         pool.add(damaged);
-        var box = new ItemStack(net.minecraft.world.level.block.Blocks.SHULKER_BOX);
+        var box = new ItemStack(Blocks.SHULKER_BOX);
         box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(modded.stream().limit(12).map(ItemStack::copy).toList()));
         pool.add(box);
         pool.addAll(modded);

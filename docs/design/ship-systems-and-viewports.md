@@ -1,6 +1,60 @@
 # Ship systems, power and remote viewports
 
-This is the architecture document for how a ship works as a system and how it is seen. It covers ship identity and devices, the shared power bus, life support, doors, how cameras and monitors show other places, how other ships and celestial bodies are drawn, and how ship-to-ship damage works. Each section says what is built and why, and what is still open. The narrower documents are [ship systems](ship-systems-redesign.md) (the hardware), [fuel and power](ship-fuel-and-power-design.md) (the numbers), [the block UI reference](ship-block-ui-design.md) (each screen), [ship navigation](ship-navigation.md) (flight) and the [compute renderer plan](space-compute-renderer-plan.md) (how space is drawn). The code is [`gameplay/systems`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems), [`gameplay/scene`](../../src/main/java/com/nullandkale/nullspace/gameplay/scene), [`gameplay/combat`](../../src/main/java/com/nullandkale/nullspace/gameplay/combat) and [`model/power`](../../src/main/java/com/nullandkale/nullspace/model/power), [`model/air`](../../src/main/java/com/nullandkale/nullspace/model/air), [`model/space`](../../src/main/java/com/nullandkale/nullspace/model/space).
+This is the architecture document for how a ship works as a system and how it is seen. It covers the hardware and the principles of its controls, ship identity and devices, the shared power bus, life support, doors, how cameras and monitors show other places, how other ships and celestial bodies are drawn, and how ship-to-ship damage works. Each section says what is built and why, and what is still open. The narrower documents are [fuel and power](ship-fuel-and-power-design.md) (the numbers), [the block UI reference](ship-block-ui-design.md) (each screen), [ship navigation](ship-navigation.md) (flight) and the [compute renderer plan](space-compute-renderer-plan.md) (how space is drawn). The code is [`gameplay/systems`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems), [`gameplay/scene`](../../src/main/java/com/nullandkale/nullspace/gameplay/scene), [`gameplay/combat`](../../src/main/java/com/nullandkale/nullspace/gameplay/combat) and [`model/power`](../../src/main/java/com/nullandkale/nullspace/model/power), [`model/air`](../../src/main/java/com/nullandkale/nullspace/model/air), [`model/space`](../../src/main/java/com/nullandkale/nullspace/model/space).
+
+## Hardware and controls
+
+A ship is machinery the player builds and operates. The guiding idea: **build the ship, add fuel, install the upgrades you want, and fly it from one controller.** A first-time player should not need to understand buses, allocation or command syntax. Everything needed is on the everyday screen, and everything else is one step away under **Advanced**.
+
+| Equipment | Function |
+| --- | --- |
+| Ship Controller | One block holding flight, navigation, docking and engineering |
+| Scanner | One block with System Upgrade slots. Upgrades add range and distant destinations |
+| Camera | A small mounted camera, not a full cube |
+| Monitor | A thin wall-mounted screen. Adjacent tiles join into one larger picture showing one selected feed |
+| Docking Base | One base directly below any standard door. Bases mate automatically, then the player opens the door and walks through |
+| Computer Terminal | A programmable computer, kept distinct from the controller (see [computers](planet-computers-and-rendering.md#computers)) |
+| Engine and generator | Burn real furnace fuel from shared slots in the generator. Both take System Upgrades |
+| Battery | Stores electricity and takes the same upgrade item |
+| Air Supply | Supplies room air |
+
+Earlier versions had many more blocks: separate flight, docking and engineering consoles, an airlock with top controllers, connectors and a chamber pump, tier-specific machines and a fuel tank. They were consolidated because each one added a thing to learn without adding a decision. What a player chooses is *where to put things, how much to power, and where to go*, so the hardware is as small as that set of decisions allows. Cameras and monitors are mounted on backing walls, and a newly placed unit needs a solid block behind it.
+
+### Principles for the controls
+
+1. **One screen for the everyday task.** The Ship Controller has one Destination selection, one primary **Engage** (with **Stop**) that runs a whole trip, the individual Launch, Jump, Land, Dock and Undock buttons under **Manual steps**, and Pilot and Ship camera, with ship status inline. Regions, landing pads and docking ports are all destinations, and the selection persists through a journey. See [ship navigation](ship-navigation.md).
+2. **Show actions when they apply.** Tuning, allocation numbers and command syntax live under **Advanced**. Core actions stay discoverable, and a disabled control says what is blocking it when selected.
+3. **Lists choose targets; they do not hide menus.** Choosing a contact, a pad or a room is a selection, followed by a verb.
+4. **Say what is wrong and how to fix it.** A problem names the affected equipment or player and gives a concrete repair action. Expected failures return a result and not an exception.
+5. **Graphical where it helps.** Engines and generators show fuel, work and output visually, with the terminal under Advanced. Scanners show upgrade slots and results. Monitors choose one feed for the whole screen.
+
+The audit that drove this compared each old screen against the task a player was doing:
+
+| Old screen | Problem | Now |
+| --- | --- | --- |
+| Ship controller, 11 actions | Vague categories hid the actual travel actions | One destination selection, direct buttons, inline status |
+| Engineering, 10 actions | Repeated allocation clicks and command syntax | Power, air and fuel summaries, with tuning under Advanced |
+| Docking, 10 actions | Cycling through contacts, with unrelated construction and emergency controls | Select a contact, then Dock or Undock |
+| Airlock, 8 actions | Normal boarding mixed with exterior-door and emergency operations | Open the normal door and walk through, with maintenance under Advanced |
+| Station core, 9 actions | One text field served as room coordinates, a name and a player | A room grid, named fields and access controls on one screen |
+
+### Compact docking
+
+```text
+[ door upper half ]
+[ door lower half ]
+[   Docking Base  ]
+```
+
+One ordinary door and one base make a port. Wooden, iron and other standard doors work. No extra button block, top controller, chamber, airlock pump or inner connector is needed, and the base handles mating and door control. Leave normal walking room behind the door.
+
+Autopilot aligns the bases and makes an airtight joint, and walking through the open doorway boards the other vessel. Cabin air stays finite: mating never refills it or exposes a connected cabin to vacuum. Undocking closes the doors before releasing the joint. The mechanics are in [space encounters and docking](space-encounters-and-docking.md), and the construction rules in [the station guide](stations.md#add-a-port-to-your-ship).
+
+### Upgrades, fuel and what is open
+
+Upgrade items (System, Advanced and Exotic grades) go in the engine, generator, battery or scanner, three slots each; see [ship fuel, power and upgrades](ship-fuel-and-power-design.md#upgrades) for the numbers and the removal rules. Fuel is furnace fuel in the generator, and nothing else. Engines and the generator draw from it, electricity flows through one hull-connected bus (section 2), surplus charges batteries and batteries cover shortfalls. A generator with nothing to do stops burning. Loading fuel must be enough to start generation from an empty battery.
+
+Fuel endurance, output, storage and travel costs are working playtest values and need balancing against real play. Extra fuel grades, residues, maintenance and solar panels were proposed and are not built (see [the fuel document](ship-fuel-and-power-design.md#not-built)). The Air Supply has no redesign.
 
 ## 1. Ship identity and devices
 
@@ -63,13 +117,13 @@ Rooms hold air quantity and volume (see [the air model](planet-computers-and-ren
 - Breathability has a threshold (25%). Tether oxygen draws from a real supplied room, so the tether obeys finite life support.
 - The pump refills at its rated output, and open planetary rooms refill from the planet's air.
 - Unattended ships pause. No offline air, fuel or generation. Loading chunks for a camera does not by itself turn simulation on.
-- Systems enforcement is **opt-in** for legacy ships through *Upgrade systems*, which needs a connected generator and Air Supply. A ship that has not been set up has no air and cannot take off, and a crew needs suits until it is. Nothing is silently inserted into an old ship.
+- Systems are **opt-in** per ship through *Set up systems*, which needs a connected generator and Air Supply. A ship that has not been set up has no air and cannot take off, and a crew needs suits until it is. Nothing is silently inserted into a ship.
 
 #### Seeing the air
 
 Asked for after the playtest of November 25. A key (J by default, under NullSpace in the controls) toggles the **air view**. While it is on, the server sends the air of the vessel the player stands in, a ship, station or hab, twice a second: one level from 0 (none) to 15 (full) per cell, in a window 24 blocks across each way and 16 up and down around the player ([`AirView`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/AirView.java)). The client draws it as grey fog ([`AirViewRenderer`](../../src/client/java/com/nullandkale/nullspace/render/effects/AirViewRenderer.java)): each level is a shade from dark grey (thin) to white (full), mostly see-through, drawn as the faces where the level changes or meets a wall. A full room is an even haze, an emptier one a darker, fainter haze, and vacuum is clear. A room's air is the same throughout (the simulation spreads it at once), so the fog cannot show where air goes: since the live session of November 27 ("all I ever hear is the hiss") the server also sends the faces air leaks through, the worst 64 in the window, and each is drawn as a red square on the side of the cell it leaks through. The hiss plays at the worst of them, on the same face. The faces are world gizmos, depth-tested like the build previews, so walls hide the fog behind them. It is a copy for the eye only: the simulation never reads it back. Outside every vessel the field is empty. Half a second between updates is slow for fast changes, and is accepted for now.
 
-**Gravity in space.** Asked for in the live session of November 27 ("items don't float when the player floats"). One rule for everything gravity pulls ([`Weightless`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/Weightless.java)): in the space dimension and out of breathable air (outside every hull, in a room that has lost its air, aboard a vessel whose systems are not set up) nothing has gravity, and in a vessel's air or a docking arm's its gravity holds. It is the same air that decides when a suit flies, so what a floating player drops floats beside them. It covers players, mobs, dropped items, arrows, falling blocks and experience orbs: each is switched to no gravity, marked so only that is undone back in air, and its fall is forgotten. Suited and creative players fly instead and keep their footing where they land; an unsuited player drifts like anything else. Something new in space is weightless from its first step, so a dropped item does not sink a block before it floats. Planets keep their gravity, air or not. Things keep vanilla's air drag, so a thrown item slows to a stop rather than drifting away for ever. Our suited crews still steer after a player through vacuum ([`VacuumPursuit`](../../src/main/java/com/nullandkale/nullspace/content/entity/VacuumPursuit.java)); their gravity is this rule's.
+**Gravity in space.** Asked for in the live session of November 27 ("items don't float when the player floats"). One rule for everything gravity pulls ([`Weightless`](../../src/main/java/com/nullandkale/nullspace/gameplay/systems/Weightless.java)): in the space dimension and out of breathable air (outside every hull, in a room that has lost its air, aboard a vessel whose systems are not set up) nothing has gravity, and in a vessel's air or a docking arm's its gravity holds. It is the same air that decides when a suit flies, so what a floating player drops floats beside them. **What a player drops on dying out there stays where they died** (owner, December 10): their drops drift no farther than a block or two and never despawn, so a player who dies on a spacewalk can fly back out and pick everything up. It covers players, mobs, dropped items, arrows, falling blocks and experience orbs: each is switched to no gravity, marked so only that is undone back in air, and its fall is forgotten. Suited and creative players fly instead and keep their footing where they land; an unsuited player drifts like anything else. Something new in space is weightless from its first step, so a dropped item does not sink a block before it floats. Planets keep their gravity, air or not. Things keep vanilla's air drag, so a thrown item slows to a stop rather than drifting away for ever. Our suited crews still steer after a player through vacuum ([`VacuumPursuit`](../../src/main/java/com/nullandkale/nullspace/content/entity/VacuumPursuit.java)); their gravity is this rule's.
 
 ## 4. Doors and engineering commands
 
@@ -102,7 +156,7 @@ Every command carries a session and revision and a typed action. The server chec
 
 ## 5. Persistence and transfer
 
-Ship id, device ids and their levels, enabled states, stored energy and fuel, atmosphere and simulated pose are saved. Block-local resources stay in the block, ship-wide state in ship metadata, and neither is duplicated, so every system has exactly one authoritative copy through journal recovery. Systems pause under the travel lock, and a committed boarding or travel assigns a passenger to one ship and removes stale crew entries elsewhere in the same journaled update. Transfer and recovery can never generate power, refill air, replay a command or move resources between duplicate copies, and camera leases and queued commands are invalidated when a source moves. The save format is versioned and existing builds survive.
+Ship id, device ids and their levels, enabled states, stored energy and fuel, atmosphere and simulated pose are saved. Block-local resources stay in the block, ship-wide state in ship metadata, and neither is duplicated, so every system has exactly one authoritative copy through journal recovery. Systems pause under the travel lock, and a committed boarding or travel assigns a passenger to one ship and removes stale crew entries elsewhere in the same journaled update. Transfer and recovery can never generate power, refill air, replay a command or move resources between duplicate copies, and camera leases and queued commands are invalidated when a source moves. The save format is versioned.
 
 ## 6. One dimension, four coordinate spaces
 
@@ -115,7 +169,7 @@ All ships share the `nullspace:space` dimension, and each has a reserved region 
 | Simulated coordinates | Where ships appear relative to one another, and how they move |
 | Camera coordinates | One observer's position, orientation, projection and image |
 
-**Chunks are never moved or rotated to make a ship turn.** The surroundings are drawn from the observer ship's simulated frame, so crew on different ships see different arrangements of the same physical dimension. Storage slots are 4,096 blocks apart at Y=96, with bounded reservations checked against occupied ships (older slots stay where they are). A docked visitor's blocks stand beside its berth instead, and the vessels joined to the observer's are drawn from their real blocks too ([docking](space-encounters-and-docking.md#two-hulls-one-walk)). Unrelated sections and entities are filtered out of the main view. The reserved region covers the build and the permitted EVA envelope, so tether and building limits still follow physical ownership, and drawing a ship nearby does not make its blocks nearby: it has no local collision or hit targets at its apparent position.
+**Chunks are never moved or rotated to make a ship turn.** The surroundings are drawn from the observer ship's simulated frame, so crew on different ships see different arrangements of the same physical dimension. Storage slots are 4,096 blocks apart at Y=96, with bounded reservations checked against occupied ships. A docked visitor's blocks stand beside its berth instead, and the vessels joined to the observer's are drawn from their real blocks too ([docking](space-encounters-and-docking.md#two-hulls-one-walk)). Unrelated sections and entities are filtered out of the main view. The reserved region covers the build and the permitted EVA envelope, so tether and building limits still follow physical ownership, and drawing a ship nearby does not make its blocks nearby: it has no local collision or hit targets at its apparent position.
 
 Celestial bodies share simulated coordinates with ships. A planet can have a pose and a visible extent without occupying blocks, and its optional link to a landing world is separate from how it looks in space. Looking through a window never loads planetary terrain.
 

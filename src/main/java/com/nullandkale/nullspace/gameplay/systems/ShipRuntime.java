@@ -1,9 +1,11 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.model.air.Atmosphere;
+import com.nullandkale.nullspace.model.air.SpatialAir;
 import com.nullandkale.nullspace.model.power.PowerBus;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
@@ -11,6 +13,7 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.*;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import static com.nullandkale.nullspace.gameplay.systems.ShipSystems.*;
 
@@ -26,7 +29,7 @@ final class ShipRuntime
      * What a large vessel keeps instead of finding its blocks again: the positions of its own blocks, and of the few among them that are devices,
      * turrets, bays or trees (the candidates). Both are changed a block at a time as blocks change, so a rebuild reads a few thousand cells, not all of them.
      */
-    it.unimi.dsi.fastutil.longs.LongOpenHashSet members, candidates;
+    LongOpenHashSet members, candidates;
     /** The seals changed since the air was last worked out; the air of a large vessel is worked out on another thread, and what it has begun is pending. */
     boolean airDirty;
     /** How many times the air was worked out in full on the server thread (read by the tests). */
@@ -34,7 +37,7 @@ final class ShipRuntime
     /** How many times the seals of this vessel were scanned all at once on the calling thread; a hab scanned as it was built has none. */
     int sealScans;
     long airAt = -1_000_000;
-    java.util.concurrent.CompletableFuture<AirSystem.Flooded> pending;
+    CompletableFuture<AirSystem.Flooded> pending;
     Set<BlockPos> blocks = Set.of();
     List<BlockPos> equipment = List.of();
     /** The salvage turrets and repair bays of the vessel, found when it is rebuilt. */
@@ -47,17 +50,17 @@ final class ShipRuntime
     List<Atmosphere.Room> rooms = List.of();
     Atmosphere.Topology atmosphere;
     /** The air's last step: where it moved, and the cells in front of the working Air Supplies (for AirSounds). */
-    List<com.nullandkale.nullspace.model.air.SpatialAir.Flow> flows = List.of();
-    List<net.minecraft.core.BlockPos> outlets = List.of();
+    List<SpatialAir.Flow> flows = List.of();
+    List<BlockPos> outlets = List.of();
     /** What each outlet received from its Air Supplies at the last air step (0 for one whose supply is off, unpowered or filling a canister). */
-    Map<net.minecraft.core.BlockPos, Integer> outletOutput = Map.of();
+    Map<BlockPos, Integer> outletOutput = Map.of();
     /** Counts air steps, so the rooms' air percents (ShipAir.roomPercent) are worked out once per step, for the rooms they were worked out for. */
     int airStep;
     int[] roomPercents;
     Object roomPercentsRooms;
     int roomPercentsStep = -1;
     /** What each Air Supply put into its room at the last air step: 0 while it is off, unpowered or filling a canister. */
-    Map<net.minecraft.core.BlockPos, Integer> supplyOutput = Map.of();
+    Map<BlockPos, Integer> supplyOutput = Map.of();
     int[] air;
     boolean[] seals;
     int revision;
@@ -69,9 +72,9 @@ final class ShipRuntime
     Set<Long> filling = Set.of();
     int airAllowance, engineAllowance;
     /** What each kind of machine drew at the last allocation, in the order of PowerBus.System. */
-    int[] demand = new int[com.nullandkale.nullspace.model.power.PowerBus.System.values().length];
+    int[] demand = new int[PowerBus.System.values().length];
     /** What each kind's machines allow (their levels summed): the most each could use. */
-    int[] allowance = new int[com.nullandkale.nullspace.model.power.PowerBus.System.values().length];
+    int[] allowance = new int[PowerBus.System.values().length];
     /** Suited players breathing from this vessel's tether in space, counted by the life support each tick, and the tick they were counted. */
     int tetherUsers;
     long tetherAt = Long.MIN_VALUE / 2;

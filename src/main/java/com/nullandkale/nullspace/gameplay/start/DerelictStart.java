@@ -1,9 +1,14 @@
 package com.nullandkale.nullspace.gameplay.start;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.guide.FieldGuide;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
+import com.nullandkale.nullspace.worldgen.blueprint.ChestPairs;
+import com.nullandkale.nullspace.worldgen.blueprint.ShipRooms;
 
+import java.util.HashSet;
+import java.util.List;
 import java.util.Random;
 
 import net.minecraft.core.BlockPos;
@@ -11,6 +16,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -64,7 +72,7 @@ public final class DerelictStart
             else if (state.isAir() && level.getBlockState(at.above()).isCollisionShapeFullBlock(level, at.above()) && level.getBlockState(at.below()).isAir() && ShipAir.breathable(level, ship, at) && random.nextDouble() < WEBS)
                 level.setBlock(at, Blocks.COBWEB.defaultBlockState(), 18);
         }
-        com.nullandkale.nullspace.worldgen.blueprint.ChestPairs.settle(level, bounds.min(), bounds.max());
+        ChestPairs.settle(level, bounds.min(), bounds.max());
     }
 
     /**
@@ -80,13 +88,13 @@ public final class DerelictStart
         var spot = StartSupplies.standSpot(level, ship, helm);
         if (spot == null)
             return false;
-        var suit = net.minecraft.world.entity.EntityTypes.ARMOR_STAND.create(level, net.minecraft.world.entity.EntitySpawnReason.STRUCTURE);
+        var suit = EntityTypes.ARMOR_STAND.create(level, EntitySpawnReason.STRUCTURE);
         if (suit == null)
             return false;
-        suit.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
-        suit.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(ModBlocks.CHEST));
-        suit.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, new ItemStack(ModBlocks.LEGS));
-        suit.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new ItemStack(ModBlocks.BOOTS));
+        suit.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
+        suit.setItemSlot(EquipmentSlot.CHEST, new ItemStack(ModBlocks.CHEST));
+        suit.setItemSlot(EquipmentSlot.LEGS, new ItemStack(ModBlocks.LEGS));
+        suit.setItemSlot(EquipmentSlot.FEET, new ItemStack(ModBlocks.BOOTS));
         suit.snapTo(spot.cell().getX() + .5, spot.cell().getY(), spot.cell().getZ() + .5, spot.facing().toYRot(), 0);
         level.addFreshEntity(suit);
         StartSupplies.trimCanisters(level, ship);
@@ -105,9 +113,9 @@ public final class DerelictStart
             else
                 level.addFreshEntity(new ItemEntity(level, helm.getX() + .5, helm.getY() + .5, helm.getZ() + .5, items[i]));
         }
-        var guide = new ItemStack(com.nullandkale.nullspace.content.guide.FieldGuide.ITEM);
-        com.nullandkale.nullspace.content.guide.FieldGuide.refresh(guide, level);
-        var guideRoom = StartSupplies.choose(level, ship, new java.util.HashSet<>(), java.util.List.of(com.nullandkale.nullspace.worldgen.blueprint.ShipRooms.Use.CREW, com.nullandkale.nullspace.worldgen.blueprint.ShipRooms.Use.LAB, com.nullandkale.nullspace.worldgen.blueprint.ShipRooms.Use.CARGO));
+        var guide = new ItemStack(FieldGuide.ITEM);
+        FieldGuide.refresh(guide, level);
+        var guideRoom = StartSupplies.choose(level, ship, new HashSet<>(), List.of(ShipRooms.Use.CREW, ShipRooms.Use.LAB, ShipRooms.Use.CARGO));
         if (guideRoom == null || !StartSupplies.onLectern(player, level, ship, guideRoom.walk(), guide))
             StartSupplies.put(level, guideRoom == null ? null : guideRoom.chest(), guide, helm);
         return true;

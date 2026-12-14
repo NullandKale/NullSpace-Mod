@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.ui.terminal;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,7 @@ class StreamTerminalTest
         t.input(new TerminalInput.Control(3));
         t.input(TerminalInput.Key.ENTER);
         t.input(TerminalInput.Key.ESCAPE);
-        assertEquals(java.util.List.of("hello", "\033[A", "\003", "\r", "\033"), received);
+        assertEquals(List.of("hello", "\033[A", "\003", "\r", "\033"), received);
         t.input(new TerminalInput.Pointer(2, 3));
         assertEquals(5, received.size());
     }

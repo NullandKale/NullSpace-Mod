@@ -2,6 +2,10 @@ package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.NotReady;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.Operations;
+import com.nullandkale.nullspace.core.operations.RecordKind;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
@@ -17,6 +21,7 @@ import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSensors;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsConsole;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
@@ -37,7 +42,7 @@ public final class CourseService
      * A course flying a ship to its destination by itself (docs/design/operations.md): jumps, departures and the dock at the end. Done when the course
      * arrives; failed with the reason when it is paused or disengaged. Its subject is the ship's id.
      */
-    public static final com.nullandkale.nullspace.core.operations.RecordKind COURSE = new com.nullandkale.nullspace.core.operations.RecordKind("course", ServerContext.Phase.NAVIGATION, 10)
+    public static final RecordKind COURSE = new RecordKind("course", ServerContext.Phase.NAVIGATION, 10)
     {
         @Override
         protected boolean active(CompoundTag ship)
@@ -46,7 +51,7 @@ public final class CourseService
         }
 
         @Override
-        protected void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
+        protected void work(MinecraftServer server, Operation operation, CompoundTag ship)
         {
             CourseService.step(server, ship);
         }
@@ -406,7 +411,7 @@ public final class CourseService
         }
         else
             action = "DOCK";
-        if (action.equals("DOCK") && com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, target.reference()))
+        if (action.equals("DOCK") && BuildJournal.pending(server, target.reference()))
         {
             course.putString("message", "Waiting for " + target.name() + " to finish construction");
             WorldStore.get(server).requestSave();
@@ -451,7 +456,7 @@ public final class CourseService
                 {
                     result = DockingManeuver.request(player, ship, target.reference(), berth.get().port());
                 }
-                catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                catch (NotReady loading)
                 {
                     // The hull is still loading: the course stays at its berth and asks again once the load it named has finished.
                     return;
@@ -464,7 +469,7 @@ public final class CourseService
 
     public static void initialize()
     {
-        com.nullandkale.nullspace.core.operations.Operations.register(COURSE);
+        Operations.register(COURSE);
     }
 
     private CourseService()

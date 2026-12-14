@@ -10,14 +10,20 @@ import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.start.CrashSites;
 
+import java.io.IOException;
 import java.util.*;
+import java.util.function.IntBinaryOperator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
@@ -25,7 +31,8 @@ import net.minecraft.world.phys.AABB;
  * A hab's landing pad (docs/design/procedural-generation.md#pad-package): a 32 by 32 floor in a cobblestone ring, built with the hab beside it on the side
  * nearest its entrance, level with the highest ground under it, with a Pad Computer on the ring, and registered when the hab is built. It lies outside the hab's own bounds,
  * so a ship on it is never inside the hab. The first ship to land on it wrecks it as a crash wrecks its pad: a third of the ring blown away, the computer
- * broken, craters round it (the hab spared), and the pad no longer registered. To land there again a player mends the ring and replaces the computer.
+ * broken, craters round it (the hab spared), and the pad no longer registered. To land there again a player mends the ring and replaces the computer, from the
+ * repair kit the site keeps: a chest in the hab's entry hall, or on the ring beside the computer where there is no hab (playtest, December 12).
  */
 public final class HabPads
 {
@@ -33,6 +40,10 @@ public final class HabPads
     public static final int SIDE = 32;
     /** The gap between the hab's bounds and the pad's ring. */
     private static final int GAP = 3;
+    /** The cobblestone in a pad's repair kit: the whole ring, more than any wreck takes. */
+    public static final int KIT_COBBLESTONE = 4 * (SIDE + 1);
+    /** The point a hab's plan marks for its pad's repair kit, in the entry hall. */
+    public static final String KIT_POINT = "pad_kit";
     /** Air cleared over the pad, as over a crash site: a ship is at most 32 tall. */
     private static final int CLEAR = 40;
 
@@ -42,6 +53,12 @@ public final class HabPads
         CrashSites.Site site(String planet)
         {
             return new CrashSites.Site(planet, pad.minX(), pad.minZ(), pad.y(), true);
+        }
+
+        /** Where a site with no hab keeps its pad's repair kit: on the ring beside the computer, where the landing's blasts never reach. */
+        public BlockPos kitBeside()
+        {
+            return computer.north();
         }
 
         boolean column(int x, int z)
@@ -56,7 +73,7 @@ public final class HabPads
      * highest ground or water under its ring ({@code surface} gives a column's top block), so it stands on stone where the ground falls away and is never sunk
      * in a pit.
      */
-    public static Place place(BlockPos min, BlockPos max, int entranceX, int entranceZ, java.util.function.IntBinaryOperator surface)
+    public static Place place(BlockPos min, BlockPos max, int entranceX, int entranceZ, IntBinaryOperator surface)
     {
         int west = entranceX - min.getX(), east = max.getX() - entranceX, north = entranceZ - min.getZ(), south = max.getZ() - entranceZ;
         int nearest = Math.min(Math.min(west, east), Math.min(north, south));
@@ -92,9 +109,10 @@ public final class HabPads
 
     /**
      * The blocks of the pad, added to a hab's build: stone down to the ground where the ground is lower, the ring and floor, clear air above, and the
-     * computer facing the floor. {@code floor} gives the ground's height at a column.
+     * computer facing the floor. {@code floor} gives the ground's height at a column. With {@code kitBeside}, the chest of its repair kit stands on the ring
+     * beside the computer: a site with no hab has no entry hall to keep it in.
      */
-    public static void blocks(Place place, java.util.function.IntBinaryOperator floor, Map<BlockPos, BlockState> into)
+    public static void blocks(Place place, IntBinaryOperator floor, Map<BlockPos, BlockState> into, boolean kitBeside)
     {
         var pad = place.pad();
         for (int x = pad.minX() - 1; x <= pad.maxX() + 1; x++)
@@ -108,6 +126,28 @@ public final class HabPads
                     into.put(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
             }
         into.put(place.computer(), PadComputers.BLOCK.defaultBlockState().setValue(PadComputerBlock.FACING, Direction.WEST));
+        if (kitBeside)
+            into.put(place.kitBeside(), Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.EAST));
+    }
+
+    /**
+     * Fills the chest of a pad's repair kit at {@code at} and keeps its place in the site's record: cobblestone for the whole ring and a Pad Computer, so a crew
+     * that wrecked the pad on landing mends it with nothing of its own (playtest, December 12). Filled once, when the site is built.
+     */
+    public static void stockKit(ServerLevel level, BlockPos at, CompoundTag record)
+    {
+        if (!(level.getBlockEntity(at) instanceof Container kit))
+        {
+            NullSpace.LOGGER.warn("No chest for the pad's repair kit at {}", at);
+            return;
+        }
+        kit.clearContent();
+        int slot = 0;
+        for (int left = KIT_COBBLESTONE; left > 0; left -= Items.COBBLESTONE.getDefaultMaxStackSize())
+            kit.setItem(slot++, new ItemStack(Items.COBBLESTONE, Math.min(left, Items.COBBLESTONE.getDefaultMaxStackSize())));
+        kit.setItem(slot, new ItemStack(PadComputers.BLOCK));
+        kit.setChanged();
+        record.putLong("padKit", at.asLong());
     }
 
     /** Whether a column is the pad's or its ring's, which the hab's terrain cover leaves alone. */
@@ -137,7 +177,7 @@ public final class HabPads
                 return;
             }
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             NullSpace.LOGGER.error("Hab pad at {} not registered", place.computer(), error);
             return;
@@ -193,7 +233,7 @@ public final class HabPads
             PadRegistry.reconcileHeights(level);
             BuildPreviews.registrationsChanged(level);
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
             NullSpace.LOGGER.error("Wrecked hab pad {} could not be unregistered", padId, error);
         }

@@ -12,6 +12,8 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -21,7 +23,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
  */
 public final class ShipTitleGameTest
 {
-    private static int shipBlocks(net.minecraft.server.level.ServerLevel level, CompoundTag ship)
+    private static int shipBlocks(ServerLevel level, CompoundTag ship)
     {
         int count = 0;
         for (var at : BlockPos.betweenClosed(WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max()))
@@ -71,7 +73,7 @@ public final class ShipTitleGameTest
                     // The owner leaves for a long time; one crew member is offline aboard.
                     ship.putString("owner", away);
                     ship.put("recallUsers", new CompoundTag());
-                    var crew = new net.minecraft.nbt.ListTag();
+                    var crew = new ListTag();
                     var member = new CompoundTag();
                     member.putString("id", sleeper);
                     crew.add(member);

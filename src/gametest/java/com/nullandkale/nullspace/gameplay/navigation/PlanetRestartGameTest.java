@@ -1,10 +1,16 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.pads.PadPackageGameTest;
 import com.nullandkale.nullspace.gameplay.pads.PadPackages;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
+import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
+import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -12,6 +18,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 
 /** Opt-in fresh-process persistence check driven by planet-restart-test.ps1. */
@@ -49,9 +56,9 @@ public final class PlanetRestartGameTest
             }
             store.document("planetRestartProbe", manifest);
             // A Pad Package searching over Luna when the process dies: the search is saved on the ship and must be taken up again.
-            var searching = com.nullandkale.nullspace.gameplay.pads.PadPackageGameTest.ship(server, "sol_luna");
-            var stack = new net.minecraft.world.item.ItemStack(PadPackages.ITEM, 1);
-            String started = PadPackages.use(server.getLevel(com.nullandkale.nullspace.gameplay.travel.TravelService.SPACE), com.nullandkale.nullspace.gameplay.pads.PadPackageGameTest.aboard(searching), UUID.randomUUID(), stack);
+            var searching = PadPackageGameTest.ship(server, "sol_luna");
+            var stack = new ItemStack(PadPackages.ITEM, 1);
+            String started = PadPackages.use(server.getLevel(TravelService.SPACE), PadPackageGameTest.aboard(searching), UUID.randomUUID(), stack);
             ctx.assertTrue(stack.isEmpty() && store.repository().find(searching.getStringOr("id", "")).contains(PadPackages.TAG), "The package's search started before the restart: " + started);
             var probe = new CompoundTag();
             probe.putString("ship", searching.getStringOr("id", ""));
@@ -79,9 +86,9 @@ public final class PlanetRestartGameTest
             // The package's search, saved on the ship, was started again with the server and goes on to set a course to a pad over Luna.
             String ship = store.section("planetRestartPackage").getStringOr("ship", "");
             ctx.assertTrue(store.repository().find(ship) != null, "The searching ship survived the restart");
-            var search = com.nullandkale.nullspace.core.operations.Operations.current(server, PadPackages.SEARCH, ship);
+            var search = Operations.current(server, PadPackages.SEARCH, ship);
             ctx.assertTrue(search.isPresent(), "The restart took the package's search up again");
-            com.nullandkale.nullspace.testing.TestWaits.onDone(ctx, search.get(), () ->
+            TestWaits.onDone(ctx, search.get(), () ->
             {
                 var after = store.repository().find(ship);
                 var destination = ShipDestination.selected(after);
@@ -90,9 +97,9 @@ public final class PlanetRestartGameTest
                 {
                     Files.writeString(Path.of(System.getProperty("nullspace.planet.restart.result")), "passed");
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
                 ctx.succeed();
             });

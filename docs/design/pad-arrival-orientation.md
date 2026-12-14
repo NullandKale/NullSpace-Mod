@@ -47,4 +47,4 @@ The combined local receipt is `build/verification/remaining-final-20261112-14060
 - [x] Scheduled work follows transformed positions. Destination fluid/tick rollback remains covered by landing-clearance and crash checks.
 - [x] Rotated landing interruptions at all MOVE stages, damaged newest copies, quarantine bounds and operator restore. Existing journals retain translation-only behavior.
 
-The actual graphical trip, claim, storage and multiplayer flows pass. Detailed manual checks for paired containers, beds, hive memories, cabin air and leaving through the entrance remain in the [rc2 playtest checklist](../release/0.5.2-rc2-playtest.md); automated acceptance does not establish how those flows feel. Performance measurements remain deferred.
+The actual graphical trip, claim, storage and multiplayer flows pass. Detailed manual checks for paired containers, beds, hive memories, cabin air and leaving through the entrance remain in the [rc2 playtest checklist](../history/0.5.2-rc2-playtest.md); automated acceptance does not establish how those flows feel. Performance measurements remain deferred.

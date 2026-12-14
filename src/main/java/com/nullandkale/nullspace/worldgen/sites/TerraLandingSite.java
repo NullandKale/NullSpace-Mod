@@ -10,6 +10,9 @@ import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 
+import java.io.IOException;
+import java.util.Locale;
+
 import net.minecraft.core.*;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.*;
@@ -64,8 +67,8 @@ public final class TerraLandingSite
             if (!clear || !HullEntities.inBounds(level, new HullScan.Bounds(min, max)).isEmpty())
                 continue;
             String name = "Terra Landing";
-            var names = PadRegistry.read(server).stream().map(p -> p.name().toLowerCase(java.util.Locale.ROOT)).toList();
-            for (int suffix = 2; names.contains(name.toLowerCase(java.util.Locale.ROOT)); suffix++)
+            var names = PadRegistry.read(server).stream().map(p -> p.name().toLowerCase(Locale.ROOT)).toList();
+            for (int suffix = 2; names.contains(name.toLowerCase(Locale.ROOT)); suffix++)
                 name = nameFor(suffix);
             buildPlatform(level, x, z, high);
             var controller = new BlockPos(x - 1, high + 1, z + 16);
@@ -74,7 +77,7 @@ public final class TerraLandingSite
             {
                 PadComputers.register(level, controller, new PadScanner.Pad(x, x + 31, high, z, z + 31), name, false);
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
                 throw new IllegalStateException("Cannot register Terra's landing site", error);
             }

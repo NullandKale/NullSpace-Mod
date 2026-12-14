@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.worldgen.sites;
 
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
@@ -62,8 +64,8 @@ public final class TerraLandingGameTest
         land[0] = () ->
         {
             TravelService.Result result;
-            java.util.List<com.nullandkale.nullspace.core.operations.Operation> needed;
-            try (var needs = com.nullandkale.nullspace.core.operations.Operations.collect())
+            List<Operation> needed;
+            try (var needs = Operations.collect())
             {
                 try
                 {

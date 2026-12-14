@@ -3,8 +3,10 @@ package com.nullandkale.nullspace.worldgen.stations;
 import com.nullandkale.nullspace.content.SpaceMaterials;
 import com.nullandkale.nullspace.gameplay.defence.DefenceBlocks;
 import com.nullandkale.nullspace.gameplay.habs.HabDepth;
+import com.nullandkale.nullspace.gameplay.habs.HabDoors;
+import com.nullandkale.nullspace.gameplay.habs.HabPads;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner.Hab;
 
 import java.util.ArrayList;
@@ -21,7 +23,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CarpetBlock;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -64,14 +69,15 @@ public final class HabStructure
         blocks.put(door.relative(outside), plate);
         blocks.put(door.relative(outside.getOpposite()), plate);
         var points = new ArrayList<>(made.points());
+        kit(entry, door, outside, blocks, points);
         var grove = hab.groveRoom().interior();
-        points.add(new Piece.Point(new BlockPos((grove.x0() + grove.x1()) / 2, grove.y0(), (grove.z0() + grove.z1()) / 2), "tree", hab.grove()));
+        points.add(new NamedPoint(new BlockPos((grove.x0() + grove.x1()) / 2, grove.y0(), (grove.z0() + grove.z1()) / 2), "tree", hab.grove()));
         // An open connection has no door: the wall between the two rooms is taken out across the whole shared width, with the plates, and the floor
         // there is the rooms' own (moss or grass, never farmland or water), so the two are one room.
         for (var opening : hab.open())
             openUp(hab.plan(), opening, blocks);
         // A door only power opens has a door panel on each side where the others have a stone pressure plate.
-        var panel = com.nullandkale.nullspace.gameplay.habs.HabDoors.PANEL.defaultBlockState();
+        var panel = HabDoors.PANEL.defaultBlockState();
         for (var powered : hab.powered())
         {
             blocks.put(powered.at().relative(powered.through()), panel);
@@ -102,13 +108,36 @@ public final class HabStructure
     }
 
     /**
+     * The repair kit of the hab's pad (HabPads.stockKit): a chest just inside the surface door, against its wall a few cells to one side, so a crew whose landing
+     * wrecked the pad finds what mends it as it comes in (playtest, December 12). The first free cell on the floor, nearest the door first, keeps the door's
+     * pressure plate clear.
+     */
+    static void kit(StationPlan.Room entry, BlockPos door, Direction outside, Map<BlockPos, BlockState> blocks, List<NamedPoint> points)
+    {
+        var inside = entry.interior();
+        var inward = outside.getOpposite();
+        for (int step : new int[]{2, -2, 3, -3, 4, -4})
+        {
+            var cell = door.relative(inward).relative(outside.getClockWise(), step);
+            if (cell.getX() < inside.x0() || cell.getX() > inside.x1() || cell.getZ() < inside.z0() || cell.getZ() > inside.z1())
+                continue;
+            if (!blocks.getOrDefault(cell, Blocks.AIR.defaultBlockState()).isAir() || !blocks.getOrDefault(cell.above(), Blocks.AIR.defaultBlockState()).isAir() || blocks.getOrDefault(cell.below(), Blocks.AIR.defaultBlockState()).isAir())
+                continue;
+            blocks.put(cell, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, inward));
+            points.add(new NamedPoint(cell, HabPads.KIT_POINT, ""));
+            return;
+        }
+        throw new IllegalStateException("The entry hall has no free floor beside its surface door for the pad's repair kit");
+    }
+
+    /**
      * A hab's security by floor (docs/design/habs-and-rewards.md#what-makes-a-hab-dangerous): each floor below the lobby gets the security turrets and
      * green fluid leaks of a site of its danger ({@link com.nullandkale.nullspace.worldgen.encounters.SiteDefences#TURRETS}, {@code POOLS}). A turret stands
      * inside a room beside one of the floor's doorways, one cell in and two along the wall, and is marked with a {@code turret} point so that the placed
      * hab arms it ({@code HabDepth.arm}); a leak is a pool on the floor of a room away from its doors, never in the grove, the controller room, the machine
      * hall, a corridor or the entry hall. Decided from the plan alone, the same for every placing of the same hab.
      */
-    static void defences(Hab hab, Map<BlockPos, BlockState> blocks, List<Piece.Point> points)
+    static void defences(Hab hab, Map<BlockPos, BlockState> blocks, List<NamedPoint> points)
     {
         var plan = hab.plan();
         var random = new Random(plan.spec().seed() ^ 0x5EC0DE5L);
@@ -131,7 +160,7 @@ public final class HabStructure
                 if (cell == null)
                     continue;
                 blocks.put(cell, turret);
-                points.add(new Piece.Point(cell, "turret", ""));
+                points.add(new NamedPoint(cell, "turret", ""));
                 turrets.add(cell);
                 placed++;
             }
@@ -226,7 +255,7 @@ public final class HabStructure
         var below = blocks.get(cell.below());
         boolean open = (here == null || here.isAir()) && (above == null || above.isAir());
         boolean floor = below != null && !below.isAir() && below.getFluidState().isEmpty();
-        return open && floor && !(below.getBlock() instanceof net.minecraft.world.level.block.FarmlandBlock) && !(below.getBlock() instanceof net.minecraft.world.level.block.CarpetBlock);
+        return open && floor && !(below.getBlock() instanceof FarmlandBlock) && !(below.getBlock() instanceof CarpetBlock);
     }
 
     private static boolean apart(List<BlockPos> others, BlockPos cell, int distance)

@@ -1,12 +1,14 @@
 package com.nullandkale.nullspace.worldgen.condition;
 
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.worldgen.blueprint.ChestPairs;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Box;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Room;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
+import com.nullandkale.nullspace.worldgen.stations.StationStructure;
 
 import java.util.*;
 
@@ -77,7 +79,7 @@ public final class DerelictDamage
         final long seed;
         final DerelictHistory history;
         final Map<BlockPos, BlockState> blocks;
-        final List<Piece.Point> points;
+        final List<NamedPoint> points;
         final BlockPos core;
         final List<BlockPos> docks;
         final Set<BlockPos> keep = new HashSet<>();
@@ -111,9 +113,9 @@ public final class DerelictDamage
             doors();
             settle();
             // Wrecking can take away what a rail bar or pane joined, leaving it standing as a spike.
-            com.nullandkale.nullspace.worldgen.stations.StationStructure.removeLonePosts(blocks);
+            StationStructure.removeLonePosts(blocks);
             // A double chest that lost a half is a single chest again.
-            com.nullandkale.nullspace.worldgen.blueprint.ChestPairs.settle(blocks);
+            ChestPairs.settle(blocks);
             var kept = filterPoints();
             int removed = gone.size();
             var plan = new StationBlueprint.Plan(blocks, core, docks, kept);
@@ -801,9 +803,9 @@ public final class DerelictDamage
         }
 
         /** Points of entities the wreck lost or stripped: frames empty or gone, stands bare, animals dead, paintings off a torn wall. */
-        List<Piece.Point> filterPoints()
+        List<NamedPoint> filterPoints()
         {
-            var out = new ArrayList<Piece.Point>();
+            var out = new ArrayList<NamedPoint>();
             for (var point : points)
             {
                 var room = roomAt(point.pos());
@@ -825,7 +827,7 @@ public final class DerelictDamage
                             default -> 20;
                         };
                         if (hit && parts.length > 1 && random.nextInt(100) < empty)
-                            out.add(new Piece.Point(point.pos(), "frame", "minecraft:air " + parts[1]));
+                            out.add(new NamedPoint(point.pos(), "frame", "minecraft:air " + parts[1]));
                         else
                             out.add(point);
                     }
@@ -849,7 +851,7 @@ public final class DerelictDamage
                         if (gone.contains(point.pos().below()) || state(point.pos().below()).isAir())
                             continue;
                         if (hit && parts.length >= 1 && random.nextInt(100) < (history == DerelictHistory.INTERRUPTED_WORK ? 20 : 80))
-                            out.add(new Piece.Point(point.pos(), "stand", parts[0] + " empty"));
+                            out.add(new NamedPoint(point.pos(), "stand", parts[0] + " empty"));
                         else
                             out.add(point);
                     }

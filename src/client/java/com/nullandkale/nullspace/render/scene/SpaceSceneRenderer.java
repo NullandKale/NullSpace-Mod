@@ -13,9 +13,11 @@ import java.util.*;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -25,7 +27,6 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.*;
 import com.mojang.renderpearl.api.textures.*;
 import org.joml.Matrix4f;
-import org.joml.Quaterniond;
 import org.lwjgl.system.MemoryStack;
 
 /**
@@ -139,13 +140,13 @@ public final class SpaceSceneRenderer
             pass.setUniform("Sampler1", viewport.target.getDepthTextureView(), sampler);
             pass.draw(3, 1, 0, 0);
             RenderSystem.bindDefaultUniforms(pass);
-            var atlas = Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+            var atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
             pass.setUniform("Sampler0", atlas.getTextureView(), atlas.getSampler());
         }
         MonitorRenderer.compose(pass);
     }
 
-    public static boolean physicalVisible(net.minecraft.world.phys.AABB box)
+    public static boolean physicalVisible(AABB box)
     {
         var mc = Minecraft.getInstance();
         if (holding || mc.level == null || !mc.level.dimension().equals(TravelService.SPACE))
@@ -162,19 +163,19 @@ public final class SpaceSceneRenderer
     }
 
     /** The real blocks drawn around the player: the observer's area, and those of vessels joined to it at a dock, each with room for EVA. */
-    private static java.util.List<net.minecraft.world.phys.AABB> observerBounds(CompoundTag observer)
+    private static List<AABB> observerBounds(CompoundTag observer)
     {
-        var out = new java.util.ArrayList<net.minecraft.world.phys.AABB>();
+        var out = new ArrayList<AABB>();
         out.add(area(observer));
         for (var tag : observer.getListOrEmpty("joined"))
             out.add(area((CompoundTag) tag));
         return out;
     }
 
-    private static net.minecraft.world.phys.AABB area(CompoundTag vessel)
+    private static AABB area(CompoundTag vessel)
     {
         var p = BlockPos.of(vessel.getLongOr("base", 0));
-        return new net.minecraft.world.phys.AABB(p.getX(), p.getY(), p.getZ(), p.getX() + vessel.getIntOr("width", 32), p.getY() + vessel.getIntOr("height", 32), p.getZ() + vessel.getIntOr("depth", 32)).inflate(72);
+        return new AABB(p.getX(), p.getY(), p.getZ(), p.getX() + vessel.getIntOr("width", 32), p.getY() + vessel.getIntOr("height", 32), p.getZ() + vessel.getIntOr("depth", 32)).inflate(72);
     }
 
     public static SceneViewport viewport()

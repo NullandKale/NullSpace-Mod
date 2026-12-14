@@ -12,10 +12,14 @@ import com.nullandkale.nullspace.testing.MachineTestUi;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.ViewportScreen;
 
+import java.util.Set;
+
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 
 /** Real inventory packets, Advanced return navigation and independent embedded camera rendering. */
 public final class ShipHardwareClientGameTest implements FabricClientGameTest
@@ -35,7 +39,7 @@ public final class ShipHardwareClientGameTest implements FabricClientGameTest
                 positions[0] = ShipSystems.connected(level, ship).stream().filter(p -> level.getBlockState(p).is(ModBlocks.ENGINE)).findFirst().orElseThrow();
                 positions[1] = ShipSystems.connected(level, ship).stream().filter(p -> level.getBlockState(p).is(ModBlocks.CAMERA)).findFirst().orElseThrow();
                 var p = world.getConnection().getServerPlayer();
-                p.teleportTo(level, positions[0].getX() + .5, positions[0].getY(), positions[0].getZ() - 1.5, java.util.Set.of(), 0, 0, true);
+                p.teleportTo(level, positions[0].getX() + .5, positions[0].getY(), positions[0].getZ() - 1.5, Set.of(), 0, 0, true);
                 // Tier III needs three modules including an exotic one.
                 p.getInventory().add(new ItemStack(ModBlocks.SYSTEM_UPGRADE));
                 p.getInventory().add(new ItemStack(ModBlocks.ADVANCED_UPGRADE));
@@ -62,7 +66,7 @@ public final class ShipHardwareClientGameTest implements FabricClientGameTest
             c.runOnClient(mc ->
             {
                 mc.keyboardHandler.textInput(mc.getWindow().handle(), "Main engine");
-                var field = ((MachineScreen) mc.gui.screen()).children().stream().filter(w -> w instanceof net.minecraft.client.gui.components.EditBox).map(w -> (net.minecraft.client.gui.components.EditBox) w).findFirst().orElseThrow();
+                var field = ((MachineScreen) mc.gui.screen()).children().stream().filter(w -> w instanceof EditBox).map(w -> (EditBox) w).findFirst().orElseThrow();
                 if (!field.getValue().equals("Main engine"))
                     throw new AssertionError("Edit name must focus the revealed field for normal typing");
             });
@@ -106,13 +110,13 @@ public final class ShipHardwareClientGameTest implements FabricClientGameTest
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof MachineScreen);
             c.runOnClient(mc ->
             {
-                var field = ((MachineScreen) mc.gui.screen()).children().stream().filter(w -> w instanceof net.minecraft.client.gui.components.EditBox).map(w -> (net.minecraft.client.gui.components.EditBox) w).findFirst().orElseThrow();
+                var field = ((MachineScreen) mc.gui.screen()).children().stream().filter(w -> w instanceof EditBox).map(w -> (EditBox) w).findFirst().orElseThrow();
                 if (!field.getValue().equals("Draft camera"))
                     throw new AssertionError("Returning from fullscreen must preserve unsaved name input");
             });
             MachineTestUi.clickLabel(c, "View fullscreen");
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ViewportScreen);
-            world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().level().setBlock(positions[1], net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18));
+            world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().level().setBlock(positions[1], Blocks.AIR.defaultBlockState(), 18));
             c.runOnClient(mc -> mc.gui.screen().onClose());
             // A destroyed camera cannot reopen an old inventory: once the server has closed the removed device's container, no machine screen is up.
             ClientWaits.waitFor(c, mc -> !(mc.gui.screen() instanceof ViewportScreen) && !(mc.gui.screen() instanceof MachineScreen));

@@ -5,14 +5,20 @@ import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
+import com.nullandkale.nullspace.testing.TestCounts;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -21,8 +27,14 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 
 /**
@@ -34,16 +46,6 @@ public final class CrashStartGameTest
     private static final WorldStartSettings SINGLE = new WorldStartSettings(true, "rivet_bolt", true, false, "desert");
     private static final WorldStartSettings MULTI = new WorldStartSettings(true, "rivet_bolt", true, true, "desert");
     private static final String PLANET = "sol_ares";
-
-    private static long count(ServerLevel level, CompoundTag ship, Block block)
-    {
-        long n = 0;
-        var bounds = WorldStore.bounds(ship);
-        for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
-            if (level.getBlockState(at).is(block))
-                n++;
-        return n;
-    }
 
     private static ServerLevel level(MinecraftServer server)
     {
@@ -61,7 +63,7 @@ public final class CrashStartGameTest
         for (var ship : ships)
         {
             // The frames and dropped items stay behind when the blocks go; the next test's ship stands on the same site.
-            for (var left : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(ship).box().inflate(2)).stream().filter(e -> !(e instanceof net.minecraft.world.entity.player.Player)).toList())
+            for (var left : HullEntities.inBox(level, Entity.class, WorldStore.bounds(ship).box().inflate(2)).stream().filter(e -> !(e instanceof Player)).toList())
                 left.discard();
             StationGameTest.cleanup(level, ship);
         }
@@ -83,7 +85,7 @@ public final class CrashStartGameTest
         var preset = ShipBlueprints.get("rivet_bolt");
         var plan = ShipBlueprints.blocks(preset);
         long engines = plan.values().stream().filter(s -> s.is(ModBlocks.ENGINE)).count(), generators = plan.values().stream().filter(s -> s.is(ModBlocks.GENERATOR)).count(), airs = plan.values().stream().filter(s -> s.is(ModBlocks.AIR_SUPPLY)).count();
-        var made = new java.util.HashSet<CompoundTag>();
+        var made = new HashSet<CompoundTag>();
         try
         {
             var ship = SpaceStart.start(first, SINGLE);
@@ -110,18 +112,18 @@ public final class CrashStartGameTest
             var controller = WorldStore.pos(ship, "controller");
             var at = controller.relative(level.getBlockState(controller).getValue(HorizontalDirectionalBlock.FACING));
             ctx.assertTrue(ShipAir.breathable(level, ship, at) && ShipAir.breathable(level, ship, at.above()), "The cabin is breathable after the crash");
-            long workingGenerators = count(level, ship, ModBlocks.GENERATOR), workingAirs = count(level, ship, ModBlocks.AIR_SUPPLY);
+            long workingGenerators = TestCounts.blocks(level, ship, ModBlocks.GENERATOR), workingAirs = TestCounts.blocks(level, ship, ModBlocks.AIR_SUPPLY);
             ctx.assertTrue(workingGenerators >= 1 && workingAirs >= 1, "A generator and an air supply survive, so the cabin keeps its air");
-            ctx.assertTrue(count(level, ship, ModBlocks.ENGINE) + count(level, ship, BrokenMachines.ENGINE) == engines && count(level, ship, BrokenMachines.ENGINE) >= 1, "At least one engine is broken, none lost");
-            ctx.assertTrue(count(level, ship, BrokenMachines.GENERATOR) + workingGenerators == generators && count(level, ship, BrokenMachines.AIR_SUPPLY) + workingAirs == airs, "Machines are broken in place, never lost");
+            ctx.assertTrue(TestCounts.blocks(level, ship, ModBlocks.ENGINE) + TestCounts.blocks(level, ship, BrokenMachines.ENGINE) == engines && TestCounts.blocks(level, ship, BrokenMachines.ENGINE) >= 1, "At least one engine is broken, none lost");
+            ctx.assertTrue(TestCounts.blocks(level, ship, BrokenMachines.GENERATOR) + workingGenerators == generators && TestCounts.blocks(level, ship, BrokenMachines.AIR_SUPPLY) + workingAirs == airs, "Machines are broken in place, never lost");
             // The suit, an empty canister, the bread and the guide are placed in the ship; no fuel, tools or stone.
             PlacedSupplies.check(ctx, level, ship, first, 1, false, true);
             ctx.assertTrue(first.getRecipeBook().contains(ResourceKey.create(Registries.RECIPE, Identifier.parse("nullspace:generator"))), "The recipes are unlocked");
-            var frames = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.decoration.ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.entityTags().contains(CrashStart.KIT_FRAME)).toList();
-            var framed = frames.stream().map(f -> f.getItem().getItem()).collect(java.util.stream.Collectors.toSet());
+            var frames = HullEntities.inBox(level, ItemFrame.class, WorldStore.bounds(ship).box().inflate(1)).stream().filter(f -> f.entityTags().contains(CrashStart.KIT_FRAME)).toList();
+            var framed = frames.stream().map(f -> f.getItem().getItem()).collect(Collectors.toSet());
             ctx.assertTrue(framed.containsAll(Set.of(Items.WATER_BUCKET, Items.LAVA_BUCKET, Items.OAK_SAPLING, Items.DIRT)), "A water bucket, a lava bucket, a sapling and dirt hang in item frames in the cabin: stone and wood on every planet: " + framed);
             ctx.assertTrue(frames.stream().filter(f -> Set.of(Items.WATER_BUCKET, Items.LAVA_BUCKET, Items.OAK_SAPLING, Items.DIRT).contains(f.getItem().getItem())).allMatch(f -> level.getBlockState(f.blockPosition()).isAir() && ShipAir.breathable(level, ship, f.blockPosition())), "The frames are inside the sealed cabin: " + frames.stream().map(f -> f.getItem().getItem() + "@" + f.blockPosition() + " air=" + level.getBlockState(f.blockPosition()).isAir() + " state=" + level.getBlockState(f.blockPosition()) + " breathable=" + ShipAir.breathable(level, ship, f.blockPosition())).toList());
-            var drops = new java.util.HashSet<net.minecraft.world.item.Item>();
+            var drops = new HashSet<Item>();
             var wreck = BrokenMachines.ENGINE.defaultBlockState();
             for (int i = 0; i < 200; i++)
                 Block.getDrops(wreck, level, controller, null).forEach(stack -> drops.add(stack.getItem()));
@@ -151,10 +153,10 @@ public final class CrashStartGameTest
         PlanetSurfaces.ensureLanding(server, PLANET);
         var players = new ServerPlayer[]{ctx.makeMockServerPlayerInLevel(), ctx.makeMockServerPlayerInLevel(), ctx.makeMockServerPlayerInLevel()};
         int pads = PadRegistry.read(server).size();
-        var ships = new java.util.HashSet<CompoundTag>();
+        var ships = new HashSet<CompoundTag>();
         try
         {
-            var sites = new java.util.ArrayList<CrashSites.Site>();
+            var sites = new ArrayList<CrashSites.Site>();
             for (var player : players)
             {
                 var ship = SpaceStart.start(player, MULTI);
@@ -193,8 +195,8 @@ public final class CrashStartGameTest
         var preset = ShipBlueprints.get("halcyon_horizon");
         var plan = ShipBlueprints.blocks(preset);
         long engines = plan.values().stream().filter(s -> s.is(ModBlocks.ENGINE)).count(), generators = plan.values().stream().filter(s -> s.is(ModBlocks.GENERATOR)).count(), airs = plan.values().stream().filter(s -> s.is(ModBlocks.AIR_SUPPLY)).count();
-        long furnishings = plan.values().stream().filter(s -> s.hasBlockEntity() && !net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getNamespace().equals("nullspace") && !(s.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) && !(s.getBlock() instanceof net.minecraft.world.level.block.BedBlock)).count();
-        var made = new java.util.HashSet<CompoundTag>();
+        long furnishings = plan.values().stream().filter(s -> s.hasBlockEntity() && !BuiltInRegistries.BLOCK.getKey(s.getBlock()).getNamespace().equals("nullspace") && !(s.getBlock() instanceof DoorBlock) && !(s.getBlock() instanceof BedBlock)).count();
+        var made = new HashSet<CompoundTag>();
         try
         {
             var ship = SpaceStart.start(player, settings);
@@ -202,8 +204,8 @@ public final class CrashStartGameTest
             var level = level(server);
             ctx.assertTrue(StartDifficulty.shipClass(preset.decks()) == 2, "The fixture is a large ship");
             ctx.assertTrue(CrashDamage.broken((int) engines, 2) > CrashDamage.broken((int) engines, 0) || engines <= 4, "A large ship may break more of a kind than a small one");
-            long brokenEngines = count(level, ship, BrokenMachines.ENGINE), brokenGenerators = count(level, ship, BrokenMachines.GENERATOR), brokenAirs = count(level, ship, BrokenMachines.AIR_SUPPLY);
-            long workingGenerators = count(level, ship, ModBlocks.GENERATOR), workingAirs = count(level, ship, ModBlocks.AIR_SUPPLY);
+            long brokenEngines = TestCounts.blocks(level, ship, BrokenMachines.ENGINE), brokenGenerators = TestCounts.blocks(level, ship, BrokenMachines.GENERATOR), brokenAirs = TestCounts.blocks(level, ship, BrokenMachines.AIR_SUPPLY);
+            long workingGenerators = TestCounts.blocks(level, ship, ModBlocks.GENERATOR), workingAirs = TestCounts.blocks(level, ship, ModBlocks.AIR_SUPPLY);
             ctx.assertTrue(brokenEngines <= 4 && brokenGenerators <= 4 && brokenAirs <= 4, "No more than four of a kind are broken");
             ctx.assertTrue(brokenEngines == CrashDamage.broken((int) engines, 2) && brokenGenerators + workingGenerators == generators && brokenAirs + workingAirs == airs, "Machines are broken by the large-ship rule and none is lost");
             ctx.assertTrue(workingGenerators >= 1 && workingAirs >= 1, "With no air outside, a generator and an air supply survive");
@@ -215,7 +217,7 @@ public final class CrashStartGameTest
             for (var pos : BlockPos.betweenClosed(bounds.min(), bounds.max()))
             {
                 var state = level.getBlockState(pos);
-                if (state.hasBlockEntity() && !net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("nullspace") && !(state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) && !(state.getBlock() instanceof net.minecraft.world.level.block.BedBlock))
+                if (state.hasBlockEntity() && !BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("nullspace") && !(state.getBlock() instanceof DoorBlock) && !(state.getBlock() instanceof BedBlock))
                     left++;
             }
             ctx.assertTrue(furnishings > 0 && left < furnishings, "Some furnishings are destroyed: " + left + " of " + furnishings + " remain");

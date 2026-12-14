@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.rocks;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -61,7 +62,7 @@ class RockYieldTest
         assertEquals(RockYield.drops(RockYield.Kind.NEBULA, 14, 99), RockYield.drops(RockYield.Kind.NEBULA, 14, 99), "a rock's yield is set by its seed");
     }
 
-    private static int count(java.util.Map<String, Integer> drops)
+    private static int count(Map<String, Integer> drops)
     {
         return drops.values().stream().mapToInt(Integer::intValue).sum();
     }

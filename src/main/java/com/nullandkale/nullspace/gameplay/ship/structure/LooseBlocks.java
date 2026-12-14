@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.ship.structure;
 
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.DockingTunnel;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
@@ -25,7 +26,7 @@ public final class LooseBlocks
     private record Key(String dimension, BlockPos controller)
     {}
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<Key, Review>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("loose-block-reviews", server -> new java.util.LinkedHashMap<>()));
+    private static final ServerSystem<Map<Key, Review>> KEY = ServerSystems.register(ServerSystem.holding("loose-block-reviews", server -> new LinkedHashMap<>()));
 
     private static Map<Key, Review> approvals(ServerLevel level)
     {

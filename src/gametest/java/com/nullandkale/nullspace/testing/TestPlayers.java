@@ -4,7 +4,16 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.level.GameType;
+
 import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
 
 /**
  * Names for the players tests make (docs/development/test-hygiene.md). The game keeps some things by player name, as the scoreboard does: a crew's
@@ -36,6 +45,28 @@ public final class TestPlayers
     public static GameProfile profile(UUID id, String role)
     {
         return new GameProfile(id, name(role));
+    }
+
+    /**
+     * A player who has joined through a connection of its own, in {@code mode}, with a {@link #name} of its own: the game sees a real player, which a
+     * vanilla mock player (always creative, never in the player list) is not. The player leaves when the test finishes, unless it has left already.
+     */
+    public static ServerPlayer join(GameTestHelper ctx, ServerLevel level, String role, GameType mode)
+    {
+        var server = level.getServer();
+        var cookie = CommonListenerCookie.createInitial(profile(role), false);
+        var player = new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        var channel = new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, player, cookie);
+        TestWaits.onFinish(ctx, () ->
+        {
+            if (server.getPlayerList().getPlayer(player.getUUID()) == player || player.level().players().contains(player))
+                server.getPlayerList().remove(player);
+            channel.finishAndReleaseAll();
+        });
+        player.setGameMode(mode);
+        return player;
     }
 
     private TestPlayers()

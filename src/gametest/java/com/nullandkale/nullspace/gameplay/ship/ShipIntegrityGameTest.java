@@ -3,21 +3,25 @@ package com.nullandkale.nullspace.gameplay.ship;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.ControllerBlockEntity;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.pads.PadComputers;
-import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.UnresolvedJournals;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -26,33 +30,33 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 public final class ShipIntegrityGameTest
 {
     /** A registered ship on its own pad. Returns its controller. */
-    private static BlockPos ship(net.minecraft.gametest.framework.GameTestHelper ctx, ServerLevel level, BlockPos base, String pad) throws java.io.IOException
+    private static BlockPos ship(GameTestHelper ctx, ServerLevel level, BlockPos base, String pad) throws IOException
     {
         for (int x = base.getX() >> 4; x <= (base.getX() >> 4) + 2; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() >> 4) + 2; z++)
-                com.nullandkale.nullspace.testing.TestWaits.hold(ctx, level, x, z);
+                TestWaits.hold(ctx, level, x, z);
         ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), pad, false);
+        TestPads.fixture(level, base, pad, false);
         var controller = base.offset(6, 3, 3);
         SystemsUpgrade.upgrade(level, ShipTopology.resolve(level, controller));
         return controller;
     }
 
     /** The integrity flags about this test's ships: other tests share the world and their flags are theirs. */
-    private static List<UnresolvedJournals.Entry> checks(net.minecraft.server.MinecraftServer server, String... ships)
+    private static List<UnresolvedJournals.Entry> checks(MinecraftServer server, String... ships)
     {
-        var mine = java.util.Set.of(ships);
+        var mine = Set.of(ships);
         return UnresolvedJournals.all(server).stream().filter(e -> e.kind().equals(ShipIntegrity.CHECK) && e.ships().stream().anyMatch(mine::contains)).toList();
     }
 
     @GameTest
-    public void controllersAreStampedAndRealDisagreementsLockTheShipUntilAnOperatorAccepts(GameTestHelper ctx) throws java.io.IOException
+    public void controllersAreStampedAndRealDisagreementsLockTheShipUntilAnOperatorAccepts(GameTestHelper ctx) throws IOException
     {
         var server = ctx.getLevel().getServer();
         var level = server.overworld();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var base = TestPlaces.ground(ctx, 96);
         var controller = ship(ctx, level, base, "Integrity Pad");
-        var other = ship(ctx, level, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96), "Integrity Other");
+        var other = ship(ctx, level, TestPlaces.ground(ctx, 96), "Integrity Other");
         var store = WorldStore.get(server);
         String id = store.at(level, controller).getStringOr("id", "");
         String otherId = store.at(level, other).getStringOr("id", "");
@@ -91,7 +95,7 @@ public final class ShipIntegrityGameTest
         // A controller stamped for a ship the store does not record, with no record placing a controller there: a store older than the world.
         var ghost = base.offset(20, 3, 3);
         level.setBlock(ghost, ModBlocks.COMPUTER.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.WEST), 18);
-        String ghostId = "ship-the-store-never-heard-of-" + java.util.UUID.randomUUID();
+        String ghostId = "ship-the-store-never-heard-of-" + UUID.randomUUID();
         ((ControllerBlockEntity) level.getBlockEntity(ghost)).ship = ghostId;
         ShipIntegrity.check(level, level.getChunkAt(ghost));
         flagged = checks(server, ghostId);

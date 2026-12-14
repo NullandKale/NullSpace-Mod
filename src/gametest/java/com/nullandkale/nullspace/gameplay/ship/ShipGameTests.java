@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.ship;
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.PadComputerBlock;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.dev.ShipLab;
 import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
@@ -20,16 +21,62 @@ import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TransferRecovery;
 import com.nullandkale.nullspace.gameplay.travel.TravelPackets;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.testing.ChunkRequests;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestBlocks;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestPlayers;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.Container;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import io.netty.channel.embedded.EmbeddedChannel;
 
 public final class ShipGameTests
 {
@@ -37,14 +84,14 @@ public final class ShipGameTests
     public void stairsReachElevatedDoorAndHeadroomMatters(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         ShipTestFixture.build(level, base);
         for (int x = 0; x <= 6; x++)
             for (int z = 0; z <= 6; z++)
                 for (int y = 2; y <= 8; y++)
                 {
                     var pos = base.offset(x, y, z);
-                    if (level.getBlockEntity(pos) instanceof net.minecraft.world.Container c)
+                    if (level.getBlockEntity(pos) instanceof Container c)
                         c.clearContent();
                     level.setBlock(pos, (x == 0 || x == 6 || z == 0 || z == 6 || y == 2 || y == 8 ? Blocks.STONE : Blocks.AIR).defaultBlockState(), 18);
                 }
@@ -55,14 +102,14 @@ public final class ShipGameTests
             for (int y = 3; y <= 7; y++)
                 for (int z : new int[]{2, 4})
                     level.setBlock(base.offset(x, y, z), Blocks.STONE.defaultBlockState(), 18);
-        var stair = Blocks.STONE_STAIRS.defaultBlockState().setValue(net.minecraft.world.level.block.StairBlock.FACING, Direction.WEST);
+        var stair = Blocks.STONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.WEST);
         level.setBlock(base.offset(4, 3, 3), stair, 18);
         level.setBlock(base.offset(3, 3, 3), Blocks.STONE.defaultBlockState(), 18);
         level.setBlock(base.offset(2, 4, 3), stair, 18);
         level.setBlock(base.offset(1, 4, 3), Blocks.STONE.defaultBlockState(), 18);
         var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.WEST);
-        level.setBlock(base.offset(0, 5, 3), door.setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER), 18);
-        level.setBlock(base.offset(0, 6, 3), door.setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 18);
+        level.setBlock(base.offset(0, 5, 3), door.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 18);
+        level.setBlock(base.offset(0, 6, 3), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 18);
         var pad = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
         ctx.assertTrue(HullScan.inspect(level, controller, pad, true).pressure().breathable(base.offset(5, 4, 3)), "Elevated exit via stairs must pass");
         level.setBlock(base.offset(4, 5, 3), Blocks.STONE.defaultBlockState(), 18);
@@ -80,25 +127,25 @@ public final class ShipGameTests
     }
 
     @GameTest
-    public void sessionsBindPlayerBlockDimensionAndPadIdentity(GameTestHelper ctx) throws java.io.IOException
+    public void sessionsBindPlayerBlockDimensionAndPadIdentity(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var controller = ShipTestFixture.build(level, base);
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
         var stranger = ctx.makeMockServerPlayerInLevel();
         stranger.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 4.5);
         var bounds = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
-        String name = "Session " + java.util.UUID.randomUUID().toString().substring(0, 8);
+        String name = "Session " + UUID.randomUUID().toString().substring(0, 8);
         TestPads.register(level, base.offset(-1, 1, 3), bounds, name);
-        var registry = level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("nullspace-pads.json");
-        String original = java.nio.file.Files.readString(registry);
-        var crowded = new com.google.gson.JsonArray();
+        var registry = level.getServer().getWorldPath(LevelResource.ROOT).resolve("nullspace-pads.json");
+        String original = Files.readString(registry);
+        var crowded = new JsonArray();
         for (int n = 0; n < 130; n++)
         {
-            var pad = new com.google.gson.JsonObject();
-            pad.addProperty("id", java.util.UUID.randomUUID().toString());
+            var pad = new JsonObject();
+            pad.addProperty("id", UUID.randomUUID().toString());
             pad.addProperty("name", "Catalog " + n);
             pad.addProperty("dimension", "nullspace:missing_catalog_test");
             pad.addProperty("computer", new BlockPos(n * 64, 65, 0).asLong());
@@ -109,18 +156,18 @@ public final class ShipGameTests
             pad.addProperty("maxZ", 7);
             crowded.add(pad);
         }
-        for (var pad : com.google.gson.JsonParser.parseString(original).getAsJsonArray())
+        for (var pad : JsonParser.parseString(original).getAsJsonArray())
             crowded.add(pad);
         TerminalPackets.Open open;
         try
         {
-            java.nio.file.Files.writeString(registry, crowded.toString());
+            Files.writeString(registry, crowded.toString());
             PadRegistry.reload(level.getServer());
             open = ComputerTerminal.issue(player, controller, "", "ship", name);
         }
         finally
         {
-            java.nio.file.Files.writeString(registry, original);
+            Files.writeString(registry, original);
             PadRegistry.reload(level.getServer());
         }
         ctx.assertTrue(!open.session().equals(ComputerTerminal.NONE) && open.destinations().size() == 128, "A valid session must retain its bounded catalog");
@@ -131,7 +178,7 @@ public final class ShipGameTests
         {
             ComputerTerminal.authorize(stranger, request);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -149,7 +196,7 @@ public final class ShipGameTests
         {
             ComputerTerminal.authorize(player, request);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -167,7 +214,7 @@ public final class ShipGameTests
         {
             ComputerTerminal.authorize(player, new TerminalPackets.Request(replacement.session(), ComputerTerminal.Action.INSPECT, "", ""));
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -178,13 +225,13 @@ public final class ShipGameTests
         ctx.assertTrue(removed, "Replacing a computer must invalidate its session");
         level.setBlock(controller, ModBlocks.COMPUTER.defaultBlockState(), 18);
         var changedDimension = ComputerTerminal.issue(player, controller, "", "ship", "");
-        player.teleportTo(level.getServer().getLevel(TravelService.SPACE), player.getX(), player.getY(), player.getZ(), java.util.Set.of(), 0, 0, true);
+        player.teleportTo(level.getServer().getLevel(TravelService.SPACE), player.getX(), player.getY(), player.getZ(), Set.of(), 0, 0, true);
         boolean dimension = false;
         try
         {
             ComputerTerminal.authorize(player, new TerminalPackets.Request(changedDimension.session(), ComputerTerminal.Action.INSPECT, "", ""));
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -198,12 +245,12 @@ public final class ShipGameTests
         ctx.succeed();
     }
 
-    private static void serverRemove(net.minecraft.server.level.ServerPlayer player)
+    private static void serverRemove(ServerPlayer player)
     {
         player.level().getServer().getPlayerList().remove(player);
     }
 
-    private static void keepFixtureLoaded(GameTestHelper ctx, net.minecraft.server.level.ServerLevel level, BlockPos base)
+    private static void keepFixtureLoaded(GameTestHelper ctx, ServerLevel level, BlockPos base)
     {
         for (int x = base.getX() >> 4; x <= (base.getX() + 7) >> 4; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 7) >> 4; z++)
@@ -211,28 +258,28 @@ public final class ShipGameTests
     }
 
     @GameTest(maxTicks = 800)
-    public void readinessTimeoutsPreserveSourceAndQuarantineArrival(GameTestHelper ctx) throws java.io.IOException
+    public void readinessTimeoutsPreserveSourceAndQuarantineArrival(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var controller = ShipTestFixture.build(level, base);
         keepFixtureLoaded(ctx, level, base);
-        var registered = PadComputers.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Readiness " + java.util.UUID.randomUUID().toString().substring(0, 8));
+        var registered = PadComputers.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Readiness " + UUID.randomUUID().toString().substring(0, 8));
         ctx.assertTrue(registered.startsWith("Registered "), "Readiness fixture must register: " + registered);
         // Allow the fixture chunks and their initial entity data to finish loading.
-        TestWaits.loaded(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(base.offset(-2, 0, -2), base.offset(9, 33, 9)), () ->
+        TestWaits.loaded(ctx, level, new HullScan.Bounds(base.offset(-2, 0, -2), base.offset(9, 33, 9)), () ->
         {
-            var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("readiness-test"), false);
-            var player = new net.minecraft.server.level.ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
-            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-            var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
+            var cookie = CommonListenerCookie.createInitial(TestPlayers.profile("readiness-test"), false);
+            var player = new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
+            var connection = new Connection(PacketFlow.SERVERBOUND);
+            var channel = new EmbeddedChannel(connection);
             server.getPlayerList().placeNewPlayer(connection, player, cookie);
             player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
             // Ships take off only with systems set up.
             SystemsUpgrade.upgrade(level, ShipTopology.resolve(level, controller));
             TravelService.request(player, controller, "", ShipService.preflight(level, controller));
-            TravelService.ready(player, new TravelPackets.Ready(java.util.UUID.randomUUID(), false));
+            TravelService.ready(player, new TravelPackets.Ready(UUID.randomUUID(), false));
             // The request that will launch reserves the first free orbit slot: hold it and let it load first.
             // The wrong preparation acknowledgement leaves the request to time out by its own rule: wait for that, the player no longer busy.
             TestWaits.until(ctx, () -> !TransferLocks.busy(player), () -> TestWaits.launchSlot(ctx, slot ->
@@ -246,7 +293,7 @@ public final class ShipGameTests
                 TravelPackets.Progress latest = null;
                 Object packet;
                 while ((packet = channel.readOutbound()) != null)
-                    if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && !progress.done())
+                    if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && !progress.done())
                         latest = progress;
                 ctx.assertTrue(latest != null, "Preparation must send an acknowledgment token");
                 TravelService.ready(player, new TravelPackets.Ready(latest.id(), false));
@@ -254,7 +301,7 @@ public final class ShipGameTests
                 TestWaits.until(ctx, () -> player.level().dimension().equals(TravelService.SPACE), () ->
                 {
                     ctx.assertTrue(player.level().dimension().equals(TravelService.SPACE) && TransferLocks.busy(player), "Arrival must remain quarantined while its ACK is missing (dimension=" + player.level().dimension() + ", busy=" + TransferLocks.busy(player) + ")");
-                    TravelService.ready(player, new TravelPackets.Ready(java.util.UUID.randomUUID(), true));
+                    TravelService.ready(player, new TravelPackets.Ready(UUID.randomUUID(), true));
                     // The wrong arrival acknowledgement times out by its own rule: the client disconnected and travel released.
                     TestWaits.until(ctx, () -> !TransferLocks.busy(player) && !connection.isConnected(), () ->
                     {
@@ -271,12 +318,12 @@ public final class ShipGameTests
     public void sensorsValidateCargoAndTraceLeaks(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var controller = ShipTestFixture.build(level, base);
         keepFixtureLoaded(ctx, level, base);
         var pad = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
         var scan = HullScan.inspect(level, controller, pad, true);
-        var stand = new net.minecraft.world.entity.decoration.ArmorStand(level, base.getX() + 3.5, base.getY() + 3, base.getZ() + 3.5);
+        var stand = new ArmorStand(level, base.getX() + 3.5, base.getY() + 3, base.getZ() + 3.5);
         level.addFreshEntity(stand);
         TestWaits.loaded(ctx, level, scan.bounds(), () ->
         {
@@ -301,7 +348,7 @@ public final class ShipGameTests
     public void padStatesSeparateUnknownInvalidAndOccupied(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         ShipTestFixture.build(level, base);
         // The scanner probes one block beyond the controller, including outside the ring.
         // Load that fixture halo explicitly; passive pad listings must never generate it.
@@ -310,27 +357,27 @@ public final class ShipGameTests
             {
                 var at = base.offset(x, 0, z);
                 level.getChunk(at);
-                level.getChunkSource().addTicketWithRadius(SceneSnapshots.CAMERA_TICKET, new net.minecraft.world.level.ChunkPos(at.getX() >> 4, at.getZ() >> 4), 0);
+                level.getChunkSource().addTicketWithRadius(SceneSnapshots.CAMERA_TICKET, new ChunkPos(at.getX() >> 4, at.getZ() >> 4), 0);
             }
         // Fresh distant chunks become visible to passive queries between server ticks.
-        TestWaits.loaded(ctx, level, new com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds(base.offset(-2, 0, -2), base.offset(9, 33, 9)), () ->
+        TestWaits.loaded(ctx, level, new HullScan.Bounds(base.offset(-2, 0, -2), base.offset(9, 33, 9)), () ->
         {
-            var pad = new PadRegistry.Pad(java.util.UUID.randomUUID().toString(), "State pad", level.dimension().identifier().toString(), base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7));
+            var pad = new PadRegistry.Pad(UUID.randomUUID().toString(), "State pad", level.dimension().identifier().toString(), base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7));
             ctx.assertTrue(PadRegistry.inspectState(level.getServer(), pad).state() == PadRegistry.State.OCCUPIED, "Ship must show occupied: " + PadRegistry.inspectState(level.getServer(), pad));
             var scan = HullScan.inspect(level, base.offset(6, 3, 3), pad.bounds(), true);
             for (var p : scan.blocks())
             {
-                if (level.getBlockEntity(p) instanceof net.minecraft.world.Container c)
+                if (level.getBlockEntity(p) instanceof Container c)
                     c.clearContent();
                 level.setBlock(p, Blocks.AIR.defaultBlockState(), 18);
             }
             ctx.assertTrue(PadRegistry.inspectState(level.getServer(), pad).state() == PadRegistry.State.READY, "Empty clear pad must show ready");
             level.setBlock(pad.computer(), Blocks.AIR.defaultBlockState(), 18);
             ctx.assertTrue(PadRegistry.inspectState(level.getServer(), pad).state() == PadRegistry.State.UNAVAILABLE, "Missing computer must show unavailable");
-            var far = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, base.getY());
+            var far = TestPlaces.ground(ctx, base.getY());
             var unknown = new PadRegistry.Pad("unknown", "Unloaded", pad.dimension(), far, new PadScanner.Pad(far.getX(), far.getX() + 7, far.getY(), far.getZ(), far.getZ() + 7));
             var state = new PadRegistry.State[1];
-            String loader = com.nullandkale.nullspace.testing.ChunkRequests.whoLoads(far, () -> state[0] = PadRegistry.inspectState(level.getServer(), unknown).state());
+            String loader = ChunkRequests.whoLoads(far, () -> state[0] = PadRegistry.inspectState(level.getServer(), unknown).state());
             ctx.assertTrue(loader.isEmpty(), "Listing must not generate remote terrain, but this loaded it:\n" + loader);
             ctx.assertTrue(state[0] == PadRegistry.State.UNKNOWN, "An unloaded pad is UNKNOWN: " + state[0]);
             ctx.succeed();
@@ -338,14 +385,14 @@ public final class ShipGameTests
     }
 
     @GameTest
-    public void padRegistrationRenameAndConflicts(GameTestHelper ctx) throws java.io.IOException
+    public void padRegistrationRenameAndConflicts(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         ShipTestFixture.build(level, base);
         var bounds = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
         var computer = base.offset(-1, 1, 3);
-        String unique = "Pad " + java.util.UUID.randomUUID().toString().substring(0, 8);
+        String unique = "Pad " + UUID.randomUUID().toString().substring(0, 8);
         ctx.assertTrue(PadComputers.register(level, computer, bounds, "").contains("1-32"), "Blank names must fail explicitly");
         ctx.assertTrue(PadComputers.register(level, computer, bounds, unique).startsWith("Registered "), "Valid pad must register");
         String id = PadRegistry.read(level.getServer()).stream().filter(p -> p.computer().equals(computer)).findFirst().orElseThrow().id();
@@ -359,7 +406,7 @@ public final class ShipGameTests
     }
 
     @GameTest
-    public void generatedLabIsReadyAndPreservesEdits(GameTestHelper ctx) throws java.io.IOException
+    public void generatedLabIsReadyAndPreservesEdits(GameTestHelper ctx) throws IOException
     {
         var server = ctx.getLevel().getServer();
         var base = ShipLab.ensure(server);
@@ -376,7 +423,7 @@ public final class ShipGameTests
     public void maximumShipVolumeIsBounded(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         for (int x = -1; x <= 32; x++)
             for (int z = -1; z <= 32; z++)
                 level.setBlock(base.offset(x, 0, z), (x == -1 || x == 32 || z == -1 || z == 32 ? Blocks.COBBLESTONE : Blocks.GRASS_BLOCK).defaultBlockState(), 18);
@@ -389,8 +436,8 @@ public final class ShipGameTests
         level.setBlock(controller, ModBlocks.COMPUTER.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.WEST), 18);
         level.setBlock(base.offset(0, 3, 16), ModBlocks.ENGINE.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.WEST), 18);
         var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH);
-        level.setBlock(base.offset(16, 3, 0), door.setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER), 18);
-        level.setBlock(base.offset(16, 4, 0), door.setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 18);
+        level.setBlock(base.offset(16, 3, 0), door.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 18);
+        level.setBlock(base.offset(16, 4, 0), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 18);
         long start = System.nanoTime();
         var scan = HullScan.inspect(level, controller, new PadScanner.Pad(base.getX(), base.getX() + 31, base.getY(), base.getZ(), base.getZ() + 31), true);
         NullSpace.LOGGER.info("Maximum ship scan: {} ms, {} hull blocks", (System.nanoTime() - start) / 1_000_000, scan.blocks().size());
@@ -403,51 +450,46 @@ public final class ShipGameTests
     {
         var server = ctx.getLevel().getServer();
         var space = server.getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.space(ctx.getLevel().getServer(), 96);
+        var base = TestPlaces.space(ctx.getLevel().getServer(), 96);
         var controller = ShipTestFixture.build(space, base);
         var window = base.offset(3, 4, 6);
         space.setBlock(window, Blocks.AIR.defaultBlockState(), 18);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("vacuum-test"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(server, server.overworld(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
-        server.getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-        player.teleportTo(space, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, java.util.Set.of(), 0, 0, true);
+        var player = TestPlayers.join(ctx, server.overworld(), "vacuum-test", GameType.SURVIVAL);
+        player.teleportTo(space, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
         player.hasChangedDimension();
-        player.connection.handleAcceptPlayerLoad(new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket());
+        player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
         player.setAirSupply(0);
         // The oxygen meter, not vanilla air, decides suffocation: start this player out of oxygen.
         WorldStore.get(server).section("oxygen").putInt(player.getUUID().toString(), 0);
         player.setHealth(20);
         player.getFoodData().setFoodLevel(20);
         player.getFoodData().setSaturation(20);
-        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 1000));
+        player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 1000));
         var store = WorldStore.get(server);
-        var ship = new net.minecraft.nbt.CompoundTag();
-        ship.putString("id", java.util.UUID.randomUUID().toString());
+        var ship = new CompoundTag();
+        ship.putString("id", UUID.randomUUID().toString());
         ship.putString("dimension", TravelService.SPACE.identifier().toString());
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", controller.asLong());
-        var members = new net.minecraft.nbt.ListTag();
-        var member = new net.minecraft.nbt.CompoundTag();
+        var members = new ListTag();
+        var member = new CompoundTag();
         member.putString("id", player.getUUID().toString());
         members.add(member);
         ship.put("crew", members);
         ship.putInt("width", 7);
         ship.putInt("depth", 7);
         ship.putInt("height", 6);
-        com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
+        TestVessels.add(store, ship);
         // Air comes only from working systems: the reference ship's generator and Air Supply.
         SystemsUpgrade.upgrade(space, ship);
         // Vacuum hurts a fed player despite Water Breathing.
         TestWaits.until(ctx, () -> player.getHealth() < 20, () ->
         {
             space.setBlock(window, Blocks.GLASS.defaultBlockState(), 18);
-            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(ModBlocks.HELMET));
-            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new net.minecraft.world.item.ItemStack(ModBlocks.CHEST));
-            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, new net.minecraft.world.item.ItemStack(ModBlocks.LEGS));
-            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new net.minecraft.world.item.ItemStack(ModBlocks.BOOTS));
+            player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
+            player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(ModBlocks.CHEST));
+            player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(ModBlocks.LEGS));
+            player.setItemSlot(EquipmentSlot.FEET, new ItemStack(ModBlocks.BOOTS));
             // The Air Supply refills the sealed cabin over a few seconds; breathable cabin air (not just the suit tether) also turns suit flight off.
             TestWaits.until(ctx, () -> player.getAirSupply() > 0 && !player.getAbilities().mayfly, () ->
             {
@@ -459,12 +501,12 @@ public final class ShipGameTests
                 {
                     ctx.assertTrue(player.getAirSupply() >= player.getMaxAirSupply() * LifeSupport.SUIT_TETHER_FLOOR / 100, "The tether keeps an EVA player at the oxygen floor (was " + suppliedAir + ", now " + player.getAirSupply() + ")");
                     ctx.assertTrue(player.getAbilities().mayfly && player.getAbilities().flying, "Leaving the cabin must automatically activate suit flight");
-                    player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.item.ItemStack.EMPTY);
+                    player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
                     int bareAir = player.getAirSupply();
                     // Life support notices the missing suit piece: oxygen and flight go.
                     TestWaits.until(ctx, () -> player.getAirSupply() < bareAir && !player.getAbilities().mayfly && !player.getAbilities().flying, () ->
                     {
-                        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(ModBlocks.HELMET));
+                        player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
                         space.setBlock(window, Blocks.AIR.defaultBlockState(), 18);
                         int ventedAir = player.getAirSupply();
                         // The room drains through the open window, then the tether has no breathable outlet to draw from.
@@ -474,15 +516,15 @@ public final class ShipGameTests
                             space.setBlock(window, Blocks.GLASS.defaultBlockState(), 18);
                             player.teleportTo(base.getX() + 200, base.getY() + 3, base.getZ() + 3.5);
                             // The server enforces the tether boundary: the player is pulled back within it.
-                            TestWaits.until(ctx, () -> player.position().distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(controller)) <= 72 * 72, () ->
+                            TestWaits.until(ctx, () -> player.position().distanceToSqr(Vec3.atCenterOf(controller)) <= 72 * 72, () ->
                             {
                                 player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
                                 // The vented cabin refills before it has gravity: reentering a sealed cabin restores normal gravity.
                                 TestWaits.until(ctx, () -> !player.getAbilities().mayfly, () ->
                                 {
                                     ctx.assertTrue(!player.getAbilities().flying, "Reentering a sealed cabin must restore normal gravity");
-                                    player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
-                                    player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.item.ItemStack.EMPTY);
+                                    player.setGameMode(GameType.CREATIVE);
+                                    player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
                                     player.teleportTo(base.getX() + 10.5, base.getY() + 3, base.getZ() + 3.5);
                                     // Creative lab players also enter flight automatically outside the cabin.
                                     TestWaits.until(ctx, () -> player.getAbilities().flying, () ->
@@ -514,24 +556,24 @@ public final class ShipGameTests
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var controller = ShipTestFixture.build(level, base);
         var bounds = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
         // This recovery fixture keeps its north entrance aligned; LandingRotationGameTest covers turns.
-        level.setBlock(base.offset(3, 1, -1), com.nullandkale.nullspace.gameplay.pads.PadComputers.BLOCK.defaultBlockState(), 18);
-        var pad = new PadRegistry.Pad(java.util.UUID.randomUUID().toString(), "Roundtrip", level.dimension().identifier().toString(), base.offset(3, 1, -1), bounds);
-        var file = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("nullspace-pads.json");
-        com.google.gson.JsonArray records;
+        level.setBlock(base.offset(3, 1, -1), PadComputers.BLOCK.defaultBlockState(), 18);
+        var pad = new PadRegistry.Pad(UUID.randomUUID().toString(), "Roundtrip", level.dimension().identifier().toString(), base.offset(3, 1, -1), bounds);
+        var file = server.getWorldPath(LevelResource.ROOT).resolve("nullspace-pads.json");
+        JsonArray records;
         try
         {
-            records = java.nio.file.Files.exists(file) ? com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonArray() : new com.google.gson.JsonArray();
+            records = Files.exists(file) ? JsonParser.parseString(Files.readString(file)).getAsJsonArray() : new JsonArray();
         }
-        catch (java.io.IOException error)
+        catch (IOException error)
         {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         records.asList().removeIf(t -> t.getAsJsonObject().get("name").getAsString().equals("Roundtrip"));
-        var entry = new com.google.gson.JsonObject();
+        var entry = new JsonObject();
         entry.addProperty("id", pad.id());
         entry.addProperty("name", pad.name());
         entry.addProperty("dimension", pad.dimension());
@@ -544,46 +586,46 @@ public final class ShipGameTests
         records.add(entry);
         try
         {
-            java.nio.file.Files.writeString(file, records.toString());
+            Files.writeString(file, records.toString());
             PadRegistry.reload(level.getServer());
         }
-        catch (java.io.IOException e)
+        catch (IOException e)
         {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
-        var furnacePositions = java.util.List.of(base.offset(1, 3, 6), base.offset(2, 3, 6), base.offset(4, 3, 6));
-        var furnaceBlocks = java.util.List.of(Blocks.FURNACE, Blocks.BLAST_FURNACE, Blocks.SMOKER);
+        var furnacePositions = List.of(base.offset(1, 3, 6), base.offset(2, 3, 6), base.offset(4, 3, 6));
+        var furnaceBlocks = List.of(Blocks.FURNACE, Blocks.BLAST_FURNACE, Blocks.SMOKER);
         for (int i = 0; i < 3; i++)
         {
             var at = furnacePositions.get(i);
             level.setBlock(at, furnaceBlocks.get(i).defaultBlockState(), 18);
-            var furnace = (net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity) level.getBlockEntity(at);
-            furnace.setItem(0, new net.minecraft.world.item.ItemStack(i == 2 ? net.minecraft.world.item.Items.BEEF : net.minecraft.world.item.Items.IRON_ORE, 32));
-            furnace.setItem(1, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 4));
+            var furnace = (AbstractFurnaceBlockEntity) level.getBlockEntity(at);
+            furnace.setItem(0, new ItemStack(i == 2 ? Items.BEEF : Items.IRON_ORE, 32));
+            furnace.setItem(1, new ItemStack(Items.COAL, 4));
         }
         var player = ctx.makeMockServerPlayerInLevel();
         player.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
         var passenger = ctx.makeMockServerPlayerInLevel();
         passenger.teleportTo(base.getX() + 3.5, base.getY() + 3, base.getZ() + 3.5);
-        player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 11));
-        var creeper = net.minecraft.world.entity.EntityTypes.CREEPER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        player.getInventory().add(new ItemStack(Items.EMERALD, 11));
+        var creeper = EntityTypes.CREEPER.create(level, EntitySpawnReason.COMMAND);
         creeper.setPos(base.getX() + 1.5, base.getY() + 3, base.getZ() + 3.5);
         creeper.setHealth(13);
         level.addFreshEntity(creeper);
-        var cow = net.minecraft.world.entity.EntityTypes.COW.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var cow = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
         cow.setPos(base.getX() + 4.5, base.getY() + 3, base.getZ() + 4.5);
         level.addFreshEntity(cow);
-        var item = new net.minecraft.world.entity.item.ItemEntity(level, base.getX() + 2.5, base.getY() + 3, base.getZ() + 4.5, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLD_INGOT, 3));
+        var item = new ItemEntity(level, base.getX() + 2.5, base.getY() + 3, base.getZ() + 4.5, new ItemStack(Items.GOLD_INGOT, 3));
         level.addFreshEntity(item);
-        var ids = java.util.List.of(creeper.getUUID(), cow.getUUID(), item.getUUID());
+        var ids = List.of(creeper.getUUID(), cow.getUUID(), item.getUUID());
         for (int x = (base.getX() >> 4); x <= ((base.getX() + 7) >> 4); x++)
             for (int z = (base.getZ() >> 4); z <= ((base.getZ() + 7) >> 4); z++)
                 TestWaits.hold(ctx, level, x, z);
         // Waits until the chunks this test holds, here and in space, have their entities (see TestWaits), not for a fixed number of ticks.
         TestWaits.launchSlot(ctx, slot ->
         {
-            for (var entity : java.util.List.of(creeper, cow, item))
-                ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, entity.getUUID()) != null, "Fixture entities must be loaded before transfer");
+            for (var entity : List.of(creeper, cow, item))
+                ctx.assertTrue(HullEntities.byId(level, entity.getUUID()) != null, "Fixture entities must be loaded before transfer");
             creeper.setNoAi(true);
             creeper.ignite();
             for (int tick = 0; tick < 7; tick++)
@@ -592,7 +634,7 @@ public final class ShipGameTests
             var furnaceSnapshots = furnacePositions.stream().map(at -> level.getBlockEntity(at).saveWithoutMetadata(level.registryAccess())).toList();
             var selectedDestination = ShipDestination.catalog(player, ShipTopology.resolve(level, controller)).stream().filter(d -> d.name().equals("Roundtrip")).findFirst().orElseThrow();
             ShipDestination.select(player, ShipTopology.resolve(level, controller), selectedDestination);
-            for (String stage : java.util.List.of("PREPARED", "DESTINATION_STAGED", "SOURCE_CLEARED", "PASSENGERS_MOVED"))
+            for (String stage : List.of("PREPARED", "DESTINATION_STAGED", "SOURCE_CLEARED", "PASSENGERS_MOVED"))
             {
                 TravelService.failureInjector = point ->
                 {
@@ -625,8 +667,8 @@ public final class ShipGameTests
                     ctx.assertTrue(furnaceSnapshots.get(i).equals(level.getBlockEntity(furnacePositions.get(i)).saveWithoutMetadata(level.registryAccess())), "Furnace inventory, fuel and cooking state must roll back exactly once at " + stage);
                 for (var id : ids)
                 {
-                    ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id) != null, "Recovery must preserve entity UUID at " + stage);
-                    ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(server.getLevel(TravelService.SPACE), id) == null, "Recovery must remove duplicate entity at " + stage);
+                    ctx.assertTrue(HullEntities.byId(level, id) != null, "Recovery must preserve entity UUID at " + stage);
+                    ctx.assertTrue(HullEntities.byId(server.getLevel(TravelService.SPACE), id) == null, "Recovery must remove duplicate entity at " + stage);
                 }
             }
             TravelService.transfer(player, controller, "", ShipService.inspect(level, controller));
@@ -650,10 +692,10 @@ public final class ShipGameTests
                 ctx.assertTrue(furnaceSnapshots.get(i).equals(space.getBlockEntity(furnacePositions.get(i).offset(delta)).saveWithoutMetadata(space.registryAccess())), "All furnace state must survive launch");
             var movedEntities = HullEntities.inBounds(space, WorldStore.bounds(ship));
             for (var id : ids)
-                ctx.assertTrue(movedEntities.stream().filter(e -> e.getUUID().equals(id)).count() == 1 && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id) == null, "Cargo entity must have one authoritative UUID");
-            ctx.assertTrue(((net.minecraft.world.entity.LivingEntity) movedEntities.stream().filter(e -> e.getUUID().equals(ids.get(0))).findFirst().orElseThrow()).getHealth() == 13, "Creeper health must survive transfer");
-            ctx.assertTrue(((net.minecraft.world.entity.monster.Creeper) movedEntities.stream().filter(e -> e.getUUID().equals(ids.get(0))).findFirst().orElseThrow()).getSwelling(1) == fuse, "Elapsed creeper fuse must survive recovery and transfer");
-            ((net.minecraft.world.level.block.entity.ChestBlockEntity) space.getBlockEntity(base.offset(2, 3, 2).offset(delta))).setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND, 9));
+                ctx.assertTrue(movedEntities.stream().filter(e -> e.getUUID().equals(id)).count() == 1 && HullEntities.byId(level, id) == null, "Cargo entity must have one authoritative UUID");
+            ctx.assertTrue(((LivingEntity) movedEntities.stream().filter(e -> e.getUUID().equals(ids.get(0))).findFirst().orElseThrow()).getHealth() == 13, "Creeper health must survive transfer");
+            ctx.assertTrue(((Creeper) movedEntities.stream().filter(e -> e.getUUID().equals(ids.get(0))).findFirst().orElseThrow()).getSwelling(1) == fuse, "Elapsed creeper fuse must survive recovery and transfer");
+            ((ChestBlockEntity) space.getBlockEntity(base.offset(2, 3, 2).offset(delta))).setItem(0, new ItemStack(Items.DIAMOND, 9));
             space.setBlock(base.offset(3, 4, 6).offset(delta), Blocks.IRON_BLOCK.defaultBlockState(), 18);
             level.setBlock(base.offset(1, 40, 1), Blocks.GLASS.defaultBlockState(), 18);
             var blocked = TravelService.transfer(player, spaceController, "Roundtrip", ShipService.inspect(space, spaceController));
@@ -691,9 +733,9 @@ public final class ShipGameTests
             for (int i = 0; i < 3; i++)
                 ctx.assertTrue(furnaceSnapshots.get(i).equals(level.getBlockEntity(furnacePositions.get(i)).saveWithoutMetadata(level.registryAccess())), "All furnace state must survive landing");
             for (var id : ids)
-                ctx.assertTrue(com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id) != null && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(space, id) == null, "Return must preserve unique entities");
-            ctx.assertTrue(player.getInventory().countItem(net.minecraft.world.item.Items.EMERALD) == 11, "Player inventory must remain unchanged");
-            ctx.assertTrue(WorldStore.get(server).list("targets").stream().anyMatch(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(passenger.getUUID().toString()) && ((net.minecraft.nbt.CompoundTag) t).getStringOr("dimension", "").equals(level.dimension().identifier().toString())), "Offline passenger must have a pending landing arrival");
+                ctx.assertTrue(HullEntities.byId(level, id) != null && HullEntities.byId(space, id) == null, "Return must preserve unique entities");
+            ctx.assertTrue(player.getInventory().countItem(Items.EMERALD) == 11, "Player inventory must remain unchanged");
+            ctx.assertTrue(WorldStore.get(server).list("targets").stream().anyMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(passenger.getUUID().toString()) && ((CompoundTag) t).getStringOr("dimension", "").equals(level.dimension().identifier().toString())), "Offline passenger must have a pending landing arrival");
             boolean[] committedInterrupted = {false};
             TravelService.failureInjector = point ->
             {
@@ -722,10 +764,10 @@ public final class ShipGameTests
         });
     }
 
-    private static void assertChest(GameTestHelper ctx, net.minecraft.server.level.ServerLevel level, BlockPos pos, int count)
+    private static void assertChest(GameTestHelper ctx, ServerLevel level, BlockPos pos, int count)
     {
-        var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(pos);
-        ctx.assertTrue(chest != null && chest.getItem(0).is(net.minecraft.world.item.Items.DIAMOND) && chest.getItem(0).getCount() == count, "Container contents must survive exactly once");
+        var chest = (ChestBlockEntity) level.getBlockEntity(pos);
+        ctx.assertTrue(chest != null && chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == count, "Container contents must survive exactly once");
     }
 
     @GameTest
@@ -754,7 +796,7 @@ public final class ShipGameTests
         {
             HullScan.inspect(level, controller, pad, true);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -771,14 +813,14 @@ public final class ShipGameTests
     public void airlockSeparatesCabinFromVacuum(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var controller = ShipTestFixture.build(level, base);
         for (int x = 1; x <= 5; x++)
             for (int y = 3; y <= 5; y++)
-                com.nullandkale.nullspace.testing.TestBlocks.set(level, base.offset(x, y, 2), Blocks.STONE.defaultBlockState());
+                TestBlocks.set(level, base.offset(x, y, 2), Blocks.STONE.defaultBlockState());
         var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH).setValue(DoorBlock.OPEN, false);
-        level.setBlock(base.offset(3, 3, 2), door.setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER), 18);
-        level.setBlock(base.offset(3, 4, 2), door.setValue(DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 18);
+        level.setBlock(base.offset(3, 3, 2), door.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 18);
+        level.setBlock(base.offset(3, 4, 2), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 18);
         var bounds = new HullScan.Bounds(base.above(), base.offset(7, 32, 7));
         for (int y = 3; y <= 4; y++)
         {
@@ -802,19 +844,14 @@ public final class ShipGameTests
     {
         var server = ctx.getLevel().getServer();
         var space = server.getLevel(TravelService.SPACE);
-        var location = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 0);
+        var location = TestPlaces.ground(ctx, 0);
         var base = new BlockPos(location.getX(), 96, location.getZ());
         var controller = ShipTestFixture.build(space, base);
         keepFixtureLoaded(ctx, space, base);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("water-air-test"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(server, server.overworld(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
-        server.getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-        player.teleportTo(space, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, java.util.Set.of(), 0, 0, true);
+        var player = TestPlayers.join(ctx, server.overworld(), "water-air-test", GameType.SURVIVAL);
+        player.teleportTo(space, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
         player.hasChangedDimension();
-        player.connection.handleAcceptPlayerLoad(new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket());
+        player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
         player.setNoGravity(true);
         player.setAirSupply(80);
         // Embedded connections are not in the real network listener's tick list.
@@ -823,16 +860,16 @@ public final class ShipGameTests
         {
             if (!player.isRemoved())
             {
-                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                player.setDeltaMovement(Vec3.ZERO);
                 player.doTick();
             }
         });
-        var ship = new net.minecraft.nbt.CompoundTag();
-        ship.putString("id", java.util.UUID.randomUUID().toString());
+        var ship = new CompoundTag();
+        ship.putString("id", UUID.randomUUID().toString());
         ship.putString("dimension", TravelService.SPACE.identifier().toString());
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", controller.asLong());
-        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
+        TestVessels.add(server, ship);
         {
             int dryAir = player.getAirSupply();
             for (int x = 3; x <= 5; x++)
@@ -854,8 +891,8 @@ public final class ShipGameTests
                             var state = space.getBlockState(at);
                             if (state.is(Blocks.WATER))
                                 space.setBlock(at, Blocks.AIR.defaultBlockState(), 18);
-                            else if (state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED) && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED))
-                                space.setBlock(at, state.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false), 18);
+                            else if (state.hasProperty(BlockStateProperties.WATERLOGGED) && state.getValue(BlockStateProperties.WATERLOGGED))
+                                space.setBlock(at, state.setValue(BlockStateProperties.WATERLOGGED, false), 18);
                         }
                 space.setBlock(base.offset(3, 4, 6), Blocks.AIR.defaultBlockState(), 18);
                 // Entering vacuum from water must not restore a stale air reserve: out of the water, the air falls below what it was when wet.

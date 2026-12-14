@@ -29,7 +29,6 @@ loom {
             // survival inventory; use -PdevUsername=AnotherName for an independent character.
             programArgs '--username', providers.gradleProperty('devUsername').getOrElse('Player451')
             // Pieces saved with /nullspace author save also land in the mod's resources.
-            vmArg '-Dnullspace.authoringDir=' + file('src/main/resources').absolutePath
             // The dev client has the machine's memory: big habs and galleries are hundreds of thousands of blocks each.
             vmArg '-Xmx16G'
             if (providers.gradleProperty('devWorld').isPresent()) {
@@ -47,7 +46,6 @@ loom {
             programArgs '--username', providers.gradleProperty('devUsername').getOrElse('Player451')
             name 'NullSpace prepared test world'
             vmArg '-Dnullspace.playtest=true'
-            vmArg '-Dnullspace.authoringDir=' + file('src/main/resources').absolutePath
             // The dev client has the machine's memory: big habs and galleries are hundreds of thousands of blocks each.
             vmArg '-Xmx16G'
             runDir 'run'
@@ -58,7 +56,6 @@ loom {
             name 'NullSpace walking ship test gallery'
             vmArg '-Dnullspace.playtest=true'
             vmArg '-Dnullspace.lab=true'
-            vmArg '-Dnullspace.authoringDir=' + file('src/main/resources').absolutePath
             // The dev client has the machine's memory: big habs and galleries are hundreds of thousands of blocks each.
             vmArg '-Xmx16G'
             runDir 'run-lab'
@@ -295,16 +292,16 @@ def serverTestSessions = layout.buildDirectory.dir('run/gameTest-sessions')
 if (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')) {
     tasks.register('pruneGameTestWorlds', Exec) {
         commandLine 'powershell.exe', '-NoProfile', '-NonInteractive', '-File',
-            layout.projectDirectory.file('scripts/test/Remove-OldGameTestWorlds.ps1').asFile.absolutePath
+            layout.projectDirectory.file('scripts/test/Remove-TestWorlds.ps1').asFile.absolutePath, '-Kind', 'GameTest'
     }
     tasks.named('runGameTest').configure { dependsOn 'pruneGameTestWorlds' }
     tasks.register('cleanupGameTestWorlds', Exec) {
         commandLine 'powershell.exe', '-NoProfile', '-NonInteractive', '-File',
-            layout.projectDirectory.file('scripts/test/Remove-OldGameTestWorlds.ps1').asFile.absolutePath
+            layout.projectDirectory.file('scripts/test/Remove-TestWorlds.ps1').asFile.absolutePath, '-Kind', 'GameTest'
     }
     tasks.register('cleanupClientGameTestWorlds', Exec) {
         commandLine 'powershell.exe', '-NoProfile', '-NonInteractive', '-File',
-            layout.projectDirectory.file('scripts/test/Remove-TestWorlds.ps1').asFile.absolutePath,
+            layout.projectDirectory.file('scripts/test/Remove-TestWorlds.ps1').asFile.absolutePath, '-Kind', 'WorkRoot',
             '-WorkRoot', layout.buildDirectory.dir('run/clientGameTest').get().asFile.absolutePath
     }
     // Finalizers also run when a test JVM fails. Logs, XML and screenshots stay.

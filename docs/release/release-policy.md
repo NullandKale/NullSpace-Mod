@@ -9,7 +9,7 @@
 - **Build and test** ([`build.yml`](../../.github/workflows/build.yml)) no longer runs on push or pull request. Start it by hand from the Actions tab when you want a check without releasing.
 - **Secret scan** ([`secrets.yml`](../../.github/workflows/secrets.yml)) still runs on every push and pull request. It is a security check, not a build.
 
-Every release attaches the JAR and `SHA256SUMS.txt`. The workflow refuses a JAR with the wrong mod id or version, GameTest entrypoints or test output. Without a `LICENSE` file the run summary warns that the release is public without stated distribution terms (see [release-license-proposal.md](release-license-proposal.md)).
+Every release attaches the JAR and `SHA256SUMS.txt`. The workflow refuses a JAR with the wrong mod id or version, GameTest entrypoints or test output. Without a `LICENSE` file the run summary warns that the release is public without stated distribution terms.
 
 ## Releasing
 

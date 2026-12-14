@@ -47,14 +47,14 @@ class FarmDataTest
     }
 
     @Test
-    void aCargoScoopCostsOneGemAndAppearsWithTheFirstGem()
+    void aDroneBayCostsOneGemAndAppearsWithTheFirstGem()
     {
-        var recipe = read("/data/nullspace/recipe/cargo_scoop.json");
+        var recipe = read("/data/nullspace/recipe/drone_bay.json");
         assertTrue(recipe.getAsJsonObject("key").toString().contains("\"nullspace:green_gem\""), "a scoop takes one gem (owner, December 5)");
         assertNotEquals(read("/data/nullspace/recipe/tree_farm.json").getAsJsonArray("pattern"), recipe.getAsJsonArray("pattern"), "and its own shape, not the tree farm's");
-        var unlock = read("/data/nullspace/advancement/recipes/farm/cargo_scoop.json");
+        var unlock = read("/data/nullspace/advancement/recipes/farm/drone_bay.json");
         assertTrue(unlock.getAsJsonObject("criteria").toString().contains("\"nullspace:green_gem\""), "it appears with the first green gem");
-        assertEquals("nullspace:cargo_scoop", unlock.getAsJsonObject("rewards").getAsJsonArray("recipes").get(0).getAsString());
+        assertEquals("nullspace:drone_bay", unlock.getAsJsonObject("rewards").getAsJsonArray("recipes").get(0).getAsString());
     }
 
     @Test
@@ -73,7 +73,7 @@ class FarmDataTest
     {
         var lang = read("/assets/nullspace/lang/en_us.json");
         var pickaxe = read("/data/minecraft/tags/block/mineable/pickaxe.json").getAsJsonArray("values").toString();
-        for (var name : new String[]{"charcoal_block", "mining_laser", "tree_farm", "cargo_scoop"})
+        for (var name : new String[]{"charcoal_block", "mining_laser", "tree_farm", "drone_bay"})
         {
             read("/assets/nullspace/blockstates/" + name + ".json");
             read("/assets/nullspace/models/block/" + name + ".json");

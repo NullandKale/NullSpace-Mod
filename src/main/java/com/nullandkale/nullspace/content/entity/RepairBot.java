@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.content.entity;
 
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -63,7 +65,7 @@ public class RepairBot extends Monster
             return;
         if (this.getHealth() < this.getMaxHealth())
             this.heal(2);
-        for (var crew : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Monster.class, this.getBoundingBox().inflate(6)).stream().filter(m -> m != this && m.isAlive() && m.getHealth() < m.getMaxHealth()).toList())
+        for (var crew : HullEntities.inBox(level, Monster.class, this.getBoundingBox().inflate(6)).stream().filter(m -> m != this && m.isAlive() && m.getHealth() < m.getMaxHealth()).toList())
             crew.heal(2);
     }
 }

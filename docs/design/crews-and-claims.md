@@ -45,7 +45,7 @@ Ships, stations and habs can be claimed. Journey derelicts cannot (they are sign
 | Station | A lit [warp core](warp-core.md), and nothing else |
 | Ship | Its Ship Controller |
 
-**Claim** is one button at the place's controller (the Ship Controller, or the Station Core for stations and habs), there while the heart is alive. A wreck or a dungeon is claimed only with its power running, which is today's securing a site ([`SiteDefences.secure`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SiteDefences.java)). New, delivered and player-built ships are claimed for their crew automatically. Owners have **Unclaim**.
+**Claim** is one button at the place's controller (the Ship Controller, or the Station Core for stations and habs), there while the heart is alive. A wreck or a dungeon is claimed only with its power running, which is today's securing a site ([`SiteDefences.secure`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SiteDefences.java)). New, delivered and player-built ships are claimed for their crew automatically. Owners have **Unclaim**. A player who claims the vessel they stand in becomes its crew, with no other ship to go back to ([`LifeSupport.joinCrew`](../../src/main/java/com/nullandkale/nullspace/gameplay/crew/LifeSupport.java)).
 
 **Destroying the heart ends the claim at once,** and the place is open to everyone. A tree that has stopped growing is still alive.
 

@@ -2,7 +2,9 @@ package com.nullandkale.nullspace.testing;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.navigation.ControllerPackets;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
+import com.nullandkale.nullspace.gameplay.navigation.ShipDestination;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
@@ -11,8 +13,19 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 import com.nullandkale.nullspace.ui.terminal.TerminalBuffer;
 
+import java.util.Comparator;
+
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -141,13 +154,13 @@ public final class ShipControlTestUi
         c.runOnClient(mc ->
         {
             var screen = (TerminalScreen) mc.gui.screen();
-            var id = new com.nullandkale.nullspace.gameplay.navigation.ShipDestination(com.nullandkale.nullspace.gameplay.navigation.ShipDestination.Kind.REGION, region, net.minecraft.core.BlockPos.ZERO, region, name, "").id();
-            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new com.nullandkale.nullspace.gameplay.navigation.ControllerPackets.Input(screen.sessionId(), ShipControl.Action.SELECT, id));
+            var id = new ShipDestination(ShipDestination.Kind.REGION, region, BlockPos.ZERO, region, name, "").id();
+            ClientPlayNetworking.send(new ControllerPackets.Input(screen.sessionId(), ShipControl.Action.SELECT, id));
         });
         ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(14).contains(name.contains(" / ") ? name.substring(name.indexOf(" / ") + 3) : name));
     }
 
-    public static void destination(ClientGameTestContext c, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world, String name, String kind)
+    public static void destination(ClientGameTestContext c, TestSingleplayerContext world, String name, String kind)
     {
         String[] shipId = {""};
         world.getServer().runOnServer(server ->
@@ -157,7 +170,7 @@ public final class ShipControlTestUi
             shipId[0] = ship.getStringOr("id", "");
             var scanner = ShipSystems.connected(p.level(), ship).stream().filter(pos -> p.level().getBlockState(pos).is(ModBlocks.LOCAL_SCANNER)).findFirst().orElseThrow();
             p.teleportTo(scanner.getX() + .5, scanner.getY(), scanner.getZ() + 1.5);
-            p.gameMode.useItemOn(p, p.level(), net.minecraft.world.item.ItemStack.EMPTY, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(scanner), net.minecraft.core.Direction.SOUTH, scanner, false));
+            p.gameMode.useItemOn(p, p.level(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(scanner), Direction.SOUTH, scanner, false));
         });
         ClientWaits.teleported(world);
         scannerDestination(c, name, kind);
@@ -192,7 +205,7 @@ public final class ShipControlTestUi
     }
 
     /** Opens the Scanner, backs out to the star map (P9), screenshots it and closes. */
-    public static void starMap(ClientGameTestContext c, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world)
+    public static void starMap(ClientGameTestContext c, TestSingleplayerContext world)
     {
         String[] shipId = {""};
         world.getServer().runOnServer(server ->
@@ -202,7 +215,7 @@ public final class ShipControlTestUi
             shipId[0] = ship.getStringOr("id", "");
             var scanner = ShipSystems.connected(p.level(), ship).stream().filter(pos -> p.level().getBlockState(pos).is(ModBlocks.LOCAL_SCANNER)).findFirst().orElseThrow();
             p.teleportTo(scanner.getX() + .5, scanner.getY(), scanner.getZ() + 1.5);
-            p.gameMode.useItemOn(p, p.level(), net.minecraft.world.item.ItemStack.EMPTY, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(scanner), net.minecraft.core.Direction.SOUTH, scanner, false));
+            p.gameMode.useItemOn(p, p.level(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(scanner), Direction.SOUTH, scanner, false));
         });
         ClientWaits.teleported(world);
         ClientWaits.terminal(c);
@@ -258,7 +271,7 @@ public final class ShipControlTestUi
         screen.keyPressed(new KeyEvent(InputConstants.KEY_A, 0, InputConstants.MOD_CONTROL));
         for (int i = 0; i < 64; i++)
             screen.keyPressed(new KeyEvent(InputConstants.KEY_BACKSPACE, 0, 0));
-        net.minecraft.client.Minecraft.getInstance().keyboardHandler.textInput(net.minecraft.client.Minecraft.getInstance().getWindow().handle(), name);
+        Minecraft.getInstance().keyboardHandler.textInput(Minecraft.getInstance().getWindow().handle(), name);
         String label = kind.equals("Ports") ? "Docking ports" : kind.equals("Pads") ? "Landing pads" : kind.equals("Regions") ? "Planets & moons" : kind.equals("Stations") ? "Stations" : kind.equals("Ships") ? "Ships" : "All";
         view(screen, label);
     }
@@ -284,7 +297,7 @@ public final class ShipControlTestUi
      * Interstellar courses need an enabled, powered Scanner. Lab ships predate that rule, so give the
      * observer ship one inside its cabin (beside a walkable floor) and power the sensor bus.
      */
-    public static void ensureScanner(net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world)
+    public static void ensureScanner(TestSingleplayerContext world)
     {
         world.getServer().runOnServer(server ->
         {
@@ -295,7 +308,7 @@ public final class ShipControlTestUi
             boolean has = blocks.stream().anyMatch(b -> level.getBlockState(b).is(ModBlocks.LOCAL_SCANNER));
             if (!has)
             {
-                var spot = blocks.stream().map(net.minecraft.core.BlockPos::above).filter(at -> level.getBlockState(at).isAir() && level.getBlockState(at.south()).isAir() && level.getBlockState(at.south().above()).isAir() && level.getBlockState(at.south().below()).isSolidRender() && ShipAir.breathable(level, ship, at.south().above())).sorted(java.util.Comparator.comparingLong(net.minecraft.core.BlockPos::asLong)).findFirst().orElseThrow(() -> new AssertionError("No cabin floor for a test Scanner"));
+                var spot = blocks.stream().map(BlockPos::above).filter(at -> level.getBlockState(at).isAir() && level.getBlockState(at.south()).isAir() && level.getBlockState(at.south().above()).isAir() && level.getBlockState(at.south().below()).isSolidRender() && ShipAir.breathable(level, ship, at.south().above())).sorted(Comparator.comparingLong(BlockPos::asLong)).findFirst().orElseThrow(() -> new AssertionError("No cabin floor for a test Scanner"));
                 level.setBlock(spot, ModBlocks.LOCAL_SCANNER.defaultBlockState(), 3);
             }
             ShipSystems.stepNow(level, ship);

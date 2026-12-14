@@ -1,15 +1,18 @@
 package com.nullandkale.nullspace.worldgen.encounters;
 
+import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.defence.DefenceBlocks;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Random;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.DoorBlock;
 
 /**
  * The rare machine a deep site still has working: a repair bay standing against a wall of one of its rooms. Only the farthest
@@ -43,14 +46,14 @@ public final class SiteMachines
         for (var p : BlockPos.betweenClosed(bounds.min(), bounds.max()))
         {
             var state = level.getBlockState(p);
-            if (state.is(com.nullandkale.nullspace.content.ModBlocks.DOCKING_BASE))
+            if (state.is(ModBlocks.DOCKING_BASE))
                 docks.add(p.immutable());
-            else if (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock)
+            else if (state.getBlock() instanceof DoorBlock)
                 doors.add(p.immutable());
             else if (SiteDefences.free(level, p, ship) && againstWall(level, p))
                 candidates.add(p.immutable());
         }
-        java.util.Collections.shuffle(candidates, new Random(seed ^ 0xBA7BA7L));
+        Collections.shuffle(candidates, new Random(seed ^ 0xBA7BA7L));
         for (var cell : candidates)
             if (SiteDefences.far(docks, cell, SiteDefences.DOCK_CLEARANCE) && SiteDefences.far(doors, cell, 3))
             {

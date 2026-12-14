@@ -1,9 +1,9 @@
 package com.nullandkale.nullspace.gameplay.defence;
 
+import com.nullandkale.nullspace.content.SpaceMaterials;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.pads.PadComputers;
-import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
+import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
@@ -11,18 +11,30 @@ import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.systems.Turrets;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestPlayers;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
+import com.nullandkale.nullspace.worldgen.encounters.SiteMachines;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -32,24 +44,28 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 /** The salvage turret, the repair bay and the air an explosion takes, on a real ship with real fuel. */
 public final class DefenceGameTest
 {
     /** Runs {@code then} once {@code done} holds; the test's limit ends a wait that never does, with {@code failure} saying what it saw. */
-    private static void until(GameTestHelper ctx, BooleanSupplier done, Runnable then, java.util.function.Supplier<String> failure)
+    private static void until(GameTestHelper ctx, BooleanSupplier done, Runnable then, Supplier<String> failure)
     {
         TestWaits.describing(ctx, failure);
         TestWaits.until(ctx, done, then);
     }
 
     /** Runs {@code then} once every turret has looked for a target again: the moment it would have shot. */
-    private static void nextScan(GameTestHelper ctx, java.util.List<TurretBlockEntity> turrets, Runnable then)
+    private static void nextScan(GameTestHelper ctx, List<TurretBlockEntity> turrets, Runnable then)
     {
         int[] before = turrets.stream().mapToInt(TurretBlockEntity::scans).toArray();
         TestWaits.describing(ctx, () -> "every turret's next scan for a target");
-        TestWaits.until(ctx, () -> java.util.stream.IntStream.range(0, before.length).allMatch(i -> turrets.get(i).scans() > before[i]), then);
+        TestWaits.until(ctx, () -> IntStream.range(0, before.length).allMatch(i -> turrets.get(i).scans() > before[i]), then);
     }
 
     /**
@@ -58,14 +74,14 @@ public final class DefenceGameTest
      * also what makes the mobs around the ship tick, so their damage cooldowns run.
      */
     @SuppressWarnings("removal")
-    private static net.minecraft.server.level.ServerPlayer survivalPlayer(GameTestHelper ctx)
+    private static ServerPlayer survivalPlayer(GameTestHelper ctx)
     {
         var player = ctx.makeMockServerPlayerInLevel();
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setGameMode(GameType.SURVIVAL);
         return player;
     }
 
-    private static void leave(ServerLevel level, net.minecraft.server.level.ServerPlayer player)
+    private static void leave(ServerLevel level, ServerPlayer player)
     {
         if (level.getServer().getPlayerList().getPlayers().contains(player))
             level.getServer().getPlayerList().remove(player);
@@ -74,30 +90,24 @@ public final class DefenceGameTest
     }
 
     /** A real survival player who has joined, because the mock player is always in creative mode and so never a target. */
-    private static net.minecraft.server.level.ServerPlayer joinedPlayer(GameTestHelper ctx)
+    private static ServerPlayer joinedPlayer(GameTestHelper ctx)
     {
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("defence-test"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(ctx.getLevel().getServer(), ctx.getLevel(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
-        ctx.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-        return player;
+        return TestPlayers.join(ctx, ctx.getLevel(), "defence-test", GameType.SURVIVAL);
     }
 
     /** Mobs only tick in chunks that tick entities, which a remote test ship's chunks do not do on their own. */
-    private static void force(net.minecraft.gametest.framework.GameTestHelper ctx, ServerLevel level, BlockPos base, boolean on)
+    private static void force(GameTestHelper ctx, ServerLevel level, BlockPos base, boolean on)
     {
         for (int cx = -1; cx <= 1; cx++)
             for (int cz = -1; cz <= 1; cz++)
-                com.nullandkale.nullspace.testing.TestWaits.forced(ctx, level, (base.getX() >> 4) + cx, (base.getZ() >> 4) + cz, on);
+                TestWaits.forced(ctx, level, (base.getX() >> 4) + cx, (base.getZ() >> 4) + cz, on);
     }
 
     /** A powered, fuelled reference ship with its pad registered. */
-    private static CompoundTag ship(ServerLevel level, BlockPos base, String name) throws java.io.IOException
+    private static CompoundTag ship(ServerLevel level, BlockPos base, String name) throws IOException
     {
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), name);
+        TestPads.fixture(level, base, name);
         var ship = ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ship);
         return ship;
@@ -114,14 +124,14 @@ public final class DefenceGameTest
     }
 
     @GameTest(maxTicks = 500)
-    public void aTurretShootsOnlyHostileMobsKeepsTheirDropsAndExperienceAndSpendsFuel(GameTestHelper ctx) throws java.io.IOException
+    public void aTurretShootsOnlyHostileMobsKeepsTheirDropsAndExperienceAndSpendsFuel(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         var at = base.offset(3, 3, 2);
         force(ctx, level, base, true);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Turret test");
+        TestPads.fixture(level, base, "Turret test");
         level.setBlock(at, DefenceBlocks.SALVAGE_TURRET.defaultBlockState(), 18);
         var ship = ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ship);
@@ -147,20 +157,20 @@ public final class DefenceGameTest
             villager.discard();
             leave(level, bystander);
             force(ctx, level, base, false);
-            com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+            TestVessels.remove(level.getServer(), ship);
             ctx.succeed();
         }, () -> "Zombie alive=" + zombie.isAlive() + " health=" + zombie.getHealth() + "/" + zombie.getMaxHealth() + " ticks=" + zombie.tickCount + " at " + zombie.blockPosition() + " cooldown=" + zombie.damageCooldownTime + " target=" + Turrets.target(level, turret, at, WorldStore.bounds(ship)) + " lastShot=" + turret.lastShot() + " now=" + level.getGameTime() + " xp=" + turret.xp() + " items=" + turret.countItem(Items.IRON_INGOT) + " fuel=" + FuelSystem.available(level, ship) + " of " + fuel + " bystander ticks=" + bystander.tickCount);
     }
 
     @GameTest(maxTicks = 400)
-    public void aSecurityTurretShootsPlayersAndNotMobsUntilItIsSwitchedOver(GameTestHelper ctx) throws java.io.IOException
+    public void aSecurityTurretShootsPlayersAndNotMobsUntilItIsSwitchedOver(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         var at = base.offset(3, 3, 2);
         force(ctx, level, base, true);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Security turret test");
+        TestPads.fixture(level, base, "Security turret test");
         level.setBlock(at, DefenceBlocks.SALVAGE_TURRET.defaultBlockState(), 18);
         var ship = ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ship);
@@ -172,31 +182,31 @@ public final class DefenceGameTest
         until(ctx, () -> player.getHealth() < player.getMaxHealth(), () ->
         {
             ctx.assertTrue(zombie.getHealth() == zombie.getMaxHealth(), "A security turret leaves the mobs alone");
-            ctx.assertTrue(com.nullandkale.nullspace.gameplay.sound.ShipSounds.heard(level.getServer(), player.getUUID()).contains("turret.fire muffle 0.0"), "The player hears the shot in the room: " + com.nullandkale.nullspace.gameplay.sound.ShipSounds.heard(level.getServer(), player.getUUID()));
+            ctx.assertTrue(ShipSounds.heard(level.getServer(), player.getUUID()).contains("turret.fire muffle 0.0"), "The player hears the shot in the room: " + ShipSounds.heard(level.getServer(), player.getUUID()));
             turret.hostile(false);
             float health = player.getHealth();
             long shot = turret.lastShot();
             ctx.assertTrue(Turrets.target(level, turret, at, WorldStore.bounds(ship)) != player, "Switched over, it no longer picks the player");
-            nextScan(ctx, java.util.List.of(turret), () ->
+            nextScan(ctx, List.of(turret), () ->
             {
                 ctx.assertTrue(turret.lastShot() == shot && player.getHealth() >= health, "Once switched over it no longer shoots the player");
                 leave(level, player);
                 force(ctx, level, base, false);
-                com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+                TestVessels.remove(level.getServer(), ship);
                 ctx.succeed();
             });
-        }, () -> "Player health " + player.getHealth() + " of " + player.getMaxHealth() + " at " + player.blockPosition() + " creative=" + player.isCreative() + " target=" + Turrets.target(level, turret, at, WorldStore.bounds(ship)) + " lastShot=" + turret.lastShot() + " now=" + level.getGameTime() + " enabled=" + turret.enabled() + " hostile=" + turret.hostile() + " inBounds=" + WorldStore.bounds(ship).contains(player.blockPosition()) + " clip=" + level.clip(new net.minecraft.world.level.ClipContext(Vec3.atCenterOf(at).add(0, 0.7, 0), player.getEyePosition(), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty())).getType() + " turretAt=" + at);
+        }, () -> "Player health " + player.getHealth() + " of " + player.getMaxHealth() + " at " + player.blockPosition() + " creative=" + player.isCreative() + " target=" + Turrets.target(level, turret, at, WorldStore.bounds(ship)) + " lastShot=" + turret.lastShot() + " now=" + level.getGameTime() + " enabled=" + turret.enabled() + " hostile=" + turret.hostile() + " inBounds=" + WorldStore.bounds(ship).contains(player.blockPosition()) + " clip=" + level.clip(new ClipContext(Vec3.atCenterOf(at).add(0, 0.7, 0), player.getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty())).getType() + " turretAt=" + at);
     }
 
     @GameTest(maxTicks = 800)
-    public void aRepairBayMendsATreasuredToolWithItsEnchantmentsAndSpendsFuel(GameTestHelper ctx) throws java.io.IOException
+    public void aRepairBayMendsATreasuredToolWithItsEnchantmentsAndSpendsFuel(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         var at = base.offset(3, 3, 2);
         force(ctx, level, base, true);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Repair bay test");
+        TestPads.fixture(level, base, "Repair bay test");
         level.setBlock(at, DefenceBlocks.REPAIR_BAY.defaultBlockState(), 18);
         var ship = ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ship);
@@ -219,20 +229,20 @@ public final class DefenceGameTest
             ctx.assertTrue(spent >= cost && spent < cost + 50000, "The job costs its fuel: spent " + spent + ", the job is " + cost);
             leave(level, attendant);
             force(ctx, level, base, false);
-            com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+            TestVessels.remove(level.getServer(), ship);
             ctx.succeed();
         }, () -> "Damage " + bay.getItem(0).getDamageValue() + ", status " + bay.status() + ", fuel " + FuelSystem.available(level, ship) + " of " + fuel + ", same block entity " + (level.getBlockEntity(at) == bay) + ", world has " + (level.getBlockEntity(at) instanceof RepairBayBlockEntity w ? w.getItem(0) + " status " + w.status() : "none") + ", state " + level.getBlockState(at) + ", forced " + level.getForceLoadedChunks().size());
     }
 
     @GameTest(maxTicks = 300)
-    public void replacingAPaidToolRequiresANewFuelPayment(GameTestHelper ctx) throws java.io.IOException
+    public void replacingAPaidToolRequiresANewFuelPayment(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         var at = base.offset(3, 3, 2);
         force(ctx, level, base, true);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Repair replacement");
+        TestPads.fixture(level, base, "Repair replacement");
         level.setBlock(at, DefenceBlocks.REPAIR_BAY.defaultBlockState(), 18);
         var ship = ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ship);
@@ -272,18 +282,18 @@ public final class DefenceGameTest
                 ctx.assertTrue(bay.working() == -1 && bay.isEmpty(), "Clearing inventory invalidates the paid job");
                 leave(level, attendant);
                 force(ctx, level, base, false);
-                com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+                TestVessels.remove(level.getServer(), ship);
                 ctx.succeed();
             }, bay::status);
         }, bay::status);
     }
 
     @GameTest(maxTicks = 300)
-    public void anExplosionInASealedRoomUsesUpTheAirAndACreeperOnlyDentsIt(GameTestHelper ctx) throws java.io.IOException
+    public void anExplosionInASealedRoomUsesUpTheAirAndACreeperOnlyDentsIt(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var tnt = fullShip(ctx, level, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6), "Blast test");
-        var creeper = fullShip(ctx, level, com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6), "Creeper test");
+        var tnt = fullShip(ctx, level, TestPlaces.ground(ctx, 6), "Blast test");
+        var creeper = fullShip(ctx, level, TestPlaces.ground(ctx, 6), "Creeper test");
         var inside = room(level, tnt);
         int before = ShipAir.oxygen(level, tnt, inside);
         ctx.assertTrue(before >= 95, "The room starts full: " + before);
@@ -300,38 +310,38 @@ public final class DefenceGameTest
         ShipAir.blast(level, Vec3.atCenterOf(spot).add(500, 0, 500), 4.0F);
         ShipAir.blast(level, Vec3.atCenterOf(spot), 0.0F);
         ctx.assertTrue(ShipAir.oxygen(level, creeper, spot) == afterCreeper, "A blast far away, or one with no power, takes nothing");
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), tnt);
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), creeper);
+        TestVessels.remove(level.getServer(), tnt);
+        TestVessels.remove(level.getServer(), creeper);
         ctx.succeed();
     }
 
     @GameTest(maxTicks = 500)
-    public void aDefendedSiteHasSecurityTurretsLockedDoorsAndPoolsAndUsingTheCoreSecuresIt(GameTestHelper ctx) throws java.io.IOException
+    public void aDefendedSiteHasSecurityTurretsLockedDoorsAndPoolsAndUsingTheCoreSecuresIt(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         force(ctx, level, base, true);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Defended site");
+        TestPads.fixture(level, base, "Defended site");
         ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ShipTopology.resolve(level, helm));
         var ship = WorldStore.get(level.getServer()).at(level, helm);
         ctx.assertTrue(ship != null, "The ship is in the store");
         var door = base.offset(3, 3, 0);
-        ctx.assertTrue(level.getBlockState(door).is(net.minecraft.world.level.block.Blocks.OAK_DOOR), "The reference ship has a wooden door");
+        ctx.assertTrue(level.getBlockState(door).is(Blocks.OAK_DOOR), "The reference ship has a wooden door");
         SiteDefences.apply(level, ship, 3, 77L);
         ctx.assertTrue(ship.getBooleanOr(SiteDefences.DEFENDED, false), "The site is marked defended");
-        var turrets = new java.util.ArrayList<BlockPos>();
+        var turrets = new ArrayList<BlockPos>();
         int fluid = 0;
         for (var p : BlockPos.betweenClosed(WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max()))
         {
             if (level.getBlockState(p).is(DefenceBlocks.SALVAGE_TURRET))
                 turrets.add(p.immutable());
-            if (level.getFluidState(p).getType() == com.nullandkale.nullspace.content.SpaceMaterials.GREEN_FLUID)
+            if (level.getFluidState(p).getType() == SpaceMaterials.GREEN_FLUID)
                 fluid++;
         }
         ctx.assertTrue(!turrets.isEmpty() && turrets.stream().allMatch(p -> level.getBlockEntity(p) instanceof TurretBlockEntity t && t.hostile()), "Its doorway has hostile security turrets: " + turrets);
-        ctx.assertTrue(level.getBlockState(door).is(net.minecraft.world.level.block.Blocks.IRON_DOOR), "Its door is locked: " + level.getBlockState(door));
+        ctx.assertTrue(level.getBlockState(door).is(Blocks.IRON_DOOR), "Its door is locked: " + level.getBlockState(door));
         ctx.assertTrue(fluid >= 1, "It has a pool of the green fluid: " + fluid);
         int before = turrets.size();
         SiteDefences.apply(level, ship, 3, 77L);
@@ -348,7 +358,7 @@ public final class DefenceGameTest
             var message = SiteDefences.secure(player, helm);
             ctx.assertTrue(message != null && message.isEmpty(), "Using the core with power secures the site: " + message);
             ctx.assertTrue(ship.getBooleanOr(SiteDefences.SECURED, false), "The site is secured");
-            ctx.assertTrue(level.getBlockState(door).is(net.minecraft.world.level.block.Blocks.OAK_DOOR), "Its door unlocks: " + level.getBlockState(door));
+            ctx.assertTrue(level.getBlockState(door).is(Blocks.OAK_DOOR), "Its door unlocks: " + level.getBlockState(door));
             ctx.assertTrue(SiteDefences.secure(player, helm) == null, "Securing is done once");
             player.setHealth(player.getMaxHealth());
             ctx.assertTrue(!SiteDefences.guarded(ship) && turrets.stream().allMatch(t -> Turrets.target(level, false, t, WorldStore.bounds(ship)) != player), "Secured, no turret picks the player");
@@ -357,48 +367,48 @@ public final class DefenceGameTest
                 ctx.assertTrue(player.getHealth() == player.getMaxHealth(), "A secured site's turrets no longer shoot the player: " + player.getHealth());
                 leave(level, player);
                 force(ctx, level, base, false);
-                com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+                TestVessels.remove(level.getServer(), ship);
                 ctx.succeed();
             });
         }, () -> "Player health " + player.getHealth() + " turrets " + turrets + " target=" + Turrets.target(level, true, turretAt, WorldStore.bounds(ship)));
     }
 
     @GameTest(maxTicks = 300)
-    public void aDeepSiteWhoseSeedAllowsItHasOneRepairBayStandingAgainstAWall(GameTestHelper ctx) throws java.io.IOException
+    public void aDeepSiteWhoseSeedAllowsItHasOneRepairBayStandingAgainstAWall(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 6);
+        var base = TestPlaces.ground(ctx, 6);
         force(ctx, level, base, true);
         var helm = ShipTestFixture.build(level, base);
-        TestPads.register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Deep site");
+        TestPads.fixture(level, base, "Deep site");
         ShipTopology.resolve(level, helm);
         SystemsUpgrade.upgrade(level, ShipTopology.resolve(level, helm));
         var ship = WorldStore.get(level.getServer()).at(level, helm);
         ctx.assertTrue(ship != null, "The ship is in the store");
         long seed = 1;
-        while (!com.nullandkale.nullspace.worldgen.encounters.SiteMachines.hasBay(3, seed))
+        while (!SiteMachines.hasBay(3, seed))
             seed++;
-        com.nullandkale.nullspace.worldgen.encounters.SiteMachines.apply(level, ship, 3, seed);
-        var bays = new java.util.ArrayList<BlockPos>();
+        SiteMachines.apply(level, ship, 3, seed);
+        var bays = new ArrayList<BlockPos>();
         for (var p : BlockPos.betweenClosed(WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max()))
             if (level.getBlockState(p).is(DefenceBlocks.REPAIR_BAY))
                 bays.add(p.immutable());
         ctx.assertTrue(bays.size() == 1, "A site that allows it has one repair bay: " + bays);
         var bay = bays.getFirst();
-        ctx.assertTrue(java.util.stream.Stream.of(net.minecraft.core.Direction.Plane.HORIZONTAL.stream().toArray(net.minecraft.core.Direction[]::new)).anyMatch(d -> level.getBlockState(bay.relative(d)).isFaceSturdy(level, bay.relative(d), d.getOpposite())), "It stands against a wall");
-        com.nullandkale.nullspace.worldgen.encounters.SiteMachines.apply(level, ship, 3, seed);
+        ctx.assertTrue(Stream.of(Direction.Plane.HORIZONTAL.stream().toArray(Direction[]::new)).anyMatch(d -> level.getBlockState(bay.relative(d)).isFaceSturdy(level, bay.relative(d), d.getOpposite())), "It stands against a wall");
+        SiteMachines.apply(level, ship, 3, seed);
         int again = 0;
         for (var p : BlockPos.betweenClosed(WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max()))
             if (level.getBlockState(p).is(DefenceBlocks.REPAIR_BAY))
                 again++;
         ctx.assertTrue(again == 1, "Applying twice adds nothing: " + again);
         force(ctx, level, base, false);
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+        TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
     /** A reference ship whose rooms start full of air. */
-    private static CompoundTag fullShip(GameTestHelper ctx, ServerLevel level, BlockPos base, String name) throws java.io.IOException
+    private static CompoundTag fullShip(GameTestHelper ctx, ServerLevel level, BlockPos base, String name) throws IOException
     {
         var original = ship(level, base, name);
         var copy = original.copy();
@@ -407,8 +417,8 @@ public final class DefenceGameTest
             if (air[i] >= 0)
                 air[i] = 1000;
         copy.getCompoundOrEmpty("systems").putIntArray("air", air);
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), original);
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), copy);
+        TestVessels.remove(level.getServer(), original);
+        TestVessels.add(level.getServer(), copy);
         return copy;
     }
 

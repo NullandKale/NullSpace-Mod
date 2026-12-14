@@ -5,11 +5,15 @@ import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets;
 import com.nullandkale.nullspace.worldgen.ships.ShipBlueprints;
 
+import java.util.Map;
+
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.state.BlockState;
 
 /** Select a design, inspect its specification/footprint and deliver it on the same screen. */
 public final class ShipyardScreen extends Screen
@@ -22,7 +26,7 @@ public final class ShipyardScreen extends Screen
     private Button deliver;
     private int page;
     private String planId = "";
-    private java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> plan = java.util.Map.of();
+    private Map<BlockPos, BlockState> plan = Map.of();
 
     public ShipyardScreen(TerminalPackets.Open state)
     {
@@ -154,13 +158,13 @@ public final class ShipyardScreen extends Screen
     {
         int x = (width - 360) / 2, y = (height - 220) / 2;
         g.fill(x, y, x + 360, y + 220, 0xff101a2a);
-        g.text(font, "SHIP BEACON | FREE DELIVERY", x + 8, y + 8, 0xffb0ddff, false);
+        g.text(font, "SHIP BEACON | DELIVERY FOR GREEN GEM BLOCKS", x + 8, y + 8, 0xffb0ddff, false);
         if (ShipBlueprints.PRESETS.size() > 6)
             g.text(font, (page + 1) + "/" + ((ShipBlueprints.PRESETS.size() + 5) / 6), x + 51, y + 174, 0xffb0ddff, false);
         var preset = ShipBlueprints.PRESETS.stream().filter(p -> p.id().equals(selected)).findFirst().orElse(ShipBlueprints.PRESETS.getFirst());
         g.text(font, preset.name() + " | " + preset.size() + " | " + preset.decks() + " decks", x + 136, y + 24, 0xffe1edff, false);
         // Top-down hull footprint; colors distinguish engines, controls and docking machinery.
-        g.text(font, preset.manufacturer() + " | " + preset.role(), x + 136, y + 36, 0xffb0ddff, false);
+        g.text(font, preset.manufacturer() + " | " + preset.role() + " | " + preset.price() + " green gem blocks", x + 136, y + 36, 0xffb0ddff, false);
         if (!planId.equals(preset.id()))
         {
             planId = preset.id();

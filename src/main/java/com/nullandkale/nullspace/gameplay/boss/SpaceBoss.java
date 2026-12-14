@@ -1,6 +1,10 @@
 package com.nullandkale.nullspace.gameplay.boss;
 
+import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+
 import java.util.List;
+import java.util.Map;
 
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.Holder;
@@ -12,12 +16,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.player.Player;
@@ -38,7 +45,7 @@ import net.minecraft.world.level.Level;
 public final class SpaceBoss
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("space-boss");
+    static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("space-boss");
 
     public static final ResourceKey<EntityType<?>> SPACE_WITHER_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("nullspace:space_wither"));
 
@@ -47,7 +54,7 @@ public final class SpaceBoss
     /** Dropped by the space wither and by nothing else. */
     public static final Item BLACK_HOLE = Registry.register(BuiltInRegistries.ITEM, Identifier.parse("nullspace:black_hole"), new Item(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, Identifier.parse("nullspace:black_hole"))).rarity(Rarity.EPIC)));
 
-    private static final ArmorMaterial BEACON_SUIT = new ArmorMaterial(25, java.util.Map.of(ArmorType.BOOTS, 2, ArmorType.LEGGINGS, 5, ArmorType.CHESTPLATE, 6, ArmorType.HELMET, 3, ArmorType.BODY, 5), 9, net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_NETHERITE, 1, 0, net.minecraft.tags.ItemTags.REPAIRS_IRON_ARMOR, ResourceKey.create(EquipmentAssets.ROOT_ID, Identifier.parse("nullspace:armored_space_suit")));
+    private static final ArmorMaterial BEACON_SUIT = new ArmorMaterial(25, Map.of(ArmorType.BOOTS, 2, ArmorType.LEGGINGS, 5, ArmorType.CHESTPLATE, 6, ArmorType.HELMET, 3, ArmorType.BODY, 5), 9, SoundEvents.ARMOR_EQUIP_NETHERITE, 1, 0, ItemTags.REPAIRS_IRON_ARMOR, ResourceKey.create(EquipmentAssets.ROOT_ID, Identifier.parse("nullspace:armored_space_suit")));
 
     /** A suit helmet of green gems with a black hole in it: it also lets its wearer breathe, as the suit's helmets do. */
     public static final Item BEACON_HELMET = Registry.register(BuiltInRegistries.ITEM, Identifier.parse("nullspace:beacon_helmet"), new BeaconHelmet(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, Identifier.parse("nullspace:beacon_helmet"))).humanoidArmor(BEACON_SUIT, ArmorType.HELMET).rarity(Rarity.EPIC).stacksTo(1)));
@@ -63,7 +70,7 @@ public final class SpaceBoss
     public static void initialize()
     {
         FabricDefaultAttributeRegistry.register(SPACE_WITHER, WitherBoss.createAttributes());
-        SYSTEM.ticking(com.nullandkale.nullspace.core.ServerContext.Phase.COMBAT, server ->
+        SYSTEM.ticking(ServerContext.Phase.COMBAT, server ->
         {
             if (SYSTEM.due(server, RENEW))
                 for (var player : server.getPlayerList().getPlayers())
@@ -94,7 +101,7 @@ public final class SpaceBoss
     /** Gives a player in the helmet its effects. */
     public static void renew(ServerPlayer player)
     {
-        var helmet = player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD);
+        var helmet = player.getItemBySlot(EquipmentSlot.HEAD);
         if (!helmet.is(BEACON_HELMET) || player.isSpectator())
             return;
         int setting = setting(helmet);

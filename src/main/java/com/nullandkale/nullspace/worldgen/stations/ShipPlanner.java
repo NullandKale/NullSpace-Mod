@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
+import com.nullandkale.nullspace.worldgen.shipgen.Spec;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Role;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.*;
 
@@ -34,15 +35,15 @@ public final class ShipPlanner
          * Rivet ships are plain spines. Halcyon ships have a wider bridge and engineering at the ends, and Bastion
          * ships a broader hall, so the makers' ships differ in outline as well as in materials.
          */
-        static Scale of(ShipSpec.Size size, com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker maker)
+        static Scale of(ShipSpec.Size size, Spec.Maker maker)
         {
             int center = switch (size)
             {
                 case SMALL -> 11;
                 default -> 13;
             };
-            int lane = maker == com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker.BASTION ? 7 : HALL;
-            if (maker == com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker.HALCYON)
+            int lane = maker == Spec.Maker.BASTION ? 7 : HALL;
+            if (maker == Spec.Maker.HALCYON)
                 center += 2;
             return switch (size)
             {

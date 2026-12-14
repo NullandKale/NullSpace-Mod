@@ -1,24 +1,42 @@
 package com.nullandkale.nullspace.gameplay.start;
 
 import com.nullandkale.nullspace.content.BrokenMachines;
+import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
+import com.nullandkale.nullspace.gameplay.navigation.Piloting;
+import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
+import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.systems.EngineEffects;
+import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.flight.FlightDynamics;
+import com.nullandkale.nullspace.model.flight.ShipHeading;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.ShipControlTestUi;
+import com.nullandkale.nullspace.ui.screen.ShipPilotScreen;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+
+import com.mojang.blaze3d.platform.InputConstants;
 
 /**
  * Opt-in (run with {@code -Dnullspace.video.effects=true}; it does nothing otherwise): a video of the effects of the crash
@@ -31,7 +49,7 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
     private record Shot(Vec3 eye, Vec3 target)
     {}
 
-    private static void aim(ClientGameTestContext c, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world, ServerLevel[] level, Shot shot)
+    private static void aim(ClientGameTestContext c, TestSingleplayerContext world, ServerLevel[] level, Shot shot)
     {
         world.getServer().runOnServer(server ->
         {
@@ -93,7 +111,7 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
         {
             ClientWaits.chunksRendered(world.getConnection());
             var level = new ServerLevel[1];
-            var found = new AtomicReference<java.util.List<Shot>>();
+            var found = new AtomicReference<List<Shot>>();
             var site = new AtomicReference<CrashSites.Site>();
             world.getServer().runOnServer(server ->
             {
@@ -152,12 +170,12 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
     }
 
     /** Installs upgrades in every engine so its tier is {@code tier} (0 to 3). */
-    private static void upgrade(ServerLevel level, com.nullandkale.nullspace.core.save.WorldStore store, java.util.Set<BlockPos> engines, int tier)
+    private static void upgrade(ServerLevel level, WorldStore store, Set<BlockPos> engines, int tier)
     {
         for (var at : engines)
-            if (level.getBlockEntity(at) instanceof com.nullandkale.nullspace.content.machine.MachineBlockEntity machine)
+            if (level.getBlockEntity(at) instanceof MachineBlockEntity machine)
             {
-                var items = new net.minecraft.world.item.ItemStack[]{tier >= 3 ? new net.minecraft.world.item.ItemStack(com.nullandkale.nullspace.content.ModBlocks.EXOTIC_UPGRADE) : tier == 2 ? new net.minecraft.world.item.ItemStack(com.nullandkale.nullspace.content.ModBlocks.ADVANCED_UPGRADE) : tier == 1 ? new net.minecraft.world.item.ItemStack(com.nullandkale.nullspace.content.ModBlocks.SYSTEM_UPGRADE) : net.minecraft.world.item.ItemStack.EMPTY, tier >= 3 ? new net.minecraft.world.item.ItemStack(com.nullandkale.nullspace.content.ModBlocks.ADVANCED_UPGRADE) : net.minecraft.world.item.ItemStack.EMPTY, tier >= 2 ? new net.minecraft.world.item.ItemStack(com.nullandkale.nullspace.content.ModBlocks.SYSTEM_UPGRADE) : net.minecraft.world.item.ItemStack.EMPTY};
+                var items = new ItemStack[]{tier >= 3 ? new ItemStack(ModBlocks.EXOTIC_UPGRADE) : tier == 2 ? new ItemStack(ModBlocks.ADVANCED_UPGRADE) : tier == 1 ? new ItemStack(ModBlocks.SYSTEM_UPGRADE) : ItemStack.EMPTY, tier >= 3 ? new ItemStack(ModBlocks.ADVANCED_UPGRADE) : ItemStack.EMPTY, tier >= 2 ? new ItemStack(ModBlocks.SYSTEM_UPGRADE) : ItemStack.EMPTY};
                 for (int slot = 0; slot < 3; slot++)
                     machine.setItem(slot, items[slot]);
             }
@@ -190,9 +208,9 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
                 var back = exhaust.origin().add(exhaust.direction().getStepX() * 14, 3, exhaust.direction().getStepZ() * 14);
                 shot.set(new Shot(back, exhaust.origin().add(exhaust.direction().getStepX() * 4, -.5, exhaust.direction().getStepZ() * 4)));
                 ship.putInt("thrustDemand", 0);
-                var set = new java.util.HashSet<BlockPos>();
-                for (var at : com.nullandkale.nullspace.gameplay.systems.ShipSystems.connected(level[0], ship))
-                    if (level[0].getBlockState(at).is(com.nullandkale.nullspace.content.ModBlocks.ENGINE))
+                var set = new HashSet<BlockPos>();
+                for (var at : ShipSystems.connected(level[0], ship))
+                    if (level[0].getBlockState(at).is(ModBlocks.ENGINE))
                         set.add(at);
                 engineBlocks.set(set);
             });
@@ -211,9 +229,9 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
                     if (t % 70 == 0)
                         upgrade(level[0], store, engineBlocks.get(), t / 70);
                     // Thrust forward the whole time; the tier changes every 3.5 seconds.
-                    int power = com.nullandkale.nullspace.gameplay.navigation.NavigationService.propulsion(level[0], ship);
-                    var next = com.nullandkale.nullspace.gameplay.navigation.NavigationService.fly(level[0], ship, com.nullandkale.nullspace.model.flight.FlightDynamics.FORWARD, power, com.nullandkale.nullspace.model.flight.ShipHeading.forward(level[0], ship).toYRot(), true, server.getTickCount());
-                    com.nullandkale.nullspace.gameplay.navigation.Piloting.apply(ship, next);
+                    int power = NavigationService.propulsion(level[0], ship);
+                    var next = NavigationService.fly(level[0], ship, FlightDynamics.FORWARD, power, ShipHeading.forward(level[0], ship).toYRot(), true, server.getTickCount());
+                    Piloting.apply(ship, next);
                 }
             }));
         }
@@ -236,35 +254,35 @@ public final class EffectsVideoClientGameTest implements FabricClientGameTest
                 var ship = SpaceStart.start(player, new WorldStartSettings(true, "rivet_bolt"));
                 controller.set(WorldStore.pos(ship, "controller"));
             });
-            world.getServer().runOnServer(server -> com.nullandkale.nullspace.gameplay.ship.ShipService.open(world.getConnection().getServerPlayer(), controller.get(), "Ready"));
+            world.getServer().runOnServer(server -> ShipService.open(world.getConnection().getServerPlayer(), controller.get(), "Ready"));
             ClientWaits.terminal(c);
-            com.nullandkale.nullspace.testing.ShipControlTestUi.action(c, com.nullandkale.nullspace.gameplay.navigation.ShipControl.Action.PILOT);
-            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.ShipPilotScreen s && s.viewport() != null && s.viewport().compute() != null);
-            ClientWaits.settled(c, mc -> mc.gui.screen() instanceof com.nullandkale.nullspace.ui.screen.ShipPilotScreen s ? s.viewport() : null);
+            ShipControlTestUi.action(c, ShipControl.Action.PILOT);
+            ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof ShipPilotScreen s && s.viewport() != null && s.viewport().compute() != null);
+            ClientWaits.settled(c, mc -> mc.gui.screen() instanceof ShipPilotScreen s ? s.viewport() : null);
             // {from tick, to tick, key}: the keys held over each stretch.
-            int w = com.mojang.blaze3d.platform.InputConstants.KEY_W, d = com.mojang.blaze3d.platform.InputConstants.KEY_D, a = com.mojang.blaze3d.platform.InputConstants.KEY_A;
+            int w = InputConstants.KEY_W, d = InputConstants.KEY_D, a = InputConstants.KEY_A;
             int[][] held = {{0, 80, w}, {160, 200, d}, {300, 330, w}, {350, 366, a}};
             int[] assistToggles = {290, 460};
             int end = 600;
-            var down = new java.util.HashSet<Integer>();
+            var down = new HashSet<Integer>();
             for (int tick = 0; tick < end; tick += 2)
             {
-                var wanted = new java.util.HashSet<Integer>();
+                var wanted = new HashSet<Integer>();
                 for (var h : held)
                     if (tick >= h[0] && tick < h[1])
                         wanted.add(h[2]);
                 for (int key : wanted)
                     if (down.add(key))
-                        c.runOnClient(mc -> ((com.nullandkale.nullspace.ui.screen.ShipPilotScreen) mc.gui.screen()).keyPressed(new net.minecraft.client.input.KeyEvent(key, 0, 0)));
-                for (int key : java.util.List.copyOf(down))
+                        c.runOnClient(mc -> ((ShipPilotScreen) mc.gui.screen()).keyPressed(new KeyEvent(key, 0, 0)));
+                for (int key : List.copyOf(down))
                     if (!wanted.contains(key))
                     {
                         down.remove(key);
-                        c.runOnClient(mc -> ((com.nullandkale.nullspace.ui.screen.ShipPilotScreen) mc.gui.screen()).keyReleased(new net.minecraft.client.input.KeyEvent(key, 0, 0)));
+                        c.runOnClient(mc -> ((ShipPilotScreen) mc.gui.screen()).keyReleased(new KeyEvent(key, 0, 0)));
                     }
                 for (int toggle : assistToggles)
                     if (tick == toggle)
-                        c.runOnClient(mc -> mc.gui.screen().keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_G, 0, 0)));
+                        c.runOnClient(mc -> mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_G, 0, 0)));
                 ClientWaits.timeline(c, 2, "the next frame of the flight");
                 c.takeScreenshot("nullspace-fx-helm");
             }

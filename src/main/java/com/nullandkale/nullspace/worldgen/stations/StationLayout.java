@@ -6,6 +6,7 @@ import com.nullandkale.nullspace.worldgen.shipgen.StationGenerator;
 import java.util.*;
 
 import net.minecraft.core.*;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.Rotation;
 
 /** Bounded room grammar. A room piece is smaller than the station's simulation section. */
@@ -73,13 +74,11 @@ public final class StationLayout
             return rotation == 0 ? piece : piece + "@" + rotation;
         }
 
-        /** Reads a saved tile ({@code "x_z"} to {@link #encode()}); old saves store a role name. */
+        /** Reads a saved tile ({@code "x_z"} to {@link #encode()}). */
         public static Room decode(String key, String value)
         {
             var coords = key.split("_");
             int x = Integer.parseInt(coords[0]), z = Integer.parseInt(coords[1]);
-            if (Arrays.stream(Role.values()).anyMatch(r -> r.name().equals(value)))
-                return new Room(key, Role.valueOf(value), x, z);
             int at = value.indexOf('@');
             return at < 0 ? new Room(key, value, 0, x, z) : new Room(key, value.substring(0, at), Integer.parseInt(value.substring(at + 1)), x, z);
         }
@@ -123,9 +122,9 @@ public final class StationLayout
     }
 
     /** The {@code roomPieces} tag for a layout's rooms. */
-    public static net.minecraft.nbt.CompoundTag pieces(Layout layout)
+    public static CompoundTag pieces(Layout layout)
     {
-        var tag = new net.minecraft.nbt.CompoundTag();
+        var tag = new CompoundTag();
         for (var room : layout.rooms())
             tag.putString(room.x() + "_" + room.z(), room.encode());
         return tag;

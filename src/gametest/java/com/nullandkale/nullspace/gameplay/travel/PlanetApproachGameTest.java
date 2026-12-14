@@ -9,20 +9,24 @@ import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.navigation.ShipDestination;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
-import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestCounts;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.util.Comparator;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.server.MinecraftServer;
+
+import io.netty.util.ReferenceCountUtil;
 
 /**
  * Landing flies first: the ship turns to the planet and flies close, burning fuel, before the landing transfer. With no fuel there is an emergency
@@ -46,7 +50,7 @@ public final class PlanetApproachGameTest
         {
             if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && !progress.done())
                 latest = progress.id();
-            io.netty.util.ReferenceCountUtil.release(packet);
+            ReferenceCountUtil.release(packet);
         }
         return latest;
     }
@@ -57,7 +61,7 @@ public final class PlanetApproachGameTest
     }
 
     /** Runs {@code then} once {@code condition} holds; the test's limit ends a wait that never does, saying what it waited for and the state. */
-    private static void waitUntil(GameTestHelper ctx, BooleanSupplier condition, String what, java.util.function.Supplier<String> state, Runnable then)
+    private static void waitUntil(GameTestHelper ctx, BooleanSupplier condition, String what, Supplier<String> state, Runnable then)
     {
         TestWaits.describing(ctx, () -> what + ": " + state.get());
         TestWaits.until(ctx, condition, then);
@@ -79,11 +83,6 @@ public final class PlanetApproachGameTest
         });
     }
 
-    private static long count(ServerLevel level, CompoundTag ship, Block block)
-    {
-        return BlockPos.betweenClosedStream(WorldStore.bounds(ship).min(), WorldStore.bounds(ship).max()).filter(p -> level.getBlockState(p).is(block)).count();
-    }
-
     @GameTest(maxTicks = 1600)
     public void landingFliesCloseToThePlanetBurningFuelThenLandsOnThePad(GameTestHelper ctx) throws Exception
     {
@@ -93,10 +92,10 @@ public final class PlanetApproachGameTest
         var start = client.fixture().ship();
         String id = client.fixture().id;
         // Over Terra, a few thousand blocks out, as a ship arriving in orbit is.
-        com.nullandkale.nullspace.testing.TestPlaces.scene(ctx, start, 0, 0, 0);
+        TestPlaces.scene(ctx, start, 0, 0, 0);
         var space = client.fixture().space;
         // Another ship's commit can replace the store's records, so read the ship afresh each time.
-        java.util.function.Supplier<CompoundTag> now = () -> WorldStore.get(server).repository().find(id);
+        Supplier<CompoundTag> now = () -> WorldStore.get(server).repository().find(id);
         TestWaits.loaded(ctx, () ->
         {
             var ship = now.get();
@@ -121,7 +120,7 @@ public final class PlanetApproachGameTest
                     arrive(ctx, client, id, () ->
                     {
                         var landed = WorldStore.get(server).repository().find(id);
-                        ctx.assertTrue(count(client.fixture().surface, landed, BrokenMachines.ENGINE) == 0, "An ordinary landing breaks nothing");
+                        ctx.assertTrue(TestCounts.blocks(client.fixture().surface, landed, BrokenMachines.ENGINE) == 0, "An ordinary landing breaks nothing");
                         client.close();
                         ctx.succeed();
                     });
@@ -138,8 +137,8 @@ public final class PlanetApproachGameTest
         var server = ctx.getLevel().getServer();
         var start = client.fixture().ship();
         String id = client.fixture().id;
-        java.util.function.Supplier<CompoundTag> now = () -> WorldStore.get(server).repository().find(id);
-        com.nullandkale.nullspace.testing.TestPlaces.scene(ctx, start, 0, 0, 0);
+        Supplier<CompoundTag> now = () -> WorldStore.get(server).repository().find(id);
+        TestPlaces.scene(ctx, start, 0, 0, 0);
         var space = client.fixture().space;
         TestWaits.loaded(ctx, () ->
         {
@@ -149,8 +148,8 @@ public final class PlanetApproachGameTest
             ctx.assertTrue(!ControllerChecks.reason(client.player(), ship, pad(client), ShipControl.Action.ENGAGE).isEmpty(), "Engage is blocked without fuel");
             String emergency = ControllerChecks.reason(client.player(), ship, pad(client), ShipControl.Action.EMERGENCY_LAND);
             ctx.assertTrue(emergency.isEmpty(), "An emergency landing is offered without fuel: " + emergency);
-            long engines = count(space, ship, ModBlocks.ENGINE);
-            ctx.assertTrue(engines > 0 && count(space, ship, ModBlocks.GENERATOR) > 0 && count(space, ship, ModBlocks.AIR_SUPPLY) > 0, "The crash fixture starts with engines, generators and bridge air");
+            long engines = TestCounts.blocks(space, ship, ModBlocks.ENGINE);
+            ctx.assertTrue(engines > 0 && TestCounts.blocks(space, ship, ModBlocks.GENERATOR) > 0 && TestCounts.blocks(space, ship, ModBlocks.AIR_SUPPLY) > 0, "The crash fixture starts with engines, generators and bridge air");
             double before = distance(server, ship);
             ctx.assertTrue(before > 1000, "The fixture starts well away from the planet: " + before);
             PlanetApproach.begin(client.player(), ship, pad(client), true);
@@ -162,11 +161,11 @@ public final class PlanetApproachGameTest
                 var level = client.fixture().surface;
                 var landed = WorldStore.get(server).repository().find(id);
                 ctx.assertTrue(!landed.getBooleanOr("crashLanding", false), "The crash is applied once");
-                ctx.assertTrue(count(level, landed, BrokenMachines.ENGINE) > 0, "The crash breaks engines");
+                ctx.assertTrue(TestCounts.blocks(level, landed, BrokenMachines.ENGINE) > 0, "The crash breaks engines");
                 var controller = WorldStore.pos(landed, "controller");
-                var generators = BlockPos.betweenClosedStream(WorldStore.bounds(landed).min(), WorldStore.bounds(landed).max()).map(BlockPos::immutable).filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR) || level.getBlockState(p).is(BrokenMachines.GENERATOR)).sorted(java.util.Comparator.comparingDouble(p -> p.distSqr(controller))).toList();
+                var generators = BlockPos.betweenClosedStream(WorldStore.bounds(landed).min(), WorldStore.bounds(landed).max()).map(BlockPos::immutable).filter(p -> level.getBlockState(p).is(ModBlocks.GENERATOR) || level.getBlockState(p).is(BrokenMachines.GENERATOR)).sorted(Comparator.comparingDouble(p -> p.distSqr(controller))).toList();
                 ctx.assertTrue(!generators.isEmpty() && level.getBlockState(generators.getFirst()).is(ModBlocks.GENERATOR), "The generator nearest the helm survives the crash");
-                ctx.assertTrue(count(level, landed, ModBlocks.AIR_SUPPLY) > 0, "An air supply survives for the bridge");
+                ctx.assertTrue(TestCounts.blocks(level, landed, ModBlocks.AIR_SUPPLY) > 0, "An air supply survives for the bridge");
                 ctx.assertTrue(SceneService.observer(client.player()) != null, "The crew is still aboard their ship");
                 client.close();
                 ctx.succeed();
@@ -174,7 +173,7 @@ public final class PlanetApproachGameTest
         });
     }
 
-    private static double distance(net.minecraft.server.MinecraftServer server, CompoundTag ship)
+    private static double distance(MinecraftServer server, CompoundTag ship)
     {
         return PlanetApproach.distance(server, ship);
     }

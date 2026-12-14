@@ -2,8 +2,10 @@ package com.nullandkale.nullspace.content.machine;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
+import com.nullandkale.nullspace.model.air.SpatialAir;
 
 import java.util.*;
 
@@ -43,7 +45,7 @@ public final class MachineBlockEntity extends BaseContainerBlockEntity implement
     public static final int CANISTER = 0;
 
     /** Canister air an Air Supply puts back per tick: a canister fills in 30 seconds. */
-    public static final int CANISTER_FILL_PER_TICK = com.nullandkale.nullspace.gameplay.crew.LifeSupport.CANISTER_TICKS / (30 * 20);
+    public static final int CANISTER_FILL_PER_TICK = LifeSupport.CANISTER_TICKS / (30 * 20);
 
     public boolean airSupply()
     {
@@ -66,7 +68,7 @@ public final class MachineBlockEntity extends BaseContainerBlockEntity implement
         if (!canisterFilling() || output <= 0)
             return;
         var stack = items.get(CANISTER);
-        int amount = Math.max(1, ticks * CANISTER_FILL_PER_TICK * output / com.nullandkale.nullspace.model.air.SpatialAir.FULL_OUTPUT);
+        int amount = Math.max(1, ticks * CANISTER_FILL_PER_TICK * output / SpatialAir.FULL_OUTPUT);
         stack.setDamageValue(Math.max(0, stack.getDamageValue() - amount));
         setChanged();
     }

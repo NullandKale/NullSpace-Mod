@@ -2,24 +2,28 @@ package com.nullandkale.nullspace.gameplay.station;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.mixin.ServerLevelEntitiesAccessor;
 import com.nullandkale.nullspace.core.operations.*;
+import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.docking.StationConstruction;
-import com.nullandkale.nullspace.gameplay.ship.ShipDiagnostics;
-import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
+import com.nullandkale.nullspace.gameplay.ship.ShipIntegrity;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
+import com.nullandkale.nullspace.gameplay.shipyard.RoomEntities;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
-import com.nullandkale.nullspace.model.air.SpatialAir;
 import com.nullandkale.nullspace.worldgen.encounters.EncounterSites;
+import com.nullandkale.nullspace.worldgen.encounters.SitePoints;
 import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
-import com.nullandkale.nullspace.worldgen.stations.StationLayout;
-import com.nullandkale.nullspace.worldgen.stations.StationPieces;
+import com.nullandkale.nullspace.worldgen.stations.StationRooms;
 
+import java.io.IOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.event.player.*;
@@ -30,9 +34,15 @@ import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.*;
 
 /** Building station rooms: reserving space, paying with kits, the build queue and expansion. */
@@ -98,7 +108,7 @@ public final class StationBuilds
             throw new IllegalArgumentException("Space dimension unavailable");
         var s = metadata.copy();
         if (!plan.points().isEmpty())
-            com.nullandkale.nullspace.worldgen.encounters.SitePoints.write(s, plan.points());
+            SitePoints.write(s, plan.points());
         s.putString("id", id);
         s.putString("kind", "station");
         s.putString("home", name);
@@ -111,7 +121,7 @@ public final class StationBuilds
         s.putInt("width", width);
         s.putInt("depth", depth);
         s.putInt("height", 32);
-        com.nullandkale.nullspace.core.save.ShipRepository.setPosition(s, position);
+        ShipRepository.setPosition(s, position);
         s.put("crew", new ListTag());
         s.put("stationBuild", encode(plan));
         s.putBoolean("foundation", foundation);
@@ -156,11 +166,11 @@ public final class StationBuilds
         p.level().getServer().getPlayerList().saveAll();
         try
         {
-            var file = p.level().getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR).resolve(p.getUUID() + ".dat");
+            var file = p.level().getServer().getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(p.getUUID() + ".dat");
             if (!WorldStore.read(file).toString().contains(token))
                 throw new IllegalStateException("Could not verify the saved inventory receipt; construction has not been committed");
         }
-        catch (java.io.IOException unreadable)
+        catch (IOException unreadable)
         {
             throw new IllegalStateException("Cannot verify the saved construction inventory", unreadable);
         }
@@ -193,7 +203,7 @@ public final class StationBuilds
     }
 
     /** Grows a station's area to {@code width} by {@code depth} from its base, keeping everything in it; refused while the new part is not clear. */
-    static void grow(net.minecraft.server.level.ServerLevel level, CompoundTag station, int width, int depth)
+    static void grow(ServerLevel level, CompoundTag station, int width, int depth)
     {
         width = Math.max(width, station.getIntOr("width", 32));
         depth = Math.max(depth, station.getIntOr("depth", 32));
@@ -201,7 +211,7 @@ public final class StationBuilds
             return;
         requireRoom(level, station, width, depth);
         int w = width, d = depth;
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(level.getServer(), "expand-station", () ->
+        RecordJournal.run(level.getServer(), "expand-station", () ->
         {
             SystemsUpgrade.resizeStation(level, station, w, d);
             return null;
@@ -209,7 +219,7 @@ public final class StationBuilds
     }
 
     /** Refuses unless a station's area could grow to {@code width} by {@code depth}: no other vessel there, no blocks and nobody in the new part. */
-    static void requireRoom(net.minecraft.server.level.ServerLevel level, CompoundTag station, int width, int depth)
+    static void requireRoom(ServerLevel level, CompoundTag station, int width, int depth)
     {
         var base = WorldStore.pos(station, "base");
         var oldBounds = WorldStore.bounds(station);
@@ -226,17 +236,17 @@ public final class StationBuilds
         for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
             if (!oldBounds.contains(at) && !level.getBlockState(at).isAir())
                 throw new IllegalArgumentException("The station's full area is obstructed at " + at.toShortString() + "; existing blocks are preserved");
-        if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, bounds.box()).stream().anyMatch(e -> !oldBounds.box().contains(e.position())))
+        if (HullEntities.inBox(level, Entity.class, bounds.box()).stream().anyMatch(e -> !oldBounds.box().contains(e.position())))
             throw new IllegalArgumentException("Move occupants out of the station's full area first");
     }
 
     /** Whether every chunk of an area has loaded its entities (they load after the chunk, on other threads). */
-    static boolean entitiesLoaded(net.minecraft.server.level.ServerLevel level, HullScan.Bounds bounds)
+    static boolean entitiesLoaded(ServerLevel level, HullScan.Bounds bounds)
     {
-        var entities = ((com.nullandkale.nullspace.core.mixin.ServerLevelEntitiesAccessor) level).nullspace$entities();
+        var entities = ((ServerLevelEntitiesAccessor) level).nullspace$entities();
         for (int x = bounds.min().getX() >> 4; x <= bounds.max().getX() >> 4; x++)
             for (int z = bounds.min().getZ() >> 4; z <= bounds.max().getZ() >> 4; z++)
-                if (!entities.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.pack(x, z)))
+                if (!entities.areEntitiesLoaded(ChunkPos.pack(x, z)))
                     return false;
         return true;
     }
@@ -316,7 +326,7 @@ public final class StationBuilds
                 var blocks = s.getListOrEmpty("stationBuild");
                 int index = progress.getOrDefault(id, 0);
                 boolean regeneration = s.getBooleanOr("stationRegeneration", false);
-                if (regeneration && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(s).box()).stream().anyMatch(e -> e instanceof ServerPlayer))
+                if (regeneration && HullEntities.inBox(level, Entity.class, WorldStore.bounds(s).box()).stream().anyMatch(e -> e instanceof ServerPlayer))
                 {
                     waitingFor[0] = "players aboard the station being regenerated";
                     return null;
@@ -331,8 +341,8 @@ public final class StationBuilds
                         waitingFor[0] = "the area's creatures and items loading";
                         return null;
                     }
-                    for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, net.minecraft.world.entity.Entity.class, WorldStore.bounds(s).box()))
-                        if (!(entity instanceof net.minecraft.world.entity.player.Player))
+                    for (var entity : HullEntities.inBox(level, Entity.class, WorldStore.bounds(s).box()))
+                        if (!(entity instanceof Player))
                             entity.discard();
                 }
 
@@ -349,7 +359,7 @@ public final class StationBuilds
                         var e = blocks.getCompound(index).orElseThrow();
                         var at = base.offset(WorldStore.pos(e, "pos"));
                         var state = NbtUtils.readBlockState(level.registryAccess().lookupOrThrow(Registries.BLOCK), e.getCompoundOrEmpty("state"));
-                        if (s.getBooleanOr("stationRegeneration", false) && state.isAir() && level.getBlockEntity(at) instanceof net.minecraft.world.Container container)
+                        if (s.getBooleanOr("stationRegeneration", false) && state.isAir() && level.getBlockEntity(at) instanceof Container container)
                             container.clearContent();
                         level.setBlock(at, state, 18);
                     }
@@ -362,12 +372,21 @@ public final class StationBuilds
                 progress.put(id, index);
                 if (index < blocks.size())
                     return null;
-                int salvageGenerators = s.contains("encounterKind") ? (int) blocks.stream().filter(t -> level.getBlockState(base.offset(WorldStore.pos((CompoundTag) t, "pos"))).is(ModBlocks.GENERATOR)).count() : 0;
+                // A Generator the plan marked to provision (Sol's tree farm) gets its own coal; the salvage's eight are shared by the rest.
+                var provisioned = new HashMap<BlockPos, Integer>();
+                for (var point : SitePoints.read(s))
+                    if (point.name().equals(StationRooms.PROVISION))
+                        provisioned.put(base.offset(point.pos()), Integer.parseInt(point.argument()));
+                int salvageGenerators = s.contains("encounterKind") ? (int) blocks.stream().map(t -> base.offset(WorldStore.pos((CompoundTag) t, "pos"))).filter(at -> !provisioned.containsKey(at) && level.getBlockState(at).is(ModBlocks.GENERATOR)).count() : 0;
                 int salvageFuel = 8;
+                for (var entry : provisioned.entrySet())
+                    FuelSystem.provision(level, entry.getKey(), entry.getValue());
                 for (var entry : blocks)
                 {
                     var block = (CompoundTag) entry;
                     var position = base.offset(WorldStore.pos(block, "pos"));
+                    if (provisioned.containsKey(position))
+                        continue;
                     if (s.contains("encounterKind") && level.getBlockState(position).is(ModBlocks.GENERATOR))
                     {
                         int share = salvageGenerators == 0 ? 0 : (salvageFuel + salvageGenerators - 1) / salvageGenerators;
@@ -390,13 +409,13 @@ public final class StationBuilds
                     }
                     // Designed rooms keep their containers empty (only a salvage site marks some to stock); their frames, stands, paintings and animals appear once, here.
                     if (s.getBooleanOr("generatedRooms", false))
-                        com.nullandkale.nullspace.gameplay.shipyard.RoomEntities.spawn(level, base, com.nullandkale.nullspace.worldgen.encounters.SitePoints.read(s));
+                        RoomEntities.spawn(level, base, SitePoints.read(s));
                     if (s.contains("encounterKind"))
                         EncounterSites.stock(level, s);
                     else if (!s.getBooleanOr("generatedRooms", false) && s.getStringOr("owner", "").isEmpty())
                     {
                         for (var at : BlockPos.betweenClosed(WorldStore.bounds(s).min(), WorldStore.bounds(s).max()))
-                            if ((level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity || level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity) && level.getBlockEntity(at) instanceof net.minecraft.world.Container container)
+                            if ((level.getBlockEntity(at) instanceof BarrelBlockEntity || level.getBlockEntity(at) instanceof ChestBlockEntity) && level.getBlockEntity(at) instanceof Container container)
                             {
                                 container.clearContent();
                                 container.setItem(0, new ItemStack(Items.QUARTZ_BLOCK, 32));
@@ -405,6 +424,15 @@ public final class StationBuilds
                                 break;
                             }
                     }
+                    // Sol's public air: a barrel of empty canisters beside the arrival hall's Air Supply, filled once.
+                    for (var point : SitePoints.read(s))
+                        if (point.name().equals(StationRooms.CANISTERS) && level.getBlockEntity(base.offset(point.pos())) instanceof Container barrel)
+                        {
+                            barrel.clearContent();
+                            for (int i = 0; i < Integer.parseInt(point.argument()) && i < barrel.getContainerSize(); i++)
+                                barrel.setItem(i, new ItemStack(ModBlocks.AIR_CANISTER));
+                            barrel.setChanged();
+                        }
                     s.putBoolean("stationInitialized", true);
                 }
                 ShipSystems.changed(level, base, false);
@@ -412,7 +440,7 @@ public final class StationBuilds
                 s.remove("buildJournal");
                 s.remove("piecesBefore");
                 s.remove("stationRegeneration");
-                com.nullandkale.nullspace.gameplay.ship.ShipIntegrity.stamp(level, WorldStore.pos(s, "controller"), id);
+                ShipIntegrity.stamp(level, WorldStore.pos(s, "controller"), id);
                 progress.remove(id);
                 StationPlans.arrive(level, s);
                 s.remove("builtBefore");

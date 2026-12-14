@@ -1,10 +1,12 @@
 package com.nullandkale.nullspace.gameplay.pads;
 
 import com.nullandkale.nullspace.content.machine.PadComputerBlock;
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.dev.ReferenceShip;
 import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
+import com.nullandkale.nullspace.gameplay.travel.MoveTestState;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelPackets;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
@@ -12,22 +14,36 @@ import com.nullandkale.nullspace.render.effects.PreviewRenderer;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
+import com.nullandkale.nullspace.testing.TestPlayers;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 import com.nullandkale.nullspace.ui.screen.TravelScreen;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
 import net.fabricmc.fabric.api.client.gametest.v1.context.*;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.netty.channel.embedded.EmbeddedChannel;
 
 /**
  * Place from outside the ring, exercise real typed preview UI, then carry live furnaces through
@@ -56,7 +72,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
         });
     }
 
-    private static CompoundTag furnace(net.minecraft.server.level.ServerLevel level, BlockPos at)
+    private static CompoundTag furnace(ServerLevel level, BlockPos at)
     {
         return ((AbstractFurnaceBlockEntity) level.getBlockEntity(at)).saveWithoutMetadata(level.registryAccess());
     }
@@ -73,9 +89,9 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
             var support = control.below();
             var helm = base.offset(6, 3, 3);
             var failureHook = TravelService.failureInjector;
-            var guard = new net.minecraft.server.level.ServerPlayer[1];
-            var channel = new io.netty.channel.embedded.EmbeddedChannel[1];
-            var connection = new net.minecraft.network.Connection[1];
+            var guard = new ServerPlayer[1];
+            var channel = new EmbeddedChannel[1];
+            var connection = new Connection[1];
             try
             {
                 world.getServer().runOnServer(server ->
@@ -85,7 +101,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     level.setBlock(control, Blocks.AIR.defaultBlockState(), 18);
                     level.setBlock(base.offset(-3, 0, 3), Blocks.COBBLESTONE.defaultBlockState(), 18);
                     var p = world.getConnection().getServerPlayer();
-                    p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                    p.setGameMode(GameType.SURVIVAL);
                     p.teleportTo(level, base.getX() - 2.5, base.getY() + 1, base.getZ() + 3.5, Set.of(), -90, 40, true);
                     p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(PadComputers.BLOCK));
                     p.inventoryMenu.broadcastChanges();
@@ -94,7 +110,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                 ClientWaits.chunksRendered(world.getConnection());
                 ClientWaits.waitFor(ctx, c -> c.player != null && c.player.getMainHandItem().is(PadComputers.BLOCK.asItem()));
                 ctx.getInput().lookAt(support);
-                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(support) && hit.getDirection() == Direction.UP);
+                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(support) && hit.getDirection() == Direction.UP);
                 ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
                 ClientWaits.waitFor(world.getServer(), server -> server.overworld().getBlockState(control).is(PadComputers.BLOCK));
                 world.getServer().runOnServer(server ->
@@ -108,7 +124,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                 });
                 ClientWaits.waitFor(ctx, c -> c.player.getMainHandItem().isEmpty());
                 ctx.getInput().lookAt(control);
-                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(control));
+                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(control));
                 ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
                 ClientWaits.terminal(ctx);
                 choose(ctx, 3);
@@ -118,8 +134,8 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                 ctx.runOnClient(c -> c.gui.screen().onClose());
                 ctx.getInput().lookAt(base.offset(3, 3, 3));
                 ClientWaits.rendered(ctx);
-                var visible = new java.util.concurrent.atomic.AtomicInteger(-1);
-                ctx.runOnClient(c -> net.minecraft.client.Screenshot.takeScreenshot(c.gameRenderer.mainRenderTarget(), image ->
+                var visible = new AtomicInteger(-1);
+                ctx.runOnClient(c -> Screenshot.takeScreenshot(c.gameRenderer.mainRenderTarget(), image ->
                 {
                     try
                     {
@@ -160,7 +176,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                 world.getServer().runOnServer(server -> server.overworld().setBlock(base.offset(7, 3, 4), Blocks.AIR.defaultBlockState(), 18));
                 ClientWaits.waitFor(ctx, c -> PreviewRenderer.count(true) == count[0]);
                 ctx.getInput().lookAt(control);
-                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(control));
+                ClientWaits.waitFor(ctx, c -> c.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(control));
                 ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
                 ClientWaits.terminal(ctx);
                 choose(ctx, 3);
@@ -202,10 +218,10 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     }
                     var p = world.getConnection().getServerPlayer();
                     p.teleportTo(level, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
-                    var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(com.nullandkale.nullspace.testing.TestPlayers.profile("furnace-guard"), false);
-                    guard[0] = new net.minecraft.server.level.ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
-                    connection[0] = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-                    channel[0] = new io.netty.channel.embedded.EmbeddedChannel(connection[0]);
+                    var cookie = CommonListenerCookie.createInitial(TestPlayers.profile("furnace-guard"), false);
+                    guard[0] = new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
+                    connection[0] = new Connection(PacketFlow.SERVERBOUND);
+                    channel[0] = new EmbeddedChannel(connection[0]);
                     server.getPlayerList().placeNewPlayer(connection[0], guard[0], cookie);
                     guard[0].teleportTo(base.getX() + 3.5, base.getY() + 3, base.getZ() + 4.5);
                     TravelService.failureInjector = stage ->
@@ -225,7 +241,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                         ShipService.preflight(server.overworld(), helm);
                         return furnace(server.overworld(), furnacePositions.getFirst()).getIntOr("lit_time_remaining", 0) > 0;
                     }
-                    catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                    catch (NotReady loading)
                     {
                         return false;
                     }
@@ -241,7 +257,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     channel[0].runPendingTasks();
                     Object packet;
                     while ((packet = channel[0].readOutbound()) != null)
-                        if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && !progress.done())
+                        if (packet instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof TravelPackets.Progress progress && !progress.done())
                             token[0] = progress.id();
                     if (token[0] == null)
                         throw new AssertionError("Guard did not receive travel readiness token");
@@ -292,7 +308,7 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                     channel[0].close();
                 });
                 // Furnaces resume after arrival, burning on the server's next ticks once released.
-                ClientWaits.waitFor(world.getServer(), server -> java.util.stream.IntStream.range(0, 3).allMatch(i -> furnace(world.getConnection().getServerPlayer().level(), target[i]).getIntOr("lit_time_remaining", 0) < snapshots[i].getIntOr("lit_time_remaining", 0)));
+                ClientWaits.waitFor(world.getServer(), server -> IntStream.range(0, 3).allMatch(i -> furnace(world.getConnection().getServerPlayer().level(), target[i]).getIntOr("lit_time_remaining", 0) < snapshots[i].getIntOr("lit_time_remaining", 0)));
                 world.getServer().runOnServer(server ->
                 {
                     var p = world.getConnection().getServerPlayer();
@@ -300,11 +316,11 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
                 });
                 ClientWaits.terminal(ctx);
                 choose(ctx, 3);
-                ClientWaits.waitFor(ctx, c -> c.level != null && c.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD) && c.gui.screen() == null);
+                ClientWaits.waitFor(ctx, c -> c.level != null && c.level.dimension().equals(Level.OVERWORLD) && c.gui.screen() == null);
                 world.getServer().runOnServer(server ->
                 {
                     for (int i = 0; i < 3; i++)
-                        if (!(server.overworld().getBlockEntity(com.nullandkale.nullspace.gameplay.travel.MoveTestState.arrived(WorldStore.get(server).at(server.overworld(), world.getConnection().getServerPlayer().blockPosition()), helm, 3).apply(furnacePositions.get(i))) instanceof AbstractFurnaceBlockEntity))
+                        if (!(server.overworld().getBlockEntity(MoveTestState.arrived(WorldStore.get(server).at(server.overworld(), world.getConnection().getServerPlayer().blockPosition()), helm, 3).apply(furnacePositions.get(i))) instanceof AbstractFurnaceBlockEntity))
                             throw new AssertionError("Furnace missing after round trip");
                 });
             }

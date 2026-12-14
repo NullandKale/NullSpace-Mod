@@ -5,10 +5,12 @@ import com.nullandkale.nullspace.model.galaxy.EncounterKind;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 
+import java.util.Locale;
 import java.util.Random;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * What a Scanner with the Creative System Upgrade can make: a new star system on the chart, or an encounter site
@@ -29,7 +31,7 @@ public final class CreativeSpawns
      * Starts FTL to a temporary encounter with every setting chosen (see {@link CreativeEncounter#parse}). Nothing joins the
      * chart: the site is an ordinary journey signal, built when the ship reaches it and forgotten when the journey ends.
      */
-    public static String journey(net.minecraft.server.level.ServerPlayer p, CompoundTag ship, String settings)
+    public static String journey(ServerPlayer p, CompoundTag ship, String settings)
     {
         try
         {
@@ -60,7 +62,7 @@ public final class CreativeSpawns
         site.putString("name", chosen.label);
         WorldStore.get(server).section("creativeSites").put(zone.id(), site);
         WorldStore.get(server).requestSave();
-        return "Spawned a " + chosen.label.toLowerCase(java.util.Locale.ROOT) + " at danger " + level + ". Jump to " + zone.id() + " from the destination list.";
+        return "Spawned a " + chosen.label.toLowerCase(Locale.ROOT) + " at danger " + level + ". Jump to " + zone.id() + " from the destination list.";
     }
 
     private CreativeSpawns()

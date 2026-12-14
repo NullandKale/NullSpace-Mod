@@ -4,6 +4,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -95,8 +97,8 @@ class SpaceMaterialDataTest
     @Test
     void everyNullspaceFeatureNamedByAPlanetIsDefinedAndTheOreCopiesCarryTheRichnessModifier()
     {
-        var names = new java.util.TreeSet<String>();
-        for (var biome : java.util.stream.Stream.concat(AIRLESS.stream(), WITH_AIR.stream()).toList())
+        var names = new TreeSet<String>();
+        for (var biome : Stream.concat(AIRLESS.stream(), WITH_AIR.stream()).toList())
             for (var feature : features(biome))
                 if (feature.startsWith("nullspace:"))
                     names.add(feature.substring("nullspace:".length()));

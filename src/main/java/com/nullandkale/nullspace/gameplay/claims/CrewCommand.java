@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiFunction;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
@@ -15,6 +16,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 
 /**
@@ -196,7 +198,7 @@ public final class CrewCommand
     }
 
     /** A subcommand that takes one word and answers with one line. */
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> word(String literal, String argument, java.util.function.BiFunction<ServerPlayer, String, String> run)
+    private static LiteralArgumentBuilder<CommandSourceStack> word(String literal, String argument, BiFunction<ServerPlayer, String, String> run)
     {
         return Commands.literal(literal).then(Commands.argument(argument, StringArgumentType.word()).executes(c -> reply(c, run.apply(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, argument)))));
     }

@@ -3,10 +3,13 @@ package com.nullandkale.nullspace.gameplay.travel;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 
+import java.util.function.Consumer;
+
 import net.minecraft.core.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.Vec3;
 
@@ -72,7 +75,7 @@ public record ShipTransform(BlockPos source, BlockPos target, int width, int dep
 
     public float yaw(float yaw)
     {
-        return net.minecraft.util.Mth.wrapDegrees(yaw + turns * 90);
+        return Mth.wrapDegrees(yaw + turns * 90);
     }
 
     public Rotation rotation()
@@ -137,7 +140,7 @@ public record ShipTransform(BlockPos source, BlockPos target, int width, int dep
         if (turns == 0)
             return out;
         var registry = level.registryAccess().lookupOrThrow(Registries.BLOCK);
-        java.util.function.Consumer<ListTag> rotatePalette = palette ->
+        Consumer<ListTag> rotatePalette = palette ->
         {
             for (int i = 0; i < palette.size(); i++)
                 palette.set(i, NbtUtils.writeBlockState(NbtUtils.readBlockState(registry, (CompoundTag) palette.get(i)).rotate(rotation())));

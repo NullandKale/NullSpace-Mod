@@ -1,6 +1,6 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 import com.nullandkale.nullspace.worldgen.shipgen.ShipBlocks;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.*;
 
@@ -17,6 +17,15 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class StationRooms
 {
+    /** A tree farm's bed: the cell of its bottom log, where a sapling is planted again when that log is cut. */
+    public static final String TREE_BED = "tree_bed";
+
+    /** A Generator the build fills with coal: the argument is how many. */
+    public static final String PROVISION = "provision";
+
+    /** A barrel the build fills once with empty air canisters: the argument is how many. */
+    public static final String CANISTERS = "canisters";
+
     /** True for uses that have a design: rooms with one door and one job. */
     public static boolean furnishes(Use use)
     {
@@ -63,19 +72,19 @@ public final class StationRooms
      * Furnishes {@code room}, entered through {@code door}, into {@code out}; entity points go to
      * {@code points}. Returns the cells its frames, stands, paintings and animals take, which lighting must leave alone.
      */
-    public static Set<BlockPos> furnish(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<Piece.Point> points, Room room, Door door, int variant, long seed)
+    public static Set<BlockPos> furnish(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<NamedPoint> points, Room room, Door door, int variant, long seed)
     {
         return furnish(style, palette, out, points, room, door, List.of(), variant, seed);
     }
 
     /** As above for a room that is passed through (a hab's suites): the cells inside its {@code others} doors stay clear as well. */
-    public static Set<BlockPos> furnish(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<Piece.Point> points, Room room, Door door, List<Door> others, int variant, long seed)
+    public static Set<BlockPos> furnish(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<NamedPoint> points, Room room, Door door, List<Door> others, int variant, long seed)
     {
         return furnish(style, palette, out, points, room, door, others, Set.of(), variant, seed);
     }
 
     /** As above, where the doors in {@code open} are doorless openings into a neighbouring open room (a hab's gardens and bays run into each other). */
-    public static Set<BlockPos> furnish(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<Piece.Point> points, Room room, Door door, List<Door> others, Set<Door> open, int variant, long seed)
+    public static Set<BlockPos> furnish(StationStyle style, ShipBlocks.Palette palette, Map<BlockPos, BlockState> out, List<NamedPoint> points, Room room, Door door, List<Door> others, Set<Door> open, int variant, long seed)
     {
         var rng = new SplittableRandom(seed * 31 + room.id().hashCode());
         var kit = new RoomKit(style, palette, out, points, room, door, others, open, rng, variant);
@@ -112,6 +121,7 @@ public final class StationRooms
             case BUNK_ROOM -> RoomsLiving.bunkRoom(kit);
             case GROWING_BAY -> RoomsLiving.growingBay(kit);
             case GARDEN -> RoomsLiving.garden(kit);
+            case TREE_FARM -> RoomsLiving.treeFarm(kit);
             case INFIRMARY ->
             {
                 if (kit.variant == 1)

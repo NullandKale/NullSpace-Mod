@@ -1,7 +1,8 @@
 package com.nullandkale.nullspace.gameplay.docking;
 
-import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.navigation.NavigationService;
 import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.model.space.ScenePose;
@@ -35,8 +36,8 @@ public final class DockingThrusters
     private static final int SOUND_EVERY = 8;
     /** How long a measured hull is trusted, in ticks, before it is measured again. */
     private static final long MEASURE_EVERY = 200;
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Integer>> STEPS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("docking-thruster-steps", server -> new java.util.HashMap<>()));
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, Hull>> HULLS = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("docking-thruster-hulls", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<String, Integer>> STEPS = ServerSystems.register(ServerSystem.holding("docking-thruster-steps", server -> new HashMap<>()));
+    private static final ServerSystem<Map<String, Hull>> HULLS = ServerSystems.register(ServerSystem.holding("docking-thruster-hulls", server -> new HashMap<>()));
 
     /** The blocks of a hull, as the box around them in the world, and when it was measured. */
     private record Hull(Vec3 min, Vec3 max, long measured)

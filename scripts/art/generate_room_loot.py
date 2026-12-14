@@ -203,7 +203,7 @@ ROOMS = {
         normal=[("iron_bars", 3, 4, 10), ("lead", 2, 1, 3), ("name_tag", 1, 1, 1), ("iron_nugget", 3, 3, 9)],
         blocks=[block("polished_blackstone", 3, 8, 24), block("iron_bars", 3, 4, 12), block("stone_bricks", 2, 8, 24), block("iron_chain", 1, 2, 6)],
         finds=[(("iron_ingot", 3, 2, 6), 0), (("diamond", 2, 1, 2), 2), (("emerald", 3, 1, 3), 1), (("gold_ingot", 3, 2, 5), 1), (("__enchanted__", 2, 10, 25), 2)]),
-    # The rooms only a hab has (docs/design/hab-room-catalog.md).
+    # The rooms only a hab has (docs/design/habs.md).
     "family_quarters": dict(
         normal=[("book", 3, 1, 2), ("clock", 1, 1, 1), ("compass", 1, 1, 1), ("bread", 2, 1, 3), ("white_wool", 2, 2, 6), ("gold_nugget", 2, 2, 6)],
         blocks=[block("white_carpet", 3, 4, 12), block("oak_planks", 2, 8, 16), block("lantern", 2, 2, 4), block("bookshelf", 1, 2, 6, 1)],

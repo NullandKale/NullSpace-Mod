@@ -5,8 +5,12 @@ import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.computer.ComputerService;
 import com.nullandkale.nullspace.gameplay.docking.DockingTunnel;
+import com.nullandkale.nullspace.gameplay.habs.HabVessels;
+import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
+import com.nullandkale.nullspace.gameplay.ship.ShipIntegrity;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
 import java.util.*;
@@ -38,7 +42,7 @@ public final class ShipTopology
     public static Resolution find(ServerLevel level, BlockPos controller)
     {
         var store = WorldStore.get(level.getServer());
-        var selected = level.dimension().equals(TravelService.SPACE) ? java.util.Optional.<PadRegistry.Pad>empty() : PadRegistry.below(level, controller);
+        var selected = level.dimension().equals(TravelService.SPACE) ? Optional.<PadRegistry.Pad>empty() : PadRegistry.below(level, controller);
         var existing = store.at(level, controller);
         if (selected.isPresent() && existing != null && !existing.getStringOr("homeId", "").equals(selected.get().id()))
         {
@@ -52,13 +56,13 @@ public final class ShipTopology
                 var delta = WorldStore.pos(existing, "base").subtract(new BlockPos(pad.bounds().minX(), pad.bounds().y() + 1, pad.bounds().minZ()));
                 ShipSystems.cancelTransit(level, existing);
                 var reframed = existing;
-                com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(level.getServer(), "reframe-pad", () ->
+                RecordJournal.run(level.getServer(), "reframe-pad", () ->
                 {
                     store.repository().mutate(new ShipRepository.ShipId(reframed.getStringOr("id", "")), ShipRepository.Mutation.CONFIGURATION, candidate ->
                     {
                         PadAllocation.resize(candidate, pad.bounds(), PadRegistry.buildHeight(level, pad.bounds()));
+                        // The ship keeps its name ("home"); only its pad changes.
                         candidate.putString("homeId", pad.id());
-                        candidate.putString("home", pad.name());
                     });
                     return null;
                 });
@@ -77,8 +81,8 @@ public final class ShipTopology
                 var beforeController = store.before();
                 existing.putLong("controller", controller.asLong());
                 store.requestSave();
-                com.nullandkale.nullspace.gameplay.ship.ShipIntegrity.stamp(level, controller, existing.getStringOr("id", ""));
-                com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(level.getServer(), "replace-controller", beforeController);
+                ShipIntegrity.stamp(level, controller, existing.getStringOr("id", ""));
+                RecordJournal.commit(level.getServer(), "replace-controller", beforeController);
             }
             return new Resolution(existing, "");
         }
@@ -120,9 +124,14 @@ public final class ShipTopology
             var tag = new CompoundTag();
             tag.putString("id", UUID.randomUUID().toString());
             tag.putString("dimension", pad.dimension());
+            // A ship is in the local space of the world it stands on; without this it read as Terra's wherever it was built or bought.
+            String address = PlanetSurfaces.address(level);
+            if (address != null)
+                tag.putString("localSpace", address);
             tag.putLong("base", new BlockPos(b.minX(), b.y() + 1, b.minZ()).asLong());
             tag.putLong("controller", controller.asLong());
             tag.putString("homeId", pad.id());
+            // A new ship is first named for the pad it was built on; it keeps that name wherever it lands.
             tag.putString("home", pad.name());
             tag.put("crew", new ListTag());
             tag.putInt("width", b.width());
@@ -131,8 +140,8 @@ public final class ShipTopology
             var beforeRegistration = store.before();
             store.ships().add(tag);
             store.requestSave();
-            com.nullandkale.nullspace.gameplay.ship.ShipIntegrity.stamp(level, controller, tag.getStringOr("id", ""));
-            com.nullandkale.nullspace.gameplay.travel.RecordJournal.commit(level.getServer(), "register-ship", beforeRegistration);
+            ShipIntegrity.stamp(level, controller, tag.getStringOr("id", ""));
+            RecordJournal.commit(level.getServer(), "register-ship", beforeRegistration);
             return new Resolution(tag, "");
         }
         return new Resolution(null, "Register the pad below this ship first");
@@ -152,8 +161,8 @@ public final class ShipTopology
     public static Set<BlockPos> discover(ServerLevel level, CompoundTag ship)
     {
         // A placed hab is buried: it knows its own blocks, and is not flooded out into the rock round it.
-        if (com.nullandkale.nullspace.gameplay.habs.HabVessels.is(ship))
-            return com.nullandkale.nullspace.gameplay.habs.HabVessels.discover(level, ship);
+        if (HabVessels.is(ship))
+            return HabVessels.discover(level, ship);
         var bounds = WorldStore.bounds(ship);
         var start = WorldStore.pos(ship, "controller");
         if (!level.hasChunkAt(start))

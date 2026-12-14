@@ -1,19 +1,21 @@
 package com.nullandkale.nullspace.gameplay.travel;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
-import com.nullandkale.nullspace.gameplay.pads.PadScanner;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.Occupants;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
@@ -22,35 +24,6 @@ import net.minecraft.world.level.block.*;
 /** Everything aboard travels: leashed animals, riders, vehicles, decorations, liquids, clocks. */
 public final class CargoTravelGameTest
 {
-    private static void registerPad(GameTestHelper ctx, BlockPos base, String name)
-    {
-        var level = ctx.getLevel();
-        var bounds = new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7);
-        var file = level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("nullspace-pads.json");
-        try
-        {
-            var records = java.nio.file.Files.exists(file) ? com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonArray() : new com.google.gson.JsonArray();
-            records.asList().removeIf(t -> t.getAsJsonObject().get("name").getAsString().equals(name));
-            var entry = new com.google.gson.JsonObject();
-            entry.addProperty("id", UUID.randomUUID().toString());
-            entry.addProperty("name", name);
-            entry.addProperty("dimension", level.dimension().identifier().toString());
-            entry.addProperty("computer", base.offset(-1, 1, 3).asLong());
-            entry.addProperty("minX", bounds.minX());
-            entry.addProperty("maxX", bounds.maxX());
-            entry.addProperty("minZ", bounds.minZ());
-            entry.addProperty("maxZ", bounds.maxZ());
-            entry.addProperty("y", bounds.y());
-            records.add(entry);
-            java.nio.file.Files.writeString(file, records.toString());
-            PadRegistry.reload(level.getServer());
-        }
-        catch (java.io.IOException e)
-        {
-            throw new java.io.UncheckedIOException(e);
-        }
-    }
-
     private static <T extends Entity> T spawn(GameTestHelper ctx, EntityType<T> type, BlockPos base, double x, double z)
     {
         var entity = type.create(ctx.getLevel(), EntitySpawnReason.COMMAND);
@@ -62,14 +35,14 @@ public final class CargoTravelGameTest
     }
 
     @GameTest(maxTicks = 400)
-    public void leashedAnimalsRidersVehiclesDecorationsLiquidsAndClocksAllTravel(GameTestHelper ctx)
+    public void leashedAnimalsRidersVehiclesDecorationsLiquidsAndClocksAllTravel(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
         var server = level.getServer();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var controller = ShipTestFixture.build(level, base);
         String name = "Cargo " + UUID.randomUUID().toString().substring(0, 6);
-        registerPad(ctx, base, name);
+        TestPads.fixture(level, base, name);
         for (int x = base.getX() >> 4; x <= (base.getX() + 7) >> 4; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 7) >> 4; z++)
                 TestWaits.hold(ctx, level, x, z);
@@ -110,7 +83,7 @@ public final class CargoTravelGameTest
             for (var e : HullEntities.inBounds(space, WorldStore.bounds(ship)))
                 moved.put(e.getUUID(), e);
             for (var id : ids)
-                ctx.assertTrue(moved.containsKey(id) && com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(level, id) == null, "Exactly one copy of each occupant arrives in space: " + id);
+                ctx.assertTrue(moved.containsKey(id) && HullEntities.byId(level, id) == null, "Exactly one copy of each occupant arrives in space: " + id);
             ctx.assertTrue(moved.get(llama.getUUID()) instanceof Leashable l && l.getLeashHolder() != null && l.getLeashHolder().getUUID().equals(trader.getUUID()), "The trader's llama is still leashed to the trader");
             ctx.assertTrue(moved.get(cow.getUUID()) instanceof Leashable l && l.getLeashHolder() == player, "The cow is still on the lead the player holds");
             ctx.assertTrue(moved.get(pig.getUUID()).getVehicle() != null && moved.get(pig.getUUID()).getVehicle().getUUID().equals(boat.getUUID()), "The pig is still riding the boat");
@@ -118,7 +91,7 @@ public final class CargoTravelGameTest
             ctx.assertTrue(space.getBlockState(slab.offset(delta)).getValue(SlabBlock.WATERLOGGED), "Waterlogged blocks travel");
             ctx.assertTrue(space.getBlockTicks().hasScheduledTick(repeater.offset(delta), Blocks.REPEATER), "A pending block action travels with the block");
             for (var e : moved.values())
-                if (!(e instanceof net.minecraft.server.level.ServerPlayer))
+                if (!(e instanceof ServerPlayer))
                     e.discard();
             // The ship record stays, so its space slot stays reserved for the rest of the run.
             ctx.succeed();

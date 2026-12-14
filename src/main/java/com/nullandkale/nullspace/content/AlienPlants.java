@@ -1,6 +1,8 @@
 package com.nullandkale.nullspace.content;
 
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
+import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
+import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan.BodyType;
 
 import java.util.ArrayList;
@@ -143,7 +145,7 @@ public final class AlienPlants
         String zone = PlanetSurfaces.address(level);
         if (zone == null)
             return null;
-        return com.nullandkale.nullspace.gameplay.navigation.StarSystems.body(level.getServer(), zone).map(com.nullandkale.nullspace.model.galaxy.GalaxyPlan.Body::type).orElse(null);
+        return StarSystems.body(level.getServer(), zone).map(GalaxyPlan.Body::type).orElse(null);
     }
 
     /** True where an alien plant grows: on a world of its own type, with air or without. */

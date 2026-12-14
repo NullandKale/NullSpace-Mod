@@ -2,8 +2,13 @@ package com.nullandkale.nullspace.model.space;
 
 import com.nullandkale.nullspace.model.optics.AtmosphereProfile;
 
+import java.util.List;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 
+import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -11,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PlanetSkyTest
 {
-    private static net.minecraft.nbt.CompoundTag flatFrame()
+    private static CompoundTag flatFrame()
     {
-        var scene = new net.minecraft.nbt.CompoundTag();
+        var scene = new CompoundTag();
         scene.putDouble("surfaceRadius", 2200);
         scene.putDouble("surfaceCenterY", -2200.05);
         return scene;
@@ -22,11 +27,11 @@ class PlanetSkyTest
     @Test
     void walkingAcrossFlatTerrainDoesNotClimbIntoSpace()
     {
-        var observer = new net.minecraft.nbt.CompoundTag();
-        observer.putLong("base", new net.minecraft.core.BlockPos(0, 65, 0).asLong());
+        var observer = new CompoundTag();
+        observer.putLong("base", new BlockPos(0, 65, 0).asLong());
         var profile = AtmosphereProfile.temperate(2200, .04);
         var origin = PlanetSky.surfaceView(flatFrame(), observer, new Vec3(0, 1.62, 0), profile);
-        for (var eye : java.util.List.of(new Vec3(886.242943, 1.62, -81.684514), new Vec3(30000000, 1.62, -30000000), new Vec3(-4000, 1.62, 8000)))
+        for (var eye : List.of(new Vec3(886.242943, 1.62, -81.684514), new Vec3(30000000, 1.62, -30000000), new Vec3(-4000, 1.62, 8000)))
         {
             var remote = PlanetSky.surfaceView(flatFrame(), observer, eye, profile);
             assertTrue(remote.center().distanceTo(origin.center()) < 1e-8);
@@ -39,8 +44,8 @@ class PlanetSkyTest
     @Test
     void surfaceHeightAndNativeDistanceUseTheSameOpticalScale()
     {
-        var observer = new net.minecraft.nbt.CompoundTag();
-        observer.putLong("base", new net.minecraft.core.BlockPos(0, 65, 0).asLong());
+        var observer = new CompoundTag();
+        observer.putLong("base", new BlockPos(0, 65, 0).asLong());
         var profile = AtmosphereProfile.temperate(2200, .04);
         var low = PlanetSky.surfaceView(flatFrame(), observer, Vec3.ZERO, profile);
         var high = PlanetSky.surfaceView(flatFrame(), observer, new Vec3(886, 255, -82), profile);
@@ -54,9 +59,9 @@ class PlanetSkyTest
     {
         var scene = flatFrame();
         var profile = AtmosphereProfile.temperate(2200, .04);
-        var q = new org.joml.Quaterniond().rotationYXZ(.6, .3, -.2);
-        var observer = new net.minecraft.nbt.CompoundTag();
-        var base = new net.minecraft.core.BlockPos(886, 90, -82);
+        var q = new Quaterniond().rotationYXZ(.6, .3, -.2);
+        var observer = new CompoundTag();
+        var base = new BlockPos(886, 90, -82);
         observer.putLong("base", base.asLong());
         observer.putDouble("yaw", Math.toDegrees(.6));
         observer.putDouble("pitch", Math.toDegrees(.3));

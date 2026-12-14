@@ -2,6 +2,10 @@ package com.nullandkale.nullspace.gameplay.pads;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.NotReady;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 
@@ -16,6 +20,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.world.phys.Vec3;
 
 /** Viewer-owned, bounded build sensors. Inspection never changes blocks or loads remote terrain. */
 public final class BuildPreviews
@@ -86,7 +91,7 @@ public final class BuildPreviews
         }
     }
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Map<Boolean, Active>>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("build-previews", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, Map<Boolean, Active>>> KEY = ServerSystems.register(ServerSystem.holding("build-previews", server -> new HashMap<>()));
 
     private static Map<UUID, Map<Boolean, Active>> state(MinecraftServer server)
     {
@@ -115,7 +120,7 @@ public final class BuildPreviews
             throw new IllegalArgumentException("There is no ship clearance above this pad. Move the pad above it or leave more vertical" + " room.");
         var bounds = new HullScan.Bounds(new BlockPos(pad.minX(), pad.y() + 1, pad.minZ()), new BlockPos(pad.maxX(), pad.y() + height, pad.maxZ()));
         // A ship area still loading names the load: the pad computer turns the preview on once it has loaded (Requests), and a refresh waits for it.
-        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.requireBlocks(level, bounds);
+        HullEntities.requireBlocks(level, bounds);
         var queue = new ArrayDeque<BlockPos>();
         for (var pos : BlockPos.betweenClosed(bounds.min(), bounds.max()))
         {
@@ -150,13 +155,13 @@ public final class BuildPreviews
     {
         if (!p.isAlive() || TransferLocks.busy(p) || TransferLocks.locked(p.level(), controller) || !p.level().hasChunkAt(controller))
             return false;
-        return p.level().getBlockState(controller).is(PadComputers.BLOCK) && p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(controller)) <= 64 && p.mayInteract(p.level(), controller);
+        return p.level().getBlockState(controller).is(PadComputers.BLOCK) && p.distanceToSqr(Vec3.atCenterOf(controller)) <= 64 && p.mayInteract(p.level(), controller);
     }
 
     /** The pad computer is loaded, still there, and within the distance a preview stays on. */
     private static boolean computerInView(ServerPlayer p, BlockPos controller)
     {
-        if (p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(controller)) > 160 * 160 || !p.level().hasChunkAt(controller))
+        if (p.distanceToSqr(Vec3.atCenterOf(controller)) > 160 * 160 || !p.level().hasChunkAt(controller))
             return false;
         return p.level().getBlockState(controller).is(PadComputers.BLOCK);
     }
@@ -243,7 +248,7 @@ public final class BuildPreviews
                             a.dirty = false;
                         }
                     }
-                    catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+                    catch (NotReady loading)
                     {
                         // Still dirty: refreshed once the area has loaded.
                     }

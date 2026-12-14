@@ -55,7 +55,7 @@ Everything that runs each tick but never finishes is a continuous [server system
 | `signal-site` | [`EncounterSites`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/EncounterSites.java) | site address | | placed and built |
 | `population` | [`SpacePopulation`](../../src/main/java/com/nullandkale/nullspace/worldgen/encounters/SpacePopulation.java) | region address | | every place built |
 | `hab-build` | [`NaturalHabs`](../../src/main/java/com/nullandkale/nullspace/gameplay/habs/NaturalHabs.java) | hab key | | built |
-| `hab-gallery` | [`HabGallery`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/HabGallery.java) | "gallery" | | every hab stands |
+| `hab-gallery` | [`HabGallery`](../../src/main/java/com/nullandkale/nullspace/dev/gallery/HabGallery.java) | "gallery" | | every hab stands |
 | `recall` | [`ShipStorage`](../../src/main/java/com/nullandkale/nullspace/gameplay/ownership/ShipStorage.java) | ship id | | at the pad or in storage |
 | `delivery-recovery` | [`ShipYardService`](../../src/main/java/com/nullandkale/nullspace/gameplay/shipyard/ShipYardService.java) | "orders" | | no old order left |
 | `recovery` | [`TransferRecovery`](../../src/main/java/com/nullandkale/nullspace/gameplay/travel/TransferRecovery.java) | journal id | | recovered; set aside fails. It awaits the loads of its areas, with no limit in ticks |

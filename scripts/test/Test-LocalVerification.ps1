@@ -3,10 +3,8 @@ $ErrorActionPreference='Stop'
 Import-Module (Join-Path $PSScriptRoot '../lib/LocalVerification.psm1') -Force -DisableNameChecking
 if(-not $ArtifactRoot){$ArtifactRoot=Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) ('build/harness-tests/'+[guid]::NewGuid().ToString('N'))}
 $null=New-Item -ItemType Directory -Force -Path $ArtifactRoot
-& (Join-Path $PSScriptRoot 'Test-GameTestRetention.ps1') -ArtifactRoot (Join-Path $ArtifactRoot 'retention')
-& (Join-Path $PSScriptRoot 'Test-ParallelWorldRetention.ps1') -ArtifactRoot (Join-Path $ArtifactRoot 'parallel-retention')
+& (Join-Path $PSScriptRoot 'Test-WorldRetention.ps1') -ArtifactRoot (Join-Path $ArtifactRoot 'retention')
 & (Join-Path $PSScriptRoot 'Test-TestWorldCleanup.ps1') -ArtifactRoot (Join-Path $ArtifactRoot 'world-cleanup')
-& (Join-Path $PSScriptRoot 'Test-LocalWorldRetention.ps1') -ArtifactRoot (Join-Path $ArtifactRoot 'local-retention')
 & (Join-Path $PSScriptRoot 'Test-LocalPlay.ps1') -ArtifactRoot (Join-Path $ArtifactRoot 'local-play')
 & (Join-Path $PSScriptRoot 'Test-GraphicalWindows.ps1') -ArtifactRoot (Join-Path $ArtifactRoot 'window-layout')
 $fixture=Join-Path $ArtifactRoot 'fixture'
@@ -143,5 +141,5 @@ Write-VerificationJson (Join-Path $fixture 'src/gametest/resources/fabric.mod.js
 Assert-VerificationNativeRegistration $fixture
 [IO.File]::WriteAllText((Join-Path $nativeSources 'LostGameTest.java'),"package example;`nclass LostGameTest {`n@GameTest`npublic void unregisteredCase() {}`n}")
 Reject { Assert-VerificationNativeRegistration $fixture }
-Write-VerificationJson (Join-Path $ArtifactRoot 'result.json') @{status='passed';checks=$script:checksRun;shardWorkers=@(1,2,6,8);retentionResult='retention/result.json';parallelRetentionResult='parallel-retention/result.json';worldCleanupResult='world-cleanup/result.json';localRetentionResult='local-retention/result.json';localPlayResult='local-play/result.json';windowLayoutResult='window-layout/result.json';fingerprint=$initial}
+Write-VerificationJson (Join-Path $ArtifactRoot 'result.json') @{status='passed';checks=$script:checksRun;shardWorkers=@(1,2,6,8);retentionResult='retention/result.json';worldCleanupResult='world-cleanup/result.json';localPlayResult='local-play/result.json';windowLayoutResult='window-layout/result.json';fingerprint=$initial}
 Write-Host 'Local verification harness checks passed'

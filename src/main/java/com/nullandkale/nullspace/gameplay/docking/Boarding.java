@@ -2,17 +2,26 @@ package com.nullandkale.nullspace.gameplay.docking;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts.Port;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationGraph;
 import com.nullandkale.nullspace.gameplay.systems.ShipAir;
+import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelPackets;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.docking.BoardingView;
+import com.nullandkale.nullspace.worldgen.stations.StationBlueprint;
 
 import java.util.*;
 
@@ -22,15 +31,16 @@ import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.*;
 
 /** Moving passengers between docked vessels: the boarding handshake, crew records and arrival. */
 public final class Boarding
 {
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<UUID>> READY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("boarding-ready", server -> new java.util.HashSet<>()));
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Set<UUID>> ARRIVED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("boarding-arrived", server -> new java.util.HashSet<>()));
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, Integer>> WAIT = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("boarding-waits", server -> new java.util.HashMap<>()));
+    static final ServerSystem<Set<UUID>> READY = ServerSystems.register(ServerSystem.holding("boarding-ready", server -> new HashSet<>()));
+    static final ServerSystem<Set<UUID>> ARRIVED = ServerSystems.register(ServerSystem.holding("boarding-arrived", server -> new HashSet<>()));
+    static final ServerSystem<Map<UUID, Integer>> WAIT = ServerSystems.register(ServerSystem.holding("boarding-waits", server -> new HashMap<>()));
 
     public static boolean busy(ServerPlayer p)
     {
@@ -77,7 +87,7 @@ public final class Boarding
             throw new IllegalArgumentException("Enter the airlock chamber before boarding");
         BlockPos to;
         if (construction)
-            to = WorldStore.pos(target, "base").offset(com.nullandkale.nullspace.worldgen.stations.StationBlueprint.ARRIVAL);
+            to = WorldStore.pos(target, "base").offset(StationBlueprint.ARRIVAL);
         else if (other != null)
             to = DockingPorts.anchor(p.level(), other);
         else
@@ -87,7 +97,7 @@ public final class Boarding
             to = null;
             for (var cell : BlockPos.betweenClosed(WorldStore.bounds(target).min(), WorldStore.bounds(target).max()))
             {
-                if (!StationGraph.standing(p.level(), cell) || !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(p.level(), net.minecraft.world.entity.Entity.class, new AABB(cell).expandTowards(0, 1, 0)).isEmpty())
+                if (!StationGraph.standing(p.level(), cell) || !HullEntities.inBox(p.level(), Entity.class, new AABB(cell).expandTowards(0, 1, 0)).isEmpty())
                     continue;
                 if (ShipAir.breathable(p.level(), target, cell.above()))
                 {
@@ -118,7 +128,7 @@ public final class Boarding
         t.putLong("targetPort", other == null ? 0 : other.controller().subtract(WorldStore.pos(target, "base")).asLong());
         if (port != null)
             t.putLong("sourceStanding", port.anchors().getFirst().asLong());
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "request-boarding", () ->
+        RecordJournal.run(p.level().getServer(), "request-boarding", () ->
         {
             WorldStore.get(p.level().getServer()).list("stationBoarding").add(t);
             begin(p.level().getServer(), t);
@@ -147,11 +157,11 @@ public final class Boarding
     private static boolean securing(MinecraftServer server, CompoundTag vessel)
     {
         String id = DockingService.id(vessel);
-        return DockingManeuver.dockingOf(server, id).isPresent() || com.nullandkale.nullspace.gameplay.travel.BuildJournal.pending(server, id) || dockingTarget(server, id).isPresent();
+        return DockingManeuver.dockingOf(server, id).isPresent() || BuildJournal.pending(server, id) || dockingTarget(server, id).isPresent();
     }
 
     /** The docking operation of the ship docking to a vessel (a station's visitor), if one is running. */
-    private static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> dockingTarget(MinecraftServer server, String id)
+    private static Optional<Operation> dockingTarget(MinecraftServer server, String id)
     {
         for (var tag : WorldStore.get(server).ships())
         {
@@ -163,7 +173,7 @@ public final class Boarding
                     return docking;
             }
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     static boolean captured(CompoundTag a, CompoundTag b)
@@ -181,7 +191,7 @@ public final class Boarding
 
     static void crew(ServerPlayer p, CompoundTag source, CompoundTag target, boolean construction)
     {
-        com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(p.level().getServer(), "board-crew", () ->
+        RecordJournal.run(p.level().getServer(), "board-crew", () ->
         {
             crewRecord(p, source, target, construction);
             return null;
@@ -214,17 +224,17 @@ public final class Boarding
     }
 
     /** How each boarding ended, kept until its operation has read it: "Boarded", or why it stopped. */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<UUID, String>> ENDED = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("boarding-ended", server -> new java.util.HashMap<>()));
+    private static final ServerSystem<Map<UUID, String>> ENDED = ServerSystems.register(ServerSystem.holding("boarding-ended", server -> new HashMap<>()));
 
     /**
      * A passenger crossing between docked vessels (docs/design/operations.md): the client's ready, the move of their crew record and body (it passes
      * {@code COMMITTED}), then the client's arrival. Done when they have boarded; failed with what they were told otherwise. Its subject is the boarding's
      * token.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<UUID> BOARDING = new com.nullandkale.nullspace.core.operations.OperationKind<>("boarding", com.nullandkale.nullspace.core.ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
+    public static final OperationKind<UUID> BOARDING = new OperationKind<>("boarding", ServerContext.Phase.NAVIGATION, Integer.MAX_VALUE)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, UUID token)
+        protected Step step(MinecraftServer server, Operation operation, UUID token)
         {
             var record = intent(server, token);
             if (record != null && !record.getBooleanOr("committed", false))
@@ -235,7 +245,7 @@ public final class Boarding
                     String vessel = record.getStringOr(side, "");
                     DockingManeuver.dockingOf(server, vessel).ifPresent(operation::await);
                     dockingTarget(server, vessel).ifPresent(operation::await);
-                    com.nullandkale.nullspace.gameplay.travel.BuildJournal.savingOf(server, vessel).ifPresent(operation::await);
+                    BuildJournal.savingOf(server, vessel).ifPresent(operation::await);
                 }
                 if (!operation.awaited().isEmpty())
                     return Step.WAITING;
@@ -277,19 +287,19 @@ public final class Boarding
     }
 
     /** The operation of a boarding intent, started now or the one already running. */
-    public static com.nullandkale.nullspace.core.operations.Operation begin(MinecraftServer server, CompoundTag intent)
+    public static Operation begin(MinecraftServer server, CompoundTag intent)
     {
         var token = UUID.fromString(intent.getStringOr("token", ""));
-        return com.nullandkale.nullspace.core.operations.Operations.start(server, BOARDING, token.toString(), token);
+        return Operations.start(server, BOARDING, token.toString(), token);
     }
 
     /** The boarding of a player in progress, if they are boarding. */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> boardingOf(MinecraftServer server, java.util.UUID player)
+    public static Optional<Operation> boardingOf(MinecraftServer server, UUID player)
     {
         for (var tag : WorldStore.get(server).list("stationBoarding"))
             if (((CompoundTag) tag).getStringOr("player", "").equals(player.toString()))
-                return com.nullandkale.nullspace.core.operations.Operations.current(server, BOARDING, ((CompoundTag) tag).getStringOr("token", ""));
-        return java.util.Optional.empty();
+                return Operations.current(server, BOARDING, ((CompoundTag) tag).getStringOr("token", ""));
+        return Optional.empty();
     }
 
     private static void step(MinecraftServer server, CompoundTag t)
@@ -350,7 +360,7 @@ public final class Boarding
                 boolean construction = t.getBooleanOr("construction", false);
                 boolean joined = captured(source, target);
                 var at = WorldStore.pos(t, "at");
-                if (!StationGraph.standing(p.level(), at) || !com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(p.level(), net.minecraft.world.entity.Entity.class, new AABB(at).expandTowards(0, 1, 0)).isEmpty())
+                if (!StationGraph.standing(p.level(), at) || !HullEntities.inBox(p.level(), Entity.class, new AABB(at).expandTowards(0, 1, 0)).isEmpty())
                     throw new IllegalArgumentException("Arrival position became obstructed");
                 if (t.getLongOr("sourcePort", 0) != 0)
                 {
@@ -367,7 +377,7 @@ public final class Boarding
                         DockingPorts.close(p.level(), other);
                 }
                 var view = BoardingView.between(SceneService.pose(source), SceneService.pose(target), p.getYRot(), p.getXRot());
-                com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "board-passenger", () ->
+                RecordJournal.run(server, "board-passenger", () ->
                 {
                     crew(p, source, target, construction);
                     t.putBoolean("committed", true);

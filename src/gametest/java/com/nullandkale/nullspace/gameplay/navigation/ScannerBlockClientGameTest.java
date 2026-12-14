@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationGameTest;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
@@ -12,10 +13,24 @@ import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** The actual block interaction must open the browser, not the machine inventory. */
 public final class ScannerBlockClientGameTest implements FabricClientGameTest
@@ -37,9 +52,9 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
                 scanner[0] = ShipSystems.connected(level, ship).stream().filter(pos -> level.getBlockState(pos).is(ModBlocks.LOCAL_SCANNER)).findFirst().orElseThrow();
                 // Stand on whichever side of the Scanner has a floor and headroom, facing it,
                 // so the click is an ordinary in-reach right-click with nothing in the way.
-                var stand = java.util.stream.Stream.of(net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.WEST)
+                var stand = Stream.of(Direction.SOUTH, Direction.NORTH, Direction.EAST, Direction.WEST)
                     // Wall-mounted Scanners sit at head height, so also try one block lower.
-                    .flatMap(d -> java.util.stream.Stream.of(scanner[0].relative(d), scanner[0].relative(d).below())).filter(at -> level.getBlockState(at).isAir() && level.getBlockState(at.above()).isAir() && level.getBlockState(at.below()).isSolidRender()).findFirst().orElseThrow(() ->
+                    .flatMap(d -> Stream.of(scanner[0].relative(d), scanner[0].relative(d).below())).filter(at -> level.getBlockState(at).isAir() && level.getBlockState(at.above()).isAir() && level.getBlockState(at.below()).isSolidRender()).findFirst().orElseThrow(() ->
                     {
                         var around = new StringBuilder();
                         for (var at : BlockPos.betweenClosed(scanner[0].offset(-1, -2, -1), scanner[0].offset(1, 1, 1)))
@@ -53,10 +68,10 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
             ClientWaits.chunksRendered(world.getConnection());
             ClientWaits.waitFor(c, mc ->
             // The server may nudge the player off the exact spot; being within reach is enough.
-            mc.player != null && mc.player.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(scanner[0])) < 3);
+            mc.player != null && mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(scanner[0])) < 3);
             c.getInput().lookAt(scanner[0]);
-            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getBlockPos().equals(scanner[0]));
-            c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
+            ClientWaits.waitFor(c, mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(scanner[0]));
+            c.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             ClientWaits.terminal(c);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"));
             c.takeScreenshot("nullspace-scanner-block-browser");
@@ -93,11 +108,11 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
             c.runOnClient(mc ->
             {
                 var screen = (MachineScreen) mc.gui.screen();
-                var buttons = screen.children().stream().filter(net.minecraft.client.gui.components.AbstractButton.class::isInstance).map(net.minecraft.client.gui.components.AbstractButton.class::cast).toList();
+                var buttons = screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast).toList();
                 if (buttons.stream().anyMatch(b -> Set.of("Nearby", "Destinations", "Set destination").contains(b.getMessage().getString())))
                     throw new AssertionError("Upgrades must not expose a second scanner destination browser");
                 var open = buttons.stream().filter(b -> b.getMessage().getString().equals("Open scanner")).findFirst().orElseThrow();
-                screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(open.getX() + open.getWidth() / 2.0, open.getY() + open.getHeight() / 2.0, new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+                screen.mouseClicked(new MouseButtonEvent(open.getX() + open.getWidth() / 2.0, open.getY() + open.getHeight() / 2.0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
             });
             ClientWaits.terminal(c);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(0).contains("SCANNER"));
@@ -121,27 +136,27 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
             });
             c.takeScreenshot("nullspace-scanner-destination-at-controller");
             c.runOnClient(mc -> mc.gui.screen().onClose());
-            var before = world.getServer().computeOnServer(server -> WorldStore.get(server).ships().stream().map(t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "")).collect(java.util.stream.Collectors.toSet()));
+            var before = world.getServer().computeOnServer(server -> WorldStore.get(server).ships().stream().map(t -> ((CompoundTag) t).getStringOr("id", "")).collect(Collectors.toSet()));
             String owner = world.getServer().computeOnServer(server -> world.getConnection().getServerPlayer().getUUID().toString());
             world.getServer().runOnServer(server ->
             {
                 var p = world.getConnection().getServerPlayer();
-                p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
-                p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(ModBlocks.STATION_CORE));
+                p.setGameMode(GameType.CREATIVE);
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.STATION_CORE));
                 p.teleportTo(5.5, 112, 5.5);
             });
             ClientWaits.arrived(c, world);
             c.getInput().lookAt(0, -90);
-            c.getInput().holdKey(com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT);
+            c.getInput().holdKey(InputConstants.KEY_LSHIFT);
             try
             {
                 ClientWaits.waitFor(c, mc -> mc.player.isShiftKeyDown());
-                c.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
-                ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).ships().stream().map(t -> (net.minecraft.nbt.CompoundTag) t).anyMatch(t -> !before.contains(t.getStringOr("id", "")) && com.nullandkale.nullspace.gameplay.station.StationAccess.station(t) && t.getStringOr("owner", "").equals(owner)));
+                c.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+                ClientWaits.waitFor(world.getServer(), server -> WorldStore.get(server).ships().stream().map(t -> (CompoundTag) t).anyMatch(t -> !before.contains(t.getStringOr("id", "")) && StationAccess.station(t) && t.getStringOr("owner", "").equals(owner)));
             }
             finally
             {
-                c.getInput().releaseKey(com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT);
+                c.getInput().releaseKey(InputConstants.KEY_LSHIFT);
             }
         }
         ClientTestEvidence.passed(getClass());

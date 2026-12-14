@@ -2,15 +2,25 @@ package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.gameplay.crew.LifeSupport;
 import com.nullandkale.nullspace.gameplay.docking.DockingTunnel;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 
 /**
  * Gravity in space (docs/design/ship-systems-and-viewports.md, gravity): one rule for everything gravity pulls, a player, a mob, a dropped item, an arrow, a
@@ -22,10 +32,10 @@ import net.minecraft.world.entity.Entity;
 public final class Weightless
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("weightless");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("weightless");
 
     /** Marks an entity whose gravity this switched off, so only that is switched back on (an entity with no gravity of its own keeps none). */
-    static final String TAG = "nullspace_weightless", LEGACY_TAG = "nullspace_vacuum_float";
+    static final String TAG = "nullspace_weightless";
 
     public static void initialize()
     {
@@ -45,6 +55,32 @@ public final class Weightless
             if (floating != null)
                 update(entity, floating);
         });
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, damage) ->
+        {
+            if (entity instanceof ServerPlayer player)
+                keepDeathDrops(player);
+        });
+    }
+
+    /** How much of a death drop's throw is kept in space: a vanilla throw of up to half a block a tick, slowed by air drag, then drifts about a block. */
+    static final double DEATH_DRIFT = 0.05;
+
+    /**
+     * What a player drops on dying out of gravity stays where they died (docs/design/ship-systems-and-viewports.md, gravity): with no ground to stop it, the
+     * vanilla scatter would carry each stack tens of blocks away, and a body nobody reaches in five minutes would be lost. The drops of this death (just
+     * made, around the body) keep a twentieth of their throw and never despawn.
+     */
+    static void keepDeathDrops(ServerPlayer player)
+    {
+        var level = player.level();
+        if (!at(level, player))
+            return;
+        for (var item : level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(2), item -> item.getAge() == 0))
+        {
+            item.setDeltaMovement(item.getDeltaMovement().scale(DEATH_DRIFT));
+            item.setUnlimitedLifetime();
+            update(item, true);
+        }
     }
 
     /** Each entity is looked at every this many ticks, the entities spread over them; something new is looked at as it appears. */
@@ -56,7 +92,7 @@ public final class Weightless
      */
     static boolean pulled(Entity entity)
     {
-        return entity instanceof net.minecraft.world.entity.LivingEntity && !(entity instanceof net.minecraft.world.entity.decoration.ArmorStand) || entity instanceof net.minecraft.world.entity.item.ItemEntity || entity instanceof net.minecraft.world.entity.ExperienceOrb || entity instanceof net.minecraft.world.entity.projectile.Projectile || entity instanceof net.minecraft.world.entity.item.FallingBlockEntity || entity instanceof net.minecraft.world.entity.item.PrimedTnt || entity instanceof net.minecraft.world.entity.vehicle.VehicleEntity;
+        return entity instanceof LivingEntity && !(entity instanceof ArmorStand) || entity instanceof ItemEntity || entity instanceof ExperienceOrb || entity instanceof Projectile || entity instanceof FallingBlockEntity || entity instanceof PrimedTnt || entity instanceof VehicleEntity;
     }
 
     /**
@@ -116,12 +152,6 @@ public final class Weightless
     /** Switches an entity's gravity off while it is {@code floating} and back on (only if this switched it off) once it is not. */
     static void update(Entity entity, boolean floating)
     {
-        // Suited crews saved before this had their own mark for the same thing.
-        if (entity.entityTags().contains(LEGACY_TAG))
-        {
-            entity.removeTag(LEGACY_TAG);
-            entity.addTag(TAG);
-        }
         boolean ours = entity.entityTags().contains(TAG);
         if (floating)
         {

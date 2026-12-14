@@ -1,16 +1,20 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
+import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.ShipRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.docking.DockingService;
+import com.nullandkale.nullspace.gameplay.habs.HabVessels;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.air.Atmosphere;
-import com.nullandkale.nullspace.model.air.SpatialAir;
 import com.nullandkale.nullspace.model.power.PowerBus;
 
 import java.util.*;
@@ -28,7 +32,7 @@ import net.minecraft.world.level.block.*;
  */
 public final class ShipSystems
 {
-    static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<String, ShipRuntime>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.<Map<String, ShipRuntime>>holding("ship-systems", server -> new java.util.HashMap<>())).workers(1, Thread.MIN_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.CANCEL);
+    static final ServerSystem<Map<String, ShipRuntime>> KEY = ServerSystems.register(ServerSystem.<Map<String, ShipRuntime>>holding("ship-systems", server -> new HashMap<>())).workers(1, Thread.MIN_PRIORITY, ServerSystem.Shutdown.CANCEL);
 
     static Map<String, ShipRuntime> live(MinecraftServer server)
     {
@@ -52,8 +56,8 @@ public final class ShipSystems
             return;
         // Only the vessels the replacement changed start over. A record the replacement left alone keeps its object (ShipRepository.replace), and
         // resetting every vessel at every launch anywhere dropped other ships' door commands and controller state mid-operation.
-        var current = new java.util.IdentityHashMap<CompoundTag, Boolean>();
-        var store = com.nullandkale.nullspace.core.save.WorldStore.existing(server);
+        var current = new IdentityHashMap<CompoundTag, Boolean>();
+        var store = WorldStore.existing(server);
         if (store != null)
             for (Tag t : store.ships())
                 current.put((CompoundTag) t, Boolean.TRUE);
@@ -69,7 +73,7 @@ public final class ShipSystems
     }
 
     /** Whether vessels' air takes a step this server tick (it steps on the ship systems' clock, every fifth tick; see AirSystem.tick). */
-    public static boolean airStepsNow(net.minecraft.server.MinecraftServer server)
+    public static boolean airStepsNow(MinecraftServer server)
     {
         return KEY.due(server, 5);
     }
@@ -214,7 +218,7 @@ public final class ShipSystems
      * dirty runtime). It is let go only with no player within {@link #ASLEEP} blocks, so one walking at the edge of the 80 that step it does not load it
      * again and again; with none of its chunks loaded, since a block changes only in a loaded chunk; and with no door batch running.
      */
-    private static void sleep(ServerLevel level, CompoundTag ship, com.nullandkale.nullspace.gameplay.ship.structure.HullScan.Bounds bounds)
+    private static void sleep(ServerLevel level, CompoundTag ship, HullScan.Bounds bounds)
     {
         var runtimes = KEY.existing(level.getServer());
         var r = runtimes == null ? null : runtimes.get(ship.getStringOr("id", ""));
@@ -257,7 +261,7 @@ public final class ShipSystems
         r.power = null;
         r.dirty = true;
         r.revision++;
-        com.nullandkale.nullspace.gameplay.habs.HabVessels.release(level.getServer(), ship.getStringOr("id", ""));
+        HabVessels.release(level.getServer(), ship.getStringOr("id", ""));
     }
 
     /** Whether a vessel's systems hold its air now: a large one lets it go while nobody is near (see {@link #sleep}). */
@@ -344,8 +348,8 @@ public final class ShipSystems
             else
             {
                 // A small hab knows its own blocks, so a block placed against them is added to them (a large one did that above).
-                if (com.nullandkale.nullspace.gameplay.habs.HabVessels.is(ship) && !large(ship) && !replaced)
-                    com.nullandkale.nullspace.gameplay.habs.HabVessels.placed(level, ship, p);
+                if (HabVessels.is(ship) && !large(ship) && !replaced)
+                    HabVessels.placed(level, ship, p);
                 r.dirty = true;
             }
             // A destroyed/disconnected supply cannot authorize a shot or launch using last
@@ -394,7 +398,7 @@ public final class ShipSystems
         }
         long done = System.nanoTime();
         if (done - started > 50_000_000L)
-            com.nullandkale.nullspace.NullSpace.LOGGER.info("SYSTEMS rebuild of {} ({} cells) took {} ms: devices {} ms, air {} ms", ship.getStringOr("home", ship.getStringOr("id", "")), grid(ship).cells(), (done - started) / 1_000_000, (devices - started) / 1_000_000, (done - devices) / 1_000_000);
+            NullSpace.LOGGER.info("SYSTEMS rebuild of {} ({} cells) took {} ms: devices {} ms, air {} ms", ship.getStringOr("home", ship.getStringOr("id", "")), grid(ship).cells(), (done - started) / 1_000_000, (devices - started) / 1_000_000, (done - devices) / 1_000_000);
         r.dirty = false;
         r.revision++;
     }

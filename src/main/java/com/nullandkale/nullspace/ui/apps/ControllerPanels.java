@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.gameplay.navigation.TripPresentation;
 import com.nullandkale.nullspace.ui.terminal.TerminalTheme;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * The helm's panels. The Trip tab lists the places here (the same rows the Scanner lists first): one click chooses a place, Engage goes. While a trip
@@ -56,7 +57,7 @@ final class ControllerPanels
     /** Minutes in a countdown such as "1 h 05 min left" or "12 min left" (FuelSystem.duration). */
     static int fuelMinutes(String value)
     {
-        var m = java.util.regex.Pattern.compile("^(?:(\\d+) h )?(\\d+) min left$").matcher(value);
+        var m = Pattern.compile("^(?:(\\d+) h )?(\\d+) min left$").matcher(value);
         return m.matches() ? (m.group(1) == null ? 0 : Integer.parseInt(m.group(1)) * 60) + Integer.parseInt(m.group(2)) : -1;
     }
 
@@ -188,28 +189,37 @@ final class ControllerPanels
         }
     }
 
-    /** Row 15: Engage (or Continue journey, or Undock), with the trip it would run or what blocks it. */
+    /**
+     * Row 15: Engage (or Continue journey), with the trip it would run or what blocks it. A docked ship that can undock shows Undock first, whatever destination
+     * is chosen: a ship docked by hand still has one, and its Undock was only under Manual steps (playtest, December 12).
+     */
     static void drawAction(ShipControlTerminal o)
     {
         var phase = o.view.trip().phase();
         boolean resume = o.view.buttons().stream().anyMatch(b -> b.action() == ShipControl.Action.RESUME);
-        boolean undock = enabled(o, ShipControl.Action.UNDOCK) && !enabled(o, ShipControl.Action.RESUME) && !enabled(o, ShipControl.Action.ENGAGE);
+        boolean undock = enabled(o, ShipControl.Action.UNDOCK);
         if (phase == TripPresentation.Phase.ARRIVAL_READY)
             o.text(2, 15, "No new travel action is needed", TerminalTheme.AMBER);
         else if (phase.automatic())
             o.text(2, 15, phase == TripPresentation.Phase.CRUISING || phase == TripPresentation.Phase.SIGNAL ? "Travelling; arrival is automatic" : "In progress; no action needed", TerminalTheme.GREEN);
-        else if (undock && o.view.selected().isEmpty())
-            o.button(2, 15, 14, "Undock", ShipControl.Action.UNDOCK);
         else
         {
-            var action = resume ? ShipControl.Action.RESUME : ShipControl.Action.ENGAGE;
-            o.button(2, 15, resume ? 22 : 14, resume ? "Continue journey" : "Engage", action);
-            String reason = o.view.buttons().stream().filter(b -> b.action() == action).map(ControllerPackets.Button::reason).findFirst().orElse("Unavailable");
-            int x = resume ? 26 : 18;
-            if (!reason.isEmpty())
-                o.text(x, 15, reason.substring(0, Math.min(reason.length(), 62 - x)), TerminalTheme.AMBER);
-            else
-                o.text(x, 15, preview(o), TerminalTheme.TEXT);
+            int x = 2;
+            if (undock)
+            {
+                o.button(2, 15, 14, "Undock", ShipControl.Action.UNDOCK);
+                x = 18;
+            }
+            // With nothing chosen, Undock is the only action; Engage would only say to choose a destination.
+            if (!undock || resume || enabled(o, ShipControl.Action.ENGAGE) || !o.view.selected().isEmpty())
+            {
+                var action = resume ? ShipControl.Action.RESUME : ShipControl.Action.ENGAGE;
+                o.button(x, 15, resume ? 22 : 14, resume ? "Continue journey" : "Engage", action);
+                String reason = o.view.buttons().stream().filter(b -> b.action() == action).map(ControllerPackets.Button::reason).findFirst().orElse("Unavailable");
+                x += resume ? 24 : 16;
+                String text = reason.isEmpty() ? preview(o) : reason;
+                o.text(x, 15, text.substring(0, Math.min(text.length(), Math.max(0, 62 - x))), reason.isEmpty() ? TerminalTheme.TEXT : TerminalTheme.AMBER);
+            }
         }
         if (enabled(o, ShipControl.Action.DISENGAGE))
             o.button(64, 15, 14, "Stop", ShipControl.Action.DISENGAGE);
@@ -219,7 +229,7 @@ final class ControllerPanels
     static String preview(ShipControlTerminal o)
     {
         String trip = o.view.details().lines().filter(l -> l.startsWith("Trip:") || l.startsWith("Already at")).findFirst().orElse("").replaceFirst("^Trip: ", "");
-        var fuel = java.util.regex.Pattern.compile("Minimum fuel: ([0-9.]+)").matcher(o.view.details());
+        var fuel = Pattern.compile("Minimum fuel: ([0-9.]+)").matcher(o.view.details());
         if (fuel.find() && !fuel.group(1).equals("0.00"))
             trip += " - needs " + fuel.group(1) + " fuel";
         return trip.length() > 44 ? trip.substring(0, 44) : trip;

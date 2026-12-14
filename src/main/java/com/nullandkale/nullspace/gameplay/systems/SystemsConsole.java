@@ -1,10 +1,19 @@
 package com.nullandkale.nullspace.gameplay.systems;
 
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.gameplay.claims.HabClaims;
+import com.nullandkale.nullspace.gameplay.claims.ShipClaims;
+import com.nullandkale.nullspace.gameplay.claims.StationClaims;
+import com.nullandkale.nullspace.gameplay.docking.Boarding;
 import com.nullandkale.nullspace.gameplay.docking.DockingPorts;
+import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
+import com.nullandkale.nullspace.gameplay.ownership.Claims;
 import com.nullandkale.nullspace.gameplay.ship.ShipMessages;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
+import com.nullandkale.nullspace.gameplay.station.StationAccess;
+import com.nullandkale.nullspace.gameplay.station.StationService;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.model.computer.ScriptLanguage;
 import com.nullandkale.nullspace.model.engineering.EngineeringCommands;
@@ -54,7 +63,7 @@ public final class SystemsConsole
             for (var p : r.blocks)
                 if (ShipDoors.isDoor(level.getBlockState(p)) && ShipDoors.framed(level, p) && level.getBlockState(p).getFluidState().isEmpty())
                     closed.add(p);
-        var pressure = exteriorOnly ? com.nullandkale.nullspace.gameplay.ship.structure.HullScan.pressure(level, WorldStore.bounds(ship), r.blocks, closed) : null;
+        var pressure = exteriorOnly ? HullScan.pressure(level, WorldStore.bounds(ship), r.blocks, closed) : null;
         var stuck = new ArrayList<BlockPos>();
         for (var p : List.copyOf(r.blocks))
         {
@@ -155,40 +164,40 @@ public final class SystemsConsole
         var connected = ShipSystems.connected(level, ship);
         if (action != ComputerTerminal.Action.UPGRADE && !connected.contains(controller))
             throw new IllegalArgumentException("This controller is disconnected from the ship");
-        boolean station = com.nullandkale.nullspace.gameplay.station.StationAccess.station(ship) && !com.nullandkale.nullspace.gameplay.claims.ShipClaims.hab(ship);
+        boolean station = StationAccess.station(ship) && !ShipClaims.hab(ship);
         // A station's visitors read its page; changing its machines and doors is for whoever may change the station.
-        if (station && !readOnly && !STATION_OWN.contains(action) && action != ComputerTerminal.Action.CLAIM && action != ComputerTerminal.Action.UNCLAIM && !com.nullandkale.nullspace.gameplay.station.StationAccess.mayEdit(player, controller))
+        if (station && !readOnly && !STATION_OWN.contains(action) && action != ComputerTerminal.Action.CLAIM && action != ComputerTerminal.Action.UNCLAIM && !StationAccess.mayEdit(player, controller))
             throw new IllegalArgumentException("Only the station's crew can change its systems");
         if (STATION_OWN.contains(action))
         {
             if (!station)
                 throw new IllegalArgumentException("Only a station has these controls");
-            response = com.nullandkale.nullspace.gameplay.station.StationService.systemsAction(player, controller, action, argument);
+            response = StationService.systemsAction(player, controller, action, argument);
             r.revision++;
             // Returning to the construction ship boards it: the boarding takes the player, not this page.
-            if (com.nullandkale.nullspace.gameplay.docking.Boarding.busy(player))
+            if (Boarding.busy(player))
                 return;
         }
         else if (action == ComputerTerminal.Action.CLAIM || action == ComputerTerminal.Action.UNCLAIM)
         {
             // Taking a hab, a station or a derelict checks its own power; unclaiming needs none.
             boolean claim = action == ComputerTerminal.Action.CLAIM;
-            if (com.nullandkale.nullspace.gameplay.claims.ShipClaims.hab(ship))
-                response = claim ? com.nullandkale.nullspace.gameplay.claims.HabClaims.claim(player, ship) : com.nullandkale.nullspace.gameplay.claims.HabClaims.unclaim(player, ship);
-            else if (com.nullandkale.nullspace.gameplay.ownership.Claims.derelict(ship))
+            if (ShipClaims.hab(ship))
+                response = claim ? HabClaims.claim(player, ship) : HabClaims.unclaim(player, ship);
+            else if (Claims.derelict(ship))
             {
                 if (!claim)
                     throw new IllegalArgumentException("A derelict is not claimed");
-                response = com.nullandkale.nullspace.gameplay.ownership.Claims.claim(player, ship);
+                response = Claims.claim(player, ship);
                 // Claimed: the core is now a Ship Controller. Go on at the ship's controls.
-                if (!com.nullandkale.nullspace.gameplay.station.StationAccess.station(ship))
+                if (!StationAccess.station(ship))
                 {
-                    com.nullandkale.nullspace.gameplay.navigation.ShipControl.open(player, WorldStore.pos(ship, "controller"), response);
+                    ShipControl.open(player, WorldStore.pos(ship, "controller"), response);
                     return;
                 }
             }
             else
-                response = claim ? com.nullandkale.nullspace.gameplay.claims.StationClaims.claim(player, ship) : com.nullandkale.nullspace.gameplay.claims.StationClaims.unclaim(player, ship);
+                response = claim ? StationClaims.claim(player, ship) : StationClaims.unclaim(player, ship);
             r.revision++;
         }
         else if (action == ComputerTerminal.Action.UPGRADE)

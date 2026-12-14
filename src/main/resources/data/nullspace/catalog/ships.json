@@ -8,6 +8,7 @@
     "color": "orange",
     "armed": false,
     "cargo": false,
+    "price": 32,
     "generate": {
       "maker": "RIVET",
       "size": "SMALL",
@@ -24,6 +25,7 @@
     "color": "orange",
     "armed": false,
     "cargo": true,
+    "price": 64,
     "generate": {
       "maker": "RIVET",
       "size": "MEDIUM",
@@ -40,6 +42,7 @@
     "color": "orange",
     "armed": false,
     "cargo": false,
+    "price": 128,
     "generate": {
       "maker": "RIVET",
       "size": "LARGE",
@@ -56,6 +59,7 @@
     "color": "cyan",
     "armed": false,
     "cargo": false,
+    "price": 32,
     "generate": {
       "maker": "HALCYON",
       "size": "SMALL",
@@ -72,6 +76,7 @@
     "color": "cyan",
     "armed": false,
     "cargo": true,
+    "price": 64,
     "generate": {
       "maker": "HALCYON",
       "size": "MEDIUM",
@@ -88,6 +93,7 @@
     "color": "cyan",
     "armed": false,
     "cargo": false,
+    "price": 128,
     "generate": {
       "maker": "HALCYON",
       "size": "LARGE",
@@ -104,6 +110,7 @@
     "color": "red",
     "armed": false,
     "cargo": false,
+    "price": 32,
     "generate": {
       "maker": "BASTION",
       "size": "SMALL",
@@ -120,6 +127,7 @@
     "color": "red",
     "armed": false,
     "cargo": true,
+    "price": 64,
     "generate": {
       "maker": "BASTION",
       "size": "MEDIUM",
@@ -136,6 +144,7 @@
     "color": "red",
     "armed": false,
     "cargo": false,
+    "price": 128,
     "generate": {
       "maker": "BASTION",
       "size": "LARGE",
@@ -152,11 +161,10 @@
     "color": "orange",
     "armed": false,
     "cargo": false,
+    "price": 16,
     "tiny": true,
     "generate": {
       "maker": "RIVET",
-      "shape": "SPINE",
-      "tier": "SMALL",
       "role": "SCOUT",
       "seed": 1
     }
@@ -170,11 +178,10 @@
     "color": "cyan",
     "armed": false,
     "cargo": false,
+    "price": 16,
     "tiny": true,
     "generate": {
       "maker": "HALCYON",
-      "shape": "SPINE",
-      "tier": "SMALL",
       "role": "SCOUT",
       "seed": 1
     }
@@ -188,11 +195,10 @@
     "color": "red",
     "armed": false,
     "cargo": false,
+    "price": 16,
     "tiny": true,
     "generate": {
       "maker": "BASTION",
-      "shape": "SPINE",
-      "tier": "SMALL",
       "role": "SCOUT",
       "seed": 1
     }
@@ -206,6 +212,7 @@
     "color": "orange",
     "armed": false,
     "cargo": false,
+    "price": 256,
     "generate": {
       "maker": "RIVET",
       "size": "SMALL",

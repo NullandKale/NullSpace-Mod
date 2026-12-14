@@ -3,6 +3,8 @@ package com.nullandkale.nullspace.render.entity;
 import com.nullandkale.nullspace.content.entity.RepairBot;
 import com.nullandkale.nullspace.worldgen.encounters.SiteThreats;
 
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
@@ -25,8 +27,8 @@ public final class RepairBotRenderer extends MobRenderer<RepairBot, LivingEntity
 
     public static void register()
     {
-        net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry.registerModelLayer(LAYER, Model::createLayer);
-        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(SiteThreats.REPAIR_BOT, RepairBotRenderer::new);
+        ModelLayerRegistry.registerModelLayer(LAYER, Model::createLayer);
+        EntityRendererRegistry.register(SiteThreats.REPAIR_BOT, RepairBotRenderer::new);
     }
 
     public RepairBotRenderer(EntityRendererProvider.Context context)

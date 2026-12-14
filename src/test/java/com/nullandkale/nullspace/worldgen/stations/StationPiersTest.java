@@ -1,5 +1,8 @@
 package com.nullandkale.nullspace.worldgen.stations;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -9,7 +12,7 @@ class StationPiersTest
     @Test
     void pierLinesAreMirroredEvenlySpacedAndInsideTheWall()
     {
-        assertEquals(java.util.List.of(5, 10, 15), StationStructure.pierLine(20, 5));
+        assertEquals(List.of(5, 10, 15), StationStructure.pierLine(20, 5));
         assertTrue(StationStructure.pierLine(4, 5).isEmpty());
         assertTrue(StationStructure.pierLine(20, 0).isEmpty());
         for (int spacing = 4; spacing <= 6; spacing++)
@@ -23,7 +26,7 @@ class StationPiersTest
                     assertTrue(line.get(i) > 0 && line.get(i) < length);
                 }
                 int gap = Integer.MAX_VALUE, widest = 0;
-                var all = new java.util.ArrayList<Integer>();
+                var all = new ArrayList<Integer>();
                 all.add(0);
                 all.addAll(line);
                 all.add(length);

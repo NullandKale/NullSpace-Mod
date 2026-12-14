@@ -1,12 +1,16 @@
 package com.nullandkale.nullspace.worldgen.encounters;
 
 import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.content.WornSuits;
 import com.nullandkale.nullspace.content.entity.RepairBot;
 import com.nullandkale.nullspace.content.entity.Stowaways;
+import com.nullandkale.nullspace.content.entity.SuitedCrew;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
@@ -14,7 +18,9 @@ import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 
 import java.util.*;
 
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -28,7 +34,11 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Threats aboard derelicts: lost crew (suited zombies and skeletons) from danger 1 and repair bots
@@ -37,17 +47,17 @@ import net.minecraft.world.item.ItemStack;
 public final class SiteThreats
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("site-threats");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("site-threats");
 
     public static final ResourceKey<EntityType<?>> REPAIR_BOT_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("nullspace:repair_bot"));
     public static final EntityType<RepairBot> REPAIR_BOT = Registry.register(BuiltInRegistries.ENTITY_TYPE, REPAIR_BOT_KEY, EntityType.Builder.of(RepairBot::new, MobCategory.MONSTER).sized(0.6F, 0.6F).eyeHeight(0.3F).clientTrackingRange(8).build(REPAIR_BOT_KEY));
 
     public static void initialize()
     {
-        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(REPAIR_BOT, RepairBot.attributes());
-        com.nullandkale.nullspace.content.entity.Stowaways.initialize();
-        com.nullandkale.nullspace.content.entity.SuitedCrew.initialize();
-        com.nullandkale.nullspace.content.entity.Stowaways.place(REPAIR_BOT, false);
+        FabricDefaultAttributeRegistry.register(REPAIR_BOT, RepairBot.attributes());
+        Stowaways.initialize();
+        SuitedCrew.initialize();
+        Stowaways.place(REPAIR_BOT, false);
         SYSTEM.ticking(ServerContext.Phase.TRAVEL, SiteThreats::tick).every(20, 10);
     }
 
@@ -126,13 +136,11 @@ public final class SiteThreats
         if (danger < 1 || done >= danger * 2 || heat < (done + 1) * REINFORCE_TICKS)
             return null;
         var bounds = WorldStore.bounds(ship);
-        if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, Mob.class, bounds.box()).stream().filter(m -> m instanceof net.minecraft.world.entity.monster.Enemy).toList().size() >= 6 + danger)
+        if (HullEntities.inBox(level, Mob.class, bounds.box()).stream().filter(m -> m instanceof Enemy).toList().size() >= 6 + danger)
             return null;
         var aboard = level.players().stream().filter(p -> p.isAlive() && SceneService.observer(p) != null && LocalSpaces.address(SceneService.observer(p)).equals(address)).toList();
         var random = RandomSource.create(ship.getLongOr("encounterSeed", 1) ^ (done + 1) * 0x9E3779B97F4A7C15L);
-        var spots = new ArrayList<>(SitePoints.mobSpots(ship));
-        if (spots.isEmpty())
-            spots = new ArrayList<>(spots(level, ship, random));
+        var spots = new ArrayList<>(spots(level, ship, random));
         Collections.shuffle(spots, new Random(random.nextLong()));
         var pressure = new HullScan.LivePressure(level, bounds);
         for (var at : spots)
@@ -187,11 +195,11 @@ public final class SiteThreats
             return special(level, pest(danger, level.getRandom()), difficulty);
         EntityType<? extends Mob> type;
         if (kind == 0)
-            type = hard ? com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER : com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE;
+            type = hard ? SuitedCrew.ZOMBIE_VILLAGER : SuitedCrew.ZOMBIE;
         else if (hard && level.getBlockState(at.above(2)).isAir() && level.getBlockState(at.above()).isAir())
-            type = com.nullandkale.nullspace.content.entity.SuitedCrew.WITHER_SKELETON;
+            type = SuitedCrew.WITHER_SKELETON;
         else
-            type = pressure.breathable(at) ? com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON : com.nullandkale.nullspace.content.entity.SuitedCrew.STRAY;
+            type = pressure.breathable(at) ? SuitedCrew.SKELETON : SuitedCrew.STRAY;
         return crew(level, type, difficulty);
     }
 
@@ -207,10 +215,8 @@ public final class SiteThreats
         if (counts[0] + counts[1] + counts[2] == 0)
             return spawned;
         var random = RandomSource.create(ship.getLongOr("encounterSeed", 1) ^ ship.getLongOr("resets", 0) * 31 + 7);
-        // Sites built from kit pieces carry the author's mob spots; hand-built sites search for floor.
-        var spots = SitePoints.mobSpots(ship);
-        if (spots.isEmpty())
-            spots = spots(level, ship, random);
+        // Mobs stand on floor found in the hull.
+        var spots = spots(level, ship, random);
         if (spots.isEmpty())
             return spawned;
         int next = 0;
@@ -271,11 +277,11 @@ public final class SiteThreats
         var mob = type.create(level, EntitySpawnReason.STRUCTURE);
         if (mob == null)
             return null;
-        mob.finalizeSpawn(level, difficulty, EntitySpawnReason.STRUCTURE, mob instanceof net.minecraft.world.entity.monster.zombie.Zombie ? new net.minecraft.world.entity.monster.zombie.Zombie.ZombieGroupData(false, false) : null);
-        if (mob instanceof net.minecraft.world.entity.monster.zombie.Zombie zombie)
+        mob.finalizeSpawn(level, difficulty, EntitySpawnReason.STRUCTURE, mob instanceof Zombie ? new Zombie.ZombieGroupData(false, false) : null);
+        if (mob instanceof Zombie zombie)
             zombie.setCanBreakDoors(false);
         // A suited crew type dressed itself when it spawned; dressing it again would turn its plain pieces into armored ones.
-        if (!(mob instanceof com.nullandkale.nullspace.content.entity.SuitedCrew.Suited))
+        if (!(mob instanceof SuitedCrew.Suited))
             suit(mob, difficulty);
         return mob;
     }
@@ -294,12 +300,13 @@ public final class SiteThreats
         for (int i = 0; i < slots.size(); i++)
         {
             var vanilla = mob.getItemBySlot(slots.get(i));
-            var suit = new ItemStack(vanilla.isEmpty() ? plain.get(i) : armored.get(i));
+            // The worn look: players in a fight tell each other from the enemies by it (playtest, December 12). A dropped piece is cleaned (WornSuits).
+            var suit = WornSuits.wear(new ItemStack(vanilla.isEmpty() ? plain.get(i) : armored.get(i)));
             mob.setItemSlot(slots.get(i), suit);
             mob.setDropChance(slots.get(i), 0.08F);
         }
-        if (mob instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton && mob.getMainHandItem().isEmpty())
-            mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(net.minecraft.world.item.Items.BOW));
+        if (mob instanceof AbstractSkeleton && mob.getMainHandItem().isEmpty())
+            mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
     }
 
     /**
@@ -312,7 +319,7 @@ public final class SiteThreats
         var spots = new ArrayList<BlockPos>();
         for (var at : BlockPos.betweenClosed(bounds.min(), bounds.max()))
         {
-            if (!level.getBlockState(at).isAir() || !level.getBlockState(at.above()).isAir() || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), net.minecraft.core.Direction.UP))
+            if (!level.getBlockState(at).isAir() || !level.getBlockState(at.above()).isAir() || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP))
                 continue;
             boolean roofed = false;
             for (int up = 2; up <= 6 && !roofed; up++)

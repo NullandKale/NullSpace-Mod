@@ -1,11 +1,12 @@
 package com.nullandkale.nullspace.core;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Reverse-order ownership for constructor rollback and normal shutdown. Close is idempotent. */
 public final class ResourceGroup implements AutoCloseable
 {
-    private static final java.util.concurrent.atomic.AtomicInteger ENTRIES = new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger ENTRIES = new AtomicInteger();
 
     public static int liveEntries()
     {

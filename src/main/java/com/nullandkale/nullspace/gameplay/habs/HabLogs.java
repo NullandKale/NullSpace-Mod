@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
 
 /**
- * The written logs of a hab, which tell the outpost's story a page at a time (see {@code docs/design/hab-rooms.md}): the crew came to mine the
+ * The written logs of a hab, which tell the outpost's story a page at a time (see {@code docs/design/habs.md}): the crew came to mine the
  * planet, dug to a warm wet cavern and planted the grove first, built upward as the outpost grew, took ships at a lobby they added last, and
  * lost it when the seam ran thin and what lay under it broke through. Each lectern in a family's quarters, the chapel, the machine hall and the
  * controller room holds one, chosen by the number its room was marked with, so two habs tell it in different parts and voices.

@@ -1,7 +1,12 @@
 package com.nullandkale.nullspace.gameplay.farms;
 
-import java.util.Set;
+import com.nullandkale.nullspace.gameplay.rocks.DroneBayBlockEntity;
 
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -11,6 +16,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
@@ -34,7 +40,7 @@ import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * The farm blocks (docs/design/planet-farms.md): the charcoal block, compact fuel that burns like a coal block, the Mining Laser, the Tree Farm and its drone
- * (an item at home, an entity out working), and the Drone Bay (registered as {@code cargo_scoop}) whose drones mine rocks for a ship. Their resources are written by {@code scripts/art/build-farm-art.py}; the farm system runs the machines
+ * (an item at home, an entity out working), and the Drone Bay whose drones mine rocks for a ship. Their resources are written by {@code scripts/art/build-farm-art.py}; the farm system runs the machines
  * ({@link FarmMachines}).
  */
 public final class FarmBlocks
@@ -51,9 +57,9 @@ public final class FarmBlocks
     public static final BlockEntityType<TreeFarmBlockEntity> TREE_FARM_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:tree_farm"), new BlockEntityType<>(TreeFarmBlockEntity::new, Set.of(TREE_FARM)));
 
     /** The Drone Bay: a ship block, open to space, whose drones mine rocks and fetch what the cannon breaks (docs/design/planet-farms.md#asteroid-mining). */
-    public static final Block CARGO_SCOOP = block("cargo_scoop", properties -> new MachineBlock(properties, com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity::new), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F, 6.0F).requiresCorrectToolForDrops().sound(SoundType.METAL), new Item.Properties());
+    public static final Block DRONE_BAY = block("drone_bay", properties -> new MachineBlock(properties, DroneBayBlockEntity::new), BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F, 6.0F).requiresCorrectToolForDrops().sound(SoundType.METAL), new Item.Properties());
 
-    public static final BlockEntityType<com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity> CARGO_SCOOP_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:cargo_scoop"), new BlockEntityType<>(com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity::new, Set.of(CARGO_SCOOP)));
+    public static final BlockEntityType<DroneBayBlockEntity> DRONE_BAY_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.parse("nullspace:drone_bay"), new BlockEntityType<>(DroneBayBlockEntity::new, Set.of(DRONE_BAY)));
 
     /** A drone at home: it stacks to the eight a Tree Farm's slot holds. */
     public static final Item DRONE_ITEM = item("drone", new Item.Properties().stacksTo(TreeFarmBlockEntity.DRONES));
@@ -65,7 +71,7 @@ public final class FarmBlocks
 
     public static final MenuType<FarmMenu> MENU = Registry.register(BuiltInRegistries.MENU, Identifier.parse("nullspace:farm_machine"), new MenuType<>(FarmMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
-    private static Block block(String name, java.util.function.Function<BlockBehaviour.Properties, Block> make, BlockBehaviour.Properties properties, Item.Properties item)
+    private static Block block(String name, Function<BlockBehaviour.Properties, Block> make, BlockBehaviour.Properties properties, Item.Properties item)
     {
         var id = Identifier.parse("nullspace:" + name);
         var block = Registry.register(BuiltInRegistries.BLOCK, id, make.apply(properties.setId(ResourceKey.create(Registries.BLOCK, id))));
@@ -81,16 +87,16 @@ public final class FarmBlocks
 
     public static void initialize()
     {
-        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(DRONE, Drone.attributes());
+        FabricDefaultAttributeRegistry.register(DRONE, Drone.attributes());
         FarmMachines.initialize();
     }
 
     /** A farm machine's block: it opens its machine's screen, and the player who places it owns it. */
     private static final class MachineBlock extends Block implements EntityBlock
     {
-        private final java.util.function.BiFunction<BlockPos, BlockState, BlockEntity> entity;
+        private final BiFunction<BlockPos, BlockState, BlockEntity> entity;
 
-        MachineBlock(Properties properties, java.util.function.BiFunction<BlockPos, BlockState, BlockEntity> entity)
+        MachineBlock(Properties properties, BiFunction<BlockPos, BlockState, BlockEntity> entity)
         {
             super(properties);
             this.entity = entity;
@@ -113,7 +119,7 @@ public final class FarmBlocks
         @Override
         protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit)
         {
-            if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof FarmMachine && level.getBlockEntity(pos) instanceof net.minecraft.world.MenuProvider menu)
+            if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof FarmMachine && level.getBlockEntity(pos) instanceof MenuProvider menu)
                 serverPlayer.openMenu(menu);
             return InteractionResult.SUCCESS;
         }

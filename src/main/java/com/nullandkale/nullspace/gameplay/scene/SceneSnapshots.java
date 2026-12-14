@@ -1,6 +1,7 @@
 package com.nullandkale.nullspace.gameplay.scene;
 
-import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.model.space.VisualSnapshot;
 import com.nullandkale.nullspace.model.space.VoxelVolume;
@@ -12,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
@@ -52,7 +54,7 @@ public final class SceneSnapshots
         boolean blockDirty = true, lightDirty = true;
         long mask = -1, lightEpoch = -1, revision;
         int sky = Integer.MIN_VALUE, lastUse;
-        net.minecraft.nbt.ListTag visuals;
+        ListTag visuals;
         int visualTick;
         int[] blocks;
         byte[] light;
@@ -78,7 +80,7 @@ public final class SceneSnapshots
         long requests, blockCaptures, lightCaptures, reused, blockReads, lightReads, evictions;
     }
 
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Map<ServerLevel, Cache>> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("scene-snapshots", server -> new java.util.IdentityHashMap<>()));
+    private static final ServerSystem<Map<ServerLevel, Cache>> KEY = ServerSystems.register(ServerSystem.holding("scene-snapshots", server -> new IdentityHashMap<>()));
 
     private static Map<ServerLevel, Cache> caches(MinecraftServer server)
     {

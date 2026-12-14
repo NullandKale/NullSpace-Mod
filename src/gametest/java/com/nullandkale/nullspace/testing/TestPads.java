@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.testing;
 
+import com.nullandkale.nullspace.content.machine.PadComputerBlock;
 import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
@@ -10,16 +11,24 @@ import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestTicker;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 
 /**
  * Registers the pad a test stands its fixture on. {@link PadComputers#register} refuses, and says why only in the text it returns, when another pad has the
@@ -42,6 +51,18 @@ public final class TestPads
     static
     {
         ServerTickEvents.END_SERVER_TICK.register(TestPads::observe);
+    }
+
+    /** Registers the 8 x 8 pad of the reference ship {@link ShipTestFixture} builds at {@code base}, under {@code name}. */
+    public static String fixture(ServerLevel level, BlockPos base, String name) throws IOException
+    {
+        return register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), name);
+    }
+
+    /** As {@link #fixture(ServerLevel, BlockPos, String)}; {@code pruneMissing} false keeps registrations whose computer is gone. */
+    public static String fixture(ServerLevel level, BlockPos base, String name, boolean pruneMissing) throws IOException
+    {
+        return register(level, base.offset(-1, 1, 3), new PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), name, pruneMissing);
     }
 
     public static String register(ServerLevel level, BlockPos computer, PadScanner.Pad pad, String name) throws IOException
@@ -84,7 +105,7 @@ public final class TestPads
         {
             return;
         }
-        var present = new java.util.HashSet<String>();
+        var present = new HashSet<String>();
         List<WeakReference<GameTestInfo>> running = null;
         for (var pad : pads)
         {
@@ -133,6 +154,49 @@ public final class TestPads
             // Without the list of running tests a pad falls back to the world.
         }
         return List.of();
+    }
+
+    /**
+     * Mends a pad that a landing wrecked from its repair kit, as a player would: the ring blocks the wreck took are set again with the kit's cobblestone, taken
+     * out of the kit, and the kit's Pad Computer replaces the broken one. Fails the test when the kit holds too little. Returns what the mended ring scans as.
+     */
+    public static PadScanner.Result mendFromKit(GameTestHelper ctx, ServerLevel level, PadScanner.Pad pad, BlockPos computer, BlockPos kitAt)
+    {
+        ctx.assertTrue(level.getBlockEntity(kitAt) instanceof Container, "The pad's repair kit is a container at " + kitAt.toShortString());
+        var kit = (Container) level.getBlockEntity(kitAt);
+        var missing = new ArrayList<BlockPos>();
+        for (int x = pad.minX() - 1; x <= pad.maxX() + 1; x++)
+            for (int z = pad.minZ() - 1; z <= pad.maxZ() + 1; z++)
+                if (pad.onRing(x, z) && !level.getBlockState(new BlockPos(x, pad.y(), z)).is(Blocks.COBBLESTONE))
+                    missing.add(new BlockPos(x, pad.y(), z));
+        ctx.assertTrue(!missing.isEmpty(), "The landing broke part of the ring");
+        ctx.assertTrue(TestCounts.items(kit, Items.COBBLESTONE) >= missing.size(), "The kit holds cobblestone for every ring block the wreck took: " + TestCounts.items(kit, Items.COBBLESTONE) + " for " + missing.size());
+        ctx.assertTrue(TestCounts.items(kit, PadComputers.BLOCK.asItem()) == 1, "The kit holds a Pad Computer");
+        take(kit, Items.COBBLESTONE, missing.size());
+        take(kit, PadComputers.BLOCK.asItem(), 1);
+        for (var at : missing)
+            level.setBlock(at, Blocks.COBBLESTONE.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(computer, PadComputers.BLOCK.defaultBlockState().setValue(PadComputerBlock.FACING, Direction.WEST), Block.UPDATE_ALL);
+        return PadComputers.inspect(level, computer);
+    }
+
+    /** Whether every block of a pad's ring is cobblestone: no landing has broken it. */
+    public static boolean ringWhole(ServerLevel level, PadScanner.Pad pad)
+    {
+        for (int x = pad.minX() - 1; x <= pad.maxX() + 1; x++)
+            for (int z = pad.minZ() - 1; z <= pad.maxZ() + 1; z++)
+                if (pad.onRing(x, z) && !level.getBlockState(new BlockPos(x, pad.y(), z)).is(Blocks.COBBLESTONE))
+                    return false;
+        return true;
+    }
+
+    /** Takes {@code count} of {@code item} out of a container, as a player emptying its slots. */
+    private static void take(Container container, Item item, int count)
+    {
+        for (int slot = 0; slot < container.getContainerSize() && count > 0; slot++)
+            if (container.getItem(slot).is(item))
+                count -= container.removeItem(slot, count).getCount();
+        container.setChanged();
     }
 
     private TestPads()

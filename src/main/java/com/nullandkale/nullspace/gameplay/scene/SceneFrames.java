@@ -2,26 +2,32 @@ package com.nullandkale.nullspace.gameplay.scene;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.save.WorldStore;
-import com.nullandkale.nullspace.gameplay.docking.DockingManeuver;
+import com.nullandkale.nullspace.gameplay.docking.DockJoin;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.scene.ScenePackets.Frame;
 import com.nullandkale.nullspace.gameplay.scene.SceneService.Lease;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
-import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.model.space.PlanetSky;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Assembling one scene frame: background, nearby ship geometry and players. */
@@ -31,28 +37,28 @@ public final class SceneFrames
     static ListTag entities(ServerLevel level, BlockPos base, HullScan.Bounds bounds)
     {
         var result = new ListTag();
-        for (var entity : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBounds(level, bounds))
+        for (var entity : HullEntities.inBounds(level, bounds))
         {
-            if (!(entity instanceof net.minecraft.world.entity.LivingEntity) || entity instanceof net.minecraft.world.entity.player.Player || !entity.isAlive() || entity.isInvisible())
+            if (!(entity instanceof LivingEntity) || entity instanceof Player || !entity.isAlive() || entity.isInvisible())
                 continue;
             if (result.size() >= 32)
                 break;
             var entry = new CompoundTag();
             entry.putString("id", entity.getUUID().toString());
-            entry.putString("type", net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+            entry.putString("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
             entry.putDouble("x", entity.getX() - base.getX());
             entry.putDouble("y", entity.getY() - base.getY());
             entry.putDouble("z", entity.getZ() - base.getZ());
             entry.putFloat("yaw", entity.getYRot());
             entry.putFloat("pitch", entity.getXRot());
-            for (var slot : List.of(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET, net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.entity.EquipmentSlot.OFFHAND))
-                entry.putString(slot.getName(), net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(((net.minecraft.world.entity.LivingEntity) entity).getItemBySlot(slot).getItem()).toString());
+            for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND))
+                entry.putString(slot.getName(), BuiltInRegistries.ITEM.getKey(((LivingEntity) entity).getItemBySlot(slot).getItem()).toString());
             result.add(entry);
         }
         return result;
     }
 
-    static ListTag players(ServerLevel level, BlockPos base, net.minecraft.world.phys.AABB bounds)
+    static ListTag players(ServerLevel level, BlockPos base, AABB bounds)
     {
         var result = new ListTag();
         for (var player : level.players())
@@ -73,8 +79,8 @@ public final class SceneFrames
             p.putFloat("age", player.tickCount);
             p.putFloat("walk", player.tickCount * .3f);
             p.putFloat("speed", (float) Math.min(1, player.getDeltaMovement().horizontalDistance() * 4));
-            for (var slot : List.of(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET))
-                p.putString(slot.getName(), net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(player.getItemBySlot(slot).getItem()).toString());
+            for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET))
+                p.putString(slot.getName(), BuiltInRegistries.ITEM.getKey(player.getItemBySlot(slot).getItem()).toString());
             result.add(p);
         }
         return result;
@@ -184,7 +190,7 @@ public final class SceneFrames
             item.putString("name", "Camera");
             item.putLong("base", origin.asLong());
             geometry(item, SceneSnapshots.capture(level, origin, new HullScan.Bounds(origin, origin.offset(31, 31, 31))));
-            item.put("players", players(level, origin, new net.minecraft.world.phys.AABB(camera).inflate(48)));
+            item.put("players", players(level, origin, new AABB(camera).inflate(48)));
             subjects.add(item);
             result.putString("observer", "world-" + origin.asLong());
         }
@@ -221,7 +227,7 @@ public final class SceneFrames
             subjects.add(subject);
             data.put("subjects", subjects);
             if (PlanetSky.decorate(data, level, origin))
-                SceneService.deliver(player, new Frame(UUID.nameUUIDFromBytes((level.dimension().identifier() + ":surface").getBytes(java.nio.charset.StandardCharsets.UTF_8)), level.getServer().getTickCount(), data));
+                SceneService.deliver(player, new Frame(UUID.nameUUIDFromBytes((level.dimension().identifier() + ":surface").getBytes(StandardCharsets.UTF_8)), level.getServer().getTickCount(), data));
             return;
         }
         var ship = SceneService.observer(player);
@@ -234,7 +240,7 @@ public final class SceneFrames
         data.putString("observer", ship.getStringOr("id", ""));
         var subjects = new ListTag();
         // Vessels joined at a dock stand beside the observer's blocks and are drawn as blocks, not as pictures over them.
-        var joined = com.nullandkale.nullspace.gameplay.docking.DockJoin.group(level.getServer(), ship).stream().filter(t -> t != ship).toList();
+        var joined = DockJoin.group(level.getServer(), ship).stream().filter(t -> t != ship).toList();
         SceneService.neighbours(level.getServer(), level.dimension().identifier().toString(), ship).stream().filter(t -> joined.stream().noneMatch(j -> j == t)).forEach(t -> SceneService.addSubject(subjects, level, t));
         if (!joined.isEmpty())
             for (var tag : subjects)

@@ -1,9 +1,14 @@
 package com.nullandkale.nullspace.model.space;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 
 /** The same bounded, update-tag-only visual contract for ship volumes and terrain sections. */
 public final class VisualSnapshot
@@ -33,7 +38,7 @@ public final class VisualSnapshot
         {}
 
         private final ListTag entities = new ListTag();
-        private final java.util.List<Candidate> candidates = new java.util.ArrayList<>();
+        private final List<Candidate> candidates = new ArrayList<>();
         private int bytes;
 
         public void add(ServerLevel level, BlockPos position, int cell)
@@ -82,7 +87,7 @@ public final class VisualSnapshot
             if (candidates.isEmpty())
                 return;
             // The most important first, and within a priority the lowest cell, so the choice is the same every time.
-            candidates.sort(java.util.Comparator.comparingInt(Candidate::priority).thenComparingInt(Candidate::cell));
+            candidates.sort(Comparator.comparingInt(Candidate::priority).thenComparingInt(Candidate::cell));
             for (var candidate : candidates)
                 accept(candidate.visual());
             candidates.clear();
@@ -105,7 +110,7 @@ public final class VisualSnapshot
     {
         var out = new Collector();
         for (int i = 0; i < states.length; i++)
-            if (net.minecraft.world.level.block.Block.stateById(states[i]).hasBlockEntity())
+            if (Block.stateById(states[i]).hasBlockEntity())
             {
                 var pos = base.offset(i % size, i / (size * size), i / size % size);
                 if (level.hasChunkAt(pos))

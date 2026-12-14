@@ -3,16 +3,22 @@ package com.nullandkale.nullspace.gameplay.farms;
 import com.nullandkale.nullspace.content.AlienPlants;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
+import com.nullandkale.nullspace.core.operations.Operation;
 import com.nullandkale.nullspace.core.save.PadRepository;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadComputers;
 import com.nullandkale.nullspace.gameplay.pads.PadScanner;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan.BodyType;
+import com.nullandkale.nullspace.testing.TestBlocks;
+import com.nullandkale.nullspace.testing.TestCounts;
 import com.nullandkale.nullspace.testing.TestPads;
 import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,8 +27,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Container;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -30,10 +36,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.grower.TreeGrower;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.AABB;
 
 /**
- * The Tree Farm and its drones (docs/design/planet-farms.md#tree-farm, docs/development/0.10.0-build-plan.md#commit-2-drones-and-the-tree-farm): a grown
+ * The Tree Farm and its drones (docs/design/planet-farms.md#tree-farm, docs/history/0.10.0-build-plan.md#commit-2-drones-and-the-tree-farm): a grown
  * tree felled whole into the chest and a sapling planted in its place, four giant saplings planted as a 2×2 and the giant felled, every stop and its reason,
  * no work without air, alien saplings farmed on their own world's ground without air, the ring refused both ways, the simulation ticket on its ring's
  * chunks, and drones home through a restart, one lost when killed.
@@ -119,15 +126,6 @@ public final class TreeFarmGameTest
         ctx.assertTrue(grower.growTree(level, level.getChunkSource().getGenerator(), at, state, level.getRandom()), "The tree grows at " + at + " from " + state);
     }
 
-    private static int count(Container container, Item item)
-    {
-        int total = 0;
-        for (int i = 0; i < container.getContainerSize(); i++)
-            if (container.getItem(i).is(item))
-                total += container.getItem(i).getCount();
-        return total;
-    }
-
     /** The logs, and the leaves that are not a player's, standing in an area. */
     private static int treeBlocks(ServerLevel level, AABB area, boolean logs)
     {
@@ -143,7 +141,7 @@ public final class TreeFarmGameTest
 
     private static int drones(ServerLevel level, Farm farm)
     {
-        return com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, com.nullandkale.nullspace.gameplay.farms.Drone.class, farm.space()).size();
+        return HullEntities.inBox(level, Drone.class, farm.space()).size();
     }
 
     @GameTest(maxTicks = 2400)
@@ -171,12 +169,12 @@ public final class TreeFarmGameTest
                 TestWaits.describing(ctx, () -> "the drone home and the sapling planted: " + entity.out() + " out, site " + level.getBlockState(site));
                 TestWaits.until(ctx, () -> entity.out() == 0 && level.getBlockState(site).getBlock() instanceof SaplingBlock, () ->
                 {
-                    ctx.assertTrue(count(farm.chest(level), Items.BIRCH_LOG) == logs, "Every log is in the chest: " + count(farm.chest(level), Items.BIRCH_LOG) + " of " + logs);
+                    ctx.assertTrue(TestCounts.items(farm.chest(level), Items.BIRCH_LOG) == logs, "Every log is in the chest: " + TestCounts.items(farm.chest(level), Items.BIRCH_LOG) + " of " + logs);
                     ctx.assertTrue(entity.getItem(0).is(FarmBlocks.DRONE_ITEM) && entity.getItem(0).getCount() == 1 && drones(level, farm) == 0, "The drone is back in its slot, and no drone is left in the world");
                     ctx.assertTrue(farm.generator(level).available() < fuel, "Its flight burned the generator's fuel");
                     ctx.assertTrue(entity.buffer().isEmpty(), "Nothing waits with nowhere to go");
                     ctx.assertTrue(FarmMachines.ticketed(level, farm.at()).isEmpty(), "A farm not switched on holds no ticket");
-                    com.nullandkale.nullspace.testing.TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.assertTrue(FarmMachines.record(level, farm.at()).isEmpty(), "A broken farm's record is gone");
                     ctx.succeed();
                 });
@@ -199,7 +197,7 @@ public final class TreeFarmGameTest
             TestWaits.describing(ctx, () -> "four saplings planted: " + entity.out() + " out, status " + entity.status());
             TestWaits.until(ctx, () -> entity.out() == 0 && site.cells(true).stream().allMatch(cell -> level.getBlockState(cell).is(Blocks.JUNGLE_SAPLING)), () ->
             {
-                ctx.assertTrue(site.wide() && count(farm.chest(level), Items.JUNGLE_SAPLING) == 0, "All four went in as a 2x2");
+                ctx.assertTrue(site.wide() && TestCounts.items(farm.chest(level), Items.JUNGLE_SAPLING) == 0, "All four went in as a 2x2");
                 ctx.assertTrue(entity.status() == FarmStop.GROWING && FarmMachines.running(level, farm.at()).isPresent(), "It waits for them to grow: " + entity.status());
                 grow(ctx, level, site.at(), TreeGrower.JUNGLE);
                 int logs = treeBlocks(level, farm.space(), true);
@@ -209,8 +207,8 @@ public final class TreeFarmGameTest
                 {
                     ctx.assertTrue(treeBlocks(level, farm.space(), true) == 0, "Every log of the giant is taken, branches too: " + treeBlocks(level, farm.space(), true));
                     ctx.assertTrue(treeBlocks(level, farm.space(), false) == 0, "and every leaf: " + treeBlocks(level, farm.space(), false));
-                    ctx.assertTrue(count(farm.chest(level), Items.JUNGLE_LOG) == logs, "and every log is in the chest: " + count(farm.chest(level), Items.JUNGLE_LOG) + " of " + logs);
-                    com.nullandkale.nullspace.testing.TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    ctx.assertTrue(TestCounts.items(farm.chest(level), Items.JUNGLE_LOG) == logs, "and every log is in the chest: " + TestCounts.items(farm.chest(level), Items.JUNGLE_LOG) + " of " + logs);
+                    TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.succeed();
                 });
             });
@@ -236,7 +234,7 @@ public final class TreeFarmGameTest
             {
                 TestPads.register(level, computer, padFarm.pad(), padName, false);
             }
-            catch (java.io.IOException failed)
+            catch (IOException failed)
             {
                 throw new IllegalStateException(failed);
             }
@@ -273,7 +271,7 @@ public final class TreeFarmGameTest
             level.setBlock(computer, PadComputers.BLOCK.defaultBlockState(), Block.UPDATE_ALL);
             int logs = treeBlocks(level, farms.getLast().space(), true);
             var players = new ArrayList<UUID>();
-            var runs = new ArrayList<com.nullandkale.nullspace.core.operations.Operation>();
+            var runs = new ArrayList<Operation>();
             for (var farm : farms)
             {
                 // Each switched on for a player of its own, so it would hold a ticket while it worked.
@@ -302,7 +300,7 @@ public final class TreeFarmGameTest
                 {
                     said = PadComputers.register(level, drones.at(), drones.pad(), "tree-farm-ring", false);
                 }
-                catch (java.io.IOException failed)
+                catch (IOException failed)
                 {
                     throw new IllegalStateException(failed);
                 }
@@ -318,7 +316,7 @@ public final class TreeFarmGameTest
                     TestWaits.describing(ctx, () -> "the full farm's wood going in once there is room");
                     TestWaits.until(ctx, () -> full.entity(level).buffer().isEmpty(), () ->
                     {
-                        ctx.assertTrue(count(full.chest(level), Items.BIRCH_LOG) == logs, "The waiting logs are in the chest");
+                        ctx.assertTrue(TestCounts.items(full.chest(level), Items.BIRCH_LOG) == logs, "The waiting logs are in the chest");
                         var repository = PadRepository.get(level.getServer());
                         var kept = new ArrayList<>(repository.all());
                         kept.removeIf(pad -> pad.name().equals(padName) || pad.name().equals("tree-farm-ring"));
@@ -326,7 +324,7 @@ public final class TreeFarmGameTest
                         {
                             repository.replace(kept);
                         }
-                        catch (java.io.IOException failed)
+                        catch (IOException failed)
                         {
                             throw new IllegalStateException(failed);
                         }
@@ -334,7 +332,7 @@ public final class TreeFarmGameTest
                         for (int i = 0; i < farms.size(); i++)
                         {
                             FarmMachines.toggle(level, farms.get(i).at(), players.get(i), "tree-farm-stop-test");
-                            com.nullandkale.nullspace.testing.TestBlocks.set(level, farms.get(i).at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                            TestBlocks.set(level, farms.get(i).at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                         }
                         ctx.succeed();
                     });
@@ -360,8 +358,8 @@ public final class TreeFarmGameTest
             TestWaits.on(ctx, run, () ->
             {
                 ctx.assertTrue(run.note().equals(FarmStop.NO_AIR.text()) && entity.status() == FarmStop.NO_AIR, "It stops for want of air: " + run.note());
-                ctx.assertTrue(entity.getItem(0).getCount() == 2 && count(farm.chest(ares), Items.BIRCH_SAPLING) == 4, "No drone went out and nothing was planted");
-                com.nullandkale.nullspace.testing.TestBlocks.set(ares, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                ctx.assertTrue(entity.getItem(0).getCount() == 2 && TestCounts.items(farm.chest(ares), Items.BIRCH_SAPLING) == 4, "No drone went out and nothing was planted");
+                TestBlocks.set(ares, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 ctx.succeed();
             });
         });
@@ -387,7 +385,7 @@ public final class TreeFarmGameTest
             TestWaits.describing(ctx, () -> "a rustwood sapling planted: " + entity.out() + " out, status " + entity.status() + ", site " + ares.getBlockState(site));
             TestWaits.until(ctx, () -> entity.out() == 0 && ares.getBlockState(site).is(AlienPlants.RUSTWOOD_SAPLING), () ->
             {
-                ctx.assertTrue(count(farm.chest(ares), Items.BIRCH_SAPLING) == 4, "No birch was planted: " + count(farm.chest(ares), Items.BIRCH_SAPLING) + " left of 4");
+                ctx.assertTrue(TestCounts.items(farm.chest(ares), Items.BIRCH_SAPLING) == 4, "No birch was planted: " + TestCounts.items(farm.chest(ares), Items.BIRCH_SAPLING) + " left of 4");
                 var sapling = (SaplingBlock) AlienPlants.RUSTWOOD_SAPLING;
                 sapling.advanceTree(ares, site, ares.getBlockState(site).setValue(SaplingBlock.STAGE, 1), ares.getRandom());
                 int logs = 0;
@@ -398,8 +396,8 @@ public final class TreeFarmGameTest
                 TestWaits.describing(ctx, () -> "the rustwood felled: " + entity.out() + " out, felled " + entity.felled());
                 TestWaits.until(ctx, () -> entity.felled() >= 1 && entity.out() == 0, () ->
                 {
-                    ctx.assertTrue(count(farm.chest(ares), AlienPlants.RUSTWOOD_LOG.asItem()) == grown, "Every rustwood log is in the chest: " + count(farm.chest(ares), AlienPlants.RUSTWOOD_LOG.asItem()) + " of " + grown);
-                    com.nullandkale.nullspace.testing.TestBlocks.set(ares, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    ctx.assertTrue(TestCounts.items(farm.chest(ares), AlienPlants.RUSTWOOD_LOG.asItem()) == grown, "Every rustwood log is in the chest: " + TestCounts.items(farm.chest(ares), AlienPlants.RUSTWOOD_LOG.asItem()) + " of " + grown);
+                    TestBlocks.set(ares, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.succeed();
                 });
             });
@@ -428,7 +426,7 @@ public final class TreeFarmGameTest
             TestWaits.describing(ctx, () -> "the farm's ticket on its ring: " + FarmMachines.ticketed(level, farm.at()) + ", status " + entity.status());
             TestWaits.until(ctx, () -> FarmMachines.ticketed(level, farm.at()).equals(FarmArea.chunks(ring)), () ->
             {
-                ctx.assertTrue(java.util.Arrays.equals(entity.reach(), ring), "Its reach is its ring: " + java.util.Arrays.toString(entity.reach()));
+                ctx.assertTrue(Arrays.equals(entity.reach(), ring), "Its reach is its ring: " + Arrays.toString(entity.reach()));
                 ctx.assertTrue(FarmMachines.ticketed(level, farm.at()).equals(FarmArea.chunks(ring)), "Its ticket holds its ring's chunks: " + FarmMachines.ticketed(level, farm.at()));
                 ctx.assertTrue(entity.status() == FarmStop.GROWING, "It waits for its saplings: " + entity.status());
                 // The test lets the chunks go: the farm's ticket alone keeps them, ticking blocks (random ticks grow saplings) but not entities.
@@ -438,7 +436,7 @@ public final class TreeFarmGameTest
                 TestWaits.until(ctx, () -> FarmMachines.ticketed(level, farm.at()).stream().allMatch(chunk -> level.shouldTickBlocksAt(chunk.pack()) && !level.isPositionEntityTicking(chunk.getMiddleBlockPosition(farm.pad().y()))), () ->
                 {
                     FarmMachines.toggle(level, farm.at(), player, "tree-farm-ticket-test");
-                    com.nullandkale.nullspace.testing.TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.assertTrue(FarmMachines.ticketed(level, farm.at()).isEmpty(), "A broken farm's ticket goes");
                     ctx.succeed();
                 });
@@ -469,7 +467,7 @@ public final class TreeFarmGameTest
                 // What a save holds while they are out is what a restart reads: both drones back in the slot (drones themselves are never saved).
                 var tag = entity.saveWithoutMetadata(level.registryAccess());
                 var copy = new TreeFarmBlockEntity(farm.at(), entity.getBlockState());
-                copy.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), tag));
+                copy.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), tag));
                 ctx.assertTrue(copy.getItem(0).is(FarmBlocks.DRONE_ITEM) && copy.getItem(0).getCount() == 2 && copy.out() == 0, "A restart finds both drones in the slot: " + copy.getItem(0));
                 // One drone is destroyed: it is lost, and the other fells both trees.
                 entity.drones().getFirst().kill(level);
@@ -479,7 +477,7 @@ public final class TreeFarmGameTest
                     ctx.assertTrue(entity.getItem(0).getCount() == 1, "One drone is home and the killed one is lost: " + entity.getItem(0));
                     ctx.assertTrue(drones(level, farm) == 0, "No drone entity is left after the work");
                     ctx.assertTrue(treeBlocks(level, farm.space(), true) == 0, "Both trees are felled");
-                    com.nullandkale.nullspace.testing.TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    TestBlocks.set(level, farm.at(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     ctx.succeed();
                 });
             });

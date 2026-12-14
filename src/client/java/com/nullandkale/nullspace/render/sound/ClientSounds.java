@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.model.sound.SynthPatch;
 import com.nullandkale.nullspace.model.sound.SynthVoice;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -16,9 +17,14 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The client's synth voices: plays what the server sends, updates loops in place, fades out what it stops, and keeps at most {@link #VOICES} playing. When there
@@ -92,7 +98,7 @@ public final class ClientSounds
         ClientPlayNetworking.registerGlobalReceiver(SoundPackets.Stop.TYPE, (packet, context) -> context.client().execute(() -> stop(packet.id())));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(ClientSounds::clear));
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
-        net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES).registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener()
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
         {
             @Override
             public Identifier getFabricId()
@@ -101,7 +107,7 @@ public final class ClientSounds
             }
 
             @Override
-            public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager manager)
+            public void onResourceManagerReload(ResourceManager manager)
             {
                 manager.getResource(Identifier.parse("nullspace:synth/cues.json")).ifPresent(resource ->
                 {
@@ -132,7 +138,7 @@ public final class ClientSounds
     }
 
     /** The cues started most recently, newest last, for tests. */
-    private static final java.util.ArrayDeque<String> RECENT = new java.util.ArrayDeque<>();
+    private static final ArrayDeque<String> RECENT = new ArrayDeque<>();
 
     public static List<String> recent()
     {
@@ -178,7 +184,7 @@ public final class ClientSounds
         var player = Minecraft.getInstance().player;
         if (relative || player == null)
             return loudness;
-        return (float) (loudness * Math.max(0, 1 - player.getEyePosition().distanceTo(new net.minecraft.world.phys.Vec3(x, y, z)) / RANGE));
+        return (float) (loudness * Math.max(0, 1 - player.getEyePosition().distanceTo(new Vec3(x, y, z)) / RANGE));
     }
 
     private static float heardAt(Layered layered)

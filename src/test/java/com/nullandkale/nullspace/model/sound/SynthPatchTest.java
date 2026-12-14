@@ -1,5 +1,8 @@
 package com.nullandkale.nullspace.model.sound;
 
+import net.minecraft.network.FriendlyByteBuf;
+
+import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -68,7 +71,7 @@ class SynthPatchTest
         assertEquals(.25f, focused.with("focus 0.25").focus(), 1e-4, "It can be changed alone");
         assertEquals(.6f, focused.with("noise 0.5").focus(), 1e-4, "A shorter noise clause keeps it");
         assertEquals(1, plain.with("focus 7").focus(), 1e-4, "It is kept in range");
-        var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
         focused.write(buffer);
         assertEquals(focused, SynthPatch.read(buffer), "It travels to the client");
     }

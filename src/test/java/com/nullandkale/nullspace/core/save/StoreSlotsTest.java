@@ -1,9 +1,12 @@
 package com.nullandkale.nullspace.core.save;
 
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.*;
+import java.util.zip.GZIPOutputStream;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounterException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,7 +32,6 @@ class StoreSlotsTest
         assertEquals(0, loaded.saveNumber());
         assertNull(loaded.slot());
         assertTrue(loaded.root().isEmpty());
-        assertFalse(loaded.migrated());
     }
 
     @Test
@@ -51,7 +53,7 @@ class StoreSlotsTest
     void anOversizedDeclaredArrayStillHitsABoundedReadQuota() throws IOException
     {
         var file = directory.resolve("oversized.nbt");
-        try (var output = new java.io.DataOutputStream(new java.util.zip.GZIPOutputStream(Files.newOutputStream(file))))
+        try (var output = new DataOutputStream(new GZIPOutputStream(Files.newOutputStream(file))))
         {
             output.writeByte(10);
             output.writeUTF("");
@@ -59,7 +61,7 @@ class StoreSlotsTest
             output.writeUTF("oversized");
             output.writeInt(257 * 1024 * 1024);
         }
-        assertThrows(net.minecraft.nbt.NbtAccounterException.class, () -> WorldStore.read(file));
+        assertThrows(NbtAccounterException.class, () -> WorldStore.read(file));
     }
 
     @Test
@@ -134,39 +136,5 @@ class StoreSlotsTest
         var error = assertThrows(StoreSlots.Unreadable.class, () -> StoreSlots.load(directory));
         assertTrue(error.getMessage().contains("ships-a.nbt") && error.getMessage().contains("backup"));
         assertTrue(Files.exists(StoreSlots.file(directory, StoreSlots.Slot.A)), "Nothing is renamed while no copy is good");
-    }
-
-    @Test
-    void theOldSingleFileMigratesAsSaveNumberZero() throws IOException
-    {
-        WorldStore.write(directory.resolve("ships.nbt"), store("old"));
-        var loaded = StoreSlots.load(directory);
-        assertTrue(loaded.migrated());
-        assertEquals(0, loaded.saveNumber());
-        assertEquals("old", loaded.root().getStringOr("marker", ""));
-        assertNull(loaded.slot());
-        var slot = StoreSlots.write(directory, loaded.slot(), loaded.root(), 1);
-        assertEquals(StoreSlots.Slot.A, slot);
-        StoreSlots.retireLegacy(directory);
-        assertTrue(Files.exists(directory.resolve("ships.nbt.pre-journals")));
-        assertFalse(Files.exists(directory.resolve("ships.nbt")));
-        assertEquals("old", StoreSlots.load(directory).root().getStringOr("marker", ""));
-    }
-
-    @Test
-    void anUnreadableOldSingleFileRefusesToStart() throws IOException
-    {
-        Files.write(directory.resolve("ships.nbt"), new byte[]{1, 2});
-        assertThrows(StoreSlots.Unreadable.class, () -> StoreSlots.load(directory));
-    }
-
-    @Test
-    void slotsWinOverALeftoverOldFile() throws IOException
-    {
-        WorldStore.write(directory.resolve("ships.nbt"), store("old"));
-        StoreSlots.write(directory, null, store("new"), 7);
-        var loaded = StoreSlots.load(directory);
-        assertEquals("new", loaded.root().getStringOr("marker", ""));
-        assertFalse(loaded.migrated());
     }
 }

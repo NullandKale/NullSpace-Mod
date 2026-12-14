@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
+import com.nullandkale.nullspace.model.power.PowerBus;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -79,7 +80,7 @@ public final class ShipAmbience
             if (crew.level().dimension() != TravelService.SPACE)
                 return;
             // A managed hull hums only while its bus has power (its controls are powered); a dead hull is silent.
-            if (ShipSystems.enabled(crew.hull()) && ShipSystems.power(crew.level(), crew.hull(), com.nullandkale.nullspace.model.power.PowerBus.System.CONTROLS) <= 0)
+            if (ShipSystems.enabled(crew.hull()) && ShipSystems.power(crew.level(), crew.hull(), PowerBus.System.CONTROLS) <= 0)
                 return;
             out.accept(new ShipSounds.Loop("ship.hum:" + id, "ship.hum", null, crew.level(), null, List.copyOf(crew.players()), VOLUME, low ? LOW_FUEL_PITCH : 1, BRIGHTNESS, 1));
         });

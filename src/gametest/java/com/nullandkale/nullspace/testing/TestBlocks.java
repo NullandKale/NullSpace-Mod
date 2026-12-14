@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.testing;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -22,7 +23,7 @@ public final class TestBlocks
     public static void set(ServerLevel level, BlockPos at, BlockState state, int flags)
     {
         // A loot container not yet opened rolls its table when it spills: forget the table, then empty it.
-        if (level.getBlockEntity(at) instanceof net.minecraft.world.RandomizableContainer loot)
+        if (level.getBlockEntity(at) instanceof RandomizableContainer loot)
             loot.setLootTable(null);
         if (level.getBlockEntity(at) instanceof Container container)
             container.clearContent();

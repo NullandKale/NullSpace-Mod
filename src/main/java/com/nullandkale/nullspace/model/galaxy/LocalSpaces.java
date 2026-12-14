@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
 import java.util.List;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 
 /** Stable navigation addresses. A region is a bounded encounter space, not a storage dimension. */
 public final class LocalSpaces
@@ -22,12 +23,12 @@ public final class LocalSpaces
         return DESTINATIONS.stream().filter(d -> d.id.equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown local-space destination"));
     }
 
-    public static List<Destination> destinations(net.minecraft.server.MinecraftServer server)
+    public static List<Destination> destinations(MinecraftServer server)
     {
         return StarSystems.destinations(server);
     }
 
-    public static Destination get(net.minecraft.server.MinecraftServer server, String id)
+    public static Destination get(MinecraftServer server, String id)
     {
         var journey = JourneyService.region(server, id);
         if (journey != null)
@@ -60,7 +61,7 @@ public final class LocalSpaces
         return d.systemName + " / " + d.name;
     }
 
-    public static String label(net.minecraft.server.MinecraftServer server, CompoundTag ship)
+    public static String label(MinecraftServer server, CompoundTag ship)
     {
         var d = get(server, address(ship));
         return d.systemName() + " / " + d.name();

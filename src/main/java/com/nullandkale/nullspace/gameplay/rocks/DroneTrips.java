@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 
 /**
  * A Drone Bay's drones as players see them (playtest, December 6: "are they visible when they mine?"). The bay's trips are timers on the server
- * ({@link CargoScoopBlockEntity}); each time they change it sends them to the players near it, and each client draws every drone from its trip alone:
+ * ({@link DroneBayBlockEntity}); each time they change it sends them to the players near it, and each client draws every drone from its trip alone:
  * leaving through the bay's open side, flying to its rock, a beam while it mines, and flying home. Only a picture: the server never reads it back.
  */
 public final class DroneTrips
@@ -23,7 +23,7 @@ public final class DroneTrips
     public static final double RANGE = 512;
 
     /** The most trips one update carries: a bay's drones. */
-    public static final int MAX = CargoScoopBlockEntity.DRONES;
+    public static final int MAX = DroneBayBlockEntity.DRONES;
 
     /** One drone's trip: the point it flies to (world coordinates), when it left (game time), its flight each way and its time there, in ticks. */
     public record Flight(double x, double y, double z, long start, int out, int work, boolean fetch)

@@ -21,6 +21,7 @@ import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 
 /**
@@ -142,7 +143,7 @@ public final class StationConstruction
     /**
      * Reject a module before payment or placement if it would build through a visiting ship's exit.
      */
-    public static Optional<BuildProblem> constructionProblem(ServerLevel level, CompoundTag station, Map<BlockPos, net.minecraft.world.level.block.state.BlockState> plan)
+    public static Optional<BuildProblem> constructionProblem(ServerLevel level, CompoundTag station, Map<BlockPos, BlockState> plan)
     {
         var reserved = new HashMap<BlockPos, String>();
         var stationPose = SceneService.pose(station);

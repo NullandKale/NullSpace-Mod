@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.gameplay.farms;
 
+import com.nullandkale.nullspace.gameplay.rocks.DroneBayBlockEntity;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -25,11 +27,11 @@ public final class FarmMenu extends AbstractContainerMenu
 {
     /**
      * What the screen is sent: the status ({@link FarmStop} ordinal), the switch ({@link FarmMachines#switchState}), the viewer's loaded machines and the limit,
-     * the machine's two readings ({@link FarmMachine#readings}), and which machine it is ({@link #LASER}, {@link #TREE_FARM} or {@link #SCOOP}).
+     * the machine's two readings ({@link FarmMachine#readings}), and which machine it is ({@link #LASER}, {@link #TREE_FARM} or {@link #DRONE_BAY}).
      */
     public static final int STATUS = 0, SWITCH = 1, MINE = 2, LIMIT = 3, FIRST = 4, SECOND = 5, KIND = 6, DATA = 7;
 
-    public static final int LASER = 0, TREE_FARM = 1, SCOOP = 2;
+    public static final int LASER = 0, TREE_FARM = 1, DRONE_BAY = 2;
 
     public static final int SWITCH_BUTTON = 0;
 
@@ -97,7 +99,7 @@ public final class FarmMenu extends AbstractContainerMenu
                     case LIMIT -> FarmMachines.limit(server);
                     case FIRST -> machine.readings(level)[0];
                     case SECOND -> machine.readings(level)[1];
-                    case KIND -> machine instanceof TreeFarmBlockEntity ? TREE_FARM : machine instanceof com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity ? SCOOP : LASER;
+                    case KIND -> machine instanceof TreeFarmBlockEntity ? TREE_FARM : machine instanceof DroneBayBlockEntity ? DRONE_BAY : LASER;
                     default -> 0;
                 };
             }

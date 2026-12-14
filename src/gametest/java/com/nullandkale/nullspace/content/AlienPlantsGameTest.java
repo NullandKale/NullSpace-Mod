@@ -1,7 +1,8 @@
 package com.nullandkale.nullspace.content;
 
+import com.nullandkale.nullspace.dev.gallery.PlantGallery;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
-import com.nullandkale.nullspace.gameplay.shipyard.PlantGallery;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.systems.PlantAir;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan.BodyType;
 
@@ -19,10 +20,12 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BoneMealItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
@@ -110,10 +113,10 @@ public final class AlienPlantsGameTest
         var logs = List.of(new Object[]{AlienPlants.RUSTWOOD_LOG, Items.ACACIA_PLANKS}, new Object[]{AlienPlants.FROSTPINE_LOG, Items.PALE_OAK_PLANKS}, new Object[]{AlienPlants.CINDER_STEM, Items.DARK_OAK_PLANKS}, new Object[]{AlienPlants.GHOSTBIRCH_LOG, Items.BIRCH_PLANKS}, new Object[]{AlienPlants.BLIGHTWOOD_LOG, Items.BAMBOO_PLANKS});
         for (var pair : logs)
         {
-            var log = (net.minecraft.world.level.block.Block) pair[0];
+            var log = (Block) pair[0];
             ctx.assertTrue(log.defaultBlockState().is(BlockTags.LOGS) && new ItemStack(log).is(ItemTags.LOGS) && new ItemStack(log).is(ItemTags.LOGS_THAT_BURN), log + " is a log that burns, so it makes charcoal");
             var made = crafted(ctx, List.of(new ItemStack(log)));
-            ctx.assertTrue(made.is((net.minecraft.world.item.Item) pair[1]) && made.getCount() == 4, log + " makes four " + pair[1] + ": " + made);
+            ctx.assertTrue(made.is((Item) pair[1]) && made.getCount() == 4, log + " makes four " + pair[1] + ": " + made);
             ctx.assertTrue(new ItemStack(log).has(DataComponents.COOKING_FUEL) && new ItemStack(Items.OAK_LOG).get(DataComponents.COOKING_FUEL).equals(new ItemStack(log).get(DataComponents.COOKING_FUEL)), log + " burns in a furnace as long as an oak log");
         }
         ctx.assertTrue(new ItemStack(AlienPlants.GHOSTBIRCH_SAPLING).has(DataComponents.COOKING_FUEL) && new ItemStack(AlienPlants.GHOSTBIRCH_LEAVES).has(DataComponents.COMPOSTABLE), "Saplings burn and leaves compost, as vanilla's do");
@@ -132,14 +135,14 @@ public final class AlienPlantsGameTest
         var bushes = List.of(new Object[]{AlienPlants.RUST_BERRY_BUSH, AlienPlants.RUST_BERRIES}, new Object[]{AlienPlants.FROST_BERRY_BUSH, AlienPlants.FROST_BERRIES}, new Object[]{AlienPlants.DUSK_BERRY_BUSH, AlienPlants.DUSK_BERRIES});
         for (int i = 0; i < bushes.size(); i++)
         {
-            var bush = (net.minecraft.world.level.block.Block) bushes.get(i)[0];
-            var berries = (net.minecraft.world.item.Item) bushes.get(i)[1];
+            var bush = (Block) bushes.get(i)[0];
+            var berries = (Item) bushes.get(i)[1];
             var at = ctx.absolutePos(new BlockPos(1 + i * 2, 2, 1));
             level.setBlock(at.below(), Blocks.GRAVEL.defaultBlockState(), 2);
             level.setBlock(at, bush.defaultBlockState().setValue(SweetBerryBushBlock.AGE, SweetBerryBushBlock.MAX_AGE), 2);
             level.getBlockState(at).useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
             int picked = 0;
-            for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, new AABB(at).inflate(2)))
+            for (var item : HullEntities.inBox(level, ItemEntity.class, new AABB(at).inflate(2)))
             {
                 ctx.assertTrue(item.getItem().is(berries), bush + " gives only its own berries: " + item.getItem());
                 picked += item.getItem().getCount();

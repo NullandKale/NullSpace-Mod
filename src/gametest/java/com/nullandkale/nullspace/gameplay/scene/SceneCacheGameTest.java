@@ -1,20 +1,27 @@
 package com.nullandkale.nullspace.gameplay.scene;
 
-import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.air.Atmosphere;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
@@ -25,16 +32,16 @@ public final class SceneCacheGameTest
     {
         var level = ctx.getLevel();
         var base = ctx.absolutePos(new BlockPos(4, 3, 4));
-        var skeleton = net.minecraft.world.entity.EntityTypes.SKELETON.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var skeleton = EntityTypes.SKELETON.create(level, EntitySpawnReason.COMMAND);
         skeleton.setNoAi(true);
         skeleton.setPos(base.getX() + .5, base.getY(), base.getZ() + .5);
-        skeleton.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(com.nullandkale.nullspace.content.ModBlocks.HELMET));
+        skeleton.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
         level.addFreshEntity(skeleton);
         var bounds = new HullScan.Bounds(base.offset(-1, -1, -1), base.offset(2, 3, 2));
         var actors = SceneFrames.entities(level, base, bounds);
         var found = actors.stream().map(t -> (CompoundTag) t).filter(t -> t.getStringOr("id", "").equals(skeleton.getUUID().toString())).findFirst().orElseThrow();
         ctx.assertTrue(found.getStringOr("type", "").equals("minecraft:skeleton") && found.getDoubleOr("x", -1) == .5, "The actor belongs to this vessel's frame");
-        ctx.assertTrue(found.getStringOr("head", "").equals(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(com.nullandkale.nullspace.content.ModBlocks.HELMET).toString()), "The enemy keeps its visible suit equipment");
+        ctx.assertTrue(found.getStringOr("head", "").equals(BuiltInRegistries.ITEM.getKey(ModBlocks.HELMET).toString()), "The enemy keeps its visible suit equipment");
         skeleton.setInvisible(true);
         ctx.assertTrue(SceneFrames.entities(level, base, bounds).stream().noneMatch(t -> ((CompoundTag) t).getStringOr("id", "").equals(skeleton.getUUID().toString())), "Invisible actors stay hidden");
         skeleton.discard();
@@ -45,7 +52,7 @@ public final class SceneCacheGameTest
     public void unchangedGeometryAndExternalLightPropagationStayCorrect(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var base = TestPlaces.ground(ctx, 80);
         var bounds = new HullScan.Bounds(base, base.offset(31, 31, 31));
         for (int x = base.getX() >> 4; x <= (base.getX() + 31) >> 4; x++)
             for (int z = base.getZ() >> 4; z <= (base.getZ() + 31) >> 4; z++)
@@ -97,7 +104,7 @@ public final class SceneCacheGameTest
     public void sourceCacheAndLoadOnlyTicketsHaveFiniteLifetimes(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
+        var base = TestPlaces.ground(ctx, 80);
         ctx.assertTrue(SceneSnapshots.CAMERA_TICKET.doesLoad() && !SceneSnapshots.CAMERA_TICKET.persist() && !SceneSnapshots.CAMERA_TICKET.doesSimulate() && !SceneSnapshots.CAMERA_TICKET.shouldKeepDimensionActive(), "Camera tickets must be load-only and not persist or keep a dimension ticking");
         long oldEvictions = SceneSnapshots.stats(level).evictions();
         for (int i = 0; i < SceneSnapshots.MAX_SOURCES + 1; i++)
@@ -116,7 +123,7 @@ public final class SceneCacheGameTest
     public void noOpEditsDoNotChurnEngineeringRevisionsOrDoorIdentity(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var controller = ShipTestFixture.build(level, base);
         var ship = new CompoundTag();
         ship.putString("id", UUID.randomUUID().toString());
@@ -125,7 +132,7 @@ public final class SceneCacheGameTest
         ship.putLong("controller", controller.asLong());
         ship.putInt("width", 8);
         ship.putInt("depth", 8);
-        com.nullandkale.nullspace.testing.TestVessels.add(level.getServer(), ship);
+        TestVessels.add(level.getServer(), ship);
         SystemsUpgrade.upgrade(level, ship);
         int revision = ShipSystems.revision(level, ship);
         var wall = base.offset(0, 4, 4);

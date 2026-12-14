@@ -4,9 +4,14 @@ import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.core.ServerContext;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.gameplay.rocks.DroneBayBlockEntity;
+import com.nullandkale.nullspace.gameplay.rocks.Rocks;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipTopology;
+import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
@@ -20,11 +25,14 @@ import java.util.*;
 
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.*;
 
 /**
@@ -34,7 +42,7 @@ import net.minecraft.world.phys.*;
 public final class ShipCombat
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("ship-combat");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("ship-combat");
 
     private static final ThreadLocal<Boolean> APPLYING = ThreadLocal.withInitial(() -> false);
 
@@ -57,7 +65,7 @@ public final class ShipCombat
     {
         // The shot's path reads the target's blocks: a hull whose blocks are still loading names the load, and a player's shot goes once it has loaded
         // (Requests). Nothing has changed yet, so the shot runs again from the start. The blast reaches the creatures aboard later, from its queued event.
-        com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.requireBlocks(level, WorldStore.bounds(ship));
+        HullEntities.requireBlocks(level, WorldStore.bounds(ship));
         var pose = SceneService.pose(ship);
         var o = pose.toLocal(origin);
         var d = pose.directionToLocal(direction);
@@ -145,8 +153,8 @@ public final class ShipCombat
             }
         }
         String region = LocalSpaces.address(owner);
-        var rock = com.nullandkale.nullspace.gameplay.rocks.Rocks.trace(level.getServer(), region, origin, direction, Math.min(10000, bodyDistance));
-        double range = Math.min(10000, rock.map(com.nullandkale.nullspace.gameplay.rocks.Rocks.Hit::distance).orElse(bodyDistance));
+        var rock = Rocks.trace(level.getServer(), region, origin, direction, Math.min(10000, bodyDistance));
+        double range = Math.min(10000, rock.map(Rocks.Hit::distance).orElse(bodyDistance));
         int queried = 0;
         var candidates = ships(level).stream().filter(ship -> LocalSpaces.together(owner, ship)).map(ship -> candidate(ship, origin, direction, range)).filter(Objects::nonNull).sorted(Comparator.comparingDouble(Candidate::entry).thenComparing(c -> c.ship.getStringOr("id", ""))).toList();
         for (var contact : candidates)
@@ -160,7 +168,7 @@ public final class ShipCombat
                 closest = hit;
         }
         owner.putLong("weaponReadyAt", now + 40);
-        com.nullandkale.nullspace.gameplay.sound.ShipSounds.play(level, Vec3.atCenterOf(gun), "weapon.fire");
+        ShipSounds.play(level, Vec3.atCenterOf(gun), "weapon.fire");
         if (rock.isPresent() && (closest == null || rock.get().distance() < closest.distance))
             return rock(level, owner, region, rock.get());
         if (bodyDistance < 10000 && (closest == null || bodyDistance < closest.distance))
@@ -176,26 +184,26 @@ public final class ShipCombat
      * A shot that met a rock (docs/design/planet-farms.md#asteroid-mining): it takes a hit, and once it has taken enough for its size it breaks. Within the
      * drones' reach a Drone Bay aboard sends a drone to fetch what it held; out of reach or without a bay it is lost.
      */
-    private static String rock(ServerLevel level, CompoundTag owner, String region, com.nullandkale.nullspace.gameplay.rocks.Rocks.Hit hit)
+    private static String rock(ServerLevel level, CompoundTag owner, String region, Rocks.Hit hit)
     {
-        var outcome = com.nullandkale.nullspace.gameplay.rocks.Rocks.hit(level.getServer(), region, hit.index());
+        var outcome = Rocks.hit(level.getServer(), region, hit.index());
         if (!outcome.broken())
             return "Rock hit: " + outcome.hitsLeft() + (outcome.hitsLeft() == 1 ? " more hit breaks it" : " more hits break it");
         String held = items(outcome.drops());
-        if (hit.distance() > com.nullandkale.nullspace.gameplay.rocks.Rocks.REACH)
-            return "Rock broken out of the drones' reach (" + (int) com.nullandkale.nullspace.gameplay.rocks.Rocks.REACH + " blocks): " + held + " lost";
-        var collected = com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.collect(level, owner, outcome.drops(), hit.rock().center());
+        if (hit.distance() > Rocks.REACH)
+            return "Rock broken out of the drones' reach (" + (int) Rocks.REACH + " blocks): " + held + " lost";
+        var collected = DroneBayBlockEntity.collect(level, owner, outcome.drops(), hit.rock().center());
         var lost = collected.lost();
         if (lost.isEmpty())
             return collected.fetched() ? "Rock broken: a drone fetches " + held : "Rock broken: " + held + " into the Drone Bay";
-        int total = outcome.drops().stream().mapToInt(net.minecraft.world.item.ItemStack::getCount).sum(), left = lost.stream().mapToInt(net.minecraft.world.item.ItemStack::getCount).sum();
+        int total = outcome.drops().stream().mapToInt(ItemStack::getCount).sum(), left = lost.stream().mapToInt(ItemStack::getCount).sum();
         if (left == total)
             return "Rock broken: " + held + " lost, with no powered Drone Bay aboard with room for it";
         return "Rock broken: " + held + "; " + items(lost) + " lost for want of room";
     }
 
     /** Stacks in words: "3 Gunpowder, 2 Sand". */
-    private static String items(List<net.minecraft.world.item.ItemStack> stacks)
+    private static String items(List<ItemStack> stacks)
     {
         var words = new ArrayList<String>();
         for (var stack : stacks)
@@ -252,7 +260,7 @@ public final class ShipCombat
                         NullSpace.LOGGER.warn("Deferred blast budget exhausted for ship {}; remote blast rejected", ship.getStringOr("id", ""));
                         for (var player : space.players())
                             if (WorldStore.bounds(ship).box().inflate(8).contains(player.position()))
-                                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Combat arrival queue full: an external blast was rejected"));
+                                player.sendSystemMessage(Component.literal("Combat arrival queue full: an external blast was rejected"));
                     }
                     continue;
                 }
@@ -284,7 +292,7 @@ public final class ShipCombat
             space.explode(attacker, Explosion.getDefaultDamageSource(space, attacker), new ExplosionDamageCalculator()
             {
                 @Override
-                public Optional<Float> getBlockExplosionResistance(Explosion explosion, BlockGetter level, BlockPos pos, BlockState block, net.minecraft.world.level.material.FluidState fluid)
+                public Optional<Float> getBlockExplosionResistance(Explosion explosion, BlockGetter level, BlockPos pos, BlockState block, FluidState fluid)
                 {
                     return WorldStore.bounds(ship).contains(pos) ? super.getBlockExplosionResistance(explosion, level, pos, block, fluid) : Optional.empty();
                 }
@@ -303,7 +311,7 @@ public final class ShipCombat
                 }
             }, physical, power, false, Level.ExplosionInteraction.TNT);
             ship.putString("lastDamageEvent", id);
-            com.nullandkale.nullspace.gameplay.sound.ShipSounds.hull(space, ship, physical, "hull.impact");
+            ShipSounds.hull(space, ship, physical, "hull.impact");
         }
         finally
         {
@@ -336,8 +344,8 @@ public final class ShipCombat
                 {
                     var uuid = UUID.fromString(event.getStringOr("attacker", ""));
                     for (var world : server.getAllLevels())
-                        if (com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(world, uuid) != null)
-                            actor = com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.byId(world, uuid);
+                        if (HullEntities.byId(world, uuid) != null)
+                            actor = HullEntities.byId(world, uuid);
                 }
                 apply(level, ship, Vec3.atLowerCornerOf(base).add(event.getDoubleOr("x", 0), event.getDoubleOr("y", 0), event.getDoubleOr("z", 0)), event.getFloatOr("power", 4), actor, event.getStringOr("id", ""));
                 iterator.remove();

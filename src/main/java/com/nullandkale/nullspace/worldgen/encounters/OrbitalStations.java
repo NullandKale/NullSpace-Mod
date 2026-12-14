@@ -22,9 +22,9 @@ public final class OrbitalStations
     {
         try
         {
-            // Sol's home orbit and the zones that used to get a Waypoint or Exchange always have one.
+            // Sol's home orbit and the galaxy plan's station zones always have one.
             var population = GalaxyPlan.population(galaxy).get(zone);
-            if (population != null && (population.waypoint() || population.exchange()))
+            if (population != null && population.station())
                 return 1;
             if (zone.equals(LocalSpaces.HOME))
                 return 1;

@@ -4,6 +4,7 @@ import com.nullandkale.nullspace.content.BrokenMachines;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
+import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 
 import java.util.*;
@@ -15,13 +16,18 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Where crashed ships come down. A crash site is a pad-shaped patch of ground: a 32 by 32 floor with a cobblestone ring
@@ -253,7 +259,7 @@ public final class CrashSites
             blast(level, site, i, seed, spared);
         // The blasts throw loose blocks as items: sweep them up, so the site is a scar and not a litter of drops.
         var area = new AABB(site.minX() - 1, site.y(), site.minZ() - 1, site.minX() + SIDE + 1, site.y() + 40, site.minZ() + SIDE + 1).inflate(14, 10, 14);
-        for (var item : com.nullandkale.nullspace.gameplay.ship.structure.HullEntities.inBox(level, ItemEntity.class, area))
+        for (var item : HullEntities.inBox(level, ItemEntity.class, area))
             item.discard();
     }
 
@@ -273,9 +279,9 @@ public final class CrashSites
         var shield = new ExplosionDamageCalculator()
         {
             @Override
-            public Optional<Float> getBlockExplosionResistance(net.minecraft.world.level.Explosion explosion, net.minecraft.world.level.BlockGetter getter, BlockPos pos, net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.material.FluidState fluid)
+            public Optional<Float> getBlockExplosionResistance(Explosion explosion, BlockGetter getter, BlockPos pos, BlockState state, FluidState fluid)
             {
-                var middle = new net.minecraft.world.phys.Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
+                var middle = new Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
                 return footprint.contains(middle) || spared != null && spared.contains(middle) ? Optional.of(100000f) : super.getBlockExplosionResistance(explosion, getter, pos, state, fluid);
             }
         };

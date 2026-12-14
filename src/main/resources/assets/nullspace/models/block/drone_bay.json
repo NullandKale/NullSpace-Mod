@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "nullspace:block/drone_bay_top",
+    "bottom": "nullspace:block/mining_laser_top",
+    "side": "nullspace:block/drone_bay_side"
+  }
+}

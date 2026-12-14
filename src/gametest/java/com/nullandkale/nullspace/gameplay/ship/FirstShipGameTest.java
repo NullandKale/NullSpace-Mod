@@ -12,6 +12,7 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.power.PowerBus;
 import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.*;
@@ -19,7 +20,9 @@ import java.util.*;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
@@ -75,7 +78,7 @@ public final class FirstShipGameTest
         level.setBlock(window, Blocks.GLASS.defaultBlockState(), 18);
         ((MachineBlockEntity) level.getBlockEntity(generator)).setItem(3, new ItemStack(Items.COAL, 8));
         var player = ctx.makeMockServerPlayerInLevel();
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setGameMode(GameType.SURVIVAL);
         player.teleportTo(floor.getX() + middle + .5, floor.getY() + 1, floor.getZ() + width - 1.5);
         var view = ShipControl.open(player, helm, "First ship check");
         ctx.assertTrue(view != null, "Normal controller interaction opens the unified controls");
@@ -107,7 +110,7 @@ public final class FirstShipGameTest
             ctx.assertTrue(player.level() == level && WorldStore.get(server).at(level, helm) != null, "Player and identity return together");
             ctx.assertTrue(level.getBlockState(air).is(ModBlocks.AIR_SUPPLY), "Equipment survives round trip");
             server.getPlayerList().remove(player);
-            com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((net.minecraft.nbt.CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
+            TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
             // Let go only of what this test held: another test may still hold the same orbit chunks.
             int orbitX = slot * TravelService.SPACE_SPACING;
             for (int x = (orbitX - 2) >> 4; x <= (orbitX + 33) >> 4; x++)

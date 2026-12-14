@@ -12,7 +12,10 @@ import com.nullandkale.nullspace.render.compute.SpaceComputeRenderer;
 import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.TestVessels;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -22,6 +25,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.storage.LevelResource;
+
+import com.mojang.blaze3d.systems.RenderSystem;
 
 import static org.lwjgl.opengl.GL43C.*;
 
@@ -111,7 +117,7 @@ public final class ClientLifecycleGameTest implements FabricClientGameTest
                     ship.putString("id", "lifecycle-same-id");
                     ship.putString("dimension", "minecraft:overworld");
                     ship.putLong("base", new BlockPos(-300, 100, -300).asLong());
-                    com.nullandkale.nullspace.testing.TestVessels.add(store, ship);
+                    TestVessels.add(store, ship);
                     store.document("lifecycle-marker", StringTag.valueOf("world-" + number));
                     var terminal = new BlockPos(310, 100, 310);
                     server.overworld().setBlock(terminal, ModBlocks.TERMINAL.defaultBlockState(), 18);
@@ -160,7 +166,7 @@ public final class ClientLifecycleGameTest implements FabricClientGameTest
                             second.close();
                         }
                         // RenderPearl may defer deletion until its queued command stream is drained.
-                        com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().submit();
+                        RenderSystem.getDevice().createCommandEncoder().submit();
                         for (var handle : handles)
                             check(!handle.live(), "Closing views must delete actual GL resources: " + handle);
                         check(ResourceGroup.liveEntries() == baseline && SpaceComputeRenderer.liveViews() == views, "Repeated allocations return ownership counters to baseline");
@@ -171,7 +177,7 @@ public final class ClientLifecycleGameTest implements FabricClientGameTest
             check(!ServerContext.isActive(previous.get()), "Closing the world removes its server context");
             try
             {
-                var saved = StoreSlots.load(previous.get().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("nullspace")).root();
+                var saved = StoreSlots.load(previous.get().getWorldPath(LevelResource.ROOT).resolve("nullspace")).root();
                 check(saved.getStringOr("lifecycle-marker", "").equals("world-" + number), "Server stop flushes pending metadata");
                 var map = saved.getCompoundOrEmpty("standaloneComputers");
                 boolean found = false;
@@ -183,9 +189,9 @@ public final class ClientLifecycleGameTest implements FabricClientGameTest
                 }
                 check(found, "Closing the world persists the live computer disk without an explicit test flush");
             }
-            catch (java.io.IOException failure)
+            catch (IOException failure)
             {
-                throw new java.io.UncheckedIOException(failure);
+                throw new UncheckedIOException(failure);
             }
         }
         ClientTestEvidence.passed(getClass());

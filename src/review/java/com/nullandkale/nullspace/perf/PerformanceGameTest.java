@@ -1,10 +1,15 @@
 package com.nullandkale.nullspace.perf;
 
+import com.nullandkale.nullspace.content.ModBlocks;
+import com.nullandkale.nullspace.core.operations.Operation;
 import com.nullandkale.nullspace.core.save.*;
 import com.nullandkale.nullspace.gameplay.ownership.*;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
+import com.nullandkale.nullspace.gameplay.station.StationBuilds;
 import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -12,12 +17,13 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 
 /** Opt-in only. Ordinary verification returns immediately without creating a fixture or changing pacing. */
 public final class PerformanceGameTest
 {
     @GameTest(maxTicks = 1000000)
-    public void run(GameTestHelper ctx) throws java.io.IOException
+    public void run(GameTestHelper ctx) throws IOException
     {
         String scenario = System.getProperty("nullspace.perf.scenario", "");
         if (scenario.isEmpty())
@@ -53,21 +59,21 @@ public final class PerformanceGameTest
         for (int i = 0; i < Math.min(8, mobileCount); i++)
         {
             var crew = ctx.makeMockServerPlayerInLevel();
-            crew.setItemSlot(EquipmentSlot.HEAD, new ItemStack(com.nullandkale.nullspace.content.ModBlocks.HELMET));
-            crew.setItemSlot(EquipmentSlot.CHEST, new ItemStack(com.nullandkale.nullspace.content.ModBlocks.CHEST));
-            crew.setItemSlot(EquipmentSlot.LEGS, new ItemStack(com.nullandkale.nullspace.content.ModBlocks.LEGS));
-            crew.setItemSlot(EquipmentSlot.FEET, new ItemStack(com.nullandkale.nullspace.content.ModBlocks.BOOTS));
+            crew.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModBlocks.HELMET));
+            crew.setItemSlot(EquipmentSlot.CHEST, new ItemStack(ModBlocks.CHEST));
+            crew.setItemSlot(EquipmentSlot.LEGS, new ItemStack(ModBlocks.LEGS));
+            crew.setItemSlot(EquipmentSlot.FEET, new ItemStack(ModBlocks.BOOTS));
             world.crew.add(crew);
         }
         world.builder = ctx.makeMockServerPlayerInLevel();
-        world.builder.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+        world.builder.setGameMode(GameType.CREATIVE);
         int[] built = {0}, launched = {0};
         boolean[] stations = {false}, started = {false};
         PerfBuilds[] builds = {null};
         String[] lastProgress = {""};
         // What the setup waits for before its next step: the operations a refused launch or crew parking named.
         @SuppressWarnings("unchecked")
-        java.util.List<com.nullandkale.nullspace.core.operations.Operation>[] waiting = new java.util.List[]{java.util.List.of()};
+        List<Operation>[] waiting = new List[]{List.of()};
         ctx.onEachTick(() ->
         {
             if (started[0])
@@ -81,7 +87,7 @@ public final class PerformanceGameTest
                     System.getLogger(PerformanceGameTest.class.getName()).log(System.Logger.Level.INFO, "Performance setup: " + progress);
                     lastProgress[0] = progress;
                 }
-                if (!waiting[0].stream().allMatch(com.nullandkale.nullspace.core.operations.Operation::finished))
+                if (!waiting[0].stream().allMatch(Operation::finished))
                     return;
                 if (built[0] < mobileCount)
                 {
@@ -117,7 +123,7 @@ public final class PerformanceGameTest
                 if (world.stations.stream().anyMatch(s -> !StationAccess.ready(s)))
                 {
                     // The stations build as operations: wait for those still running.
-                    waiting[0] = world.stations.stream().filter(s -> !StationAccess.ready(s)).flatMap(s -> com.nullandkale.nullspace.gameplay.station.StationBuilds.begin(server, s).stream()).toList();
+                    waiting[0] = world.stations.stream().filter(s -> !StationAccess.ready(s)).flatMap(s -> StationBuilds.begin(server, s).stream()).toList();
                     return;
                 }
                 if (builds[0] != null && !builds[0].prepare())
@@ -142,9 +148,9 @@ public final class PerformanceGameTest
                 }
                 begin(ctx, scenario, world, builds[0], output);
             }
-            catch (java.io.IOException error)
+            catch (IOException error)
             {
-                throw new java.io.UncheckedIOException(error);
+                throw new UncheckedIOException(error);
             }
         });
     }

@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.model.computer;
 
+import com.nullandkale.nullspace.ui.terminal.TerminalBuffer;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,7 +33,7 @@ class NanoEditorTest
 
     private static boolean screenShows(VirtualComputer c, String text)
     {
-        for (int row = 0; row < com.nullandkale.nullspace.ui.terminal.TerminalBuffer.ROWS; row++)
+        for (int row = 0; row < TerminalBuffer.ROWS; row++)
             if (c.display.row(row).contains(text))
                 return true;
         return false;

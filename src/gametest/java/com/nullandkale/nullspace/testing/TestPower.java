@@ -1,5 +1,7 @@
 package com.nullandkale.nullspace.testing;
 
+import java.util.List;
+
 import net.minecraft.nbt.CompoundTag;
 
 /**
@@ -33,7 +35,7 @@ public final class TestPower
             batteries.get(i).putInt("energy", held[i]);
     }
 
-    private static java.util.List<CompoundTag> batteries(CompoundTag system)
+    private static List<CompoundTag> batteries(CompoundTag system)
     {
         return system.getListOrEmpty("devices").stream().map(t -> (CompoundTag) t).filter(d -> d.getStringOr("type", "").equals("nullspace:battery")).toList();
     }

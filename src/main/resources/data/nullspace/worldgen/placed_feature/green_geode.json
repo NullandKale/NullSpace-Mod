@@ -3,7 +3,7 @@
   "placement": [
     {
       "type": "nullspace:score_rarity",
-      "per": 96
+      "per": 192
     },
     {
       "type": "minecraft:in_square"

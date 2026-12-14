@@ -28,7 +28,7 @@ A piece ([`catalog/station_pieces.json`](../../src/main/resources/data/nullspace
 
 A piece can be turned in quarter turns, which turns its doorway sides with it (`Room.turn`). A dome is always roofed in glass, with mostly solid walls in its few-windows form and glass all round in its many-windows form.
 
-Pieces come from the same generator as ships, so they follow the same [ship generator](ship-generator.md#stations) rules: bright, one task per room, mirrored shell, walkable and with no hidden air. Each tile is **two stories** over a solid base. Each story is six blocks tall with a slab between them, and a flight of stairs runs along the south and north walls. Each side of a tile has two doorway slots per story.
+Pieces come from the same generator as ships, so they follow the same [ship generator](ship-generator.md#station-tiles-the-grid-machinery) rules: bright, one task per room, mirrored shell, walkable and with no hidden air. Each tile is **two stories** over a solid base. Each story is six blocks tall with a slab between them, and a flight of stairs runs along the south and north walls. Each side of a tile has two doorway slots per story.
 
 ## Joining pieces
 
@@ -80,8 +80,8 @@ Placement is queued as a replayable list of blocks and placed in bounded work pe
 
 - Rotated or vertical kit placement beyond quarter turns of a tile.
 - Utility sharing between docked vessels.
-- Full manufacturer-specific harbors: piers, rings and docking arms for a Rivet Exchange, Halcyon Observatory and Bastion Watchpost (see [procedural ships](procedural-ships.md)).
+- Full manufacturer-specific harbors: piers, rings and docking arms for a Rivet Exchange, Halcyon Observatory and Bastion Watchpost (see [procedural ships](ship-generator.md)).
 
 ## Where this is tested
 
-[`StationLayoutTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/stations/StationLayoutTest.java) (unit) checks the loop limit, validation, placement by doorway and the presets. [`StationGeneratorTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/shipgen/StationGeneratorTest.java) and [`RoomKitTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/shipgen/RoomKitTest.java) check each piece against the generator rules. [`StationPiecesGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/stations/StationPiecesGameTest.java) checks every piece against its catalog entry, that unused doorways are closed wall, and that a joined group of tiles is sealed from space. The station native and graphical tests cover building, expansion, regeneration and docking.
+[`StationLayoutTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/stations/StationLayoutTest.java) (unit) checks the loop limit, validation, placement by doorway and the presets. [`StationGeneratorTest`](../../src/test/java/com/nullandkale/nullspace/worldgen/shipgen/StationGeneratorTest.java) checks each piece against the generator rules. [`StationPiecesGameTest`](../../src/gametest/java/com/nullandkale/nullspace/worldgen/stations/StationPiecesGameTest.java) checks every piece against its catalog entry, that unused doorways are closed wall, and that a joined group of tiles is sealed from space. The station native and graphical tests cover building, expansion, regeneration and docking.

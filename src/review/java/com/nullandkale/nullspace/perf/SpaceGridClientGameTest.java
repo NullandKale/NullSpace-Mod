@@ -6,10 +6,16 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.entity.FakePlayer;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.GameType;
 
 /**
@@ -40,7 +46,7 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
                     // Random catalog designs, a new set each run; -Dnullspace.video.seed=<n> repeats one.
                     long seed = Long.getLong("nullspace.video.seed", System.nanoTime());
                     System.out.println("SPACEGRID design seed " + seed);
-                    perf.designs = new java.util.Random(seed);
+                    perf.designs = new Random(seed);
                     perf.beacons = true;
                     perf.requestedCount = COLUMNS * ROWS + 1;
                     // Every ship on the same planet, so all of them launch into the one orbit the camera is in.
@@ -52,9 +58,9 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
                     }
                     return perf;
                 }
-                catch (java.io.IOException error)
+                catch (IOException error)
                 {
-                    throw new java.io.UncheckedIOException(error);
+                    throw new UncheckedIOException(error);
                 }
             });
             // The observer ship carries the real player into space.
@@ -73,7 +79,7 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
                 });
                 p.setGameMode(GameType.SPECTATOR);
                 // Above and behind the ship, looking along the grid, close enough that every ship is well framed against open stars.
-                p.teleportTo(server.getLevel(TravelService.SPACE), base.getX() + 16.5, base.getY() + 30, base.getZ() + 36, java.util.Set.of(), 180, 12, true);
+                p.teleportTo(server.getLevel(TravelService.SPACE), base.getX() + 16.5, base.getY() + 30, base.getZ() + 36, Set.of(), 180, 12, true);
             });
             ClientWaits.teleported(world);
             // A wider view, so the whole grid fits close in.
@@ -120,7 +126,7 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
     }
 
     /** One real launch or landing. A launch that needs its areas loaded first is tried again once they have. */
-    private static void move(ClientGameTestContext context, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext world, PerfWorld fixture, int index)
+    private static void move(ClientGameTestContext context, TestSingleplayerContext world, PerfWorld fixture, int index)
     {
         // Tried again each time the operations a refusal named have finished: each refusal that names some is progress, one that names none fails.
         while (true)
@@ -140,7 +146,7 @@ public final class SpaceGridClientGameTest implements FabricClientGameTest
                 throw new AssertionError("Ship " + index + " could not move: " + problem);
             // The move waits for what it needs (its areas loading) and is tried again once that is done.
             for (var operation : needed)
-                ClientWaits.operation(world.getServer(), server -> java.util.Optional.of(operation));
+                ClientWaits.operation(world.getServer(), server -> Optional.of(operation));
         }
     }
 

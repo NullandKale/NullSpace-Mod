@@ -2,7 +2,6 @@ package com.nullandkale.nullspace.gameplay.ship;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.machine.MachineBlockEntity;
-import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.dev.SphereLab;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.ship.structure.ShipDoors;
@@ -12,7 +11,13 @@ import com.nullandkale.nullspace.gameplay.systems.ShipAir;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.systems.SystemsConsole;
 import com.nullandkale.nullspace.gameplay.systems.SystemsUpgrade;
+import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPads;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
+import com.nullandkale.nullspace.testing.TestWaits;
 
+import java.io.IOException;
 import java.util.*;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -28,9 +33,9 @@ public final class PlaytestThreeGameTest
     public void travelKeepsInteriorDoorsOpenWhileExteriorSealsRemainRequired(GameTestHelper ctx) throws Exception
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 80);
-        var helm = com.nullandkale.nullspace.testing.ShipTestFixture.build(level, base);
-        com.nullandkale.nullspace.testing.TestPads.register(level, base.offset(-1, 1, 3), new com.nullandkale.nullspace.gameplay.pads.PadScanner.Pad(base.getX(), base.getX() + 7, base.getY(), base.getZ(), base.getZ() + 7), "Interior doors " + UUID.randomUUID().toString().substring(0, 8), false);
+        var base = TestPlaces.ground(ctx, 80);
+        var helm = ShipTestFixture.build(level, base);
+        TestPads.fixture(level, base, "Interior doors " + UUID.randomUUID().toString().substring(0, 8), false);
         for (var at : BlockPos.betweenClosed(base.offset(1, 3, 4), base.offset(5, 5, 4)))
             level.setBlock(at, Blocks.STONE.defaultBlockState(), 18);
         var inner = base.offset(3, 3, 4);
@@ -56,15 +61,15 @@ public final class PlaytestThreeGameTest
         }
         ctx.assertTrue(unsafe, "An open exterior exit still makes travel unsafe");
         ShipDoors.setOpen(level, exterior, false);
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+        TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
     @GameTest(maxTicks = 200)
-    public void doorwaysBreatheTheRoomEngageClosesDoorsAndFuelDrawsEvenly(GameTestHelper ctx) throws java.io.IOException
+    public void doorwaysBreatheTheRoomEngageClosesDoorsAndFuelDrawsEvenly(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         String name = "Playtest " + UUID.randomUUID().toString().substring(0, 8);
         SphereLab.buildPad(level, base, name);
         SphereLab.buildShip(level, base);
@@ -81,7 +86,7 @@ public final class PlaytestThreeGameTest
         SystemsUpgrade.upgrade(level, ship);
         // The air settles over the systems' steps: step until some interior door has aired rooms on both sides, each step adding air.
         var doors = ShipSystems.connected(level, ship).stream().filter(p -> level.getBlockState(p).getBlock() instanceof DoorBlock && level.getBlockState(p).getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
-        com.nullandkale.nullspace.testing.TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(level, ship), () -> doors.stream().anyMatch(door ->
+        TestWaits.stepUntil(ctx, () -> ShipSystems.stepNow(level, ship), () -> doors.stream().anyMatch(door ->
         {
             var facing = level.getBlockState(door).getValue(DoorBlock.FACING);
             return ShipAir.oxygen(level, ship, door.relative(facing)) > 0 && ShipAir.oxygen(level, ship, door.relative(facing.getOpposite())) > 0;
@@ -144,15 +149,15 @@ public final class PlaytestThreeGameTest
         var stuck = SystemsConsole.closeDoorsNow(level, ship);
         ctx.assertTrue(stuck.size() == 1 && stuck.getFirst().equals(held), "A door held open by redstone is reported: " + stuck);
         level.setBlock(power, Blocks.AIR.defaultBlockState(), 3);
-        com.nullandkale.nullspace.testing.TestVessels.remove(level.getServer(), ship);
+        TestVessels.remove(level.getServer(), ship);
         ctx.succeed();
     }
 
     @GameTest(maxTicks = 100)
-    public void snowOnTheHullAndPadDoesNotBlockLaunchAndIsLeftBehind(GameTestHelper ctx) throws java.io.IOException
+    public void snowOnTheHullAndPadDoesNotBlockLaunchAndIsLeftBehind(GameTestHelper ctx) throws IOException
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         SphereLab.buildPad(level, base, "Snow " + UUID.randomUUID().toString().substring(0, 8));
         SphereLab.buildShip(level, base);
         var helm = SphereLab.controller(base);

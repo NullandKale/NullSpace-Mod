@@ -2,13 +2,19 @@ package com.nullandkale.nullspace.gameplay.habs;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.OperationKind;
+import com.nullandkale.nullspace.core.operations.Operations;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
+import com.nullandkale.nullspace.core.systems.ServerSystems;
 import com.nullandkale.nullspace.gameplay.navigation.PlanetSurfaces;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullEntities;
 import com.nullandkale.nullspace.gameplay.ship.structure.HullScan;
 import com.nullandkale.nullspace.gameplay.shipyard.RoomEntities;
 import com.nullandkale.nullspace.gameplay.systems.SealScan;
+import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
 import com.nullandkale.nullspace.worldgen.stations.HabStructure;
@@ -17,6 +23,7 @@ import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import net.minecraft.core.*;
@@ -25,8 +32,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -46,7 +56,7 @@ public final class NaturalHabs
     private static final long SCAN_NANOS = 5_000_000L;
     private static final TicketType TICKET = Registry.register(BuiltInRegistries.TICKET_TYPE, Identifier.parse("nullspace:hab_generation"), new TicketType(1200, TicketType.FLAG_LOADING));
     private static final ThreadLocal<Boolean> PLACING = ThreadLocal.withInitial(() -> false);
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<State> KEY = com.nullandkale.nullspace.core.systems.ServerSystems.register(com.nullandkale.nullspace.core.systems.ServerSystem.holding("natural-habs", server -> new State())).workers(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), Thread.MIN_PRIORITY, com.nullandkale.nullspace.core.systems.ServerSystem.Shutdown.CANCEL);
+    private static final ServerSystem<State> KEY = ServerSystems.register(ServerSystem.holding("natural-habs", server -> new State())).workers(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), Thread.MIN_PRIORITY, ServerSystem.Shutdown.CANCEL);
 
     private static final class State
     {
@@ -193,7 +203,7 @@ public final class NaturalHabs
     public static void initialize()
     {
         KEY.ticking(ServerContext.Phase.TERRAIN, NaturalHabs::tick).every(20);
-        com.nullandkale.nullspace.core.operations.Operations.register(HAB);
+        Operations.register(HAB);
         KEY.onStopping(server ->
         {
             var runtime = KEY.existing(server);
@@ -218,10 +228,10 @@ public final class NaturalHabs
      * hab at a time. Done when it is built; failed if its site was skipped. A build that throws is retried after a minute from its saved construction. Its
      * subject is the hab's key.
      */
-    public static final com.nullandkale.nullspace.core.operations.OperationKind<String> HAB = new com.nullandkale.nullspace.core.operations.OperationKind<>("hab-build", com.nullandkale.nullspace.core.ServerContext.Phase.TERRAIN, 1)
+    public static final OperationKind<String> HAB = new OperationKind<>("hab-build", ServerContext.Phase.TERRAIN, 1)
     {
         @Override
-        protected Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String key)
+        protected Step step(MinecraftServer server, Operation operation, String key)
         {
             return NaturalHabs.step(server, operation, key);
         }
@@ -240,14 +250,14 @@ public final class NaturalHabs
     }
 
     /** The build of a hab, started now or the one already running; none for a hab that is built, skipped or unknown. */
-    public static java.util.Optional<com.nullandkale.nullspace.core.operations.Operation> begin(MinecraftServer server, String key)
+    public static Optional<Operation> begin(MinecraftServer server, String key)
     {
         if (!unbuilt(records(server).getCompoundOrEmpty(key)))
-            return java.util.Optional.empty();
-        return java.util.Optional.of(com.nullandkale.nullspace.core.operations.Operations.start(server, HAB, key, key));
+            return Optional.empty();
+        return Optional.of(Operations.start(server, HAB, key, key));
     }
 
-    private static com.nullandkale.nullspace.core.operations.OperationKind.Step finished(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String key)
+    private static OperationKind.Step finished(MinecraftServer server, Operation operation, String key)
     {
         var runtime = state(server);
         if (runtime.active != null && runtime.active.key.equals(key))
@@ -260,10 +270,10 @@ public final class NaturalHabs
             operation.done("built");
         else
             operation.failed(end.isEmpty() ? "the hab's record is gone" : "the hab was " + end);
-        return com.nullandkale.nullspace.core.operations.OperationKind.Step.FINISHED;
+        return OperationKind.Step.FINISHED;
     }
 
-    private static com.nullandkale.nullspace.core.operations.OperationKind.Step step(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, String key)
+    private static OperationKind.Step step(MinecraftServer server, Operation operation, String key)
     {
         var runtime = state(server);
         var record = records(server).getCompoundOrEmpty(key);
@@ -272,12 +282,12 @@ public final class NaturalHabs
         if (server.getTickCount() < runtime.retry)
         {
             operation.waiting("a failed build, retried after a minute");
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+            return OperationKind.Step.WAITING;
         }
         if (runtime.active != null && !runtime.active.key.equals(key))
         {
             operation.waiting("another hab being built");
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+            return OperationKind.Step.WAITING;
         }
         try
         {
@@ -302,12 +312,12 @@ public final class NaturalHabs
             }
             runtime.retry = server.getTickCount() + 1200;
             operation.waiting("a failed build, retried after a minute");
-            return com.nullandkale.nullspace.core.operations.OperationKind.Step.WAITING;
+            return OperationKind.Step.WAITING;
         }
         if (!unbuilt(records(server).getCompoundOrEmpty(key)))
             return finished(server, operation, key);
         operation.running(record.getStringOr("state", ""));
-        return com.nullandkale.nullspace.core.operations.OperationKind.Step.PROGRESSED;
+        return OperationKind.Step.PROGRESSED;
     }
 
     private static final class Active
@@ -463,7 +473,7 @@ public final class NaturalHabs
             // A site that gets only its pad keeps the place the hab's blocks gave the pad and sets nothing else.
             if (padOnly)
                 all.clear();
-            HabPads.blocks(pad, (px, pz) -> height(px, pz, Heightmap.Types.OCEAN_FLOOR_WG), all);
+            HabPads.blocks(pad, (px, pz) -> height(px, pz, Heightmap.Types.OCEAN_FLOOR_WG), all, padOnly);
             var min = corner(all, true);
             var max = corner(all, false);
             if (min.getY() < level.getMinY() || max.getY() > level.getMaxY() || !level.getWorldBorder().isWithinBounds(min) || !level.getWorldBorder().isWithinBounds(max))
@@ -574,7 +584,7 @@ public final class NaturalHabs
                     if (chunk.getInhabitedTime() > 0)
                         return skip("Terrain became inhabited before construction");
                 }
-                if (com.nullandkale.nullspace.gameplay.travel.TransferLocks.areaBusy(level, bounds))
+                if (TransferLocks.areaBusy(level, bounds))
                     return skip("Another construction or transfer reserves this site");
                 String emerges = padOnly ? null : cover(0, true);
                 if (emerges != null)
@@ -597,6 +607,7 @@ public final class NaturalHabs
             int next = record().getIntOr("next", 0);
             if (next >= chunks.size() && padOnly)
             {
+                HabPads.stockKit(level, pad.kitBeside(), record());
                 HabPads.register(level, record(), pad);
                 record().putString("state", "built");
                 WorldStore.get(server).requestSave();
@@ -664,12 +675,12 @@ public final class NaturalHabs
                         ground = height(top.getX(), top.getZ(), Heightmap.Types.OCEAN_FLOOR_WG);
                     if (enforce && top.getY() - ground > MAX_TERRAIN_FILL)
                         return "The underground rooms would emerge through the terrain at " + top + " above " + ground;
-                    if (level.getBlockState(top.above()).getBlock() instanceof net.minecraft.world.level.block.FallingBlock)
+                    if (level.getBlockState(top.above()).getBlock() instanceof FallingBlock)
                         piece.getValue().putIfAbsent(top.above(), Blocks.STONE.defaultBlockState());
                     if (top.getY() < ground)
                         continue;
                     var cover = level.getBlockState(new BlockPos(top.getX(), ground, top.getZ()));
-                    if (partial && placed(piece.getValue(), new BlockPos(top.getX(), ground, top.getZ())) || cover.isAir() || cover.hasBlockEntity() || !cover.getFluidState().isEmpty() || cover.getBlock() instanceof net.minecraft.world.level.block.FallingBlock || cover.is(net.minecraft.tags.BlockTags.LEAVES))
+                    if (partial && placed(piece.getValue(), new BlockPos(top.getX(), ground, top.getZ())) || cover.isAir() || cover.hasBlockEntity() || !cover.getFluidState().isEmpty() || cover.getBlock() instanceof FallingBlock || cover.is(BlockTags.LEAVES))
                         cover = Blocks.STONE.defaultBlockState();
                     // Shallow terrain cover hides roofs on gentle slopes; there is no whole-site platform.
                     for (int y = ground; y <= top.getY(); y++)
@@ -750,6 +761,8 @@ public final class NaturalHabs
                     placing(() ->
                     {
                         HabDepth.stock(level, origin, build.hab(), build.plan().points(), spec.seed(), "Hab supplies");
+                        for (var kit : build.plan().points(HabPads.KIT_POINT))
+                            HabPads.stockKit(level, origin.offset(kit.pos()), record());
                         HabDoors.link(level, origin, build);
                         return null;
                     });
@@ -797,7 +810,7 @@ public final class NaturalHabs
         }
 
         /** Gives each entity its next id, in the order the hab makes them: the same ids on every run, whichever tick makes them. */
-        java.util.function.Consumer<net.minecraft.world.entity.Entity> identity()
+        Consumer<Entity> identity()
         {
             return entity -> entity.setUUID(finishIds.get(finishIndex[0]++));
         }

@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.gameplay.navigation;
 
+import com.nullandkale.nullspace.core.operations.NotReady;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
@@ -7,6 +8,8 @@ import com.nullandkale.nullspace.model.flight.FlightDynamics;
 import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.testing.TestZones;
 import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
@@ -18,6 +21,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.*;
+import net.minecraft.world.phys.Vec3;
 
 public final class NavigationGameTest
 {
@@ -34,8 +38,8 @@ public final class NavigationGameTest
         var first = Jumps.arrivalOrigin(server, own);
         var neighbor = own.copy();
         neighbor.putString("id", UUID.randomUUID().toString());
-        com.nullandkale.nullspace.testing.TestPlaces.sceneAt(neighbor, new net.minecraft.world.phys.Vec3(first.x, first.y, first.z));
-        com.nullandkale.nullspace.testing.TestVessels.add(store, neighbor);
+        TestPlaces.sceneAt(neighbor, new Vec3(first.x, first.y, first.z));
+        TestVessels.add(store, neighbor);
         try
         {
             var second = Jumps.arrivalOrigin(server, own);
@@ -46,7 +50,7 @@ public final class NavigationGameTest
         }
         finally
         {
-            com.nullandkale.nullspace.testing.TestVessels.remove(store, neighbor);
+            TestVessels.remove(store, neighbor);
         }
         ctx.succeed();
     }
@@ -56,7 +60,7 @@ public final class NavigationGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var anchor = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 96);
+        var anchor = TestPlaces.ground(ctx, 96);
         var base = new BlockPos(anchor.getX(), 96, anchor.getZ());
         var helm = ShipTestFixture.build(level, base);
         var ship = new CompoundTag();
@@ -64,8 +68,8 @@ public final class NavigationGameTest
         ship.putString("dimension", TravelService.SPACE.identifier().toString());
         ship.putLong("base", base.above().asLong());
         ship.putLong("controller", helm.asLong());
-        com.nullandkale.nullspace.testing.TestPlaces.scene(ctx, ship, -2500, 0, -2500);
-        com.nullandkale.nullspace.testing.TestVessels.add(server, ship);
+        TestPlaces.scene(ctx, ship, -2500, 0, -2500);
+        TestVessels.add(server, ship);
         var p = ctx.makeMockServerPlayerInLevel();
         p.teleportTo(level, base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5, Set.of(), 0, 0, true);
         var stranger = ctx.makeMockServerPlayerInLevel();
@@ -76,7 +80,7 @@ public final class NavigationGameTest
         {
             NavigationService.open(stranger, helm, true);
         }
-        catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+        catch (NotReady loading)
         {
             throw loading;
         }
@@ -105,7 +109,7 @@ public final class NavigationGameTest
                 NavigationService.closeShip(server, ship.getStringOr("id", ""));
                 server.getPlayerList().remove(p);
                 server.getPlayerList().remove(stranger);
-                com.nullandkale.nullspace.testing.TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
+                TestVessels.removeIf(server, t -> ((CompoundTag) t).getStringOr("id", "").equals(ship.getStringOr("id", "")));
             }
         });
     }
@@ -134,7 +138,7 @@ public final class NavigationGameTest
     public void navigationSessionsRejectForgedRoutesAndCrossControllerActions(GameTestHelper ctx)
     {
         var level = ctx.getLevel();
-        var base = com.nullandkale.nullspace.testing.TestPlaces.ground(ctx, 64);
+        var base = TestPlaces.ground(ctx, 64);
         var helm = ShipTestFixture.build(level, base);
         var p = ctx.makeMockServerPlayerInLevel();
         p.teleportTo(base.getX() + 4.5, base.getY() + 3, base.getZ() + 3.5);
@@ -147,7 +151,7 @@ public final class NavigationGameTest
             {
                 ComputerTerminal.authorize(p, request);
             }
-            catch (com.nullandkale.nullspace.core.operations.NotReady loading)
+            catch (NotReady loading)
             {
                 throw loading;
             }

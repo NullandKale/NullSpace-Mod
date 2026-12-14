@@ -1,5 +1,8 @@
 package com.nullandkale.nullspace.worldgen;
 
+import com.nullandkale.nullspace.NullSpace;
+import com.nullandkale.nullspace.content.AlienPlants;
+
 import java.util.List;
 import java.util.Map;
 
@@ -10,6 +13,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -51,7 +55,7 @@ public final class PlanetTypesGameTest
                     for (int y = level.getMinY(); y <= top; y++)
                     {
                         var state = level.getBlockState(new BlockPos(x, y, z));
-                        if (state.getBlock() instanceof com.nullandkale.nullspace.content.AlienPlants.Alien)
+                        if (state.getBlock() instanceof AlienPlants.Alien)
                             alien++;
                         else if (plant(state))
                             plants++;
@@ -66,7 +70,7 @@ public final class PlanetTypesGameTest
                 ctx.assertTrue(plants == 0 && alien > 0, type + " has no air and grows none of vanilla's plants, only its own alien plants: " + report);
             ctx.assertTrue(signature > 0, type + " has its signature ores: " + report);
         }
-        com.nullandkale.nullspace.NullSpace.LOGGER.info("Planet types: {}", report);
+        NullSpace.LOGGER.info("Planet types: {}", report);
         ctx.succeed();
     }
 
@@ -89,7 +93,7 @@ public final class PlanetTypesGameTest
             var feature = level.registryAccess().lookupOrThrow(Registries.FEATURE).getValue(Identifier.parse("nullspace:signature/" + family.getKey()));
             ctx.assertTrue(feature != null, "Registered signature feature: " + family.getKey());
             for (int seed = 0; seed < 8; seed++)
-                feature.place(level, level.getChunkSource().getGenerator(), net.minecraft.util.RandomSource.create(8319 + seed), center);
+                feature.place(level, level.getChunkSource().getGenerator(), RandomSource.create(8319 + seed), center);
             long ores = BlockPos.betweenClosedStream(min, max).filter(at -> family.getValue().contains(level.getBlockState(at).getBlock())).count();
             ctx.assertTrue(ores > 0, "The " + family.getKey() + " feature actually places its own ore, not another family's");
         }

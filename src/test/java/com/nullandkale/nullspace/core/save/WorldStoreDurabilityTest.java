@@ -2,13 +2,18 @@ package com.nullandkale.nullspace.core.save;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
 import net.minecraft.nbt.*;
 
+import com.sun.nio.file.ExtendedOpenOption;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -147,14 +152,14 @@ class WorldStoreDurabilityTest
     // --- AtomicFiles ---------------------------------------------------------------------------
 
     @Test
-    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    @EnabledOnOs(OS.WINDOWS)
     void aHolderWithoutDeleteSharingFailsTheMoveAtOnceNamingTheFileWithBothCopiesIntact() throws Exception
     {
         var temp = directory.resolve("blocked.tmp");
         var destination = directory.resolve("blocked");
         Files.writeString(destination, "old");
         Files.writeString(temp, "new");
-        try (var locked = java.nio.channels.FileChannel.open(destination, StandardOpenOption.READ, com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE))
+        try (var locked = FileChannel.open(destination, StandardOpenOption.READ, ExtendedOpenOption.NOSHARE_DELETE))
         {
             var failure = assertThrows(AccessDeniedException.class, () -> AtomicFiles.promote(temp, destination));
             assertEquals(destination.toString(), failure.getFile());
@@ -172,12 +177,12 @@ class WorldStoreDurabilityTest
         Files.writeString(destination, "old");
         Files.writeString(temp, "new");
         // Java opens files with delete sharing, as the scripts' readers do.
-        try (var reader = java.nio.channels.FileChannel.open(destination, StandardOpenOption.READ))
+        try (var reader = FileChannel.open(destination, StandardOpenOption.READ))
         {
             AtomicFiles.promote(temp, destination);
-            var buffer = java.nio.ByteBuffer.allocate(16);
+            var buffer = ByteBuffer.allocate(16);
             reader.read(buffer);
-            assertEquals("old", new String(buffer.array(), 0, buffer.position(), java.nio.charset.StandardCharsets.UTF_8), "The open reader keeps the file it opened");
+            assertEquals("old", new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8), "The open reader keeps the file it opened");
         }
         assertEquals("new", Files.readString(destination));
         assertFalse(Files.exists(temp));

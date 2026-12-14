@@ -1,9 +1,13 @@
 package com.nullandkale.nullspace.gameplay.shipyard;
 
 import com.nullandkale.nullspace.content.ModBlocks;
-import com.nullandkale.nullspace.worldgen.piece.Piece;
+import com.nullandkale.nullspace.gameplay.farms.FarmBlocks;
+import com.nullandkale.nullspace.gameplay.habs.HabLogs;
+import com.nullandkale.nullspace.gameplay.rocks.DroneBayBlockEntity;
+import com.nullandkale.nullspace.worldgen.blueprint.NamedPoint;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,14 +28,14 @@ import net.minecraft.world.item.ItemStack;
 public final class RoomEntities
 {
     /** Spawns every point's entity relative to {@code origin}; returns how many were placed. */
-    public static int spawn(ServerLevel level, BlockPos origin, List<Piece.Point> points)
+    public static int spawn(ServerLevel level, BlockPos origin, List<NamedPoint> points)
     {
         return spawn(level, origin, points, entity ->
         {});
     }
 
     /** Assigns recovery identities before the entities become visible to the world. */
-    public static int spawn(ServerLevel level, BlockPos origin, List<Piece.Point> points, java.util.function.Consumer<Entity> prepare)
+    public static int spawn(ServerLevel level, BlockPos origin, List<NamedPoint> points, Consumer<Entity> prepare)
     {
         int placed = 0;
         for (var point : points)
@@ -44,7 +48,7 @@ public final class RoomEntities
                 case "stand" -> stand(level, at, arguments, prepare);
                 case "painting" -> painting(level, at, arguments, prepare);
                 case "animal" -> animal(level, at, arguments[0], prepare);
-                case "log" -> com.nullandkale.nullspace.gameplay.habs.HabLogs.place(level, at, point.argument());
+                case "log" -> HabLogs.place(level, at, point.argument());
                 case "stock" -> TestbedStock.fill(level, at, point.argument());
                 case "drones" -> drones(level, at, Integer.parseInt(arguments[0]));
                 default -> false;
@@ -58,14 +62,14 @@ public final class RoomEntities
     /** Puts {@code count} drones in the slot of the Drone Bay at {@code at} (a mining bay's); false when there is no bay there. */
     private static boolean drones(ServerLevel level, BlockPos at, int count)
     {
-        if (!(level.getBlockEntity(at) instanceof com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity scoop))
+        if (!(level.getBlockEntity(at) instanceof DroneBayBlockEntity scoop))
             return false;
-        scoop.setItem(0, new ItemStack(com.nullandkale.nullspace.gameplay.farms.FarmBlocks.DRONE_ITEM, Math.min(count, com.nullandkale.nullspace.gameplay.rocks.CargoScoopBlockEntity.DRONES)));
+        scoop.setItem(0, new ItemStack(FarmBlocks.DRONE_ITEM, Math.min(count, DroneBayBlockEntity.DRONES)));
         scoop.setChanged();
         return true;
     }
 
-    private static boolean frame(ServerLevel level, BlockPos at, String[] arguments, java.util.function.Consumer<Entity> prepare)
+    private static boolean frame(ServerLevel level, BlockPos at, String[] arguments, Consumer<Entity> prepare)
     {
         var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(arguments[0]));
         var facing = Direction.byName(arguments[1]);
@@ -77,7 +81,7 @@ public final class RoomEntities
         return level.addFreshEntity(frame);
     }
 
-    private static boolean stand(ServerLevel level, BlockPos at, String[] arguments, java.util.function.Consumer<Entity> prepare)
+    private static boolean stand(ServerLevel level, BlockPos at, String[] arguments, Consumer<Entity> prepare)
     {
         var facing = Direction.byName(arguments[0]);
         var stand = EntityTypes.ARMOR_STAND.create(level, EntitySpawnReason.STRUCTURE);
@@ -98,7 +102,7 @@ public final class RoomEntities
     }
 
     /** A painting of the requested size on the wall behind {@code at}; tries the neighbouring cells if the first anchor does not hold. */
-    private static boolean painting(ServerLevel level, BlockPos at, String[] arguments, java.util.function.Consumer<Entity> prepare)
+    private static boolean painting(ServerLevel level, BlockPos at, String[] arguments, Consumer<Entity> prepare)
     {
         var facing = Direction.byName(arguments[0]);
         if (facing == null)
@@ -120,7 +124,7 @@ public final class RoomEntities
         return false;
     }
 
-    private static boolean animal(ServerLevel level, BlockPos at, String kind, java.util.function.Consumer<Entity> prepare)
+    private static boolean animal(ServerLevel level, BlockPos at, String kind, Consumer<Entity> prepare)
     {
         EntityType<? extends Mob> type = switch (kind)
         {

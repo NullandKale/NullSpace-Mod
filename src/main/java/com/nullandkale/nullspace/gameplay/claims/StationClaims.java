@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.claims;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.station.StationAccess;
 import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
+import com.nullandkale.nullspace.gameplay.travel.RecordJournal;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.warpcore.WarpCores;
 import com.nullandkale.nullspace.model.power.PowerBus;
@@ -76,7 +77,7 @@ public final class StationClaims
         var level = WorldStore.level(server, s.getStringOr("dimension", ""));
         var heart = core(level, s);
         var crew = Crews.ensure(server, p);
-        int doors = com.nullandkale.nullspace.gameplay.travel.RecordJournal.run(server, "claim-station", () ->
+        int doors = RecordJournal.run(server, "claim-station", () ->
         {
             hold(server, s, p, heart);
             int unlocked = SiteDefences.standDown(level, s);

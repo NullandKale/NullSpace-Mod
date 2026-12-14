@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.worldgen.encounters;
 
 import com.nullandkale.nullspace.content.ModBlocks;
 import com.nullandkale.nullspace.content.entity.RepairBot;
+import com.nullandkale.nullspace.content.entity.SuitedCrew;
 import com.nullandkale.nullspace.core.save.WorldStore;
 import com.nullandkale.nullspace.gameplay.navigation.Jumps;
 import com.nullandkale.nullspace.gameplay.navigation.StarSystems;
@@ -10,16 +11,21 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.TestPlaces;
+import com.nullandkale.nullspace.testing.TestVessels;
 
 import java.util.*;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Visual review: the repair bot, the five suited crew types and both space suits side by side, then the view
@@ -58,7 +64,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 var lineup = new ArrayList<Mob>();
                 lineup.add(SiteThreats.REPAIR_BOT.create(level, EntitySpawnReason.COMMAND));
                 // The suited crews, our own mob types, each dressed as it spawns.
-                for (var type : java.util.List.of(com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE, com.nullandkale.nullspace.content.entity.SuitedCrew.ZOMBIE_VILLAGER, com.nullandkale.nullspace.content.entity.SuitedCrew.SKELETON, com.nullandkale.nullspace.content.entity.SuitedCrew.STRAY, com.nullandkale.nullspace.content.entity.SuitedCrew.WITHER_SKELETON))
+                for (var type : List.of(SuitedCrew.ZOMBIE, SuitedCrew.ZOMBIE_VILLAGER, SuitedCrew.SKELETON, SuitedCrew.STRAY, SuitedCrew.WITHER_SKELETON))
                     lineup.add(SiteThreats.crew(level, type));
                 double x = floor.getX() - 2.5;
                 for (var mob : lineup)
@@ -117,7 +123,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                     // Where a ship actually arrives in this zone, level and facing the scene.
                     ship.putDouble("arrivalAltitude", 0);
                     var arrival = Jumps.arrivalOrigin(server, ship);
-                    com.nullandkale.nullspace.testing.TestPlaces.sceneAt(ship, new net.minecraft.world.phys.Vec3(arrival.x, arrival.y, arrival.z));
+                    TestPlaces.sceneAt(ship, new Vec3(arrival.x, arrival.y, arrival.z));
                     ship.putDouble("simYaw", 0);
                     ship.putDouble("simPitch", 0);
                     ship.putDouble("simRoll", 0);
@@ -125,12 +131,12 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                     var top = WorldStore.bounds(ship).max();
                     var p = world.getConnection().getServerPlayer();
                     // Crew of the parked ship, so standing outside its hull stays tethered.
-                    var member = new net.minecraft.nbt.CompoundTag();
+                    var member = new CompoundTag();
                     member.putString("id", p.getUUID().toString());
                     ship.getListOrEmpty("crew").add(member);
                     if (!ship.contains("crew"))
                     {
-                        var crew = new net.minecraft.nbt.ListTag();
+                        var crew = new ListTag();
                         crew.add(member);
                         ship.put("crew", crew);
                     }
@@ -159,7 +165,7 @@ public final class DerelictThreatsClientGameTest implements FabricClientGameTest
                 {
                     var ship = WorldStore.get(server).repository().find(id[0]);
                     if (ship != null)
-                        com.nullandkale.nullspace.testing.TestVessels.remove(server, ship);
+                        TestVessels.remove(server, ship);
                 });
             }
             ClientTestEvidence.passed(getClass());

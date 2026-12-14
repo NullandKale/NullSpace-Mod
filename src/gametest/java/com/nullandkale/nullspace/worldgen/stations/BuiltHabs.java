@@ -2,7 +2,7 @@ package com.nullandkale.nullspace.worldgen.stations;
 
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -14,7 +14,7 @@ public final class BuiltHabs
     {}
 
     /** The latest few only: a built hab is hundreds of thousands of blocks, and the tests of a run share one JVM. */
-    private static final Map<StationSpec, Built> CACHE = new java.util.LinkedHashMap<>(8, 0.75f, true)
+    private static final Map<StationSpec, Built> CACHE = new LinkedHashMap<>(8, 0.75f, true)
     {
         @Override
         protected boolean removeEldestEntry(Map.Entry<StationSpec, Built> eldest)

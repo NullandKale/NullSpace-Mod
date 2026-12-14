@@ -3,7 +3,6 @@ package com.nullandkale.nullspace.model.space;
 import java.util.Random;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 
 import org.junit.jupiter.api.Test;
 

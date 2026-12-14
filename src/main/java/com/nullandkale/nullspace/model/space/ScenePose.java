@@ -1,5 +1,6 @@
 package com.nullandkale.nullspace.model.space;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 
 import org.joml.Quaterniond;
@@ -16,7 +17,7 @@ public record ScenePose(Vec3 position, Quaterniond orientation)
     }
 
     /** The pose a scene subject or observer is saved with: position x, y, z and yaw, pitch, roll in degrees. */
-    public static ScenePose read(net.minecraft.nbt.CompoundTag tag)
+    public static ScenePose read(CompoundTag tag)
     {
         var position = new Vec3(tag.getDoubleOr("x", 0), tag.getDoubleOr("y", 0), tag.getDoubleOr("z", 0));
         var orientation = new Quaterniond().rotationYXZ(Math.toRadians(tag.getDoubleOr("yaw", 0)), Math.toRadians(tag.getDoubleOr("pitch", 0)), Math.toRadians(tag.getDoubleOr("roll", 0)));

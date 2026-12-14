@@ -2,13 +2,18 @@ package com.nullandkale.nullspace.gameplay.navigation;
 
 import com.nullandkale.nullspace.NullSpace;
 import com.nullandkale.nullspace.core.ServerContext;
+import com.nullandkale.nullspace.core.operations.Operation;
+import com.nullandkale.nullspace.core.operations.Operations;
+import com.nullandkale.nullspace.core.operations.RecordKind;
 import com.nullandkale.nullspace.core.save.WorldStore;
+import com.nullandkale.nullspace.core.systems.ServerSystem;
 import com.nullandkale.nullspace.gameplay.docking.DockingThrusters;
 import com.nullandkale.nullspace.gameplay.pads.PadRegistry;
 import com.nullandkale.nullspace.gameplay.scene.SceneCatalog;
 import com.nullandkale.nullspace.gameplay.scene.SceneService;
 import com.nullandkale.nullspace.gameplay.ship.ShipService;
 import com.nullandkale.nullspace.gameplay.start.CrashDamage;
+import com.nullandkale.nullspace.gameplay.station.StationSpace;
 import com.nullandkale.nullspace.gameplay.systems.FuelSystem;
 import com.nullandkale.nullspace.gameplay.travel.TransferLocks;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
@@ -21,6 +26,7 @@ import com.nullandkale.nullspace.model.space.ScenePose;
 import com.nullandkale.nullspace.model.space.SpaceDefinition;
 import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import net.minecraft.nbt.CompoundTag;
@@ -31,6 +37,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 
 /**
@@ -44,7 +51,7 @@ import org.joml.Vector3d;
 public final class PlanetApproach
 {
     /** Its place in the server's life (docs/design/lifecycle.md). */
-    private static final com.nullandkale.nullspace.core.systems.ServerSystem<Boolean> SYSTEM = com.nullandkale.nullspace.core.systems.ServerSystem.lifecycle("planet-approach");
+    private static final ServerSystem<Boolean> SYSTEM = ServerSystem.lifecycle("planet-approach");
 
     static final String KEY = "planetApproach", CRASH = "crashLanding";
     /** A falling ship's acceleration, the flight's top speed and a falling ship's top speed, in blocks per tick; the turn's top rate in degrees per tick. */
@@ -85,7 +92,7 @@ public final class PlanetApproach
         var definition = SpaceDefinitionCodec.decode(SceneCatalog.forShip(server, ship));
         // A generated orbit names its planet by the region; the home scene (Terra) by a stable id made from the planet's name (SceneCatalog).
         String address = LocalSpaces.address(ship), id = "nullspace:" + address;
-        String home = UUID.nameUUIDFromBytes(("nullspace:" + LocalSpaces.get(server, address).name()).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        String home = UUID.nameUUIDFromBytes(("nullspace:" + LocalSpaces.get(server, address).name()).getBytes(StandardCharsets.UTF_8)).toString();
         return definition.bodies().stream().filter(b -> b.id().equals(id) || b.id().equals(home)).findFirst().orElse(null);
     }
 
@@ -181,7 +188,7 @@ public final class PlanetApproach
      * landing a transfer operation of its own; failed if the approach stopped first (the pilot left, it was disengaged, the landing was refused). Its subject
      * is the ship's id.
      */
-    public static final com.nullandkale.nullspace.core.operations.RecordKind APPROACH = new com.nullandkale.nullspace.core.operations.RecordKind("planet-approach", ServerContext.Phase.NAVIGATION, 1)
+    public static final RecordKind APPROACH = new RecordKind("planet-approach", ServerContext.Phase.NAVIGATION, 1)
     {
         @Override
         protected boolean active(CompoundTag ship)
@@ -190,7 +197,7 @@ public final class PlanetApproach
         }
 
         @Override
-        protected void work(MinecraftServer server, com.nullandkale.nullspace.core.operations.Operation operation, CompoundTag ship)
+        protected void work(MinecraftServer server, Operation operation, CompoundTag ship)
         {
             PlanetApproach.step(server, ship);
         }
@@ -219,7 +226,7 @@ public final class PlanetApproach
 
     public static void initialize()
     {
-        com.nullandkale.nullspace.core.operations.Operations.register(APPROACH);
+        Operations.register(APPROACH);
         // A crash landing is applied once its hull is on the pad: watched each tick, as the landing transfer finishes on its own.
         SYSTEM.ticking(ServerContext.Phase.NAVIGATION, server ->
         {
@@ -368,7 +375,7 @@ public final class PlanetApproach
         }
     }
 
-    private static CompoundTag turnTag(org.joml.Quaterniondc q)
+    private static CompoundTag turnTag(Quaterniondc q)
     {
         var t = new CompoundTag();
         t.putDouble("x", q.x());
@@ -391,7 +398,7 @@ public final class PlanetApproach
         {
             var s = (CompoundTag) tag;
             if (s != own && s.getStringOr("dimension", "").equals(TravelService.SPACE.identifier().toString()) && LocalSpaces.together(own, s))
-                out.add(new DockingMotion.Obstacle(center(s), com.nullandkale.nullspace.gameplay.station.StationSpace.radius(s)));
+                out.add(new DockingMotion.Obstacle(center(s), StationSpace.radius(s)));
         }
         return out;
     }
