@@ -1,4 +1,7 @@
 # Reviewed false positive: test-review.csv records source SHA-256 hashes. The
 # ScriptLanguageRegressionTest method name ending in NonStringKeys precedes its
 # hash, which generic-api-key misreads as an assignment. No credential is present.
-2d69ea33e9fa9010a3dbf24f974eb2c98323e14c:docs/history/test-review.csv:generic-api-key:36
+# The finding names the commit that added the line and the file's path in that
+# commit (docs/development, before the file moved to docs/history): a fingerprint
+# is never updated when a file moves.
+2d69ea33e9fa9010a3dbf24f974eb2c98323e14c:docs/development/test-review.csv:generic-api-key:36
