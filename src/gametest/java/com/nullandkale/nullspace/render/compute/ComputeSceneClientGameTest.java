@@ -11,6 +11,7 @@ import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.render.scene.SceneViewport;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -39,7 +40,7 @@ import org.joml.Vector3f;
 import static org.lwjgl.opengl.GL43C.*;
 
 /** Numerical GPU assertions and actual native draws, independent of decorative screenshots. */
-public final class ComputeSceneClientGameTest implements FabricClientGameTest
+public final class ComputeSceneClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     private static int changedPixels(float[] a, float[] b)
     {

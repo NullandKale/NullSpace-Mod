@@ -9,6 +9,7 @@ import com.nullandkale.nullspace.render.SpaceSettings;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.MachineTestUi;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.ViewportScreen;
 
@@ -22,7 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 
 /** Real inventory packets, Advanced return navigation and independent embedded camera rendering. */
-public final class ShipHardwareClientGameTest implements FabricClientGameTest
+public final class ShipHardwareClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     @Override
     public void runTest(ClientGameTestContext c)

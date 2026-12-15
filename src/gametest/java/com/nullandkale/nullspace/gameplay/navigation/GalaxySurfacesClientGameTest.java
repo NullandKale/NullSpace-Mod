@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.gameplay.navigation;
 import com.nullandkale.nullspace.model.galaxy.GalaxyPlan;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 
 import java.util.*;
 
@@ -14,7 +15,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /** P9: stand on each planet type's surface and look around, for visual review of the terrain. */
-public final class GalaxySurfacesClientGameTest implements FabricClientGameTest
+public final class GalaxySurfacesClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     @Override
     public void runTest(ClientGameTestContext c)

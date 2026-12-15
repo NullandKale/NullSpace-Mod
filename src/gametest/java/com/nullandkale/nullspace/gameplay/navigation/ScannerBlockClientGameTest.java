@@ -8,7 +8,9 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 
@@ -33,7 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import com.mojang.blaze3d.platform.InputConstants;
 
 /** The actual block interaction must open the browser, not the machine inventory. */
-public final class ScannerBlockClientGameTest implements FabricClientGameTest
+public final class ScannerBlockClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     public void runTest(ClientGameTestContext c)
     {
@@ -143,7 +145,9 @@ public final class ScannerBlockClientGameTest implements FabricClientGameTest
                 var p = world.getConnection().getServerPlayer();
                 p.setGameMode(GameType.CREATIVE);
                 p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.STATION_CORE));
-                p.teleportTo(5.5, 112, 5.5);
+                // A slot of space of its own: the world is shared with other test classes, whose vessels may stand anywhere else.
+                var spot = TestPlaces.space(server, 112);
+                p.teleportTo(server.getLevel(TravelService.SPACE), spot.getX() + 5.5, 112, spot.getZ() + 5.5, Set.of(), p.getYRot(), p.getXRot(), true);
             });
             ClientWaits.arrived(c, world);
             c.getInput().lookAt(0, -90);

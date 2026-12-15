@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.ui.guide.mock;
 import com.nullandkale.nullspace.content.guide.GuideMock;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.ui.guide.mock.GuideMockData.*;
 import com.nullandkale.nullspace.ui.guide.mock.GuideMockScreen.Page;
 
@@ -19,7 +20,7 @@ import com.mojang.blaze3d.platform.InputConstants;
  * tall), for the owner's review of the layout (docs/design/field-guide.md). It checks the two size claims the design makes: the items and blocks
  * fit one screen, and a long how-to scrolls.
  */
-public final class GuideMockClientGameTest implements FabricClientGameTest
+public final class GuideMockClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     private static GuideMockScreen screen(Minecraft mc)
     {

@@ -16,6 +16,7 @@ import com.nullandkale.nullspace.model.space.SpaceDefinitionCodec;
 import com.nullandkale.nullspace.render.effects.DroneTripRenderer;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.testing.ShipTestFixture;
 import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestVessels;
@@ -42,7 +43,7 @@ import net.minecraft.world.phys.Vec3;
  * from the client's scene and its render list, then comes back when its time comes. Screenshots of the rock standing, broken and back, of a Drone Bay's screen
  * aboard, and of its drones mining seen from the ship's roof, are for review.
  */
-public final class RockSyncClientGameTest implements FabricClientGameTest
+public final class RockSyncClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     private static final List<GalaxyPlan.FeatureType> ROCKY = List.of(GalaxyPlan.FeatureType.NEBULA, GalaxyPlan.FeatureType.ROGUE_PLANET, GalaxyPlan.FeatureType.ASTEROID_FIELD);
 

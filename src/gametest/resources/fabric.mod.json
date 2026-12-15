@@ -107,6 +107,7 @@
       "com.nullandkale.nullspace.gameplay.trees.GoldenTreeGameTest",
       "com.nullandkale.nullspace.worldgen.stations.StationCamerasGameTest",
       "com.nullandkale.nullspace.worldgen.stations.HabFurnishingsGameTest",
+      "com.nullandkale.nullspace.worldgen.stations.HabSweepGameTest",
       "com.nullandkale.nullspace.gameplay.habs.HabSystemsGameTest",
       "com.nullandkale.nullspace.gameplay.habs.HabControllerGameTest",
       "com.nullandkale.nullspace.worldgen.ships.EndgameTestbedGameTest",

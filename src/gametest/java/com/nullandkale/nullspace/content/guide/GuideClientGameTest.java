@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.content.guide;
 
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.ui.guide.GuideRecipeRenderer;
 
 import net.fabricmc.fabric.api.client.gametest.v1.*;
@@ -19,7 +20,7 @@ import net.minecraft.world.level.block.entity.LecternBlockEntity;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
-public final class GuideClientGameTest implements FabricClientGameTest
+public final class GuideClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     @Override
     public void runTest(ClientGameTestContext c)

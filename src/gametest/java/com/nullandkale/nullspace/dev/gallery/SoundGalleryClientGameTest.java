@@ -3,6 +3,7 @@ package com.nullandkale.nullspace.dev.gallery;
 import com.nullandkale.nullspace.render.sound.ClientSounds;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 
 import java.util.Set;
 
@@ -15,7 +16,7 @@ import net.minecraft.world.level.block.LeverBlock;
 /**
  * A gallery lever and button produce audible client samples for the engine loop and docking clamp.
  */
-public final class SoundGalleryClientGameTest implements FabricClientGameTest
+public final class SoundGalleryClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     @Override
     public void runTest(ClientGameTestContext c)

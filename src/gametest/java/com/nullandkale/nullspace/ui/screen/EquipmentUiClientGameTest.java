@@ -9,6 +9,7 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.MachineTestUi;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 
 import java.util.*;
 
@@ -21,7 +22,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 
 /** One world covers the shared equipment layout, real item slots and direct power controls. */
-public final class EquipmentUiClientGameTest implements FabricClientGameTest
+public final class EquipmentUiClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     public void runTest(ClientGameTestContext c)
     {

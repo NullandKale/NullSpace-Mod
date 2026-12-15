@@ -402,9 +402,14 @@ public final class ClientWaits
     /** Fabric's message when a new world has not loaded within its fixed minute. */
     private static final String WORLD_TIMED_OUT = "Timeout loading world";
 
-    /** A new world with the test framework's settings (flat, fixed seed, no time or weather); see {@link #world(ClientGameTestContext, UnaryOperator)}. */
+    /**
+     * A world with the test framework's settings (flat, fixed seed, no time or weather); see {@link #world(ClientGameTestContext, UnaryOperator)}. A class
+     * marked {@link SharedClientWorld.Shares} gets the shared world, with its player put back as a new world leaves them.
+     */
     public static TestSingleplayerContext world(ClientGameTestContext context)
     {
+        if (SharedClientWorld.sharing())
+            return SharedClientWorld.lend(context);
         return world(context, builder -> builder);
     }
 
@@ -420,6 +425,13 @@ public final class ClientWaits
      * {@link #until} does, and then hands back the world Fabric made. Use this, not the builder's {@code create} (see {@code GameTestHygieneTest}).
      */
     public static TestSingleplayerContext world(ClientGameTestContext context, UnaryOperator<TestWorldBuilder> adjust)
+    {
+        SharedClientWorld.close(context);
+        return newWorld(context, adjust);
+    }
+
+    /** A new world, made by {@code adjust} from the context's world builder, waiting for it past Fabric's minute. */
+    static TestSingleplayerContext newWorld(ClientGameTestContext context, UnaryOperator<TestWorldBuilder> adjust)
     {
         try
         {

@@ -5,6 +5,7 @@ import com.nullandkale.nullspace.gameplay.sound.ShipSounds;
 import com.nullandkale.nullspace.render.sound.ClientSounds;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 
@@ -17,7 +18,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import com.mojang.blaze3d.platform.InputConstants;
 
 /** The Synth block's screen changes its patch, Play makes real sound on the client, and a cue sent to the player plays too. */
-public final class SynthClientGameTest implements FabricClientGameTest
+public final class SynthClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     public void runTest(ClientGameTestContext c)
     {

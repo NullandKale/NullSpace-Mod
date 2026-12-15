@@ -19,7 +19,8 @@ import net.minecraft.client.gui.screens.TitleScreen;
  * its client test entrypoints as a fixed list and the first failure ends the JVM, hiding every class after it; here a failed class is recorded and
  * the client goes on to the next one, as long as the failure left it on the title screen with no world open (a test closes its world with
  * try-with-resources). When it did not, this client stops, and the runner starts a fresh one that pulls the rest. The client exits with a failure
- * when any class failed.
+ * when any class failed. Classes marked {@link SharedClientWorld.Shares} run in one world one after another and finish in it: the queue closes that world
+ * before a class that is not marked, after a marked class that failed, and at the end.
  * <p>
  * Installed by {@link com.nullandkale.nullspace.testing.mixin.ClientGameTestQueueMixin} as the only entrypoint Fabric runs.
  */
@@ -84,6 +85,8 @@ public final class QueuedClientTests implements FabricClientGameTest
             FabricClientGameTestRunner.currentlyRunningGameTest = container;
             try
             {
+                if (!(container.getEntrypoint() instanceof SharedClientWorld.Shares))
+                    SharedClientWorld.close(context);
                 context.restoreDefaultGameOptions();
                 container.getEntrypoint().runTest(context);
             }
@@ -95,6 +98,8 @@ public final class QueuedClientTests implements FabricClientGameTest
             {
                 FabricClientGameTestRunner.currentlyRunningGameTest = self;
             }
+            if (failure != null || SharedClientWorld.lentOut())
+                failure = closeShared(context, name, failure);
             String leftover = resetAndCheck(context);
             if (failure == null && leftover != null)
                 failure = new AssertionError("Client test " + name + " " + leftover);
@@ -106,8 +111,32 @@ public final class QueuedClientTests implements FabricClientGameTest
             if (leftover != null)
                 throw new AssertionError("Client test " + name + " failed and " + leftover + ", so this client cannot start the next test; a new client pulls the rest", failure);
         }
+        SharedClientWorld.close(context);
         if (!failed.isEmpty())
             throw new AssertionError(failed.size() + " client test class(es) failed: " + String.join(", ", failed));
+    }
+
+    /**
+     * Closes the shared world after a class that failed, so its leftovers are not the next class's, or one that kept it (it did not close what it opened).
+     * Returns the class's failure, with any found here.
+     */
+    private static Throwable closeShared(ClientGameTestContext context, String name, Throwable failure)
+    {
+        Throwable found = failure;
+        if (SharedClientWorld.lentOut() && found == null)
+            found = new AssertionError("Client test " + name + " did not give the shared world back (open it with try-with-resources)");
+        try
+        {
+            SharedClientWorld.close(context);
+        }
+        catch (Throwable error)
+        {
+            if (found == null)
+                found = error;
+            else
+                found.addSuppressed(error);
+        }
+        return found;
     }
 
     /** Fabric's end-of-test reset and checks (FabricClientGameTestRunner.setupAndCheckFinalGameTestState): what is wrong, or null. */
@@ -123,6 +152,9 @@ public final class QueuedClientTests implements FabricClientGameTest
         {
             return "broke the client's input reset (" + error + ")";
         }
+        // A sharing class finishes in the shared world, which the queue closes before the next class that is not marked.
+        if (SharedClientWorld.isOpen())
+            return null;
         if (ThreadingImpl.isServerRunning)
             return "finished while a server is still running";
         String leftover = context.computeOnClient(client ->

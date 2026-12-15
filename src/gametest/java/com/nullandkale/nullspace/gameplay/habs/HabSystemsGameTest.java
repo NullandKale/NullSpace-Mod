@@ -6,14 +6,16 @@ import com.nullandkale.nullspace.dev.gallery.HabGallery;
 import com.nullandkale.nullspace.testing.TestWaits;
 import com.nullandkale.nullspace.worldgen.encounters.DerelictLoot;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
-import com.nullandkale.nullspace.worldgen.stations.BuiltHabs;
 import com.nullandkale.nullspace.worldgen.stations.HabFurnishingsGameTest;
 import com.nullandkale.nullspace.worldgen.stations.HabPlanner;
+import com.nullandkale.nullspace.worldgen.stations.HabSweepGameTest;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -72,186 +74,206 @@ public final class HabSystemsGameTest
         });
     }
 
-    @GameTest(maxTicks = 600)
-    public void everyPoweredDoorHasAPanelEachSideAndTheOthersAStonePlateAndTheMachineHallIsNeverBehindOne(GameTestHelper ctx)
+    /**
+     * This class's rules for {@link HabSweepGameTest}, which builds each hab once for every rule that looks at it: every powered door has a panel each
+     * side and the others a stone plate, and the machine hall is never behind one; the depth ramp puts more crew and better stock on the deeper floors
+     * and none in the lobby; the logs are written and the lecterns that hold them are in the rooms; and the camera wall, the gallery, the quarantine ward
+     * and the ore store are built and the key rooms have a camera.
+     */
+    public static List<HabSweepGameTest.Check> sweep(GameTestHelper ctx)
     {
-        int forms = 0;
+        return List.of(poweredDoors(ctx), depthRamp(ctx), logs(ctx), keyRooms(ctx));
+    }
+
+    private static HabSweepGameTest.Check poweredDoors(GameTestHelper ctx)
+    {
+        // The gallery's brief for each form and maker (it searches out a seed that gives the form).
+        var forms = new LinkedHashMap<StationSpec, HabPlanner.Form>();
         for (var form : HabPlanner.Form.values())
             for (var maker : Maker.values())
+                forms.put(HabGallery.spec(maker, form == HabPlanner.Form.RING || form == HabPlanner.Form.BEADS ? StationSpec.Size.STANDARD : StationSpec.Size.COMPACT, form), form);
+        int[] checked = {0};
+        return new HabSweepGameTest.Check(List.copyOf(forms.keySet()), (spec, build) ->
+        {
+            var form = forms.get(spec);
+            var hab = build.hab();
+            // (The seed asked for gives the form unless that form failed for it and the hab fell back to the arms: that one is not this form's to check.)
+            if (hab.form() != form)
+                return;
+            var blocks = build.plan().blocks();
+            var label = form + " " + spec.maker();
+            ctx.assertTrue(HabPlanner.problems(hab).isEmpty(), label + ": " + HabPlanner.problems(hab));
+            boolean controllerDoor = false;
+            for (var door : hab.plan().doors())
             {
-                var size = form == HabPlanner.Form.RING || form == HabPlanner.Form.BEADS ? StationSpec.Size.STANDARD : StationSpec.Size.COMPACT;
-                var cached = BuiltHabs.get(HabGallery.spec(maker, size, form));
-                var hab = cached.hab();
-                // (The seed asked for gives the form unless that form failed for it and the hab fell back to the arms: that one is not this form's to check.)
-                if (hab.form() != form)
-                    continue;
-                var blocks = cached.build().plan().blocks();
-                var label = form + " " + maker;
-                ctx.assertTrue(HabPlanner.problems(hab).isEmpty(), label + ": " + HabPlanner.problems(hab));
-                boolean controllerDoor = false;
-                for (var door : hab.plan().doors())
+                var sideA = blocks.get(door.at().relative(door.through()));
+                var sideB = blocks.get(door.at().relative(door.through().getOpposite()));
+                boolean powered = hab.powered().contains(door);
+                // Two open rooms are one room: their door is an opening, with no plate.
+                if (hab.open().contains(door))
                 {
-                    var sideA = blocks.get(door.at().relative(door.through()));
-                    var sideB = blocks.get(door.at().relative(door.through().getOpposite()));
-                    boolean powered = hab.powered().contains(door);
-                    // Two open rooms are one room: their door is an opening, with no plate.
-                    if (hab.open().contains(door))
-                    {
-                        ctx.assertTrue(sideA == null || !sideA.is(Blocks.STONE_PRESSURE_PLATE), label + ": an opening between open rooms has no plate");
-                        continue;
-                    }
-                    if (powered)
-                    {
-                        ctx.assertTrue(sideA != null && sideA.is(HabDoors.PANEL) && sideB != null && sideB.is(HabDoors.PANEL), label + ": a powered door has a panel on each side");
-                        controllerDoor |= hab.plan().room(door.a()).use() == Use.CONTROLLER_ROOM || hab.plan().room(door.b()).use() == Use.CONTROLLER_ROOM;
-                    }
-                    else
-                        ctx.assertTrue(sideA != null && sideA.is(Blocks.STONE_PRESSURE_PLATE) && sideB != null && sideB.is(Blocks.STONE_PRESSURE_PLATE), label + ": an ordinary door has a stone plate on each side: " + sideA + " " + sideB);
+                    ctx.assertTrue(sideA == null || !sideA.is(Blocks.STONE_PRESSURE_PLATE), label + ": an opening between open rooms has no plate");
+                    continue;
                 }
-                ctx.assertTrue(controllerDoor, label + ": the controller room's door is powered");
-                var open = HabPlanner.reachableUnpowered(hab);
-                for (var room : hab.plan().rooms(Use.MACHINE_HALL))
-                    ctx.assertTrue(open.contains(room.id()), label + ": the machine hall can be reached without power");
-                if (form == HabPlanner.Form.RING)
-                    ctx.assertTrue(hab.powered().size() >= 3, label + ": a ring is closed by a powered door on each level, besides the controller's");
-                forms++;
+                if (powered)
+                {
+                    ctx.assertTrue(sideA != null && sideA.is(HabDoors.PANEL) && sideB != null && sideB.is(HabDoors.PANEL), label + ": a powered door has a panel on each side");
+                    controllerDoor |= hab.plan().room(door.a()).use() == Use.CONTROLLER_ROOM || hab.plan().room(door.b()).use() == Use.CONTROLLER_ROOM;
+                }
+                else
+                    ctx.assertTrue(sideA != null && sideA.is(Blocks.STONE_PRESSURE_PLATE) && sideB != null && sideB.is(Blocks.STONE_PRESSURE_PLATE), label + ": an ordinary door has a stone plate on each side: " + sideA + " " + sideB);
             }
-        ctx.assertTrue(forms >= HabPlanner.Form.values().length * 2, "Most forms of most makers were checked: " + forms);
-        // (Each maker can make each form, so the brief the gallery searches out has the form asked for.)
-        ctx.succeed();
+            ctx.assertTrue(controllerDoor, label + ": the controller room's door is powered");
+            var open = HabPlanner.reachableUnpowered(hab);
+            for (var room : hab.plan().rooms(Use.MACHINE_HALL))
+                ctx.assertTrue(open.contains(room.id()), label + ": the machine hall can be reached without power");
+            if (form == HabPlanner.Form.RING)
+                ctx.assertTrue(hab.powered().size() >= 3, label + ": a ring is closed by a powered door on each level, besides the controller's");
+            checked[0]++;
+        },
+            // (Each maker can make each form, so the brief the gallery searches out has the form asked for.)
+            () -> ctx.assertTrue(checked[0] >= HabPlanner.Form.values().length * 2, "Most forms of most makers were checked: " + checked[0]));
     }
 
-    @GameTest(maxTicks = 600)
-    public void theDepthRampPutsMoreCrewAndBetterStockOnTheDeeperFloorsAndNoneInTheLobby(GameTestHelper ctx)
+    private static HabSweepGameTest.Check depthRamp(GameTestHelper ctx)
     {
-        int[] rooms = new int[4], crew = new int[4];
+        var specs = new ArrayList<StationSpec>();
         for (var maker : Maker.values())
             for (long seed = 1; seed <= 4; seed++)
+                specs.add(new StationSpec(maker, StationSpec.Purpose.RESEARCH, StationSpec.Size.STANDARD, StationSpec.Condition.OPERATIONAL, seed));
+        int[] rooms = new int[4], crew = new int[4];
+        return new HabSweepGameTest.Check(specs, (spec, build) ->
+        {
+            var hab = build.hab();
+            long seed = spec.seed();
+            for (var room : hab.plan().rooms())
+                if (room.use() != Use.CORRIDOR && room.use() != Use.ARRIVAL)
+                    rooms[HabDepth.dangerOf(hab, room)]++;
+            var spawns = HabDepth.plan(hab, BlockPos.ZERO, seed);
+            for (var spawn : spawns)
             {
-                var cached = BuiltHabs.get(maker, StationSpec.Purpose.RESEARCH, StationSpec.Size.STANDARD, seed);
-                var hab = cached.hab();
-                for (var room : hab.plan().rooms())
-                    if (room.use() != Use.CORRIDOR && room.use() != Use.ARRIVAL)
-                        rooms[HabDepth.dangerOf(hab, room)]++;
-                var spawns = HabDepth.plan(hab, BlockPos.ZERO, seed);
-                for (var spawn : spawns)
-                {
-                    ctx.assertTrue(spawn.danger() >= 1 && spawn.danger() == HabDepth.dangerOf(hab, hab.plan().room(spawn.room())), "Crew stand only on floors below the lobby, at their floor's danger");
-                    crew[spawn.danger()]++;
-                }
-                for (var controller : hab.plan().rooms(Use.CONTROLLER_ROOM))
-                {
-                    long guards = spawns.stream().filter(s -> s.room().equals(controller.id())).count();
-                    ctx.assertTrue(guards == HabDepth.dangerOf(hab, controller), "The controller room has a guard for each danger level: " + guards + " at " + HabDepth.dangerOf(hab, controller));
-                }
-                for (var room : hab.plan().rooms(Use.BUNK_ROOM))
-                    ctx.assertTrue(spawns.stream().filter(s -> s.room().equals(room.id()) && s.kind() == 0).count() <= 2, "A dormitory holds one or two of the crew at most, never a row");
-                // The stock: every chest takes a table that exists, at the tier of its floor, and the controller room's chest is the treasure.
-                var points = cached.build().plan().points();
-                for (var assignment : HabDepth.assignments(hab, BlockPos.ZERO, points, seed, "test"))
-                    ctx.assertTrue(HabSystemsGameTest.class.getResource("/data/nullspace/loot_table/site/" + assignment.table() + ".json") != null, "The loot table " + assignment.table() + " exists");
-                for (var spot : DerelictLoot.spots(points))
-                    if (spot.use().equals("controller_room"))
-                        ctx.assertTrue(HabDepth.assignments(hab, BlockPos.ZERO, points, seed, "test").stream().anyMatch(a -> a.table().startsWith("treasure_")), "The controller room holds the treasure");
+                ctx.assertTrue(spawn.danger() >= 1 && spawn.danger() == HabDepth.dangerOf(hab, hab.plan().room(spawn.room())), "Crew stand only on floors below the lobby, at their floor's danger");
+                crew[spawn.danger()]++;
             }
-        ctx.assertTrue(rooms[1] > 0 && rooms[2] > 0 && rooms[3] > 0 && rooms[0] == 0, "Rooms by danger: " + Arrays.toString(rooms));
-        double one = crew[1] / (double) rooms[1], two = crew[2] / (double) rooms[2], three = crew[3] / (double) rooms[3];
-        ctx.assertTrue(one < two && two < three, "Crew per room rises with depth: " + one + ", " + two + ", " + three);
-        ctx.succeed();
+            for (var controller : hab.plan().rooms(Use.CONTROLLER_ROOM))
+            {
+                long guards = spawns.stream().filter(s -> s.room().equals(controller.id())).count();
+                ctx.assertTrue(guards == HabDepth.dangerOf(hab, controller), "The controller room has a guard for each danger level: " + guards + " at " + HabDepth.dangerOf(hab, controller));
+            }
+            for (var room : hab.plan().rooms(Use.BUNK_ROOM))
+                ctx.assertTrue(spawns.stream().filter(s -> s.room().equals(room.id()) && s.kind() == 0).count() <= 2, "A dormitory holds one or two of the crew at most, never a row");
+            // The stock: every chest takes a table that exists, at the tier of its floor, and the controller room's chest is the treasure.
+            var points = build.plan().points();
+            for (var assignment : HabDepth.assignments(hab, BlockPos.ZERO, points, seed, "test"))
+                ctx.assertTrue(HabSystemsGameTest.class.getResource("/data/nullspace/loot_table/site/" + assignment.table() + ".json") != null, "The loot table " + assignment.table() + " exists");
+            for (var spot : DerelictLoot.spots(points))
+                if (spot.use().equals("controller_room"))
+                    ctx.assertTrue(HabDepth.assignments(hab, BlockPos.ZERO, points, seed, "test").stream().anyMatch(a -> a.table().startsWith("treasure_")), "The controller room holds the treasure");
+        }, () ->
+        {
+            ctx.assertTrue(rooms[1] > 0 && rooms[2] > 0 && rooms[3] > 0 && rooms[0] == 0, "Rooms by danger: " + Arrays.toString(rooms));
+            double one = crew[1] / (double) rooms[1], two = crew[2] / (double) rooms[2], three = crew[3] / (double) rooms[3];
+            ctx.assertTrue(one < two && two < three, "Crew per room rises with depth: " + one + ", " + two + ", " + three);
+        });
     }
 
-    @GameTest(maxTicks = 300)
-    public void theLogsAreWrittenAndTheLecternsThatHoldThemAreInTheRooms(GameTestHelper ctx)
+    private static HabSweepGameTest.Check logs(GameTestHelper ctx)
     {
-        for (var kind : List.of("family 7", "chapel 3", "machine 12", "controller 5"))
-        {
-            var book = HabLogs.book(kind);
-            var content = book.get(DataComponents.WRITTEN_BOOK_CONTENT);
-            ctx.assertTrue(content != null && content.pages().size() >= 2, kind + " is a written book of at least two pages");
-        }
-        int lecterns = 0;
+        var specs = new ArrayList<StationSpec>();
         for (var maker : Maker.values())
+            specs.add(new StationSpec(maker, StationSpec.Purpose.HABITATION, StationSpec.Size.STANDARD, StationSpec.Condition.OPERATIONAL, 2));
+        int[] lecterns = {0};
+        return new HabSweepGameTest.Check(specs, (spec, build) ->
         {
-            var made = BuiltHabs.get(maker, StationSpec.Purpose.HABITATION, StationSpec.Size.STANDARD, 2).build().plan();
+            var made = build.plan();
             for (var log : made.points("log"))
             {
                 ctx.assertTrue(made.blocks().get(log.pos()) != null && made.blocks().get(log.pos()).is(Blocks.LECTERN), "A log is marked on a lectern: " + made.blocks().get(log.pos()));
-                lecterns++;
+                lecterns[0]++;
             }
-        }
-        ctx.assertTrue(lecterns >= 6, "Logs lie in the hab's rooms: " + lecterns);
-        ctx.succeed();
+        }, () ->
+        {
+            for (var kind : List.of("family 7", "chapel 3", "machine 12", "controller 5"))
+            {
+                var book = HabLogs.book(kind);
+                var content = book.get(DataComponents.WRITTEN_BOOK_CONTENT);
+                ctx.assertTrue(content != null && content.pages().size() >= 2, kind + " is a written book of at least two pages");
+            }
+            ctx.assertTrue(lecterns[0] >= 6, "Logs lie in the hab's rooms: " + lecterns[0]);
+        });
     }
 
-    @GameTest(maxTicks = 600)
-    public void theCameraWallTheGalleryTheQuarantineWardAndTheOreStoreAreBuiltAndTheKeyRoomsHaveACamera(GameTestHelper ctx)
+    private static HabSweepGameTest.Check keyRooms(GameTestHelper ctx)
     {
-        int walls = 0, galleries = 0, wards = 0, stores = 0;
-        int homes = 0, shrines = 0, bees = 0;
+        var specs = new ArrayList<StationSpec>();
         for (var maker : Maker.values())
             for (var purpose : new StationSpec.Purpose[]{StationSpec.Purpose.RESEARCH, StationSpec.Purpose.SECURITY, StationSpec.Purpose.INDUSTRY, StationSpec.Purpose.HABITATION, StationSpec.Purpose.AGRICULTURE})
                 for (long seed = 1; seed <= 2; seed++)
-                {
-                    var cached = BuiltHabs.get(maker, purpose, StationSpec.Size.STANDARD, seed);
-                    var furnished = HabFurnishingsGameTest.checkRooms(ctx, cached);
-                    homes += furnished[0];
-                    shrines += furnished[1];
-                    bees += furnished[2];
-                    var hab = cached.hab();
-                    var blocks = cached.build().plan().blocks();
-                    for (var room : hab.plan().rooms())
-                    {
-                        var i = room.interior();
-                        int monitors = 0, bars = 0, ore = 0, cameras = 0;
-                        for (int x = i.x0(); x <= i.x1(); x++)
-                            for (int y = i.y0(); y <= i.y1(); y++)
-                                for (int z = i.z0(); z <= i.z1(); z++)
-                                {
-                                    var state = blocks.get(new BlockPos(x, y, z));
-                                    if (state == null)
-                                        continue;
-                                    if (state.is(ModBlocks.MONITOR))
-                                        monitors++;
-                                    else if (state.is(Blocks.IRON_BARS))
-                                        bars++;
-                                    else if (state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE) || state.is(Blocks.COAL_ORE))
-                                        ore++;
-                                    else if (state.is(ModBlocks.CAMERA))
-                                        cameras++;
-                                }
-                        var label = maker + " " + purpose + " " + seed + " " + room.id();
-                        switch (room.use())
+                    specs.add(new StationSpec(maker, purpose, StationSpec.Size.STANDARD, StationSpec.Condition.OPERATIONAL, seed));
+        // Camera walls, galleries, wards, ore stores; homes, shrines, apiaries.
+        int[] found = new int[7];
+        return new HabSweepGameTest.Check(specs, (spec, build) ->
+        {
+            var furnished = HabFurnishingsGameTest.checkRooms(ctx, build);
+            found[4] += furnished[0];
+            found[5] += furnished[1];
+            found[6] += furnished[2];
+            var hab = build.hab();
+            var blocks = build.plan().blocks();
+            for (var room : hab.plan().rooms())
+            {
+                var i = room.interior();
+                int monitors = 0, bars = 0, ore = 0, cameras = 0;
+                for (int x = i.x0(); x <= i.x1(); x++)
+                    for (int y = i.y0(); y <= i.y1(); y++)
+                        for (int z = i.z0(); z <= i.z1(); z++)
                         {
-                            case OPERATIONS ->
-                            {
-                                ctx.assertTrue(monitors >= 6, label + ": a camera wall of screens: " + monitors);
-                                walls++;
-                            }
-                            case OBSERVATION ->
-                            {
-                                ctx.assertTrue(monitors >= 6, label + ": a gallery wall of screens: " + monitors);
-                                galleries++;
-                            }
-                            case INFIRMARY ->
-                            {
-                                if (bars > 0)
-                                    wards++;
-                            }
-                            case CARGO_HOLD ->
-                            {
-                                ctx.assertTrue(ore >= 4, label + ": piles of ore: " + ore);
-                                stores++;
-                            }
-                            case MACHINE_HALL, CONTROLLER_ROOM -> ctx.assertTrue(cameras >= 1, label + ": a camera: " + cameras);
-                            default ->
-                                {
-                                }
+                            var state = blocks.get(new BlockPos(x, y, z));
+                            if (state == null)
+                                continue;
+                            if (state.is(ModBlocks.MONITOR))
+                                monitors++;
+                            else if (state.is(Blocks.IRON_BARS))
+                                bars++;
+                            else if (state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE) || state.is(Blocks.COAL_ORE))
+                                ore++;
+                            else if (state.is(ModBlocks.CAMERA))
+                                cameras++;
                         }
+                var label = spec.maker() + " " + spec.purpose() + " " + spec.seed() + " " + room.id();
+                switch (room.use())
+                {
+                    case OPERATIONS ->
+                    {
+                        ctx.assertTrue(monitors >= 6, label + ": a camera wall of screens: " + monitors);
+                        found[0]++;
+                    }
+                    case OBSERVATION ->
+                    {
+                        ctx.assertTrue(monitors >= 6, label + ": a gallery wall of screens: " + monitors);
+                        found[1]++;
+                    }
+                    case INFIRMARY ->
+                    {
+                        if (bars > 0)
+                            found[2]++;
+                    }
+                    case CARGO_HOLD ->
+                    {
+                        ctx.assertTrue(ore >= 4, label + ": piles of ore: " + ore);
+                        found[3]++;
+                    }
+                    case MACHINE_HALL, CONTROLLER_ROOM -> ctx.assertTrue(cameras >= 1, label + ": a camera: " + cameras);
+                    default ->
+                        {
                     }
                 }
-        ctx.assertTrue(walls > 0 && galleries > 0 && wards > 0 && stores > 0, "Camera walls " + walls + ", galleries " + galleries + ", wards " + wards + ", ore stores " + stores);
-        ctx.assertTrue(homes > 0 && shrines > 0 && bees > 0, "Homes " + homes + ", shrines " + shrines + ", apiaries " + bees);
-        ctx.succeed();
+            }
+        }, () ->
+        {
+            ctx.assertTrue(found[0] > 0 && found[1] > 0 && found[2] > 0 && found[3] > 0, "Camera walls " + found[0] + ", galleries " + found[1] + ", wards " + found[2] + ", ore stores " + found[3]);
+            ctx.assertTrue(found[4] > 0 && found[5] > 0 && found[6] > 0, "Homes " + found[4] + ", shrines " + found[5] + ", apiaries " + found[6]);
+        });
     }
 
     @GameTest(maxTicks = 100)

@@ -13,7 +13,9 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.render.effects.PreviewRenderer;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestPlayers;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 import com.nullandkale.nullspace.ui.screen.TravelScreen;
@@ -49,7 +51,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
  * Place from outside the ring, exercise real typed preview UI, then carry live furnaces through
  * quarantine.
  */
-public final class PadPreviewClientGameTest implements FabricClientGameTest
+public final class PadPreviewClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     private static void choose(ClientGameTestContext ctx, int index)
     {
@@ -84,7 +86,8 @@ public final class PadPreviewClientGameTest implements FabricClientGameTest
             return;
         try (var world = ClientWaits.world(ctx))
         {
-            var base = new BlockPos(0, -60, 0);
+            // Ground of its own: the world is shared with other test classes.
+            var base = world.getServer().computeOnServer(server -> TestPlaces.ground(server, -60).offset(100, 0, 100));
             var control = base.offset(-1, 1, 3);
             var support = control.below();
             var helm = base.offset(6, 3, 3);

@@ -25,11 +25,12 @@ import com.nullandkale.nullspace.ui.terminal.ComputerTerminal;
 import com.nullandkale.nullspace.ui.terminal.TerminalPackets.Destination;
 import com.nullandkale.nullspace.worldgen.encounters.SiteDefences;
 import com.nullandkale.nullspace.worldgen.shipgen.Spec.Maker;
-import com.nullandkale.nullspace.worldgen.stations.BuiltHabs;
+import com.nullandkale.nullspace.worldgen.stations.HabSweepGameTest;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan;
 import com.nullandkale.nullspace.worldgen.stations.StationPlan.Use;
 import com.nullandkale.nullspace.worldgen.stations.StationSpec;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -275,51 +276,50 @@ public final class HabControllerGameTest
     /**
      * A generated hab keeps one Station Core, in its controller room, and none in its entry hall. Each floor below the lobby has no more security turrets
      * than a site of its danger, each beside a doorway, none in the grove; the lobby has none; and the leaks of green fluid are in none of the rooms kept
-     * clear of them.
+     * clear of them. This class's rule for {@link HabSweepGameTest}, which builds each hab once for every rule that looks at it.
      */
-    @GameTest(maxTicks = 600)
-    public void aGeneratedHabsCoreIsInItsControllerRoomAndItsTurretsAndLeaksFollowTheFloors(GameTestHelper ctx)
+    public static HabSweepGameTest.Check sweep(GameTestHelper ctx)
     {
-        int turrets = 0, leaks = 0;
+        var specs = new ArrayList<StationSpec>();
         for (var maker : Maker.values())
             for (long seed = 1; seed <= 2; seed++)
+                specs.add(new StationSpec(maker, StationSpec.Purpose.RESEARCH, StationSpec.Size.STANDARD, StationSpec.Condition.OPERATIONAL, seed));
+        int[] found = {0, 0};
+        return new HabSweepGameTest.Check(specs, (spec, built) ->
+        {
+            var hab = built.hab();
+            var plan = hab.plan();
+            var blocks = built.plan().blocks();
+            String label = spec.maker() + " " + spec.seed();
+            var cores = blocks.entrySet().stream().filter(e -> e.getValue().is(ModBlocks.STATION_CORE)).map(Map.Entry::getKey).toList();
+            ctx.assertTrue(cores.size() == 1, label + ": a hab has one Station Core: " + cores);
+            var controller = plan.rooms(Use.CONTROLLER_ROOM).getFirst();
+            ctx.assertTrue(plan.rooms().stream().filter(r -> inside(r, cores.getFirst())).allMatch(r -> r == controller), label + ": its core is in the controller room");
+            int[] perFloor = new int[4];
+            for (var point : built.plan().points())
             {
-                var cached = BuiltHabs.get(maker, StationSpec.Purpose.RESEARCH, StationSpec.Size.STANDARD, seed);
-                var hab = cached.hab();
-                var plan = hab.plan();
-                var blocks = cached.build().plan().blocks();
-                String label = maker + " " + seed;
-                var cores = blocks.entrySet().stream().filter(e -> e.getValue().is(ModBlocks.STATION_CORE)).map(Map.Entry::getKey).toList();
-                ctx.assertTrue(cores.size() == 1, label + ": a hab has one Station Core: " + cores);
-                var controller = plan.rooms(Use.CONTROLLER_ROOM).getFirst();
-                ctx.assertTrue(plan.rooms().stream().filter(r -> inside(r, cores.getFirst())).allMatch(r -> r == controller), label + ": its core is in the controller room");
-                int[] perFloor = new int[4];
-                for (var point : cached.build().plan().points())
-                {
-                    if (!point.name().equals("turret"))
-                        continue;
-                    ctx.assertTrue(blocks.get(point.pos()) != null && blocks.get(point.pos()).is(DefenceBlocks.SALVAGE_TURRET), label + ": a turret stands where it is marked");
-                    var in = plan.rooms().stream().filter(r -> inside(r, point.pos())).findFirst().orElse(null);
-                    ctx.assertTrue(in != null && !in.id().equals(hab.grove()), label + ": a turret stands in a room, not the grove");
-                    int danger = HabDepth.dangerOf(hab, in);
-                    ctx.assertTrue(danger >= 1, label + ": the lobby has no turrets");
-                    perFloor[danger]++;
-                    turrets++;
-                }
-                for (int danger = 1; danger <= 3; danger++)
-                    ctx.assertTrue(perFloor[danger] <= SiteDefences.TURRETS[danger], label + ": danger " + danger + " has " + perFloor[danger] + " turrets, no more than " + SiteDefences.TURRETS[danger]);
-                var clear = Set.of(Use.CONTROLLER_ROOM, Use.MACHINE_HALL, Use.CORRIDOR, Use.ARRIVAL);
-                for (var e : blocks.entrySet())
-                {
-                    if (!e.getValue().is(SpaceMaterials.GREEN_FLUID_BLOCK))
-                        continue;
-                    var in = plan.rooms().stream().filter(r -> inside(r, e.getKey())).findFirst().orElse(null);
-                    ctx.assertTrue(in != null && !clear.contains(in.use()) && !in.id().equals(hab.grove()) && HabDepth.dangerOf(hab, in) >= 2, label + ": a leak is in an ordinary room on a floor of danger 2 or more: " + (in == null ? "none" : in.use()));
-                    leaks++;
-                }
+                if (!point.name().equals("turret"))
+                    continue;
+                ctx.assertTrue(blocks.get(point.pos()) != null && blocks.get(point.pos()).is(DefenceBlocks.SALVAGE_TURRET), label + ": a turret stands where it is marked");
+                var in = plan.rooms().stream().filter(r -> inside(r, point.pos())).findFirst().orElse(null);
+                ctx.assertTrue(in != null && !in.id().equals(hab.grove()), label + ": a turret stands in a room, not the grove");
+                int danger = HabDepth.dangerOf(hab, in);
+                ctx.assertTrue(danger >= 1, label + ": the lobby has no turrets");
+                perFloor[danger]++;
+                found[0]++;
             }
-        ctx.assertTrue(turrets > 0 && leaks > 0, "The habs have turrets (" + turrets + ") and leaks (" + leaks + ")");
-        ctx.succeed();
+            for (int danger = 1; danger <= 3; danger++)
+                ctx.assertTrue(perFloor[danger] <= SiteDefences.TURRETS[danger], label + ": danger " + danger + " has " + perFloor[danger] + " turrets, no more than " + SiteDefences.TURRETS[danger]);
+            var clear = Set.of(Use.CONTROLLER_ROOM, Use.MACHINE_HALL, Use.CORRIDOR, Use.ARRIVAL);
+            for (var e : blocks.entrySet())
+            {
+                if (!e.getValue().is(SpaceMaterials.GREEN_FLUID_BLOCK))
+                    continue;
+                var in = plan.rooms().stream().filter(r -> inside(r, e.getKey())).findFirst().orElse(null);
+                ctx.assertTrue(in != null && !clear.contains(in.use()) && !in.id().equals(hab.grove()) && HabDepth.dangerOf(hab, in) >= 2, label + ": a leak is in an ordinary room on a floor of danger 2 or more: " + (in == null ? "none" : in.use()));
+                found[1]++;
+            }
+        }, () -> ctx.assertTrue(found[0] > 0 && found[1] > 0, "The habs have turrets (" + found[0] + ") and leaks (" + found[1] + ")"));
     }
 
     private static boolean inside(StationPlan.Room room, BlockPos at)

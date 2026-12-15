@@ -2,6 +2,7 @@ package com.nullandkale.nullspace.worldgen.sites;
 
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 
 import java.util.Set;
 
@@ -13,7 +14,7 @@ import net.minecraft.world.level.GameType;
 import com.mojang.blaze3d.platform.InputConstants;
 
 /** Review the real raised foundation, then walk its complete descent without jumping. */
-public final class TerraLandingClientGameTest implements FabricClientGameTest
+public final class TerraLandingClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     public void runTest(ClientGameTestContext c)
     {

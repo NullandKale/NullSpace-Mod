@@ -7,6 +7,7 @@ import com.nullandkale.nullspace.gameplay.navigation.ShipControl;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
 
@@ -25,7 +26,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import com.mojang.blaze3d.platform.InputConstants;
 
 /** Actual walk from the plaza, then a GUI round trip to a blank pad in the populated gallery. */
-public final class ShipGalleryClientGameTest implements FabricClientGameTest
+public final class ShipGalleryClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     @Override
     public void runTest(ClientGameTestContext context)

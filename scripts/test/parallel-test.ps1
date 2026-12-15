@@ -14,7 +14,10 @@ param(
     # Written once everything is compiled and the workers are about to start, so other runners may use the build outputs.
     [string] $ReadyFile = '',
     # Only these test classes go in the bags (server and graphical classes alike), to rerun what failed through the same queue. Empty: every class.
-    [string[]] $Classes = @()
+    [string[]] $Classes = @(),
+    # Records server-1 (and any server-1 that replaces it) with Java Flight Recorder, to see what fills the server's ticks: <run>/server-1/server.jfr,
+    # read with scripts/perf/server_profile.py.
+    [switch] $Profile
 )
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ErrorActionPreference = 'Stop'
@@ -184,6 +187,8 @@ try {
             $arguments += "-javaagent:${agent}=destfile=$work/coverage.exec,append=false,includes=com.nullandkale.nullspace.*"
         }
         if ($slot.kind -eq 'server') { $arguments += "-Dfabric-api.gametest.report-file=$work/native-tests.xml" }
+        # The server ends with System.exit once its tests are done, which writes the recording.
+        if ($Profile -and $slot.kind -eq 'server' -and $slot.name -eq 'server-1') { $arguments += "-XX:StartFlightRecording=filename=$work/server.jfr,settings=profile,dumponexit=true" }
         $arguments += @('-cp',$classpath,$spec.mainClass)
         $arguments += @($spec.args)
         if ($slot.kind -eq 'client') { $arguments += @('--gameDir',$work,'--width','1280','--height','720') }

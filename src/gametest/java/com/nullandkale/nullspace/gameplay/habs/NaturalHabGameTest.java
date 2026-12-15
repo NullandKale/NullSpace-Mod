@@ -36,13 +36,17 @@ import net.minecraft.world.phys.Vec3;
 
 public final class NaturalHabGameTest
 {
+    /**
+     * Terrain ticks build a real dungeon once, and a build stopped part way, as a restart leaves it, is taken up again and finishes the same dungeon: one
+     * build for both, since building a hab's terrain is the slow part of either (until December 2026 they were two tests, each building its own).
+     */
     @GameTest(maxTicks = 600000)
-    public void terrainTicksBuildARealDungeonOnceAndPreserveLootedBlocksAfterReload(GameTestHelper ctx)
+    public void terrainTicksBuildARealDungeonOnceTakingItUpAgainAfterAStopAndPreserveLootedBlocksAfterReload(GameTestHelper ctx)
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(PlanetSurfaces.dimension(server, "sol_luna"));
         int[] cell = {40};
-        boolean[] held = {false};
+        boolean[] held = {false}, interrupted = {false};
         Runnable[] poll = {null};
         poll[0] = () ->
         {
@@ -57,15 +61,27 @@ public final class NaturalHabGameTest
                 poll[0].run();
                 return;
             }
+            if (!interrupted[0] && state.equals("building") && record.getIntOr("next", 0) >= 2)
+            {
+                // What a restart leaves: the world and its store as they are, and no build in progress. The build is taken up from its saved count of
+                // chunks, a few chunks early, and the stone that grounds its rooms is worked out again for the chunks still to build.
+                NaturalHabs.interrupt(server);
+                interrupted[0] = true;
+            }
             if (!state.equals("built") || BuildJournal.pending(server, record.getStringOr("id", "")))
             {
                 if (state.equals("building"))
                     ctx.assertTrue(TransferLocks.locked(level, WorldStore.pos(record, "min")), "An incomplete site stays protected across chunk batches");
-                TestWaits.after(ctx, () -> poll[0].run(), () -> NaturalHabs.begin(server, NaturalHabs.key(level, cell[0], 40)), () -> BuildJournal.savingOf(server, record.getStringOr("id", "")));
+                // Until it is stopped part way, the build is watched each tick for its second batch of chunks; then waited for to the end and its save.
+                if (!interrupted[0])
+                    TestWaits.afterTicks(ctx, 1, "watching the build for its second batch of chunks, to stop it there", () -> poll[0].run());
+                else
+                    TestWaits.after(ctx, () -> poll[0].run(), () -> NaturalHabs.begin(server, NaturalHabs.key(level, cell[0], 40)), () -> BuildJournal.savingOf(server, record.getStringOr("id", "")));
                 return;
             }
+            ctx.assertTrue(interrupted[0], "The build was stopped part way before it finished");
             var vessel = WorldStore.get(server).repository().find(record.getStringOr("id", ""));
-            ctx.assertTrue(vessel != null && vessel.getBooleanOr("hab", false) && vessel.getBooleanOr("worldGenerated", false), "Terrain ticks register the hab as a real station vessel");
+            ctx.assertTrue(vessel != null && vessel.getBooleanOr("hab", false) && vessel.getBooleanOr("worldGenerated", false), "The build that was taken up again registers the hab as a real station vessel");
             ctx.assertTrue(ShipSystems.sealScans(level, vessel) == 0, "Registering the hab does not scan its blocks on the server thread: the build already found its seals, a few milliseconds a tick");
             var bounds = WorldStore.bounds(vessel);
             if (!held[0])
@@ -191,72 +207,6 @@ public final class NaturalHabGameTest
             ctx.assertTrue(level.getBlockState(marker).is(Blocks.DIAMOND_BLOCK), "The existing player block survives");
             ctx.assertTrue(!record.contains("next"), "No construction batch starts in inhabited terrain");
             ctx.succeed();
-        };
-        TestWaits.loaded(ctx, () -> poll[0].run());
-    }
-
-    @GameTest(maxTicks = 600000)
-    public void aBuildThatStopsPartWayIsTakenUpAgainAndFinishesTheSameDungeon(GameTestHelper ctx)
-    {
-        var server = ctx.getLevel().getServer();
-        var level = server.getLevel(PlanetSurfaces.dimension(server, "sol_luna"));
-        int[] cell = {200};
-        boolean[] interrupted = {false}, held = {false};
-        Runnable[] poll = {null};
-        poll[0] = () ->
-        {
-            while (HabSites.site(level.getSeed(), cell[0], 200).spec().size() != StationSpec.Size.COMPACT)
-                cell[0]++;
-            ctx.assertTrue(cell[0] < 320, "A dry, untouched compact site is available on Luna");
-            var record = NaturalHabs.consider(level, cell[0], 200);
-            String state = record.getStringOr("state", "");
-            if (state.equals("skipped"))
-            {
-                cell[0]++;
-                poll[0].run();
-                return;
-            }
-            if (!interrupted[0] && state.equals("building") && record.getIntOr("next", 0) >= 2)
-            {
-                // What a restart leaves: the world and its store as they are, and no build in progress. The build is taken up from its saved count of
-                // chunks, a few chunks early, and the stone that grounds its rooms is worked out again for the chunks still to build.
-                NaturalHabs.interrupt(server);
-                interrupted[0] = true;
-            }
-            if (!state.equals("built"))
-            {
-                // Until it is stopped part way, the build is watched each tick for its second batch of chunks; then waited for to the end.
-                if (!interrupted[0])
-                    TestWaits.afterTicks(ctx, 1, "watching the build for its second batch of chunks, to stop it there", () -> poll[0].run());
-                else
-                    TestWaits.after(ctx, () -> poll[0].run(), () -> NaturalHabs.begin(server, NaturalHabs.key(level, cell[0], 200)));
-                return;
-            }
-            ctx.assertTrue(interrupted[0], "The build was stopped part way before it finished");
-            var vessel = WorldStore.get(server).repository().find(record.getStringOr("id", ""));
-            ctx.assertTrue(vessel != null && vessel.getBooleanOr("hab", false), "The build that was taken up again registers the hab");
-            var bounds = WorldStore.bounds(vessel);
-            if (!held[0])
-            {
-                force(ctx, level, bounds, true);
-                held[0] = true;
-                TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
-                return;
-            }
-            if (!HullEntities.loaded(level, bounds))
-            {
-                TestWaits.loaded(ctx, level, bounds, () -> poll[0].run());
-                return;
-            }
-            try
-            {
-                assertDungeon(ctx, level, record, vessel);
-                ctx.succeed();
-            }
-            finally
-            {
-                force(ctx, level, bounds, false);
-            }
         };
         TestWaits.loaded(ctx, () -> poll[0].run());
     }

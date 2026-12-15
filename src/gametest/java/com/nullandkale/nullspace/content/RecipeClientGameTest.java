@@ -13,6 +13,7 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.MachineTestUi;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.testing.SurvivalCrafting;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
@@ -42,7 +43,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 /**
  * Real chest screens, a paid native crafting transaction, and a crafted powered ship round trip.
  */
-public final class RecipeClientGameTest implements FabricClientGameTest
+public final class RecipeClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     @Override
     public void runTest(ClientGameTestContext context)

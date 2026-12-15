@@ -8,6 +8,7 @@ import com.nullandkale.nullspace.gameplay.systems.ShipSystems;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
@@ -36,7 +37,7 @@ import com.mojang.blaze3d.platform.InputConstants;
  * The test cycles the danger and the story, types a seed, presses Start FTL, and waits for the ship to reach a signal made
  * with exactly those settings, so the buttons, their wire format and the server's reading of them are all exercised.
  */
-public final class CreativeScannerClientGameTest implements FabricClientGameTest
+public final class CreativeScannerClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     /** Presses the visible button with exactly this label, as a click at its middle. */
     private static void press(MachineScreen screen, String label)

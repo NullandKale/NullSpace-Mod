@@ -12,7 +12,9 @@ import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.testing.ClientTestEvidence;
 import com.nullandkale.nullspace.testing.ClientWaits;
 import com.nullandkale.nullspace.testing.MachineTestUi;
+import com.nullandkale.nullspace.testing.SharedClientWorld;
 import com.nullandkale.nullspace.testing.ShipControlTestUi;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.ui.screen.MachineScreen;
 import com.nullandkale.nullspace.ui.screen.ShipPilotScreen;
 import com.nullandkale.nullspace.ui.screen.TerminalScreen;
@@ -30,7 +32,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /** Normal GUI fuel/registration/launch/return, including two real preflight failures. */
-public final class FirstTripClientGameTest implements FabricClientGameTest
+public final class FirstTripClientGameTest implements FabricClientGameTest, SharedClientWorld.Shares
 {
     public void runTest(ClientGameTestContext c)
     {
@@ -38,7 +40,8 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
             return;
         try (var world = ClientWaits.world(c))
         {
-            var floor = new BlockPos(0, -59, 0);
+            // Ground of its own: the world is shared with other test classes.
+            var floor = world.getServer().computeOnServer(server -> TestPlaces.ground(server, -59).offset(100, 0, 100));
             var pad = floor.offset(-1, 0, -1);
             var helm = floor.offset(2, 1, 4);
             var generator = floor.offset(4, 1, 2);
@@ -65,7 +68,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
                 level.setBlock(floor.offset(2, 2, 4), Blocks.GLASS.defaultBlockState(), 18);
                 var p = world.getConnection().getServerPlayer();
                 p.setGameMode(GameType.SURVIVAL);
-                p.teleportTo(2.5, -58, 3.5);
+                p.teleportTo(level, floor.getX() + 2.5, -58, floor.getZ() + 3.5, Set.of(), p.getYRot(), p.getXRot(), true);
                 p.getInventory().add(new ItemStack(Items.COAL, 8));
                 ShipControl.open(p, helm, "First trip");
                 if (WorldStore.get(server).at(level, helm) != null)
@@ -79,7 +82,9 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
             ClientWaits.terminal(c);
             ClientWaits.waitFor(c, mc -> mc.gui.screen() instanceof TerminalScreen t && t.buffer().row(1).contains("PAD COMPUTER"));
             c.runOnClient(mc -> ShipControlTestUi.click((TerminalScreen) mc.gui.screen(), 4, 7));
-            ClientWaits.waitFor(world.getServer(), server -> PadRegistry.read(server).stream().anyMatch(p -> p.name().equals("Home")));
+            ClientWaits.waitFor(world.getServer(), server -> PadRegistry.read(server).stream().anyMatch(p -> p.computer().equals(pad) && p.dimension().equals(server.overworld().dimension().identifier().toString())));
+            // The first pad of a world is "Home"; in the shared world another class may have registered one first, and this pad gets the next name.
+            String home = world.getServer().computeOnServer(server -> PadRegistry.read(server).stream().filter(p -> p.computer().equals(pad)).findFirst().orElseThrow().name());
             c.takeScreenshot("nullspace-first-trip-pad");
             c.runOnClient(mc -> mc.gui.screen().onClose());
             world.getServer().runOnServer(server -> ShipControl.open(world.getConnection().getServerPlayer(), helm, "First launch"));
@@ -143,8 +148,8 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
             ClientWaits.viewClosed(c);
             c.runOnClient(mc ->
             {
-                if (!((TerminalScreen) mc.gui.screen()).buffer().row(14).contains("Home"))
-                    throw new AssertionError("Home must stay selected without a second picker trip");
+                if (!((TerminalScreen) mc.gui.screen()).buffer().row(14).contains(home))
+                    throw new AssertionError("The home pad must stay selected without a second picker trip");
             });
             ShipControlTestUi.action(c, ShipControl.Action.LAND);
             ClientWaits.waitFor(c, mc -> mc.player != null && mc.player.level().dimension().equals(Level.OVERWORLD) && mc.level == mc.player.level() && (mc.gui.screen() == null || mc.gui.screen() instanceof TerminalScreen));
@@ -152,7 +157,7 @@ public final class FirstTripClientGameTest implements FabricClientGameTest
             {
                 var p = world.getConnection().getServerPlayer();
                 var ship = WorldStore.get(server).at(p.level(), helm);
-                if (ship == null || !ship.getStringOr("home", "").equals("Home"))
+                if (ship == null || !ship.getStringOr("home", "").equals(home))
                     throw new AssertionError("The same ship must return to its registered home");
                 if (FuelSystem.available(p.level(), ship) <= 0)
                     throw new AssertionError("Fuel should remain after the real trip");
