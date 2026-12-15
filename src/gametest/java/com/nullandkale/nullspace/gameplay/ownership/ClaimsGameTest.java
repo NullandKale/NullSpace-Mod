@@ -45,7 +45,7 @@ public final class ClaimsGameTest
         // Built synchronously, like StationGameTest.fixture: the shared construction queue is also
         // used by tests that inject construction failures, which would only delay this check.
         var plan = EncounterSites.plan(1, 3);
-        var base = f.base.offset(0, 0, 1024);
+        var base = TestPlaces.space(server, f.base.getY());
         var derelict = new CompoundTag();
         derelict.putString("id", UUID.randomUUID().toString());
         derelict.putString("dimension", space.dimension().identifier().toString());

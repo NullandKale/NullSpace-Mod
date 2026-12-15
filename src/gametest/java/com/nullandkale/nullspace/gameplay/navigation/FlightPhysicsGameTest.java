@@ -47,7 +47,12 @@ public final class FlightPhysicsGameTest
         int[] sequence = {1};
         ctx.assertTrue(Piloting.input(p, new Piloting.Input(lease, sequence[0]++, FlightDynamics.FORWARD, false)), "The pilot's thrust input is accepted");
         // Thrust builds speed: wait until the ship moves at a block a second, enough that one braking step cannot stop it.
-        TestWaits.describing(ctx, () -> "thrust building speed: " + speed(WorldStore.get(server).repository().find(id)));
+        // The flight status and the saved mass say what holds the ship back (an obstacle, an unsafe cabin, no engine power, or a hull far heavier than this one).
+        TestWaits.describing(ctx, () ->
+        {
+            var flying = WorldStore.get(server).repository().find(id);
+            return "thrust building speed: " + speed(flying) + ", status \"" + flying.getStringOr("flightStatus", "") + "\", mass " + flying.getIntOr("simMass", -1);
+        });
         TestWaits.until(ctx, () -> speed(WorldStore.get(server).repository().find(id)) >= 1, () ->
         {
             try
@@ -122,7 +127,7 @@ public final class FlightPhysicsGameTest
             try
             {
                 var drifting = WorldStore.get(server).repository().find(id);
-                ctx.assertTrue(Math.abs(drifting.getDoubleOr("simVX", 0) - 6) < 1e-6, "With no engine power nothing slows it: " + drifting.getDoubleOr("simVX", 0));
+                ctx.assertTrue(Math.abs(drifting.getDoubleOr("simVX", 0) - 6) < 1e-6, "With no engine power nothing slows it: " + drifting.getDoubleOr("simVX", 0) + ", status \"" + drifting.getStringOr("flightStatus", "") + "\"");
                 ctx.assertTrue(Math.abs(drifting.getDoubleOr("simSpinYaw", 0) - 20) < 1e-6, "Nor its spin");
                 ctx.assertTrue(drifting.getDoubleOr("simX", 4000) > 4000 + 6 * .05 * 20, "It has moved through space: " + drifting.getDoubleOr("simX", 0));
                 ctx.assertTrue(drifting.getStringOr("flightStatus", "").startsWith("DRIFTING"), "The ship says it is drifting: " + drifting.getStringOr("flightStatus", ""));
@@ -160,7 +165,7 @@ public final class FlightPhysicsGameTest
             double first = speed(WorldStore.get(server).repository().find(id));
             ctx.assertTrue(first > 0, "Braking begins at once but does not stop the ship in a tick: " + first);
         });
-        TestWaits.describing(ctx, () -> "assist bringing the ship to rest: speed " + speed(WorldStore.get(server).repository().find(id)) + ", spin " + WorldStore.get(server).repository().find(id).getDoubleOr("simSpinYaw", 1));
+        TestWaits.describing(ctx, () -> "assist bringing the ship to rest: speed " + speed(WorldStore.get(server).repository().find(id)) + ", spin " + WorldStore.get(server).repository().find(id).getDoubleOr("simSpinYaw", 1) + ", mass " + WorldStore.get(server).repository().find(id).getIntOr("simMass", -1));
         TestWaits.until(ctx, () -> speed(WorldStore.get(server).repository().find(id)) == 0 && WorldStore.get(server).repository().find(id).getDoubleOr("simSpinYaw", 1) == 0, () ->
         {
             try

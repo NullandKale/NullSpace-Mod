@@ -750,8 +750,8 @@ public final class StationGameTest
         var level = server.getLevel(TravelService.SPACE);
         var base = TestPlaces.space(ctx.getLevel().getServer(), 96);
         var a = fixtureAt(ctx, level, base, true);
-        var b = fixtureAt(ctx, level, base.offset(512, 0, 0), true);
-        var c = fixtureAt(ctx, level, base.offset(1024, 0, 0), true);
+        var b = fixtureAt(ctx, level, TestPlaces.space(server, 96), true);
+        var c = fixtureAt(ctx, level, TestPlaces.space(server, 96), true);
         TestPlaces.sceneXZ(b, -3000, SceneService.pose(b).position().z);
         TestPlaces.sceneXZ(c, -2600, SceneService.pose(c).position().z);
         var pa = ctx.makeMockServerPlayerInLevel();

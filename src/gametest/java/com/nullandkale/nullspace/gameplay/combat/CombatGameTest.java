@@ -35,13 +35,14 @@ public final class CombatGameTest
     public void nativeTntDamagesSimulatedNeighbor(GameTestHelper ctx)
     {
         var level = ctx.getLevel().getServer().getLevel(TravelService.SPACE);
-        var anchor = TestPlaces.ground(ctx, 0);
-        var base = new BlockPos(anchor.getX(), 96, anchor.getZ());
-        var target = base.offset(8192, 0, 0);
+        // Each hull stands on ground of its own, far apart in the world while two of them are neighbours in the scene. A hull built a fixed 8192 blocks east of
+        // this test's ground stood on other tests' ground, eight and sixteen squares along (release CI, December 14: a flight test's ship 60 times its weight).
+        var base = TestPlaces.ground(ctx, 96);
+        var target = TestPlaces.ground(ctx, 96);
         double simY = base.getX() * 64.0, simZ = base.getZ() * 64.0;
         build(level, base, 2000000, simY, simZ, 0);
         build(level, target, 2000032, simY, simZ, 0);
-        var isolatedBase = target.offset(8192, 0, 0);
+        var isolatedBase = TestPlaces.ground(ctx, 96);
         var isolated = build(level, isolatedBase, 2000032, simY, simZ, 0);
         isolated.putString("localSpace", TestZones.otherSystem(level.getServer()));
         for (var center : List.of(base, target, isolatedBase))
@@ -71,7 +72,7 @@ public final class CombatGameTest
             }
             if (!bomb[0].isRemoved())
                 return;
-            ctx.assertTrue(level.getBlockState(hull).isAir(), "Real ticking TNT must damage a simulated neighbor whose physical hull is 8192 blocks" + " away");
+            ctx.assertTrue(level.getBlockState(hull).isAir(), "Real ticking TNT must damage a simulated neighbor whose physical hull stands on other ground, far away");
             ctx.assertTrue(!level.getBlockState(isolatedBase.offset(0, 15, 16)).isAir(), "Native TNT cannot damage a ship at identical simulated coordinates in a different" + " region");
             ctx.succeed();
         });
@@ -82,9 +83,8 @@ public final class CombatGameTest
     {
         var server = ctx.getLevel().getServer();
         var level = server.getLevel(TravelService.SPACE);
-        var anchor = TestPlaces.ground(ctx, 0);
-        var base = new BlockPos(anchor.getX(), 96, anchor.getZ());
-        var target = base.offset(8192, 0, 0);
+        var base = TestPlaces.ground(ctx, 96);
+        var target = TestPlaces.ground(ctx, 96);
         double simY = base.getX() * 64.0, simZ = base.getZ() * 64.0;
         var a = build(level, base, 1000000, simY, simZ, 0);
         var b = build(level, target, 1000180, simY, simZ + 32, 90);

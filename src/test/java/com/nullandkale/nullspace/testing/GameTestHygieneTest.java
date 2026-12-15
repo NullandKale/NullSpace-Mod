@@ -866,12 +866,18 @@ class GameTestHygieneTest
         return CRASH_HARNESS.contains(source.name()) || FIXTURES_AND_HELPERS.contains(source.name()) || source.name().startsWith("Perf") || source.name().equals("SpaceGridClientGameTest") || source.name().equals("PerformanceGameTest") || source.name().equals("ProtocolBoundaryGameTest");
     }
 
+    /** The side of a test's square of ground (TestPlaces.GROUND): a fixed offset this long from a test's place is another test's place. */
+    private static final int SQUARE = 1024;
+
     private static final Pattern LITERAL_PLACE = Pattern.compile("new (?:net\\.minecraft\\.core\\.)?BlockPos\\((-?\\d{3,})\\s*[+,]|new (?:net\\.minecraft\\.core\\.)?BlockPos\\(-?\\d+,\\s*-?\\d+,\\s*(-?\\d{3,})\\)");
 
     /**
      * A world position a test chose itself. Tests share one world: places in space come from the game's own reservation (TestPlaces.space, the one launches
      * and station builds use), ground from TestPlaces.ground, scene points from TestPlaces.scene in the test's lane. A small offset inside the test's own
-     * plot (ctx.absolutePos of a few blocks) is the framework's placement and passes, and so does a vector (a variable named delta or offset).
+     * plot (ctx.absolutePos of a few blocks) is the framework's placement and passes, and so does a vector (a variable named delta or offset). A fixed offset of
+     * a whole square of ground or more along x or z from a place the test was given is another test's place: the combat test built its target 8192 blocks east
+     * of its square and its isolated hull 8192 beyond, on the squares eight and sixteen along, and the flight test given the sixteenth flew a ship sixty times
+     * its weight (release CI, December 14).
      */
     static List<String> literalPlaces(Source source)
     {
@@ -888,8 +894,30 @@ class GameTestHygieneTest
             var m = LITERAL_PLACE.matcher(lines[i]);
             if (m.find())
                 out.add(source.name() + ":" + (i + 1) + ": a world position chosen by the test: " + lines[i].strip() + "; take it from TestPlaces");
+            else if (longOffset(lines[i]))
+                out.add(source.name() + ":" + (i + 1) + ": a place " + SQUARE + " blocks or more from the test's own, on another test's ground: " + lines[i].strip() + "; take another place from TestPlaces");
         }
         return out;
+    }
+
+    /** True if the line offsets a place by a whole square of ground or more along x or z. */
+    static boolean longOffset(String line)
+    {
+        var call = Pattern.compile("\\.offset\\(").matcher(line);
+        while (call.find())
+        {
+            int open = call.end() - 1;
+            int close = closing(line, open, '(', ')');
+            if (close < 0)
+                continue;
+            var parts = line.substring(open + 1, close).split(",");
+            if (parts.length != 3)
+                continue;
+            for (var part : new String[]{parts[0], parts[2]})
+                if (part.strip().matches("-?\\d+") && Math.abs(Long.parseLong(part.strip())) >= SQUARE)
+                    return true;
+        }
+        return false;
     }
 
     /** What the systems own, and the one place a test may reach it. */
@@ -1252,6 +1280,11 @@ class GameTestHygieneTest
         assertEquals(0, literalPlaces(new Source("AGameTest", "var at = ctx.absolutePos(new BlockPos(2, 2, 2));")).size());
         assertEquals(0, literalPlaces(new Source("AGameTest", "var delta = new BlockPos(4000, 70, 0);")).size());
         assertEquals(0, literalPlaces(new Source("PerfWorld", "var origin = new BlockPos(4096, 96, 4096);")).size());
+        assertEquals(1, literalPlaces(new Source("AGameTest", "var target = base.offset(8192, 0, 0);")).size());
+        assertEquals(1, literalPlaces(new Source("AGameTest", "former.putLong(\"base\", base.offset(4096, 0, 4096).asLong());")).size());
+        assertEquals(1, literalPlaces(new Source("AGameTest", "var base = f.base.offset(0, 0, -1024);")).size());
+        assertEquals(0, literalPlaces(new Source("AGameTest", "var at = TestPlaces.ground(ctx, 100).offset(500, 0, 500);")).size());
+        assertEquals(0, literalPlaces(new Source("AGameTest", "var top = base.offset(0, 1024, 0);")).size());
         assertEquals(1, bypassedSystems(new Source("AGameTest", "ship.putDouble(\"simX\", 40);")).size());
         assertEquals(1, bypassedSystems(new Source("AGameTest", "dock.putString(\"state\", \"CLAMPED\");")).size());
         assertEquals(1, bypassedSystems(new Source("AGameTest", "level.setChunkForced(x, z, true);")).size());

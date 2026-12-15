@@ -311,7 +311,8 @@ public final class ShipSystemsGameTest
             String formerId = UUID.randomUUID().toString();
             former.putString("id", formerId);
             former.putString("dimension", level.dimension().identifier().toString());
-            former.putLong("base", base.offset(4096, 0, 4096).asLong());
+            // On ground of its own: a record 4096 blocks off this test's ground lay over another test's.
+            former.putLong("base", TestPlaces.ground(ctx, base.getY()).asLong());
             var oldCrew = new ListTag();
             var oldMember = new CompoundTag();
             oldMember.putString("id", player.getUUID().toString());
