@@ -7,6 +7,8 @@ import com.nullandkale.nullspace.gameplay.station.StationBuilds;
 import com.nullandkale.nullspace.gameplay.travel.BuildJournal;
 import com.nullandkale.nullspace.gameplay.travel.TravelService;
 import com.nullandkale.nullspace.model.galaxy.EncounterKind;
+import com.nullandkale.nullspace.model.galaxy.LocalSpaces;
+import com.nullandkale.nullspace.testing.TestPlaces;
 import com.nullandkale.nullspace.testing.TestWaits;
 
 import java.util.UUID;
@@ -18,7 +20,6 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * A storage area in space is used again once the place in it is gone, and the place before can leave entities behind: a signal's site removed while nobody
@@ -36,7 +37,8 @@ public final class SiteLeftoversGameTest
         metadata.putBoolean("worldGenerated", true);
         metadata.putBoolean("salvage", true);
         String id = UUID.randomUUID().toString();
-        var vessel = StationBuilds.queueAmbient(server, id, "Leftovers test", "test_site_leftovers", new Vec3(0, 0, 600), EncounterSites.plan(EncounterKind.DRIFTING_CARGO.id, 7), metadata);
+        // A real place, apart from every other test's vessels: every helm in space lists a public station and asks its place's star system.
+        var vessel = StationBuilds.queueAmbient(server, id, "Leftovers test", LocalSpaces.HOME, TestPlaces.farScene(server), EncounterSites.plan(EncounterKind.DRIFTING_CARGO.id, 7), metadata);
         ctx.assertTrue(vessel != null, "The site has storage to be built in");
         var bounds = WorldStore.bounds(vessel);
         var middle = bounds.box().getCenter();

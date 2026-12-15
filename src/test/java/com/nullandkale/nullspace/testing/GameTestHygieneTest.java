@@ -698,6 +698,12 @@ class GameTestHygieneTest
     }
 
     @Test
+    void testsPutVesselsOnlyInPlacesTheGameHas() throws IOException
+    {
+        none(sources().stream().flatMap(s -> madeUpAddresses(s).stream()).collect(Collectors.toList()));
+    }
+
+    @Test
     void cleanupsReleaseOnlyWhatTheirTestMade() throws IOException
     {
         none(sources().stream().flatMap(s -> sharedResetsInCleanup(s).stream()).collect(Collectors.toList()));
@@ -896,6 +902,33 @@ class GameTestHygieneTest
                 out.add(source.name() + ":" + (i + 1) + ": a world position chosen by the test: " + lines[i].strip() + "; take it from TestPlaces");
             else if (longOffset(lines[i]))
                 out.add(source.name() + ":" + (i + 1) + ": a place " + SQUARE + " blocks or more from the test's own, on another test's ground: " + lines[i].strip() + "; take another place from TestPlaces");
+        }
+        return out;
+    }
+
+    /** A vessel's address written out in a test: a record's {@code localSpace}, or the address a station is queued at. */
+    private static final Pattern WRITTEN_ADDRESS = Pattern.compile("putString\\(\"localSpace\",\\s*\"([^\"]*)\"|StationBuilds\\.queue(?:Ambient)?\\([^,]+,[^,]+,[^,]+,\\s*\"([^\"]*)\"");
+    /** The addresses the game has (LocalSpaces.known): Sol's worlds, the bodies of other systems and the features. */
+    private static final Pattern REAL_ADDRESS = Pattern.compile("sol_[a-z0-9_]+|sys_[a-z]_[0-9]+(_[a-z])?|feature_[a-z]");
+
+    /**
+     * An address no place of the game has. Every helm in space lists the public stations of every place and asks each one's star system, and a station a
+     * test queued at "test_site_leftovers" had none: the helm tests running beside it failed to open (release check, December 14). Use a real place
+     * (LocalSpaces.HOME, a planet's id) and keep the vessel apart by its scene point (TestPlaces.farScene).
+     */
+    static List<String> madeUpAddresses(Source source)
+    {
+        var out = new ArrayList<String>();
+        var lines = source.text().split("\n", -1);
+        for (int i = 0; i < lines.length; i++)
+        {
+            var m = WRITTEN_ADDRESS.matcher(lines[i]);
+            while (m.find())
+            {
+                String address = m.group(1) != null ? m.group(1) : m.group(2);
+                if (!REAL_ADDRESS.matcher(address).matches())
+                    out.add(source.name() + ":" + (i + 1) + ": puts a vessel at \"" + address + "\", a place the game does not have; use a real place such as LocalSpaces.HOME");
+            }
         }
         return out;
     }
@@ -1285,6 +1318,11 @@ class GameTestHygieneTest
         assertEquals(1, literalPlaces(new Source("AGameTest", "var base = f.base.offset(0, 0, -1024);")).size());
         assertEquals(0, literalPlaces(new Source("AGameTest", "var at = TestPlaces.ground(ctx, 100).offset(500, 0, 500);")).size());
         assertEquals(0, literalPlaces(new Source("AGameTest", "var top = base.offset(0, 1024, 0);")).size());
+        assertEquals(1, madeUpAddresses(new Source("AGameTest", "var v = StationBuilds.queueAmbient(server, id, \"Leftovers test\", \"test_site_leftovers\", at, plan, metadata);")).size());
+        assertEquals(1, madeUpAddresses(new Source("AGameTest", "ship.putString(\"localSpace\", \"nowhere\");")).size());
+        assertEquals(0, madeUpAddresses(new Source("AGameTest", "ship.putString(\"localSpace\", \"sol_luna\");")).size());
+        assertEquals(0, madeUpAddresses(new Source("AGameTest", "var v = StationBuilds.queue(server, id, \"Saved station\", \"sol_luna\", Vec3.ZERO, \"\", plan, false);")).size());
+        assertEquals(0, madeUpAddresses(new Source("AGameTest", "var v = StationBuilds.queueAmbient(server, id, \"Platform\", LocalSpaces.HOME, at, plan, metadata);")).size());
         assertEquals(1, bypassedSystems(new Source("AGameTest", "ship.putDouble(\"simX\", 40);")).size());
         assertEquals(1, bypassedSystems(new Source("AGameTest", "dock.putString(\"state\", \"CLAMPED\");")).size());
         assertEquals(1, bypassedSystems(new Source("AGameTest", "level.setChunkForced(x, z, true);")).size());
